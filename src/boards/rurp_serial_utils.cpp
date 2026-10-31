@@ -17,12 +17,11 @@ void rurp_serial_begin(unsigned long baud) {
     while (!rurp_serial_port_ready()) {
         RURP_DELAY_US(1);
     }
-    RURP_DELAY_MS(50);
 }
 
+// end() waits for the transmit buffer to drain, so nothing is lost.
 void rurp_serial_end() {
     rurp_serial_port_end();
-    RURP_DELAY_MS(5);
 }
 
 int rurp_communication_available() {
