@@ -3,6 +3,7 @@
 #include <stdint.h>
 
 #include "boards/py32f071_rurp_shield.h"
+#include "boards/py32f071_usb.h"
 #include "rurp_platform.h"
 #include "rurp_rom_touch.h"
 #include "rurp_shield.h"

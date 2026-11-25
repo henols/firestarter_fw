@@ -4,38 +4,43 @@
  *
  * Permission is hereby granted under MIT license.
  */
-#include <avr/pgmspace.h>
-
+#include "rurp_platform.h"
+#include "rurp_platform_compat.h"
+#include "rurp_serial_port.h"
 #include "rurp_serial_utils.h"
 #include "rurp_shield.h"
 
+#if defined(RURP_PLATFORM_PY32F071)
+#include "boards/py32f071_usb.h"
+#endif
+
 void rurp_serial_begin(unsigned long baud) {
-    SERIAL_PORT.begin(baud);
-    while (!SERIAL_PORT) {
-        delayMicroseconds(1);
+    rurp_serial_port_begin(baud);
+    while (!rurp_serial_port_ready()) {
+        RURP_DELAY_US(1);
     }
-    delay(50);
+    RURP_DELAY_MS(50);
 }
 
 void rurp_serial_end() {
-    SERIAL_PORT.end();
-    delay(5);
+    rurp_serial_port_end();
+    RURP_DELAY_MS(5);
 }
 
 int rurp_communication_available() {
-    return SERIAL_PORT.available();
+    return rurp_serial_port_available();
 }
 
 int rurp_communication_read() {
-    return SERIAL_PORT.read();
+    return rurp_serial_port_read();
 }
 
 int rurp_communication_peak() {
-    return SERIAL_PORT.peek();
+    return rurp_serial_port_peek();
 }
 
 size_t rurp_communication_read_bytes(char* buffer, size_t size) {
-    return SERIAL_PORT.readBytes(buffer, size);
+    return rurp_serial_port_read_bytes(buffer, size);
 }
 
 // Streaming COBS decode-in-place + CRC8 verify + drain-to-0x00 resync.
@@ -89,10 +94,10 @@ static void _drain_to_delimiter(bool wait_on_silence, uint32_t session) {
             if (!wait_on_silence) {
                 return;  /* caller already proved silence; nothing buffered to drain */
             }
-            unsigned long start = millis();
+            unsigned long start = RURP_MILLIS();
             while (rurp_communication_available() <= 0) {
                 if (session != rurp_communication_session()) return;
-                if (millis() - start >= TIMEOUT_MS) {
+                if (RURP_MILLIS() - start >= TIMEOUT_MS) {
                     return;  /* deadline: stop draining, return bounded */
                 }
             }
@@ -151,10 +156,10 @@ int rurp_communication_read_data(char* buffer, size_t cap) {
          * The truly-idle path is unaffected: loop() guards entry on
          * rurp_communication_available()>0, so no timer runs while idle. */
         if (rurp_communication_available() <= 0) {
-            unsigned long start = millis();
+            unsigned long start = RURP_MILLIS();
             while (rurp_communication_available() <= 0) {
                 if (session != rurp_communication_session()) return -1;
-                if (millis() - start >= TIMEOUT_MS) {
+                if (RURP_MILLIS() - start >= TIMEOUT_MS) {
                     /* 53-04: silence already proven + buffer empty -> drain without a
                      * second redundant TIMEOUT_MS wait (brings a dropped-delimiter
                      * frame error from ~2 s to ~1 s). */
@@ -237,9 +242,9 @@ int rurp_communication_read_data(char* buffer, size_t cap) {
 // rurp_communication_read_data above. Dead code in all shipping envs, kept
 // for contract symmetry and Unity round-trip coverage.
 //
-// Emit [COBS(payload + CRC8(payload))][0x00] directly to SERIAL_PORT.
+// Emit [COBS(payload + CRC8(payload))][0x00] directly to the serial port.
 // ~6 B stack: run_start, run_len, crc.  No second buffer: run data bytes are
-// emitted via SERIAL_PORT.write(buffer+run_start, run_len) from the source
+// emitted via rurp_serial_port_write(buffer+run_start, run_len) from the source
 // buffer; the single CRC byte is held in a 1-byte local.
 //
 // CRC8 uses the EXISTING crc8_ccitt PROGMEM table accessor.
@@ -252,7 +257,7 @@ size_t rurp_communication_write(const char* buffer, size_t size) {
     }
 
     /* Step 2: COBS-encode the logical stream [buffer[0..size-1] | crc_byte]
-     * directly to SERIAL_PORT.  Logical stream length = size + 1.
+     * directly to the serial port.  Logical stream length = size + 1.
      *
      * We scan for runs of ≤254 non-zero bytes.  When a zero is encountered or
      * the 254-byte run limit is hit, we emit:
@@ -273,9 +278,9 @@ size_t rurp_communication_write(const char* buffer, size_t size) {
 
         if (byte_val == 0x00) {
             /* End current run at this zero. Emit code + run bytes. */
-            SERIAL_PORT.write((uint8_t)(run_len + 1));
+            rurp_serial_port_write_byte((uint8_t)(run_len + 1));
             if (run_len > 0) {
-                SERIAL_PORT.write((const uint8_t*)buffer + run_start, run_len);
+                rurp_serial_port_write((const uint8_t*)buffer + run_start, run_len);
             }
             /* Zero itself is represented by the run-code; not emitted. */
             run_start = i + 1;
@@ -284,8 +289,8 @@ size_t rurp_communication_write(const char* buffer, size_t size) {
             run_len++;
             if (run_len == 254) {
                 /* 254-byte run limit: emit code 0xFF + run bytes, start new run. */
-                SERIAL_PORT.write((uint8_t)0xFF);
-                SERIAL_PORT.write((const uint8_t*)buffer + run_start, 254);
+                rurp_serial_port_write_byte((uint8_t)0xFF);
+                rurp_serial_port_write((const uint8_t*)buffer + run_start, 254);
                 run_start = i + 1;
                 run_len = 0;
             }
@@ -297,23 +302,23 @@ size_t rurp_communication_write(const char* buffer, size_t size) {
      * when the 254-run boundary fires).  Only two cases remain. */
     if (crc == 0x00) {
         /* CRC is zero: end current run, then add a 0x01 run for the zero CRC. */
-        SERIAL_PORT.write((uint8_t)(run_len + 1));
+        rurp_serial_port_write_byte((uint8_t)(run_len + 1));
         if (run_len > 0) {
-            SERIAL_PORT.write((const uint8_t*)buffer + run_start, run_len);
+            rurp_serial_port_write((const uint8_t*)buffer + run_start, run_len);
         }
-        SERIAL_PORT.write((uint8_t)0x01); /* run-code for the zero CRC byte */
+        rurp_serial_port_write_byte((uint8_t)0x01); /* run-code for the zero CRC byte */
     } else {
         /* CRC is non-zero and fits in the current run: append it. */
-        SERIAL_PORT.write((uint8_t)(run_len + 2)); /* +2: +1 for run semantics, +1 for CRC */
+        rurp_serial_port_write_byte((uint8_t)(run_len + 2)); /* +2: +1 for run semantics, +1 for CRC */
         if (run_len > 0) {
-            SERIAL_PORT.write((const uint8_t*)buffer + run_start, run_len);
+            rurp_serial_port_write((const uint8_t*)buffer + run_start, run_len);
         }
-        SERIAL_PORT.write(crc);
+        rurp_serial_port_write_byte(crc);
     }
 
     /* Frame delimiter. */
-    SERIAL_PORT.write((uint8_t)0x00);
-    SERIAL_PORT.flush();
+    rurp_serial_port_write_byte((uint8_t)0x00);
+    rurp_serial_port_flush();
 
     return size; /* bytes of payload written (mirrors old interface) */
 }
@@ -355,7 +360,7 @@ static uint8_t crc8_ccitt(uint8_t crc, uint8_t b) {
 // Writes one frame segment. Returns false when the frame failed: a short
 // write, or rurp_communication_tx_failed() (always 0 on AVR).
 static bool emit_segment(const uint8_t* data, uint16_t count) {
-    if (count != 0 && SERIAL_PORT.write(data, count) != count) {
+    if (count != 0 && rurp_serial_port_write(data, count) != count) {
         return false;
     }
     return !rurp_communication_tx_failed();
@@ -408,7 +413,7 @@ void _firestarter_emit_frame_wide(uint8_t id, const uint8_t* params, uint16_t pa
     if (emit_segment(header, sizeof(header)) &&
         emit_segment(params, param_count) &&
         emit_segment(trailer, sizeof(trailer))) {
-        SERIAL_PORT.flush();
+        rurp_serial_port_flush();
     }
     rurp_communication_frame_end();
 }

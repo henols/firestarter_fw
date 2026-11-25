@@ -44,6 +44,7 @@ void test_enable_irq(void);
 #include <stdint.h>
 uint32_t test_millis(void);
 #define RURP_MILLIS() test_millis()
+#define RURP_DELAY_MS(value) ((void)(value))
 #define RURP_DELAY_US(value) ((void)(value))
 ''')
     (tmp_path / 'usbd_cdc.h').write_text('#include "usbd_core.h"\nstruct cdc_line_coding { uint32_t dwDTERate; };\n')
@@ -81,7 +82,6 @@ static inline void USBD_IRQHandler(void) {}
     # Only replace platform wiring / serial adapters, never the code under test.
     (tmp_path / 'rurp_serial_utils.h').write_text('''
 #pragma once
-#define SERIAL_PORT Serial
 #define TIMEOUT_MS 1000
 void _firestarter_emit_frame_wide(uint8_t id, const uint8_t *params, uint16_t param_count);
 bool fs_session_changed(void);
@@ -525,23 +525,19 @@ static void new_command(void) { command_session = rurp_communication_session(); 
 static size_t writes_after_failure;
 static size_t write_calls;
 
-struct SerialMock {
-    void begin(unsigned long) {}
-    void end() {}
-    explicit operator bool() const { return true; }
-    int available() const { return py32_usb_available(); }
-    int read() { return py32_usb_read(); }
-    int peek() const { return py32_usb_peek(); }
-    size_t readBytes(char *out, size_t n) { return py32_usb_read_bytes(out, n); }
-    size_t write(uint8_t b) { note_failed_use(); ++write_calls; return py32_usb_write(&b, 1); }
-    size_t write(const uint8_t *p, size_t n) { note_failed_use(); ++write_calls; return py32_usb_write(p, n); }
-    void flush() { note_failed_use(); py32_usb_flush(); }
-    static void note_failed_use() { if (rurp_communication_tx_failed()) ++writes_after_failure; }
-} Serial;
-
-unsigned long millis() { return test_millis(); }
-void delay(unsigned long) {}
-void delayMicroseconds(unsigned long) {}
+// The serial-port backend of platform/py32f071/src/serial_port.cpp, with
+// counters on the write side.
+static void note_failed_use() { if (rurp_communication_tx_failed()) ++writes_after_failure; }
+void rurp_serial_port_begin(unsigned long) {}
+void rurp_serial_port_end(void) {}
+bool rurp_serial_port_ready(void) { return true; }
+int rurp_serial_port_available(void) { return py32_usb_available(); }
+int rurp_serial_port_read(void) { return py32_usb_read(); }
+int rurp_serial_port_peek(void) { return py32_usb_peek(); }
+size_t rurp_serial_port_read_bytes(char *out, size_t n) { return py32_usb_read_bytes(out, n); }
+size_t rurp_serial_port_write_byte(uint8_t b) { note_failed_use(); ++write_calls; return py32_usb_write(&b, 1); }
+size_t rurp_serial_port_write(const uint8_t *p, size_t n) { note_failed_use(); ++write_calls; return py32_usb_write(p, n); }
+void rurp_serial_port_flush(void) { note_failed_use(); py32_usb_flush(); }
 
 #include "src/boards/rurp_serial_utils.cpp"
 
