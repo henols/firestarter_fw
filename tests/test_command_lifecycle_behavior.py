@@ -37,6 +37,10 @@ static std::string boot_order;
 static unsigned wdt_resets = 0;
 
 unsigned long millis() { return fake_ms; }
+#if defined(RURP_PLATFORM_PY32F071)
+// On py32, RURP_MILLIS() is rurp_millis(), not the Arduino millis().
+extern "C" uint32_t rurp_millis(void) { return (uint32_t)fake_ms; }
+#endif
 extern "C" void rurp_watchdog_start() { boot_order += "wdt;"; }
 extern "C" void rurp_watchdog_reset() { wdt_resets++; }
 extern "C" void rurp_load_config() { boot_order += "config;"; }
