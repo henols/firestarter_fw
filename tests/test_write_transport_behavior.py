@@ -68,6 +68,10 @@ static void host_on_data_request() {
 }
 
 unsigned long millis() { return fake_ms; }
+#if defined(RURP_PLATFORM_PY32F071)
+// On py32, RURP_MILLIS() is rurp_millis(), not the Arduino millis().
+extern "C" uint32_t rurp_millis(void) { return (uint32_t)fake_ms; }
+#endif
 void delay(unsigned long ms) { fake_ms += ms; }
 void op_reset_timeout() {}
 
