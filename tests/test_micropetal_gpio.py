@@ -97,6 +97,7 @@ inline unsigned HAL_ADC_GetValue(ADC_HandleTypeDef*) { if (adc_mix_zero) return 
 #include "rurp_voltage_math.h"
 extern "C" uint32_t rurp_millis(void) { return 0; }
 extern "C" void rurp_delay_us(uint32_t) {}
+extern "C" void rurp_delay_ms(uint32_t) {}
 GPIO_TypeDef a = {}, b = {};
 unsigned bsrr_count;
 uint32_t bsrr_trace[2048];
