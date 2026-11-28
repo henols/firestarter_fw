@@ -14,6 +14,9 @@ extern "C" {
 #define HAL_DMA_MODULE_ENABLED
 #define HAL_ADC_MODULE_ENABLED
 #define HAL_TIM_MODULE_ENABLED
+#if defined(RURP_HAS_VPP_DAC) && RURP_HAS_VPP_DAC
+#define HAL_DAC_MODULE_ENABLED
+#endif
 
 #ifndef HSI_VALUE
 #define HSI_VALUE ((uint32_t)8000000U)
