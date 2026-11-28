@@ -31,6 +31,10 @@ inputs:
     description: Enable full MicroPetal operations, ROM touch and diagnostics for CI
     default: OFF
     required: false
+  vpp_dac:
+    description: Build the opt-in PA4 DAC-controlled VPP driver (micropetal_uno with full operations only)
+    default: OFF
+    required: false
   build_dir:
     description: >
       CMake build directory, relative to the workspace. Empty means
@@ -107,6 +111,7 @@ runs:
           -DRURP_MICROPETAL_FULL="${{ inputs.experimental_micropetal }}" \
           -DRURP_MICROPETAL_ROM_TOUCH="${{ inputs.experimental_micropetal }}" \
           -DRURP_DEV_TOOLS="${{ inputs.experimental_micropetal }}" \
+          -DRURP_MICROPETAL_VPP_DAC="${{ inputs.vpp_dac }}" \
           -DFETCHCONTENT_BASE_DIR:PATH="$PWD/$DEPS_DIR" \
           2>&1 | tee configure.log
         # Composite steps inherit the caller's checked-out workspace.
