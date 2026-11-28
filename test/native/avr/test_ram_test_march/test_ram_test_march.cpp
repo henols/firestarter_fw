@@ -38,6 +38,10 @@ extern "C" {
 
 using namespace fakeit;
 
+// Reads and writes per address in one March C- run:
+// w0 + (r0,w1) + (r1,w0) + (r0,w1) + (r1,w0) + r0.
+#define MARCH_C_MINUS_OPS_PER_ADDRESS (1 + 2 + 2 + 2 + 2 + 1)
+
 extern "C" void clear_bus_recording();
 extern "C" int bus_recording_count();
 extern "C" bool bus_recording_saturated();

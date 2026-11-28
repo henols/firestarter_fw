@@ -22,13 +22,11 @@ extern "C" {
 // operations, so a batch stays well inside TIMEOUT_MS on every board.
 #define MARCH_BATCH_SIZE 256
 
-// The number of read and write operations per address in one March C- run.
-#define MARCH_C_MINUS_OPS_PER_ADDRESS 10
-
 // The number of data backgrounds. March C- runs once for each.
 #define MARCH_BACKGROUNDS 4
 
-    /* Reset the test state. configure_sram() calls this once per command. */
+    /* Reset the test state and handle->address, the test's cursor.
+     * configure_sram() calls this once per command. */
     void march_begin(firestarter_handle_t* handle);
 
     /* Main callback: process one batch. The operation stays in progress until

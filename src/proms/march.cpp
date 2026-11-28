@@ -7,10 +7,12 @@
 
 #include "march.h"
 
-#include "firestarter.h"
+#if RAM_TEST
+
 #include "logging_id.h"
 #include "messages.h"
 #include "operation_utils.h"
+#include "rurp_platform_compat.h"
 
 // One March operation is two bits: bit 0 selects the inverted background
 // (~bg) over the background (bg), bit 1 selects a write over a read.
@@ -28,7 +30,7 @@
 // March C-: {up(w0); up(r0,w1); up(r1,w0); down(r0,w1); down(r1,w0); up(r0)}.
 // Each element runs over the full address range before the next one starts,
 // so coupling faults between any two addresses are found.
-static const uint8_t march_c_minus[] = {
+static const uint8_t march_c_minus[] PROGMEM = {
     UP(W0), UP2(R0, W1), UP2(R1, W0), DOWN2(R0, W1), DOWN2(R1, W0), UP(R0),
 };
 #define MARCH_C_MINUS_ELEMENTS (sizeof(march_c_minus) / sizeof(march_c_minus[0]))
@@ -36,24 +38,23 @@ static const uint8_t march_c_minus[] = {
 // March C- runs once for each data background. Any two data bits differ in at
 // least one of 0x55, 0x33 and 0x0F, so two shorted data lines and coupling
 // between bits of one byte are found. 0x00 alone writes only 0x00 and 0xFF.
-static const uint8_t march_backgrounds[MARCH_BACKGROUNDS] = {0x00, 0x55, 0x33, 0x0F};
+static const uint8_t march_backgrounds[MARCH_BACKGROUNDS] PROGMEM = {0x00, 0x55, 0x33, 0x0F};
 #define MARCH_ELEMENTS (MARCH_BACKGROUNDS * MARCH_C_MINUS_ELEMENTS)
 
-// The element over all backgrounds: background * 6 + March C- element.
+// The element over all backgrounds: background * 6 + March C- element. The
+// index into the element's address range is handle->address.
 static uint8_t march_element;
-static uint32_t march_index;
 
 void march_begin(firestarter_handle_t* handle) {
-    (void)handle;
     march_element = 0;
-    march_index = 0;
+    handle->address = 0;
 }
 
 void march_execute(firestarter_handle_t* handle) {
     const uint32_t size = handle->mem_size;
-    const uint8_t element = march_c_minus[march_element % MARCH_C_MINUS_ELEMENTS];
-    const uint8_t background = march_backgrounds[march_element / MARCH_C_MINUS_ELEMENTS];
-    uint32_t index = march_index;
+    const uint8_t element = pgm_read_byte(&march_c_minus[march_element % MARCH_C_MINUS_ELEMENTS]);
+    const uint8_t background = pgm_read_byte(&march_backgrounds[march_element / MARCH_C_MINUS_ELEMENTS]);
+    uint32_t index = handle->address;
 
     for (uint16_t batch = MARCH_BATCH_SIZE; batch && index < size; batch--, index++) {
         // Descending order counts down from size - 1, so it never underflows.
@@ -86,12 +87,10 @@ void march_execute(firestarter_handle_t* handle) {
         march_element++;
         index = 0;
     }
-    march_index = index;
-    // One progress frame per batch, counted in address steps. The last batch
-    // reports the total. On SERIAL_ON_IO boards the frame waits in the
-    // deferred log until the callback returns; one frame per callback cannot
-    // fill it. The host does not ack it: a simple operation reads no input in
-    // MAIN, so an ack would wait and answer the END phase's ACK wait too early.
+    handle->address = index;
+    // One progress frame per batch, never more: on SERIAL_ON_IO boards a
+    // second frame could push MSG_ERR_RAM_TEST out of the deferred log. The
+    // last batch reports the total. The host does not ack it.
     LOG_DATA_ID_U32_U32(MSG_DATA_PROGRESS, march_element * size + index, MARCH_ELEMENTS * size);
     if (march_element < MARCH_ELEMENTS) {
         set_operation_in_progress(handle);
@@ -99,3 +98,5 @@ void march_execute(firestarter_handle_t* handle) {
         clear_operation_in_progress(handle);
     }
 }
+
+#endif // RAM_TEST
