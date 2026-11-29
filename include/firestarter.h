@@ -192,6 +192,8 @@ typedef struct bus_config {
     uint32_t read_high_mask;                    // P1-VPP line driven HIGH for a read; set by mem_util_set_read_high_mask()
     uint32_t rw_high_mask;                      // rw_line driven HIGH for a read; set by mem_util_set_read_high_mask()
     uint32_t vpp_high_mask;                     // non-P1 VPP line, always HIGH; set by mem_util_set_read_high_mask()
+    uint32_t straight_mask;                     // address bits that map An to bus line n; set by mem_util_set_read_high_mask()
+    rurp_register_t ctrl_keep_mask;             // control bits each address write preserves; set by mem_util_set_read_high_mask()
 } bus_config_t;
 
 typedef struct firestarter_handle {

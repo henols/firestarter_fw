@@ -128,12 +128,13 @@ rurp_register_t mem_util_calculate_msb_register(firestarter_handle_t* handle, ui
     return ((address >> 8) & 0xFF);
 }
 
-rurp_register_t mem_util_calculate_top_address_register(firestarter_handle_t* handle, uint32_t address) {
-    rurp_register_t top_address = ((uint32_t)address >> RURP_CTRL_ADDRESS_SHIFT) &(CTRL_ADDRESS_LINE_16 | CTRL_ADDRESS_LINE_17 | CTRL_ADDRESS_LINE_18 | CTRL_READ_WRITE);
+/* The control-register bits that every address write preserves. It depends
+ * only on the pin count and the hardware revision, so it is derived once per
+ * command (mem_util_set_read_high_mask), not on every byte. */
+static rurp_register_t mem_util_ctrl_keep_mask(const firestarter_handle_t* handle) {
     // CTRL_VPE_ENABLE, CTRL_VPP_P1_ENABLE, CTRL_VPP_A9_ENABLE and CTRL_VPP_REGULATOR_ENABLE are
-    // always preserved below. Every address write (the one caller of this function) writes
-    // CONTROL_REGISTER on every byte, for both the pulse and the verify; the preserve mask is
-    // what carries the route bit across that write.
+    // always preserved. Every address write writes CONTROL_REGISTER on every byte, for both the
+    // pulse and the verify; this mask is what carries the route bit across that write.
     rurp_register_t mask = CTRL_VPP_A9_ENABLE | CTRL_VPE_ENABLE | CTRL_VPP_P1_ENABLE | CTRL_VPP_REGULATOR_ENABLE;
     // CTRL_VPP_VPE_DROP_ENABLE selects a VPP LEVEL -- VPE dropped through the
     // resistor to ~13 V -- and nothing else. Do NOT exclude pins >= 32 from the
@@ -170,7 +171,14 @@ rurp_register_t mem_util_calculate_top_address_register(firestarter_handle_t* ha
         }
     }
 #endif
-    top_address |= rurp_read_from_register(CONTROL_REGISTER) & mask;
+    return mask;
+}
+
+rurp_register_t mem_util_calculate_top_address_register(firestarter_handle_t* handle, uint32_t address) {
+    rurp_register_t top_address = ((uint32_t)address >> RURP_CTRL_ADDRESS_SHIFT) &(CTRL_ADDRESS_LINE_16 | CTRL_ADDRESS_LINE_17 | CTRL_ADDRESS_LINE_18 | CTRL_READ_WRITE);
+    // ctrl_keep_mask (mem_util_ctrl_keep_mask) carries the VPP route bits
+    // across this write.
+    top_address |= rurp_read_from_register(CONTROL_REGISTER) & handle->bus_config.ctrl_keep_mask;
 
     if (handle->pins == 28) {
         top_address |= CTRL_ADDRESS_LINE_17;
@@ -414,11 +422,20 @@ void mem_util_report_verify_mismatch(firestarter_handle_t* handle, uint32_t addr
 }
 
 // Utility functions
-uint32_t mem_util_remap_address_bus(const firestarter_handle_t* handle, uint32_t address, uint8_t read_write) {
-    // A pointer, not a copy: this runs on every byte, and a copy of the
-    // struct cost about 300 cycles per call on AVR.
-    const bus_config_t* config = &handle->bus_config;
-    uint32_t reorg_address = config->address_mask & address;
+
+/* The bus bits for the address bits above the straight-through lines, for
+ * the last such bits seen, with the per-command VPP and static-high lines.
+ * Sequential access changes the key only once per 2^matching_lines addresses,
+ * so the line loop and its variable shifts run that rarely instead of on
+ * every byte. mem_util_set_read_high_mask() sets it for key 0, once per
+ * command. */
+static uint32_t remap_high_key;
+static uint32_t remap_high_value;
+
+// noinline: inlined, its loop makes the per-byte hit path save and restore
+// most registers on every call.
+static __attribute__((noinline)) uint32_t remap_high_bits(const bus_config_t* config, uint32_t high) {
+    uint32_t reorg_address = config->address_mask & high;
     if (config->address_lines[0] != 0xFF) {
         // AVR has no barrel shifter, so the source bit moves one place per line
         // instead of being shifted into place from bit 0 each time.
@@ -427,15 +444,29 @@ uint32_t mem_util_remap_address_bus(const firestarter_handle_t* handle, uint32_t
              i++, source_bit <<= 1) {
             uint32_t line_bit = (uint32_t)1 << config->address_lines[i];
             reorg_address &= ~line_bit;
-            if (address & source_bit) {
+            if (high & source_bit) {
                 reorg_address |= line_bit;
             }
         }
     }
+    // After the loop, as before the cache: a VPP or static-high line that is
+    // also an address line stays high.
+    return reorg_address | config->vpp_high_mask | config->static_high_mask;
+}
+
+uint32_t mem_util_remap_address_bus(const firestarter_handle_t* handle, uint32_t address, uint8_t read_write) {
+    // A pointer, not a copy: this runs on every byte, and a copy of the
+    // struct cost about 300 cycles per call on AVR.
+    const bus_config_t* config = &handle->bus_config;
+    const uint32_t high = address & ~config->straight_mask;
+    if (high != remap_high_key) {
+        remap_high_key = high;
+        remap_high_value = remap_high_bits(config, high);
+    }
+    uint32_t reorg_address = (address & config->straight_mask) | remap_high_value;
     if (read_write) {
         reorg_address |= config->rw_high_mask;
     }
-    reorg_address |= config->vpp_high_mask;
     // Read the register cache directly: dt_set_address() gets here without
     // configure_memory(), so the handle's control-register getter is NULL.
     if (read_write == READ_FLAG && config->read_high_mask) {
@@ -447,13 +478,12 @@ uint32_t mem_util_remap_address_bus(const firestarter_handle_t* handle, uint32_t
             reorg_address |= config->read_high_mask;
         }
     }
-
-    reorg_address |= config->static_high_mask;
     return reorg_address;
 }
 
-/* Derive the per-command bus masks the per-byte remap applies. Set once per
- * command, so the remap does no variable shifts.
+/* Derive the per-command bus masks the per-byte remap and the address write
+ * apply, and reset the remap's cached high bits. Set once per command, so the
+ * per-byte path does no variable shifts and no hardware-revision lookup.
  *
  * P1-VPP parts need that pin at VCC level during reads, so a read drives the
  * VPP line high. On Rev 2.x line 21 is also the pin-1 VPP switch, so the high
@@ -469,6 +499,12 @@ void mem_util_set_read_high_mask(firestarter_handle_t* handle) {
     config->read_high_needs_reg_off = p1_vpp && vpp_line_switches_vpp(handle);
     config->vpp_high_mask = line != 0xFF && !p1_vpp ? (uint32_t)1 << line : 0;
     config->rw_high_mask = config->rw_line != 0xFF ? (uint32_t)1 << config->rw_line : 0;
+    // A frame with no address lines passes the low 16 bits straight through.
+    config->straight_mask = config->address_lines[0] == 0xFF ? 0xFFFFUL
+                                                             : (1UL << config->matching_lines) - 1;
+    config->ctrl_keep_mask = mem_util_ctrl_keep_mask(handle);
+    remap_high_key = 0;
+    remap_high_value = remap_high_bits(config, 0);
 }
 
 /* Wait until VPE has fallen from the last regulator-on level to the idle level,
