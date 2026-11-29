@@ -60,6 +60,9 @@ extern "C" {
 #include "py32f071_hal_dma.h"
 #include "py32f071_hal_adc.h"
 #include "py32f071_hal_tim.h"
+#ifdef HAL_DAC_MODULE_ENABLED
+#include "py32f071_hal_dac.h"
+#endif
 
 #ifndef USE_FULL_ASSERT
 #define assert_param(expression) ((void)0U)

@@ -11,6 +11,7 @@
 
 #include <Arduino.h>
 
+#include "boards/py32f071_rurp_shield.h"
 #include "py32f071_vpp_dac.h"
 #include "rurp_pinout.h"
 #include "rurp_shield.h"
