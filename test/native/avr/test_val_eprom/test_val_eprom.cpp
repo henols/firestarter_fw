@@ -195,6 +195,14 @@ void test_remap_follows_the_line_map_with_a_static_high_line(void) {
     assert_remap_follows_line_map(lines, sizeof(lines), 1UL << 13, addresses, 5);
 }
 
+void test_remap_keeps_a_static_high_line_high_where_an_address_line_lands_on_it(void) {
+    // A13 moved to bus line 14, and line 14 is also static high: the static
+    // line wins, whatever A13 is.
+    const uint8_t lines[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14};
+    const uint32_t addresses[] = {0x0000, 0x2000, 0x1FFF, 0x0000};
+    assert_remap_follows_line_map(lines, sizeof(lines), 1UL << 14, addresses, 4);
+}
+
 void test_remap_passes_16_bits_through_without_address_lines(void) {
     firestarter_handle_t h = {};
     h.pins = 28;
@@ -806,6 +814,7 @@ int main(int argc, char** argv) {
     RUN_TEST(test_remap_follows_the_line_map_where_a17_moves_to_line_20);
     RUN_TEST(test_remap_follows_the_line_map_with_no_straight_line);
     RUN_TEST(test_remap_follows_the_line_map_with_a_static_high_line);
+    RUN_TEST(test_remap_keeps_a_static_high_line_high_where_an_address_line_lands_on_it);
     RUN_TEST(test_remap_passes_16_bits_through_without_address_lines);
     RUN_TEST(test_remap_of_a_new_command_does_not_reuse_the_last_commands_lines);
 

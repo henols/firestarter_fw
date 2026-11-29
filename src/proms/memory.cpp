@@ -435,7 +435,7 @@ static uint32_t remap_high_value;
 // noinline: inlined, its loop makes the per-byte hit path save and restore
 // most registers on every call.
 static __attribute__((noinline)) uint32_t remap_high_bits(const bus_config_t* config, uint32_t high) {
-    uint32_t reorg_address = (config->address_mask & high) | config->vpp_high_mask | config->static_high_mask;
+    uint32_t reorg_address = config->address_mask & high;
     if (config->address_lines[0] != 0xFF) {
         // AVR has no barrel shifter, so the source bit moves one place per line
         // instead of being shifted into place from bit 0 each time.
@@ -449,7 +449,9 @@ static __attribute__((noinline)) uint32_t remap_high_bits(const bus_config_t* co
             }
         }
     }
-    return reorg_address;
+    // After the loop, as before the cache: a VPP or static-high line that is
+    // also an address line stays high.
+    return reorg_address | config->vpp_high_mask | config->static_high_mask;
 }
 
 uint32_t mem_util_remap_address_bus(const firestarter_handle_t* handle, uint32_t address, uint8_t read_write) {
