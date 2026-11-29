@@ -16,7 +16,7 @@ FAKE_ARDUINO = r"""#pragma once
 #include <stddef.h>
 typedef int HAL_StatusTypeDef;
 #define HAL_OK 0
-typedef struct { int dummy; } DAC_TypeDef;
+typedef struct { uint32_t DHR12R1; } DAC_TypeDef;
 typedef struct { DAC_TypeDef *Instance; } DAC_HandleTypeDef;
 typedef struct { uint32_t DAC_Trigger; uint32_t DAC_OutputBuffer; } DAC_ChannelConfTypeDef;
 typedef struct { uint32_t Pin, Mode, Pull, Speed; } GPIO_InitTypeDef;
@@ -31,8 +31,8 @@ extern GPIO_TypeDef GPIOA_obj;
 #define DAC_TRIGGER_NONE 0
 #define DAC_OUTPUTBUFFER_ENABLE 0
 extern DAC_TypeDef DAC_obj;
-#define DAC (&DAC_obj)
-#define __HAL_RCC_DAC_CLK_ENABLE() ((void)0)
+#define DAC1 (&DAC_obj)
+#define __HAL_RCC_DAC1_CLK_ENABLE() ((void)0)
 #define RURP_PY32F071_VPP_DAC_PORT GPIOA
 #define RURP_PY32F071_VPP_DAC_PIN GPIO_PIN_4
 void HAL_GPIO_Init(GPIO_TypeDef *, GPIO_InitTypeDef *);
@@ -40,7 +40,6 @@ HAL_StatusTypeDef HAL_DAC_Init(DAC_HandleTypeDef *);
 HAL_StatusTypeDef HAL_DAC_ConfigChannel(DAC_HandleTypeDef *, DAC_ChannelConfTypeDef *, uint32_t);
 HAL_StatusTypeDef HAL_DAC_SetValue(DAC_HandleTypeDef *, uint32_t, uint32_t, uint32_t);
 HAL_StatusTypeDef HAL_DAC_Start(DAC_HandleTypeDef *, uint32_t);
-uint32_t HAL_DAC_GetValue(DAC_HandleTypeDef *, uint32_t);
 unsigned long millis();
 void delay(unsigned long ms);
 """
@@ -63,10 +62,10 @@ HAL_StatusTypeDef HAL_DAC_ConfigChannel(DAC_HandleTypeDef *, DAC_ChannelConfType
 HAL_StatusTypeDef HAL_DAC_SetValue(DAC_HandleTypeDef *, uint32_t, uint32_t, uint32_t v) {
     if (!started && v != 4095) order_ok = 0;  // preload must be the safe code
     dhr = v;
+    DAC_obj.DHR12R1 = v;
     return 0;
 }
 HAL_StatusTypeDef HAL_DAC_Start(DAC_HandleTypeDef *, uint32_t) { started = 1; return fail_start; }
-uint32_t HAL_DAC_GetValue(DAC_HandleTypeDef *, uint32_t) { return dhr; }
 unsigned long millis() { return now_ms_v; }
 void delay(unsigned long ms) { now_ms_v += ms; }
 
@@ -101,6 +100,8 @@ int main(int, char **argv) {
 
 def run(tmp_path, scenario):
     (tmp_path / "Arduino.h").write_text(FAKE_ARDUINO)
+    (tmp_path / "boards").mkdir()
+    (tmp_path / "boards" / "py32f071_rurp_shield.h").write_text("#pragma once\n")
     (tmp_path / "d.cpp").write_text(DRIVER)
     exe = tmp_path / "d"
     res = run_compiler(

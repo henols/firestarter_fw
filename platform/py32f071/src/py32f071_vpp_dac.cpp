@@ -78,7 +78,7 @@ extern "C" int py32_vpp_dac_init(void)
 {
     dac_ready = false;
 
-    __HAL_RCC_DAC_CLK_ENABLE();
+    __HAL_RCC_DAC1_CLK_ENABLE();
 
     GPIO_InitTypeDef analog = {};
     analog.Pin = RURP_PY32F071_VPP_DAC_PIN;
@@ -86,7 +86,7 @@ extern "C" int py32_vpp_dac_init(void)
     analog.Pull = GPIO_NOPULL;
     HAL_GPIO_Init(RURP_PY32F071_VPP_DAC_PORT, &analog);
 
-    dac_handle.Instance = DAC;
+    dac_handle.Instance = DAC1;
     if (HAL_DAC_Init(&dac_handle) != HAL_OK) return 1;
 
     DAC_ChannelConfTypeDef channel = {};
@@ -106,7 +106,8 @@ extern "C" int py32_vpp_dac_write(uint16_t code)
 {
     if (!dac_ready || code > 4095U) return 1;
     if (HAL_DAC_SetValue(&dac_handle, DAC_CHANNEL_1, DAC_ALIGN_12B_R, code) != HAL_OK) return 1;
-    return HAL_DAC_GetValue(&dac_handle, DAC_CHANNEL_1) == code ? 0 : 1;
+    /* Read the holding register, not DOR1: DOR1 only follows after the transfer. */
+    return (dac_handle.Instance->DHR12R1 & 0xFFFU) == code ? 0 : 1;
 }
 
 extern "C" rurp_vpp_control_mode_t rurp_vpp_control_mode(void)
