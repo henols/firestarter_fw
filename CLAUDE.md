@@ -3,17 +3,6 @@
 This repository holds the Arduino C++ firmware for the Firestarter EPROM programmer. PlatformIO
 builds it.
 
-## Build Commands
-
-```bash
-pio run -e uno                              # build for Arduino Uno
-pio run -e leonardo                         # build for Arduino Leonardo
-pio run -t upload -e uno                    # flash the Uno
-pio test -e native                          # run the host-side Unity suites, no hardware
-pio test -e native -f "*test_dispatch*"     # run only the configure_memory dispatch suite
-pytest tests/ -v                            # run the Python test tree
-```
-
 ## What CI runs
 
 Three workflows exist. Read the trigger before you decide that CI tested a commit.
