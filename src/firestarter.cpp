@@ -265,11 +265,14 @@ void loop() {
         // operation layer refuses a protocol that installs no main callback.
         // The RAM test runs in bounded batches: its main callback keeps the
         // operation in progress until the last March element ends, so it is
-        // called again on each loop() iteration.
+        // called again on each loop() iteration. Without RAM_TEST the command
+        // falls to the default case, MSG_ERR_UNKNOWN_CMD.
         case CMD_SDP_UNLOCK:
         case CMD_SDP_LOCK:
         case CMD_LOCK_STATUS:
+#if RAM_TEST
         case CMD_RAM_TEST:
+#endif
             finished = op_execute_simple_operation(&handle);
             break;
         case CMD_READ_VPP:

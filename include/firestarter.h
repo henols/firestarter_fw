@@ -30,6 +30,14 @@
 #define DEV_TOOLS 0
 #endif
 
+// The March C- RAM test (CMD_RAM_TEST, march.cpp). It is on by default, so
+// every stable and pre-release image has it. -D RAM_TEST=0 drops it (about
+// 720 B of flash on AVR); the firmware then refuses CMD_RAM_TEST with
+// MSG_ERR_UNKNOWN_CMD. Value semantics, as DEV_TOOLS.
+#ifndef RAM_TEST
+#define RAM_TEST 1
+#endif
+
 /* CMD_FRAME_MAX: largest frame payload the transport accepts (bytes).
  * A binary command frame is at most CF_HEADER_SIZE + CF_MEMORY_SIZE (65 B).
  * Equals DATA_BUFFER_SIZE — the decoder's internal overflow cap.
@@ -95,7 +103,8 @@
 // CMD_RAM_TEST runs a March C- test on a volatile SRAM (march.cpp). It is a
 // memory command: the test reads and writes through the protocol handler's
 // get/set data pointers. Only configure_sram() installs its main callback, so
-// every other protocol is refused with MSG_ERR_NOT_SUPPORTED.
+// every other protocol is refused with MSG_ERR_NOT_SUPPORTED. The ordinal is
+// defined in every build; RAM_TEST decides if the firmware implements it.
 #define CMD_RAM_TEST 18
 
 // Access-control gate: this decides which commands may call configure_memory()
@@ -109,7 +118,9 @@
 //
 // Hard constraints:
 //  - No preprocessor conditional in this function's body. All eight named
-//    macros are unconditionally defined.
+//    macros are unconditionally defined. CMD_RAM_TEST is admitted only when
+//    RAM_TEST is non-zero, so a build without the test never configures the
+//    bus for it.
 //  - static inline, in this header. [env:native]'s build_src_filter compiles
 //    only src/proms/, rurp_serial_utils.cpp and command_decoder.c, so a
 //    definition elsewhere would not link into the native test binary.
@@ -124,8 +135,9 @@ static inline bool is_memory_cmd(uint8_t cmd) {
         case CMD_SDP_UNLOCK:
         case CMD_SDP_LOCK:
         case CMD_LOCK_STATUS:
-        case CMD_RAM_TEST:
             return true;
+        case CMD_RAM_TEST:
+            return RAM_TEST != 0;
         default:
             return false;
     }

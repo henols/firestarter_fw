@@ -73,6 +73,7 @@ jobs:
       # The same needle check that release.yml runs on each image: the
       # firestarter_dev_tools_image symbol exists only in an image built with
       # DEV_TOOLS=1 (src/dev_tools.cpp).
+      # march_execute is the RAM test's main callback (src/proms/march.cpp).
       - name: Build the stable configuration (no dev tools)
         run: |
           set -euo pipefail
@@ -80,6 +81,23 @@ jobs:
           for ENV in uno uno328pb leonardo; do
             if strings .pio/build/"$ENV"/firestarter_*.elf | grep -Fq -- 'firestarter_dev_tools_image'; then
               echo "::error::$ENV stable image implements the dev commands"
+              exit 1
+            fi
+            if ! strings .pio/build/"$ENV"/firestarter_*.elf | grep -Fxq -- 'march_execute'; then
+              echo "::error::$ENV stable image does not implement the RAM test"
+              exit 1
+            fi
+          done
+
+      - name: Build without the RAM test (RAM_TEST=0)
+        env:
+          PLATFORMIO_BUILD_FLAGS: -D RAM_TEST=0
+        run: |
+          set -euo pipefail
+          pio run
+          for ENV in uno uno328pb leonardo; do
+            if strings .pio/build/"$ENV"/firestarter_*.elf | grep -Fxq -- 'march_execute'; then
+              echo "::error::$ENV image built with RAM_TEST=0 implements the RAM test"
               exit 1
             fi
           done

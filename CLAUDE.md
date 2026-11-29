@@ -38,9 +38,9 @@ tag into `include/version.h` before it builds, because the CMake build of py32f0
 `documents/`, `images/`, `.vscode/` or `.editorconfig/`. It runs these steps in this order:
 
 1. `pio test -e native`.
-2. `pio test -e native_nodevtools`.
+2. `pio test -e native_nodevtools` (no dev tools and no RAM test).
 3. `pytest tests/ -v` (host compile-and-run regression tests).
-4. `pio run`, without and then with `-D DEV_TOOLS=1`.
+4. `pio run` three times: plain, with `-D DEV_TOOLS=1`, and with `-D RAM_TEST=0`.
 
 `release.yml` runs the same tests, then builds the configuration that the tag asks for.
 
@@ -72,6 +72,14 @@ unknown-command error. It still reports the version that `version_from_git.py` d
 CI checks both directions. `build.yml` builds both configurations and fails if either image has
 the wrong dev-command set. `release.yml` checks the same for the images it publishes, and checks
 that each image carries the tag as its version string.
+
+### The RAM test build flag
+
+`RAM_TEST` (default `1`, value semantics like `DEV_TOOLS`) compiles in `CMD_RAM_TEST` (`18`), the
+March C- test in `src/proms/march.cpp`. Every stable and pre-release image has it. `-D RAM_TEST=0`
+drops it and saves about 720 B of flash on AVR. That build does not admit command 18 in
+`is_memory_cmd()` and answers it with `MSG_ERR_UNKNOWN_CMD`. `build.yml` checks for the
+`march_execute` symbol in both directions.
 
 ## Architecture
 
@@ -472,6 +480,7 @@ They need no AVR board.
 
 `[native_base]` in `platformio.ini` holds the shared settings. `[env:native]` and
 `[env:native_nodevtools]` both use `extends = native_base`. `[env:native]` adds `-D DEV_TOOLS=1`.
+`[env:native_nodevtools]` adds `-D RAM_TEST=0`.
 
 The handlers still call `rurp_*` hardware functions and use `LOG_*_MSG` PROGMEM strings. Each suite
 has a `host_stubs.cpp` with no-op versions of these symbols. Shared stub code and shared test data
@@ -491,4 +500,4 @@ the pointers that the expected `configure_<family>()` sets (`_shared/dispatch_ex
 
 Both lists are in `[native_base]`, so one entry in each list adds the suite to `[env:native]`.
 `[env:native_nodevtools]` has its own `test_filter` with only the suites whose behaviour depends on
-`DEV_TOOLS`. Add a suite there too only if it does.
+`DEV_TOOLS` or `RAM_TEST`. Add a suite there too only if it does.
