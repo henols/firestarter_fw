@@ -121,6 +121,106 @@ void test_p1_vpp_remap_only_drives_logic_outputs_high_during_safe_reads(void) {
     assert_p1_read_bit(32, VPP_P1_32_DIP, WRITE_FLAG, false);
 }
 
+/* ─── The remap against a plain line map ─────────────────────────────────────
+ * The remap caches the bus bits of the address bits above the straight-through
+ * lines. These cases compare it with the line map itself, address by address,
+ * across the points where the cached bits change, and across a new command. */
+
+/* Set the address lines as the command decoder does: address_mask and the
+ * count of leading straight-through lines. */
+static void set_address_lines(firestarter_handle_t* h, const uint8_t* lines, uint8_t count) {
+    bus_config_t* bus = &h->bus_config;
+    memset(bus->address_lines, 0xFF, sizeof(bus->address_lines));
+    bus->address_mask = 0;
+    bus->matching_lines = 0;
+    for (uint8_t n = 0; n < count; n++) {
+        bus->address_lines[n] = lines[n];
+        bus->address_mask |= 1UL << lines[n];
+        if (bus->matching_lines == n && lines[n] == n) {
+            bus->matching_lines = n + 1;
+        }
+    }
+    bus->rw_line = 0xFF;
+    bus->vpp_line = 0xFF;
+}
+
+/* Address bit n drives bus line lines[n]; static-high lines are always high. */
+static uint32_t line_map(const uint8_t* lines, uint8_t count, uint32_t address, uint32_t static_high) {
+    uint32_t bus = static_high;
+    for (uint8_t n = 0; n < count; n++) {
+        if (address & (1UL << n)) {
+            bus |= 1UL << lines[n];
+        }
+    }
+    return bus;
+}
+
+static void assert_remap_follows_line_map(const uint8_t* lines, uint8_t count, uint32_t static_high,
+                                          const uint32_t* addresses, int n_addresses) {
+    firestarter_handle_t h = {};
+    h.pins = 32;
+    set_address_lines(&h, lines, count);
+    h.bus_config.static_high_mask = static_high;
+    mem_util_set_read_high_mask(&h);
+    for (int i = 0; i < n_addresses; i++) {
+        char msg[48];
+        snprintf(msg, sizeof(msg), "address 0x%06lx", (unsigned long)addresses[i]);
+        TEST_ASSERT_EQUAL_HEX32_MESSAGE(line_map(lines, count, addresses[i], static_high),
+                                        mem_util_remap_address_bus(&h, addresses[i], WRITE_FLAG), msg);
+    }
+}
+
+// Visits each address range twice, so a cached entry is both made and reused.
+static const uint32_t REMAP_SWEEP[] = {
+    0x00000, 0x00001, 0x1FFFF, 0x20000, 0x20001, 0x3FFFF, 0x00005, 0x20003, 0x3FFFE, 0x00000,
+};
+#define REMAP_SWEEP_N (int)(sizeof(REMAP_SWEEP) / sizeof(REMAP_SWEEP[0]))
+
+void test_remap_follows_the_line_map_where_a17_moves_to_line_20(void) {
+    // W27C020: A0-A16 straight through, A17 on bus line 20.
+    const uint8_t lines[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20};
+    assert_remap_follows_line_map(lines, sizeof(lines), 0, REMAP_SWEEP, REMAP_SWEEP_N);
+}
+
+void test_remap_follows_the_line_map_with_no_straight_line(void) {
+    // A0 and A1 swapped: no line is straight through, so every bit is remapped.
+    const uint8_t lines[] = {1, 0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17};
+    assert_remap_follows_line_map(lines, sizeof(lines), 0, REMAP_SWEEP, REMAP_SWEEP_N);
+}
+
+void test_remap_follows_the_line_map_with_a_static_high_line(void) {
+    // FM1608: A0-A12 straight through, line 13 held high.
+    const uint8_t lines[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
+    const uint32_t addresses[] = {0x0000, 0x0001, 0x1FFF, 0x0FFF, 0x0000};
+    assert_remap_follows_line_map(lines, sizeof(lines), 1UL << 13, addresses, 5);
+}
+
+void test_remap_passes_16_bits_through_without_address_lines(void) {
+    firestarter_handle_t h = {};
+    h.pins = 28;
+    set_address_lines(&h, NULL, 0);
+    h.bus_config.address_mask = 0xFFFF;  // the decoder's value for a frame with no lines
+    mem_util_set_read_high_mask(&h);
+    TEST_ASSERT_EQUAL_HEX32(0x1234, mem_util_remap_address_bus(&h, 0x1234, WRITE_FLAG));
+    TEST_ASSERT_EQUAL_HEX32(0xFFFF, mem_util_remap_address_bus(&h, 0x3FFFF, WRITE_FLAG));
+}
+
+void test_remap_of_a_new_command_does_not_reuse_the_last_commands_lines(void) {
+    // The same address under two line maps that differ only in where A17
+    // goes: the second command must not get the first command's bus bits.
+    const uint8_t to_line_20[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20};
+    const uint8_t to_line_19[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 19};
+    firestarter_handle_t h = {};
+    h.pins = 32;
+    set_address_lines(&h, to_line_20, sizeof(to_line_20));
+    mem_util_set_read_high_mask(&h);
+    TEST_ASSERT_EQUAL_HEX32(1UL << 20, mem_util_remap_address_bus(&h, 0x20000, WRITE_FLAG));
+
+    set_address_lines(&h, to_line_19, sizeof(to_line_19));
+    mem_util_set_read_high_mask(&h);
+    TEST_ASSERT_EQUAL_HEX32(1UL << 19, mem_util_remap_address_bus(&h, 0x20000, WRITE_FLAG));
+}
+
 /* ─── Helper: scan recording for CONTROL_REGISTER writes with VPP bit set ─── */
 static bool recording_has_vpp_enable(uint8_t vpp_bit) {
     for (int i = 0; i < bus_recording_count(); i++) {
@@ -703,6 +803,11 @@ int main(int argc, char** argv) {
     UNITY_BEGIN();
 
     RUN_TEST(test_p1_vpp_remap_only_drives_logic_outputs_high_during_safe_reads);
+    RUN_TEST(test_remap_follows_the_line_map_where_a17_moves_to_line_20);
+    RUN_TEST(test_remap_follows_the_line_map_with_no_straight_line);
+    RUN_TEST(test_remap_follows_the_line_map_with_a_static_high_line);
+    RUN_TEST(test_remap_passes_16_bits_through_without_address_lines);
+    RUN_TEST(test_remap_of_a_new_command_does_not_reuse_the_last_commands_lines);
 
     /* POSITIVE: write + init path enables VPP regulator, one test per protocol */
     RUN_TEST(test_eprom_0x07_write_enables_vpp_regulator);

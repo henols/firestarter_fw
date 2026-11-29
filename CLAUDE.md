@@ -241,8 +241,9 @@ less than `energy_cap_us + w`. The largest possible total is 99998µs, from two 
 - On Rev 0 and Rev 1 the firmware clears the bit after the first `set_address()`. The two logical
   bits share one physical line on that hardware.
 
-The preserve mask in `mem_util_calculate_top_address_register` in `memory.cpp` uses the hardware
-revision only, inside `#ifdef HARDWARE_REVISION`. `eprom.cpp` has no `handle->pins >= 32` clear.
+The preserve mask (`mem_util_ctrl_keep_mask` in `memory.cpp`, derived once per command into
+`bus_config.ctrl_keep_mask`) uses the hardware revision only, inside `#ifdef HARDWARE_REVISION`.
+`eprom.cpp` has no `handle->pins >= 32` clear.
 
 The firmware turns on the pin-1 VPP switch (the Q8 collector). Jumpers, not the firmware, connect
 that switch to the socket:
