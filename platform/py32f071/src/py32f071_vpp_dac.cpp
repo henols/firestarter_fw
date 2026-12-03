@@ -9,11 +9,10 @@
  * Uno with the one-resistor DAC modification. It replaces src/rurp_vpp.cpp
  * and drives the HAL-independent core in src/rurp_vpp_regulator.c. */
 
-#include <Arduino.h>
-
 #include "boards/py32f071_rurp_shield.h"
 #include "py32f071_vpp_dac.h"
 #include "rurp_pinout.h"
+#include "rurp_platform.h"
 #include "rurp_shield.h"
 #include "rurp_vpp.h"
 #include "rurp_vpp_regulator.h"
@@ -61,12 +60,12 @@ void ops_boost(void *, int on)
 
 uint32_t ops_now(void *)
 {
-    return millis();
+    return RURP_MILLIS();
 }
 
 void ops_delay(void *, uint16_t ms)
 {
-    delay(ms);
+    RURP_DELAY_MS(ms);
 }
 
 const rurp_vpp_regulator_ops_t regulator_ops = {
