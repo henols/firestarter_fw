@@ -36,6 +36,11 @@
 #define RURP_PY32F071_REV_ADC_PORT GPIOA
 #define RURP_PY32F071_REV_ADC_PIN GPIO_PIN_3
 #define RURP_PY32F071_REV_ADC_CHANNEL ADC_CHANNEL_3
+/* VPP DAC: PA4 / DAC channel 1 feeds the MIC2288 FB node through the added
+ * 18 kOhm resistor. Lower code = higher rail. Only used by a build that sets
+ * RURP_MICROPETAL_VPP_DAC=ON. */
+#define RURP_PY32F071_VPP_DAC_PORT GPIOA
+#define RURP_PY32F071_VPP_DAC_PIN GPIO_PIN_4
 #define RURP_PY32F071_CE_PORT GPIOB
 #define RURP_PY32F071_CE_PIN GPIO_PIN_13
 #define RURP_PY32F071_HAS_USER_BUTTON 1

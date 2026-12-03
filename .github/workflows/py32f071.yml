@@ -112,6 +112,18 @@ jobs:
           # Reuse the SDK clone of the default build above.
           deps-dir: build/micropetal_uno/_deps
 
+      # Compile-only check of the opt-in DAC VPP driver against the real
+      # PY32 HAL. Never uploaded or released.
+      - name: Build with the DAC-controlled VPP driver
+        if: matrix.board == 'micropetal_uno'
+        uses: ./.github/actions/build-py32f071
+        with:
+          board: micropetal_uno
+          experimental_micropetal: ON
+          vpp_dac: ON
+          build_dir: build/micropetal_uno_vpp_dac
+          deps-dir: build/micropetal_uno/_deps
+
       # The full build sets ROM touch and full operation in the compile
       # database, so the ROM-touch and full-mode test cases run here.
       - name: Test ARM behavior with the full MicroPetal build
@@ -136,3 +148,5 @@ jobs:
             build/${{ matrix.board }}/build.ninja
             build/micropetal_uno_full/CMakeCache.txt
             build/micropetal_uno_full/build.ninja
+            build/micropetal_uno_vpp_dac/CMakeCache.txt
+            build/micropetal_uno_vpp_dac/build.ninja

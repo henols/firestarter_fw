@@ -42,6 +42,19 @@ if(RURP_MICROPETAL_ROM_TOUCH AND NOT RURP_BOARD STREQUAL "micropetal_uno")
 endif()
 option(RURP_MICROPETAL_FULL "Enable all implemented MicroPetal socket operations (experimental)" OFF)
 option(RURP_DEV_TOOLS "Include development diagnostics" OFF)
+# Closed-loop VPP regulation through a DAC on PA4. Needs the one-resistor shield
+# modification (issue #194). Off by default: no released image enables it.
+option(RURP_MICROPETAL_VPP_DAC "Experimental DAC-controlled VPP on a modified MicroPetal shield" OFF)
+if(RURP_MICROPETAL_VPP_DAC)
+    if(NOT RURP_BOARD STREQUAL "micropetal_uno" OR NOT RURP_MICROPETAL_FULL)
+        message(FATAL_ERROR
+            "RURP_MICROPETAL_VPP_DAC=ON requires RURP_BOARD=micropetal_uno "
+            "and RURP_MICROPETAL_FULL=ON")
+    endif()
+    set(RURP_VPP_DAC_VALUE 1)
+else()
+    set(RURP_VPP_DAC_VALUE 0)
+endif()
 # Optional version for an untagged local build: -DRURP_BUILD_VERSION=<text>.
 # -D writes the cache. Copy the value, then remove the cache entry, so that
 # a later configure of this build directory does not use an old value.
@@ -87,7 +100,6 @@ set(FIRESTARTER_COMMON_SOURCES
     "${REPOSITORY_ROOT}/src/operation_utils.cpp"
     "${REPOSITORY_ROOT}/src/command_decoder.c"
     "${REPOSITORY_ROOT}/src/boards/rurp_serial_utils.cpp"
-    "${REPOSITORY_ROOT}/src/rurp_vpp.cpp"
     "${REPOSITORY_ROOT}/src/rurp_vpp_regulator.c"
     "${REPOSITORY_ROOT}/src/rurp_config_utils.cpp"
     "${REPOSITORY_ROOT}/src/rurp_config_migrate.cpp"
@@ -104,6 +116,13 @@ set(FIRESTARTER_COMMON_SOURCES
     "${REPOSITORY_ROOT}/src/proms/march.cpp"
     "${REPOSITORY_ROOT}/src/proms/not_implemented.cpp"
 )
+
+# Exactly one implementation of the VPP seam is linked.
+if(RURP_MICROPETAL_VPP_DAC)
+    list(APPEND FIRESTARTER_COMMON_SOURCES "${CMAKE_CURRENT_LIST_DIR}/src/py32f071_vpp_dac.cpp")
+else()
+    list(APPEND FIRESTARTER_COMMON_SOURCES "${REPOSITORY_ROOT}/src/rurp_vpp.cpp")
+endif()
 
 if(RURP_DEV_TOOLS)
     list(APPEND FIRESTARTER_COMMON_SOURCES "${REPOSITORY_ROOT}/src/dev_tools.cpp")
@@ -134,6 +153,7 @@ set(PY32_SDK_SOURCES
     "${PY32_SDK_ROOT}/Drivers/PY32F071_HAL_Driver/Src/py32f071_hal_adc_ex.c"
     "${PY32_SDK_ROOT}/Drivers/PY32F071_HAL_Driver/Src/py32f071_hal_tim.c"
     "${PY32_SDK_ROOT}/Drivers/PY32F071_HAL_Driver/Src/py32f071_hal_flash.c"
+    $<$<BOOL:${RURP_MICROPETAL_VPP_DAC}>:${PY32_SDK_ROOT}/Drivers/PY32F071_HAL_Driver/Src/py32f071_hal_dac.c>
     "${PY32_SDK_ROOT}/Middlewares/Third_Party/CherryUSB/core/usbd_core.c"
     "${PY32_SDK_ROOT}/Middlewares/Third_Party/CherryUSB/class/cdc/usbd_cdc.c"
     "${PY32_SDK_ROOT}/Middlewares/Third_Party/CherryUSB/port/usb_dc_py32.c"
@@ -163,8 +183,8 @@ target_include_directories(
 
 # Development diagnostics are opt-in through RURP_DEV_TOOLS below.
 # The pin-map guard requires an explicitly configured board to avoid silently
-# compiling provisional GPIO mappings. No PY32 PCB exists to validate the DAC,
-# so keep the VPP DAC capability disabled until real hardware is available.
+# compiling provisional GPIO mappings. The VPP DAC capability is
+# off unless RURP_MICROPETAL_VPP_DAC=ON (bench builds on a modified shield).
 target_compile_definitions(
     ${TARGET_NAME}
     PRIVATE
@@ -180,7 +200,7 @@ target_compile_definitions(
         # Shared handlers do not include the board header. Apply the refusal
         # to every translation unit, not only the hardware backend.
         RURP_PINMAP_PROVISIONAL=${RURP_PROVISIONAL_${RURP_BOARD}}
-        RURP_HAS_VPP_DAC=0
+        RURP_HAS_VPP_DAC=${RURP_VPP_DAC_VALUE}
         # USB CDC starts a new host session on each port open (rurp_shield.h).
         RURP_HAS_HOST_SESSIONS=1
 )

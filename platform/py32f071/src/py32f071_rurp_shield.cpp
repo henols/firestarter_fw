@@ -5,6 +5,9 @@
 #include "rurp_serial_utils.h"
 #include "rurp_shield.h"
 #include "rurp_voltage_math.h"
+#if RURP_HAS_VPP_DAC
+#include "py32f071_vpp_dac.h"
+#endif
 
 #if !defined(RURP_PLATFORM_PY32F071)
 #error "py32f071_rurp_shield.cpp compiled for the wrong platform"
@@ -228,6 +231,10 @@ extern "C" void rurp_board_setup(void)
 #endif
 
     configure_adc();
+#if RURP_HAS_VPP_DAC
+    /* Failure leaves the regulator unusable; the seam then refuses. */
+    (void)py32_vpp_dac_init();
+#endif
 
     rurp_chip_disable();
     rurp_chip_input();
@@ -338,6 +345,25 @@ extern "C" uint16_t rurp_read_divider_adc(void)
     uint16_t value;
     return read_adc_average(RURP_PY32F071_VPP_ADC_CHANNEL, 16U, &value) ? value : 0U;
 }
+
+#if RURP_HAS_VPP_DAC
+/* Checked rail read for the regulator. Unlike rurp_read_voltage_mv(), an ADC
+ * failure or a zero reference is an error, never a valid low rail. */
+extern "C" int py32_read_vpp_mv_checked(uint16_t *out_mv)
+{
+    uint16_t reference;
+    uint16_t divider;
+    if (!read_adc_average(ADC_CHANNEL_VREFINT, 16U, &reference) || reference == 0U) return 1;
+    if (!read_adc_average(RURP_PY32F071_VPP_ADC_CHANNEL, 16U, &divider)) return 1;
+    const rurp_configuration_t *const configuration = rurp_get_config();
+    *out_mv = rurp_scale_voltage_mv(
+        divider, reference,
+        static_cast<uint32_t>(configuration->r1),
+        static_cast<uint32_t>(configuration->r2),
+        RURP_FIXED_REFERENCE_MV);
+    return 0;
+}
+#endif
 
 extern "C" uint16_t rurp_read_voltage_mv(void)
 {
