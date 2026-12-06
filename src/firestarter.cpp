@@ -18,6 +18,7 @@
 #include "operation_utils.h"
 #include "ready_chunk.h"
 #include "rurp_shield.h"
+#include "rurp_vpp.h"
 #include "rurp_config_migrate.h"
 #include "version.h"
 #include "timeout_utils.h"
@@ -196,6 +197,7 @@ void command_done(firestarter_handle_t* handle) {
     rurp_set_programmer_mode();
     rurp_chip_disable();
     rurp_write_to_register(CONTROL_REGISTER, 0x00);
+    rurp_disable_vpp_control();
     rurp_write_to_register(LEAST_SIGNIFICANT_BYTE, 0x00);
     rurp_write_to_register(MOST_SIGNIFICANT_BYTE, 0x00);
     handle->cmd = CMD_IDLE;

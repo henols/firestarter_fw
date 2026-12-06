@@ -19,6 +19,9 @@
  *   - HOST_STUBS_CUSTOM_HW_REVISION  — suite provides its own
  *                                      rurp_get_hardware_revision (e.g.,
  *                                      test_flash_intel_vpp mocks it).
+ *   - HOST_STUBS_CUSTOM_VPP_SEAM     — suite provides its own VPP seam
+ *                                      (rurp_vpp.h) to model a DAC board.
+ *                                      The default is the manual-pot seam.
  *   - HOST_STUBS_CUSTOM_READ_DATA_BUFFER — suite provides its own stateful
  *                                      rurp_read_data_buffer that models chip
  *                                      read-back.
@@ -232,6 +235,17 @@ extern "C" uint16_t rurp_read_vcc_mv() {
 extern "C" uint16_t rurp_read_voltage_mv() {
     return 0;
 }
+#endif
+
+#ifndef HOST_STUBS_CUSTOM_VPP_SEAM
+#include "rurp_vpp.h"
+extern "C" rurp_vpp_control_mode_t rurp_vpp_control_mode(void) {
+    return RURP_VPP_CONTROL_MANUAL;
+}
+extern "C" rurp_vpp_result_t rurp_set_vpp_target_mv(uint16_t, uint16_t, uint16_t) {
+    return RURP_VPP_MANUAL_ADJUSTMENT_REQUIRED;
+}
+extern "C" void rurp_disable_vpp_control(void) {}
 #endif
 
 extern "C" long rurp_get_bandgap_adc_reading() {

@@ -312,7 +312,7 @@ def test_write_and_read_transfer_loops(tmp_path: Path, defines: list[str]) -> No
     memory_obj = tmp_path / "memory.o"
     exe = tmp_path / "driver"
     compile_ok([host_cxx(), "-std=c++17", "-c", "-ffunction-sections", "-fdata-sections",
-                *defines, *includes, str(REPO_ROOT / "src/proms/memory.cpp"), "-o", str(memory_obj)],
+                *defines, "-DRURP_HAS_VPP_DAC=0", *includes, str(REPO_ROOT / "src/proms/memory.cpp"), "-o", str(memory_obj)],
                cwd=REPO_ROOT, allow_warnings=True)
     compile_ok([host_cxx(), "-std=c++17", *defines, *includes, str(driver),
                 str(REPO_ROOT / "src/eprom_operations.cpp"),

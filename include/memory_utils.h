@@ -76,6 +76,16 @@ bool mem_util_refuse_bad_calibration(firestarter_handle_t* handle);
  * error code. Shared by the EPROM, Intel flash and AT28C chip-ID paths. */
 void mem_util_check_vpp_window(firestarter_handle_t* handle, uint16_t vpp_mv);
 
+/* True when this board regulates VPP with a DAC (rurp_vpp.h). */
+bool mem_util_vpp_dac_active(void);
+
+/* Brings the VPP rail to target_mv before a high-voltage route is asserted.
+ * Manual board: does nothing and returns true. DAC board: runs the closed-loop
+ * regulation and returns true only on RURP_VPP_OK. On any failure it reports
+ * an error frame, sets RESPONSE_CODE_ERROR, leaves the rail off and returns
+ * false. FLAG_FORCE never overrides a failure. */
+bool mem_util_vpp_regulate(firestarter_handle_t* handle, uint16_t target_mv);
+
 /*
  * Warn, once per voltage-gated operation, when this board has never been
  * calibrated. Its readings then carry the full per-die bandgap spread, up to

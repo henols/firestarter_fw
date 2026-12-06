@@ -23,6 +23,7 @@
 #include "rurp_pinmap_guard.h"
 #include "rurp_shield.h"
 #include "rurp_voltage_math.h"
+#include "rurp_vpp.h"
 #include "rurp_pinout.h"
 #include "sram.h"
 
@@ -206,6 +207,43 @@ void mem_util_check_vpp_window(firestarter_handle_t* handle, uint16_t vpp_mv) {
         mem_util_report_voltage(handle, vpp_mv, handle->vpp_mv, MSG_WARN_VPP_LOW_MV,
                                 RESPONSE_CODE_WARNING);
     }
+}
+
+/* Bench defaults from issue #194: +/-100 mV, 500 ms for the whole regulation. */
+#define MEM_VPP_DAC_TOLERANCE_MV 100
+#define MEM_VPP_DAC_TIMEOUT_MS   500
+
+bool mem_util_vpp_dac_active(void) {
+    return rurp_vpp_control_mode() == RURP_VPP_CONTROL_DAC;
+}
+
+bool mem_util_vpp_regulate(firestarter_handle_t* handle, uint16_t target_mv) {
+    if (!mem_util_vpp_dac_active()) {
+        return true;
+    }
+    rurp_vpp_result_t result = rurp_set_vpp_target_mv(target_mv, MEM_VPP_DAC_TOLERANCE_MV, MEM_VPP_DAC_TIMEOUT_MS);
+    if (result == RURP_VPP_OK) {
+        return true;
+    }
+    // The regulator has already switched the boost off; the explicit call also
+    // parks the DAC at its safe code however the seam failed.
+    rurp_disable_vpp_control();
+    switch (result) {
+        case RURP_VPP_OUT_OF_RANGE:
+            LOG_ERROR_ID(MSG_ERR_OUT_OF_RANGE);
+            break;
+        case RURP_VPP_TIMEOUT:
+            LOG_ERROR_ID(MSG_ERR_TIMEOUT);
+            break;
+        case RURP_VPP_OVERVOLTAGE:
+            LOG_DATA_ID_U16_U16(MSG_ERR_VPP_HIGH_MV, rurp_read_voltage_mv(), target_mv);
+            break;
+        default:  // manual-required, ADC, DAC and abort failures
+            LOG_ERROR_ID(MSG_ERR_NOT_SUPPORTED);
+            break;
+    }
+    handle->response_code = RESPONSE_CODE_ERROR;
+    return false;
 }
 
 void mem_util_warn_if_uncalibrated(firestarter_handle_t* handle) {

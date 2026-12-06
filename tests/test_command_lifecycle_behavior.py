@@ -43,6 +43,7 @@ extern "C" uint32_t rurp_millis(void) { return (uint32_t)fake_ms; }
 #endif
 extern "C" void rurp_watchdog_start() { boot_order += "wdt;"; }
 extern "C" void rurp_watchdog_reset() { wdt_resets++; }
+extern "C" void rurp_disable_vpp_control(void) {}
 extern "C" void rurp_load_config() { boot_order += "config;"; }
 extern "C" void rurp_board_setup() { boot_order += "board;"; }
 extern "C" uint8_t rurp_get_physical_hardware_revision() { return 0; }
@@ -335,6 +336,7 @@ int main() {
                                      ["-DRURP_PLATFORM_PY32F071", "-DRURP_HAS_HOST_SESSIONS=1"]],
                          ids=["no-hw-revision", "hw-revision", "py32"])
 def test_command_lifecycle_and_safe_cleanup(tmp_path: Path, defines: list[str]) -> None:
+    defines = [*defines, "-DRURP_HAS_VPP_DAC=0"]
     (tmp_path / "Arduino.h").write_text(FAKE_ARDUINO_H)
     main = tmp_path / "driver.cpp"
     main.write_text(DRIVER)
