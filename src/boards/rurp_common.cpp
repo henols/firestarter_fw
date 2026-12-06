@@ -6,6 +6,7 @@
  */
 
 #include <Arduino.h>
+#include "rurp_serial_port.h"
 #include <avr/wdt.h>
 #include "rurp_shield.h"
 #include "rurp_pinout.h"
@@ -42,6 +43,16 @@ void rurp_watchdog_reset() {
     }
 #endif
     wdt_reset();
+}
+
+bool rurp_serial_port_host_gone(void) {
+#if defined(ARDUINO_AVR_LEONARDO)
+    // A pending 1200-baud bootloader request also drops DTR. fw --install
+    // ends that way, so it is not an operation to stop.
+    return !Serial.dtr() && Serial.baud() != 1200;
+#else
+    return false;
+#endif
 }
 
 /*

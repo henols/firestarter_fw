@@ -77,3 +77,7 @@ extern "C" void rurp_watchdog_start() {
 
 extern "C" void rurp_watchdog_reset() {
 }
+
+extern "C" bool rurp_serial_port_host_gone() {
+    return false;
+}

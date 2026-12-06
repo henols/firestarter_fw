@@ -8,6 +8,7 @@
 #include "eprom.h"
 
 #include "rurp_platform.h"
+#include "rurp_serial_port.h"
 
 #include "firestarter.h"
 #include "eprom_params.h"
@@ -388,6 +389,12 @@ static void eprom_internal_write_execute_body(firestarter_handle_t* handle) {
                 // A pass over a full group at a wide pulse runs far past the
                 // watchdog period.
                 rurp_watchdog_reset();
+                if (rurp_serial_port_host_gone()) {
+                    // The host closed the port. No frame: nobody reads it.
+                    // The single-exit wrapper turns all HV routes off.
+                    handle->response_code = RESPONSE_CODE_ERROR;
+                    return;
+                }
                 if (pending[i >> 3] & (uint8_t)(1u << (i & 7))) {
                     handle->firestarter_set_data(handle, handle->address + base + i,
                                                  (uint8_t)handle->data_buffer[base + i]);

@@ -244,6 +244,8 @@ extern "C" uint8_t rurp_user_button_pressed() {
 
 extern "C" void rurp_watchdog_start() {}
 extern "C" void rurp_watchdog_reset() {}
+bool test_host_gone = false;
+extern "C" bool rurp_serial_port_host_gone() { return test_host_gone; }
 
 /* Hardware revision / config — referenced by some proms; return safe defaults. */
 #if defined(HARDWARE_REVISION) && !defined(HOST_STUBS_CUSTOM_HW_REVISION_BLOCK)

@@ -325,6 +325,11 @@ extern "C" void rurp_watchdog_reset(void)
 {
 }
 
+extern "C" bool rurp_serial_port_host_gone(void)
+{
+    return false;
+}
+
 extern "C" long rurp_get_bandgap_adc_reading(void)
 {
     uint16_t value;
