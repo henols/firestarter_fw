@@ -42,6 +42,29 @@ void eprom_generic_init(firestarter_handle_t* handle);
 void configure_eprom(firestarter_handle_t* handle) {
     LOG_DEBUG_ID_SUB(DBG_CONFIGURING_EPROM);
 
+    // DAC regulation has no validated erase or chip-ID voltage unless the host
+    // supplies one (FLAG_OP_VOLTAGE: vpp_mv is that operation's voltage, issue
+    // #194). Refuse a standalone erase or chip-ID without it, and the automatic
+    // pre-erase of a write, before any handler or high-voltage bit exists.
+    // --force does not override this. A
+    // write that asks for a chip-ID check is refused unless --force, which
+    // skips the check (eprom_generic_init).
+    if (mem_util_vpp_dac_active()) {
+        bool needs_unvalidated_voltage =
+            ((handle->cmd == CMD_ERASE || handle->cmd == CMD_CHECK_CHIP_ID) && !is_flag_set(FLAG_OP_VOLTAGE)) ||
+            (handle->cmd == CMD_WRITE &&
+             ((is_flag_set(FLAG_CAN_ERASE) && !is_flag_set(FLAG_SKIP_ERASE)) ||
+              (handle->chip_id > 0 && !is_flag_set(FLAG_FORCE))));
+        if (needs_unvalidated_voltage) {
+            handle->firestarter_operation_init = NULL;
+            handle->firestarter_operation_main = NULL;
+            handle->firestarter_operation_end = NULL;
+            LOG_ERROR_ID(MSG_ERR_NOT_SUPPORTED);
+            handle->response_code = RESPONSE_CODE_ERROR;
+            return;
+        }
+    }
+
     // Only the commands that drive high voltage get an init. A read (and the
     // host's blank check, which is a read) never routes VPP to the socket, so
     // it must not fail on a rail it does not use.
@@ -194,6 +217,10 @@ static void eprom_internal_report_budget_failure(firestarter_handle_t* handle, u
  *      closed toward the drop path.
  */
 rurp_register_t eprom_hv_route_mask(firestarter_handle_t* handle) {
+    // DAC board: the drop resistor is never used, the regulated rail is.
+    if (mem_util_vpp_dac_active()) {
+        return CTRL_VPP_REGULATOR_ENABLE;
+    }
     if (is_flag_set(FLAG_VPE_AS_VPP)) {
         return CTRL_VPP_REGULATOR_ENABLE;
     }
@@ -223,6 +250,10 @@ static void eprom_internal_write_execute_body(firestarter_handle_t* handle) {
     }
     // Select the program-voltage route once per block using the protocol.
     if (handle->firestarter_get_control_register(handle, CTRL_VPP_REGULATOR_ENABLE) == 0) {
+        // DAC board: re-verify the target every time the route comes back up.
+        if (!mem_util_vpp_regulate(handle, handle->vpp_mv)) {
+            return;
+        }
         handle->firestarter_set_control_register(handle, eprom_hv_route_mask(handle), 1);
         RURP_DELAY_MS(500);  // settle stays amortised once per block
     }
@@ -466,6 +497,11 @@ void eprom_check_vpp(firestarter_handle_t* handle) {
     // present the verdict as if it meant something.
     mem_util_warn_if_uncalibrated(handle);
 
+    // DAC board: regulate to the target before any route is asserted.
+    if (!mem_util_vpp_regulate(handle, handle->vpp_mv)) {
+        return;
+    }
+
     // Route selection via eprom_hv_route_mask, as in the write body.
     handle->firestarter_set_control_register(handle, eprom_hv_route_mask(handle), 1);
 
@@ -502,7 +538,9 @@ void eprom_generic_init(firestarter_handle_t* handle) {
     if (handle->response_code == RESPONSE_CODE_ERROR) {
         return;
     }
-    if (handle->chip_id > 0) {
+    // The chip-ID read needs a voltage a DAC board does not regulate; configure_eprom
+    // let this write through only under --force, so the check is skipped.
+    if (handle->chip_id > 0 && !mem_util_vpp_dac_active()) {
         eprom_internal_check_chip_id(handle, is_flag_set(FLAG_FORCE) ? RESPONSE_CODE_WARNING : RESPONSE_CODE_ERROR);
     }
 }

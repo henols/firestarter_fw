@@ -55,6 +55,11 @@ static bool flash_intel_vpp_up(firestarter_handle_t* handle) {
         return false;
     }
     mem_util_warn_if_uncalibrated(handle);  // see eprom_check_vpp for why
+    // DAC board: regulate to the target first. Erase uses the same rail as
+    // programming on this family, so one target covers both.
+    if (!mem_util_vpp_regulate(handle, handle->vpp_mv)) {
+        return false;
+    }
     handle->firestarter_set_control_register(handle, CTRL_VPP_REGULATOR_ENABLE, 1);
     RURP_DELAY_MS(500);
     uint16_t vpp_mv = rurp_read_voltage_mv();
