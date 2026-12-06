@@ -20,6 +20,7 @@ extern "C" {
 #define HOST_STUBS_RECORD_BUS
 #define HOST_STUBS_CUSTOM_VOLTAGE_MV
 #define HOST_STUBS_CUSTOM_VPP_SEAM
+#define HOST_STUBS_CUSTOM_HW_REVISION
 
 #include "../_shared/host_stubs_common.inc"
 
@@ -48,3 +49,11 @@ extern "C" rurp_vpp_result_t rurp_set_vpp_target_mv(uint16_t target_mv, uint16_t
     return s_result;
 }
 extern "C" void rurp_disable_vpp_control(void) { s_disable_calls++; }
+
+#ifdef HARDWARE_REVISION
+static uint8_t s_mock_hw_rev = 1;
+extern "C" void set_mock_hw_rev(uint8_t r) { s_mock_hw_rev = r; }
+extern "C" uint8_t rurp_get_hardware_revision() { return s_mock_hw_rev; }
+#else
+extern "C" void set_mock_hw_rev(uint8_t) {}
+#endif

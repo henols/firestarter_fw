@@ -176,6 +176,14 @@ static inline bool is_memory_cmd(uint8_t cmd) {
 // programming algorithm needs it.
 #define FLAG_SKIP_FINAL_VERIFY 0x200
 
+// The host asserts that vpp_mv in this frame is the validated voltage for
+// THIS operation (an erase or a chip-ID read), not the programming voltage.
+// A DAC-regulated board (RURP_HAS_VPP_DAC) refuses a standalone erase or
+// chip-ID command without it; a manual board ignores the bit. A frame cannot
+// change voltage mid-command, so a write still refuses a pre-erase or chip-ID
+// check on a DAC board.
+#define FLAG_OP_VOLTAGE 0x400
+
 #define is_flag_set(flag) \
     ((handle->ctrl_flags & flag) == flag)
 
@@ -209,7 +217,7 @@ typedef struct firestarter_handle {
     uint32_t pulse_delay;
     uint32_t read_settling_us;   /* address-settling delay before /CE assert (µs; 0 = no settling delay) */
     uint32_t read_strobe_us;     /* /CE read-strobe pulse width (µs; 0 = use default 3µs) */
-    uint16_t ctrl_flags;         /* largest flag is 0x200 (FLAG_SKIP_FINAL_VERIFY). A flag above
+    uint16_t ctrl_flags;         /* largest flag is 0x400 (FLAG_OP_VOLTAGE). A flag above
                                    * 0xFFFF needs this field widened. */
     uint16_t chip_id;
     uint16_t page_size;          /* per-chip page-write size delivered by the host over the wire;

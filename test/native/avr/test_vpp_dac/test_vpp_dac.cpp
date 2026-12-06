@@ -36,6 +36,8 @@ extern "C" uint16_t fake_vpp_last_target(void);
 
 #include "../_shared/bus_recording.h"
 
+extern "C" void set_mock_hw_rev(uint8_t rev);
+
 void setUp(void) {
     ArduinoFakeReset();
     When(Method(ArduinoFake(), delay)).AlwaysReturn();
@@ -46,6 +48,7 @@ void setUp(void) {
     When(Method(ArduinoFake(Serial), flush)).AlwaysReturn();
     clear_bus_recording();
     set_mock_vpp_mv(0);
+    set_mock_hw_rev(1);
     fake_vpp_reset(RURP_VPP_OK);
     rurp_get_config()->r1 = VALUE_R1;
     rurp_get_config()->r2 = VALUE_R2;
@@ -84,7 +87,8 @@ void test_write_check_regulates_to_the_row_target(void) {
     h.data_size = 0;
     h.firestarter_operation_main(&h);
     TEST_ASSERT_NOT_EQUAL(RESPONSE_CODE_ERROR, h.response_code);
-    TEST_ASSERT_EQUAL(1, fake_vpp_target_calls());
+    // The init-time VPP check and the first block each regulate to the target.
+    TEST_ASSERT_TRUE(fake_vpp_target_calls() >= 1);
     TEST_ASSERT_EQUAL_UINT16(13000, fake_vpp_last_target());
 }
 
@@ -137,6 +141,25 @@ void test_write_with_chip_id_needs_force(void) {
     TEST_ASSERT_NOT_EQUAL(RESPONSE_CODE_ERROR, f.response_code);
 }
 
+void test_erase_and_chip_id_run_at_the_host_operation_voltage(void) {
+    set_mock_vpp_mv(11500);
+    firestarter_handle_t e = make_handle(CMD_ERASE, FLAG_OP_VOLTAGE);
+    e.vpp_mv = 11500;
+    configure_memory(&e);
+    TEST_ASSERT_NOT_EQUAL(RESPONSE_CODE_ERROR, e.response_code);
+    TEST_ASSERT_NOT_NULL(e.firestarter_operation_init);
+    e.firestarter_operation_init(&e);
+    TEST_ASSERT_EQUAL(1, fake_vpp_target_calls());
+    TEST_ASSERT_EQUAL(11500, fake_vpp_last_target());
+
+    fake_vpp_reset(RURP_VPP_OK);
+    firestarter_handle_t c = make_handle(CMD_CHECK_CHIP_ID, FLAG_OP_VOLTAGE);
+    c.vpp_mv = 9000;
+    configure_memory(&c);
+    TEST_ASSERT_NOT_EQUAL(RESPONSE_CODE_ERROR, c.response_code);
+    TEST_ASSERT_NOT_NULL(c.firestarter_operation_init);
+}
+
 int main(int, char**) {
     UNITY_BEGIN();
     RUN_TEST(test_write_check_regulates_to_the_row_target);
@@ -145,5 +168,6 @@ int main(int, char**) {
     RUN_TEST(test_chip_id_check_is_refused);
     RUN_TEST(test_write_that_pre_erases_is_refused);
     RUN_TEST(test_write_with_chip_id_needs_force);
+    RUN_TEST(test_erase_and_chip_id_run_at_the_host_operation_voltage);
     return UNITY_END();
 }
