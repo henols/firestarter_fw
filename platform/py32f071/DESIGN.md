@@ -400,3 +400,11 @@ ROM. The pin map must set `RURP_PY32F071_HAS_ROM_TOUCH 1`.
 The socket must be empty. A successful physical attempt and a later
 failed re-enumeration were observed: keep hardware BOOT/RESET recovery and
 do not present this opt-in experiment as reliable unattended installation.
+
+## Watchdog
+
+`rurp_watchdog_start()` starts the IWDG on the LSI clock with prescaler 32 and reload 4000. The
+period is about 3.9 s, the same as the AVR watchdog. The shared firmware code already calls
+`rurp_watchdog_reset()` inside each long wait. The IWDG cannot be stopped after it starts, so a build
+with `RURP_MICROPETAL_ROM_TOUCH` does not start it: the factory ROM loader would reset the chip after
+the period. No test on real silicon covers this.
