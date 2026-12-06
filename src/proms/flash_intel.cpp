@@ -42,8 +42,7 @@ static bool flash_intel_vpp_up(firestarter_handle_t* handle) {
     LOG_DEBUG_ID_SUB(DBG_CHECK_VPP_INTEL);
 #ifdef HARDWARE_REVISION
     if (rurp_get_hardware_revision() == REVISION_0) {
-        LOG_WARN_ID(MSG_WARN_REV0_VPP_UNSUPPORTED);
-        handle->response_code = RESPONSE_CODE_WARNING;
+        LOG_FAIL_ID(handle, MSG_WARN_REV0_VPP_UNSUPPORTED);
         handle->firestarter_set_control_register(handle, FLASH_INTEL_HV_MASK, 1);
         RURP_DELAY_MS(500);
         return true;
@@ -177,8 +176,7 @@ static bool flash_intel_poll_sr(firestarter_handle_t* handle, uint16_t timeout_m
             break;
         }
     }
-    LOG_ERROR_ID(msg_id);
-    handle->response_code = RESPONSE_CODE_ERROR;
+    LOG_FAIL_ID(handle, msg_id);
     handle->firestarter_set_data(handle, 0, INTEL_CMD_READ_ARRAY);
     return false;
 }

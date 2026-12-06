@@ -92,8 +92,7 @@ void flash_5v_page_write_init(firestarter_handle_t* handle) {
 void flash_5v_page_write_execute(firestarter_handle_t* handle) {
     uint32_t page_mask;
     if (!flash_5v_page_mask(handle->page_size, &page_mask)) {
-        LOG_ERROR_ID_U16(MSG_ERR_FL4_PAGE_SIZE, handle->page_size);
-        handle->response_code = RESPONSE_CODE_ERROR;
+        LOG_FAIL_ID_U16(handle, MSG_ERR_FL4_PAGE_SIZE, handle->page_size);
         return;
     }
     if ((handle->address & page_mask) != 0 || (handle->data_size & page_mask) != 0) {
@@ -103,8 +102,7 @@ void flash_5v_page_write_execute(firestarter_handle_t* handle) {
         _b[2] = (uint8_t)(handle->address & 0xFF);
         _b[3] = (uint8_t)((handle->data_size >> 8) & 0xFF);
         _b[4] = (uint8_t)(handle->data_size & 0xFF);
-        LOG_ERROR_ID_BYTES(MSG_ERR_FL4_PAGE_ALIGN, _b, 5);
-        handle->response_code = RESPONSE_CODE_ERROR;
+        LOG_FAIL_ID_BYTES(handle, MSG_ERR_FL4_PAGE_ALIGN, _b, 5);
         return;
     }
     for (uint32_t i = 0; i < handle->data_size; i++) {
@@ -148,8 +146,7 @@ static bool flash_5v_page_wait_for_page_write(firestarter_handle_t* handle, uint
     _b[2] = (uint8_t)((address >> 8) & 0xFF);
     _b[3] = (uint8_t)(address & 0xFF);
     _b[4] = handle->firestarter_get_data(handle, address);
-    LOG_ERROR_ID_BYTES(MSG_ERR_FL4_VERIFY_TIMEOUT, _b, 5);
-    handle->response_code = RESPONSE_CODE_ERROR;
+    LOG_FAIL_ID_BYTES(handle, MSG_ERR_FL4_VERIFY_TIMEOUT, _b, 5);
     return false;
 }
 

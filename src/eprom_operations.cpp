@@ -29,8 +29,7 @@ bool eprom_write(firestarter_handle_t* handle) {
 bool eprom_erase(firestarter_handle_t* handle) {
     LOG_DEBUG_ID_SUB(DBG_ERASE_PROM);
     if (!is_flag_set(FLAG_CAN_ERASE)) {
-        LOG_ERROR_ID(MSG_ERR_NOT_SUPPORTED);
-        handle->response_code = RESPONSE_CODE_ERROR;
+        LOG_FAIL_ID(handle, MSG_ERR_NOT_SUPPORTED);
         return true;
     }
     return op_execute_simple_operation(handle);
@@ -53,8 +52,7 @@ static inline bool _process_incoming_data(firestarter_handle_t* handle) {
 
     // Transfer is pull-based: request the next chunk only when ready.
     if (handle->address > op_end) {
-        LOG_ERROR_ID(MSG_ERR_OUT_OF_RANGE);
-        handle->response_code = RESPONSE_CODE_ERROR;
+        LOG_FAIL_ID(handle, MSG_ERR_OUT_OF_RANGE);
         return false;
     }
     if (handle->address == op_end) {
@@ -85,8 +83,7 @@ static inline bool _process_incoming_data(firestarter_handle_t* handle) {
             // above finishes it there before any message is read. A DONE
             // before op_end means the host sent less data than it declared.
             if (handle->region_end != 0) {
-                LOG_ERROR_ID(MSG_ERR_CMD);
-                handle->response_code = RESPONSE_CODE_ERROR;
+                LOG_FAIL_ID(handle, MSG_ERR_CMD);
                 return false;
             }
             set_operation_to_done(handle);
@@ -94,8 +91,7 @@ static inline bool _process_incoming_data(firestarter_handle_t* handle) {
         case OP_MSG_DATA:
             if (handle->data_size > DATA_BUFFER_SIZE ||
                 !mem_util_range_fits(handle->address, handle->data_size, op_end)) {
-                LOG_ERROR_ID(MSG_ERR_OUT_OF_RANGE);
-                handle->response_code = RESPONSE_CODE_ERROR;
+                LOG_FAIL_ID(handle, MSG_ERR_OUT_OF_RANGE);
                 return false;
             }
             break;
@@ -124,8 +120,7 @@ static inline bool _process_outgoing_data(firestarter_handle_t* handle) {
     // A read ends at region-end when the command has one, else at mem_size.
     const uint32_t op_end = mem_util_operation_end(handle);
     if (handle->address > op_end) {
-        LOG_ERROR_ID(MSG_ERR_OUT_OF_RANGE);
-        handle->response_code = RESPONSE_CODE_ERROR;
+        LOG_FAIL_ID(handle, MSG_ERR_OUT_OF_RANGE);
         return false;
     }
     if (handle->address == op_end) {

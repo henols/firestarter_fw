@@ -84,8 +84,7 @@ void configure_eprom(firestarter_handle_t* handle) {
     // 13V through the drop resistor for an unknown part.
     const eprom_params_t* row = eprom_params_for(handle->protocol);
     if (row == NULL) {
-        LOG_ERROR_ID_U8(MSG_ERR_PROTOCOL_NOT_IMPLEMENTED, (uint8_t)handle->protocol);
-        handle->response_code = RESPONSE_CODE_ERROR;
+        LOG_FAIL_ID_U8(handle, MSG_ERR_PROTOCOL_NOT_IMPLEMENTED, (uint8_t)handle->protocol);
         return;
     }
 
@@ -99,8 +98,7 @@ void configure_eprom(firestarter_handle_t* handle) {
     uint32_t energy_cap_us = pgm_read_dword(&row->energy_cap_us);
     if (handle->pulse_delay > EPROM_PULSE_MAX_US ||
         (energy_cap_us > 0 && handle->pulse_delay > energy_cap_us)) {
-        LOG_ERROR_ID_U32(MSG_ERR_PULSE_TOO_WIDE, handle->pulse_delay);
-        handle->response_code = RESPONSE_CODE_ERROR;
+        LOG_FAIL_ID_U32(handle, MSG_ERR_PULSE_TOO_WIDE, handle->pulse_delay);
         return;
     }
 }
@@ -167,8 +165,7 @@ static void eprom_internal_report_budget_failure(firestarter_handle_t* handle, u
     _b[1] = (uint8_t)((address >> 8)  & 0xFF);
     _b[2] = (uint8_t)( address        & 0xFF);
     _b[3] = pulse_count;
-    LOG_ERROR_ID_BYTES(msg_id, _b, 4);
-    handle->response_code = RESPONSE_CODE_ERROR;
+    LOG_FAIL_ID_BYTES(handle, msg_id, _b, 4);
 }
 
 /*
@@ -217,8 +214,7 @@ static void eprom_internal_write_execute_body(firestarter_handle_t* handle) {
     if (row == NULL) {
         // configure_eprom already refuses an unknown protocol, so this is
         // unreachable. It fails closed before any route is asserted.
-        LOG_ERROR_ID_U8(MSG_ERR_PROTOCOL_NOT_IMPLEMENTED, (uint8_t)handle->protocol);
-        handle->response_code = RESPONSE_CODE_ERROR;
+        LOG_FAIL_ID_U8(handle, MSG_ERR_PROTOCOL_NOT_IMPLEMENTED, (uint8_t)handle->protocol);
         return;
     }
     // Select the program-voltage route once per block using the protocol.
@@ -448,8 +444,7 @@ void eprom_check_vpp(firestarter_handle_t* handle) {
     LOG_DEBUG_ID_SUB(DBG_CHECK_VPP);
 #ifdef HARDWARE_REVISION
     if (rurp_get_hardware_revision() == REVISION_0) {
-        LOG_WARN_ID(MSG_WARN_REV0_VPP_UNSUPPORTED);
-        handle->response_code = RESPONSE_CODE_WARNING;
+        LOG_FAIL_ID(handle, MSG_WARN_REV0_VPP_UNSUPPORTED);
         return;
     }
 #endif

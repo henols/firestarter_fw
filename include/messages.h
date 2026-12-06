@@ -35,6 +35,12 @@ extern "C" {
 #define MSG_SEVERITY_ERROR 0x07
 #define MSG_SEVERITY_DATA  0x08
 
+// --- Severity id ranges (inclusive) ---
+#define MSG_WARN_ID_MIN 0x80
+#define MSG_WARN_ID_MAX 0x8B
+#define MSG_ERR_ID_MIN 0xA0
+#define MSG_ERR_ID_MAX 0xC5
+
 // --- Message IDs (sorted ascending) ---
 #define MSG_NONE                          0x00
 #define MSG_OK_READY                      0x01
