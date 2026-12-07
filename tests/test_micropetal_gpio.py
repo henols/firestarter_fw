@@ -75,6 +75,12 @@ struct ADC_ChannelConfTypeDef { uint32_t Channel, Rank, SamplingTime; };
 #define ADC_CHANNEL_4 4
 #define HAL_OK 0
 inline int HAL_ADC_Init(ADC_HandleTypeDef*) { return HAL_OK; }
+struct IWDG_Init { unsigned Prescaler, Reload; };
+struct IWDG_HandleTypeDef { void *Instance; IWDG_Init Init; };
+#define IWDG ((void*)0)
+#define IWDG_PRESCALER_32 3u
+inline int HAL_IWDG_Init(IWDG_HandleTypeDef*) { return HAL_OK; }
+inline int HAL_IWDG_Refresh(IWDG_HandleTypeDef*) { return HAL_OK; }
 inline int HAL_ADCEx_Calibration_Start(ADC_HandleTypeDef*) { return HAL_OK; }
 extern unsigned adc_channel, adc_a2, adc_a3, adc_vref;
 extern unsigned adc_error, adc_samples;

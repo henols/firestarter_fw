@@ -78,6 +78,9 @@ extern "C" void rurp_watchdog_start() {
 extern "C" void rurp_watchdog_reset() {
 }
 
+extern "C" bool rurp_serial_port_host_gone() {
+    return false;
+}
 /* VPP seam: manual board. memory.cpp references it. */
 #include "rurp_vpp.h"
 extern "C" rurp_vpp_control_mode_t rurp_vpp_control_mode(void) { return RURP_VPP_CONTROL_MANUAL; }

@@ -241,6 +241,22 @@ void test_flash_util_data_poll_match_raises_no_error_frame(void) {
         "a successful poll must leave response_code unchanged");
 }
 
+extern bool test_host_gone;
+
+void test_flash_util_data_poll_stops_when_host_gone(void) {
+    firestarter_handle_t h = make_flash_util_handle();
+    configure_memory(&h);
+    verify_ids_set_readback(0x80); /* would pass if the host were still there */
+    h.response_code = RESPONSE_CODE_OK;
+    test_host_gone = true;
+
+    flash_util_wait_program(&h, 0, 0x80);
+    test_host_gone = false;
+
+    TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, h.response_code,
+        "a poll must stop with an error when the host has closed the port");
+}
+
 /* ─────────────────────────────────────────────────────────────────────────
  * Id group 3: the 28C page read-back (eeprom28c_verify_page_readback,
  * static -- driven through eeprom28c_write_execute, its only caller)
@@ -376,6 +392,7 @@ int main(int argc, char** argv) {
     RUN_TEST(test_shared_final_pass_verify_match_raises_neither_id);
     RUN_TEST(test_flash_util_data_poll_timeout_raises_timeout_id_not_verify_id);
     RUN_TEST(test_flash_util_data_poll_match_raises_no_error_frame);
+    RUN_TEST(test_flash_util_data_poll_stops_when_host_gone);
     RUN_TEST(test_eeprom28c_page_readback_mismatch_raises_verify_id_not_eeprom_timeout);
     RUN_TEST(test_eeprom28c_page_readback_match_raises_no_verify_id);
     RUN_TEST(test_per_pulse_loop_exhausts_pulse_budget_raises_max_pulses_not_energy_cap);

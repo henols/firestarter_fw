@@ -35,6 +35,12 @@ size_t rurp_serial_port_read_bytes(char* buffer, size_t length);
 size_t rurp_serial_port_write_byte(uint8_t value);
 size_t rurp_serial_port_write(const uint8_t* buffer, size_t length);
 void rurp_serial_port_flush(void);
+// True when the host has closed the port during an operation. Leonardo USB
+// CDC: DTR is low. Other targets cannot tell, so they return false. A step
+// that sees true stops through its normal error exit. That exit may log its
+// usual timeout ID; the EPROM pulse pass sends nothing. Relies on the host
+// keeping DTR asserted for the whole operation.
+bool rurp_serial_port_host_gone(void);
 
 #ifdef __cplusplus
 }

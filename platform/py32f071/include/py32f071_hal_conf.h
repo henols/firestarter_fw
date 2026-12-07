@@ -14,6 +14,7 @@ extern "C" {
 #define HAL_DMA_MODULE_ENABLED
 #define HAL_ADC_MODULE_ENABLED
 #define HAL_TIM_MODULE_ENABLED
+#define HAL_IWDG_MODULE_ENABLED
 #if defined(RURP_HAS_VPP_DAC) && RURP_HAS_VPP_DAC
 #define HAL_DAC_MODULE_ENABLED
 #endif
@@ -60,6 +61,7 @@ extern "C" {
 #include "py32f071_hal_dma.h"
 #include "py32f071_hal_adc.h"
 #include "py32f071_hal_tim.h"
+#include "py32f071_hal_iwdg.h"
 #ifdef HAL_DAC_MODULE_ENABLED
 #include "py32f071_hal_dac.h"
 #endif

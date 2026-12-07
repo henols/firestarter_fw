@@ -315,14 +315,35 @@ extern "C" uint8_t rurp_user_button_pressed(void)
 #endif
 }
 
-/* No IWDG driver yet (issue #160 follow-up), so the watchdog calls do
- * nothing on this port. */
+/* IWDG on the LSI clock (32768 Hz). Prescaler 32 gives 1024 Hz, so a
+ * reload of 4000 is about 3.9 s: the same period as the AVR watchdog.
+ * Once started, the IWDG cannot be stopped, so a build that can jump to the
+ * factory ROM loader (RURP_MICROPETAL_ROM_TOUCH) does not start it: the ROM
+ * loader would reset after the period. */
+namespace {
+IWDG_HandleTypeDef iwdg_handle;
+}
+
 extern "C" void rurp_watchdog_start(void)
 {
+#if !RURP_MICROPETAL_ROM_TOUCH
+    iwdg_handle.Instance = IWDG;
+    iwdg_handle.Init.Prescaler = IWDG_PRESCALER_32;
+    iwdg_handle.Init.Reload = 4000U;
+    (void)HAL_IWDG_Init(&iwdg_handle);
+#endif
 }
 
 extern "C" void rurp_watchdog_reset(void)
 {
+#if !RURP_MICROPETAL_ROM_TOUCH
+    (void)HAL_IWDG_Refresh(&iwdg_handle);
+#endif
+}
+
+extern "C" bool rurp_serial_port_host_gone(void)
+{
+    return false;
 }
 
 extern "C" long rurp_get_bandgap_adc_reading(void)

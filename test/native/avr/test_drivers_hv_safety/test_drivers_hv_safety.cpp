@@ -147,6 +147,25 @@ void test_eprom_write_without_a_row_asserts_no_route(void) {
     TEST_ASSERT_TRUE(last_write_clears(EPROM_HV_ALL_OFF_MASK));
 }
 
+extern bool test_host_gone;
+
+/* The host closing the port mid-pulse-pass stops the write through the error
+ * exit, which turns every high-voltage route off. */
+void test_eprom_write_stops_and_drops_hv_when_host_gone(void) {
+    firestarter_handle_t h = make_handle(0x07, CMD_WRITE, 12500, 0);
+    configure_memory(&h);
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_OK, h.response_code);
+    wire_mocks(&h);
+    h.data_size = 16;
+    memset(h.data_buffer, 0x00, 16);
+    test_host_gone = true;
+    h.firestarter_operation_main(&h);
+    test_host_gone = false;
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_ERROR, h.response_code);
+    TEST_ASSERT_TRUE_MESSAGE(first_assert_of(CTRL_VPE_ENABLE) >= 0, "the pulse pass must have been reached");
+    TEST_ASSERT_TRUE(last_write_clears(EPROM_HV_ALL_OFF_MASK));
+}
+
 /* ---- AT28C chip-ID (0x0D) ---- */
 
 static firestarter_handle_t run_28c_chip_id(uint16_t vpp_target, uint16_t measured) {
@@ -230,6 +249,7 @@ int main(int, char**) {
     RUN_TEST(test_eprom_pulse_above_max_refused_on_every_row);
     RUN_TEST(test_eprom_pulse_at_max_accepted_on_uncapped_rows);
     RUN_TEST(test_eprom_write_without_a_row_asserts_no_route);
+    RUN_TEST(test_eprom_write_stops_and_drops_hv_when_host_gone);
     RUN_TEST(test_28c_chip_id_high_vpp_never_raises_a9);
     RUN_TEST(test_28c_chip_id_bad_calibration_refused_before_hv);
     RUN_TEST(test_28c_chip_id_nominal_reads_id);

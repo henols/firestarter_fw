@@ -8,6 +8,7 @@
 #include "flash_intel.h"
 
 #include "rurp_platform.h"
+#include "rurp_serial_port.h"
 
 #include "firestarter.h"
 #include "logging_id.h"
@@ -164,6 +165,9 @@ static bool flash_intel_poll_sr(firestarter_handle_t* handle, uint16_t timeout_m
     uint8_t msg_id = MSG_ERR_INTEL_SR_TIMEOUT;
     while (!fs_timeout_expired(started_ms, (uint32_t)timeout_ms, (uint32_t)RURP_MILLIS())) {
         rurp_watchdog_reset();  // An erase can poll for longer than the period.
+        if (rurp_serial_port_host_gone()) {
+            break;
+        }
         uint8_t sr = handle->firestarter_get_data(handle, 0);
         if (sr & INTEL_SR_READY) {
             // VPP low first: it is the cause when it is set with the others.

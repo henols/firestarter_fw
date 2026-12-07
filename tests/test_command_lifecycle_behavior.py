@@ -43,6 +43,7 @@ extern "C" uint32_t rurp_millis(void) { return (uint32_t)fake_ms; }
 #endif
 extern "C" void rurp_watchdog_start() { boot_order += "wdt;"; }
 extern "C" void rurp_watchdog_reset() { wdt_resets++; }
+extern "C" bool rurp_serial_port_host_gone() { return false; }
 extern "C" void rurp_disable_vpp_control(void) {}
 extern "C" void rurp_load_config() { boot_order += "config;"; }
 extern "C" void rurp_board_setup() { boot_order += "board;"; }
