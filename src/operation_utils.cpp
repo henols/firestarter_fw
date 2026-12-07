@@ -80,8 +80,7 @@ bool op_execute_stateful_operation(bool (*callback)(firestarter_handle_t* handle
     // than fall through, which used to report OK having done nothing.
     // Returning true means FINISHED, not successful — response_code carries
     // the outcome, and command_done() still runs.
-    LOG_ERROR_ID(MSG_ERR_NOT_SUPPORTED);
-    handle->response_code = RESPONSE_CODE_ERROR;
+    LOG_FAIL_ID(handle, MSG_ERR_NOT_SUPPORTED);
     return true;
 }
 

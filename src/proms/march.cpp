@@ -76,8 +76,7 @@ void march_execute(firestarter_handle_t* handle) {
                     value,
                     actual,
                 };
-                LOG_ERROR_ID_BYTES(MSG_ERR_RAM_TEST, _b, 6);
-                handle->response_code = RESPONSE_CODE_ERROR;
+                LOG_FAIL_ID_BYTES(handle, MSG_ERR_RAM_TEST, _b, 6);
                 return;
             }
         }

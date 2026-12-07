@@ -99,6 +99,54 @@
 #define LOG_WARN_ID_U32(id, p1)        LOG_ID_U32((id), (p1))
 #define LOG_WARN_ID_BYTES(id, b, n)    LOG_ID_BYTES((id), (b), (n))
 
+// --- Log and set handle->response_code ---
+
+// The response code of a failed step follows from the severity range of its
+// message ID: WARN ids give RESPONSE_CODE_WARNING, every other id (ERROR)
+// gives RESPONSE_CODE_ERROR. The ranges come from the catalog (messages.h).
+static inline uint8_t msg_response_code(uint8_t id) {
+    return (id >= MSG_WARN_ID_MIN && id <= MSG_WARN_ID_MAX)
+               ? (uint8_t)RESPONSE_CODE_WARNING
+               : (uint8_t)RESPONSE_CODE_ERROR;
+}
+
+// Each macro emits one frame, then sets the response code. `id` is evaluated
+// once, so a runtime id is safe.
+#define LOG_FAIL_ID(h, id)                                             \
+    do {                                                               \
+        const uint8_t _fail_id = (uint8_t)(id);                        \
+        LOG_ID(_fail_id);                                              \
+        (h)->response_code = msg_response_code(_fail_id);              \
+    } while (0)
+
+#define LOG_FAIL_ID_U8(h, id, p1)                                      \
+    do {                                                               \
+        const uint8_t _fail_id = (uint8_t)(id);                        \
+        LOG_ID_U8(_fail_id, (p1));                                     \
+        (h)->response_code = msg_response_code(_fail_id);              \
+    } while (0)
+
+#define LOG_FAIL_ID_U16(h, id, p1)                                     \
+    do {                                                               \
+        const uint8_t _fail_id = (uint8_t)(id);                        \
+        LOG_ID_U16(_fail_id, (p1));                                    \
+        (h)->response_code = msg_response_code(_fail_id);              \
+    } while (0)
+
+#define LOG_FAIL_ID_U32(h, id, p1)                                     \
+    do {                                                               \
+        const uint8_t _fail_id = (uint8_t)(id);                        \
+        LOG_ID_U32(_fail_id, (p1));                                    \
+        (h)->response_code = msg_response_code(_fail_id);              \
+    } while (0)
+
+#define LOG_FAIL_ID_BYTES(h, id, b, n)                                 \
+    do {                                                               \
+        const uint8_t _fail_id = (uint8_t)(id);                        \
+        LOG_ID_BYTES(_fail_id, (b), (n));                              \
+        (h)->response_code = msg_response_code(_fail_id);              \
+    } while (0)
+
 // --- Unconditional OK severity ---
 
 #define LOG_OK_ID(id)                  LOG_ID(id)

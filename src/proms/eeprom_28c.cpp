@@ -171,11 +171,9 @@ static void eeprom28c_check_chip_id(firestarter_handle_t* handle) {
     // hand-crafted JSON could reach here. Treat as configuration error.
     if (handle->mem_size < 64) {
         if (is_flag_set(FLAG_FORCE)) {
-            LOG_WARN_ID_U32(MSG_WARN_MEM_SIZE_TOO_SMALL, (uint32_t)handle->mem_size);
-            handle->response_code = RESPONSE_CODE_WARNING;
+            LOG_FAIL_ID_U32(handle, MSG_WARN_MEM_SIZE_TOO_SMALL, (uint32_t)handle->mem_size);
         } else {
-            LOG_ERROR_ID_U32(MSG_ERR_MEM_SIZE_TOO_SMALL, (uint32_t)handle->mem_size);
-            handle->response_code = RESPONSE_CODE_ERROR;
+            LOG_FAIL_ID_U32(handle, MSG_ERR_MEM_SIZE_TOO_SMALL, (uint32_t)handle->mem_size);
         }
         return;
     }
@@ -523,9 +521,8 @@ static bool eeprom28c_wait_for_page_write(firestarter_handle_t* handle, uint32_t
         _b[2] = (uint8_t)(address & 0xFF);
         _b[3] = (uint8_t)expected;
         _b[4] = (uint8_t)observed;
-        LOG_ERROR_ID_BYTES(MSG_ERR_EEPROM_TIMEOUT, _b, 5);
+        LOG_FAIL_ID_BYTES(handle, MSG_ERR_EEPROM_TIMEOUT, _b, 5);
     }
-    handle->response_code = RESPONSE_CODE_ERROR;
     return false;
 }
 

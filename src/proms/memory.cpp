@@ -57,8 +57,7 @@ void configure_memory(firestarter_handle_t* handle) {
     // would. MSG_ERR_NOT_SUPPORTED has no parameters in the wire catalog. On AVR
     // targets RURP_PINMAP_PROVISIONAL is never defined, so this compiles to nothing.
     if (rurp_pinmap_refuses(handle->cmd)) {
-        LOG_ERROR_ID(MSG_ERR_NOT_SUPPORTED);
-        handle->response_code = RESPONSE_CODE_ERROR;
+        LOG_FAIL_ID(handle, MSG_ERR_NOT_SUPPORTED);
         return;
     }
 
@@ -252,8 +251,7 @@ void mem_util_warn_if_uncalibrated(firestarter_handle_t* handle) {
     if (cfg->bandgap_mv != (uint16_t)RURP_BANDGAP_NOMINAL_MV) {
         return;
     }
-    LOG_WARN_ID(MSG_WARN_NOT_CALIBRATED);
-    handle->response_code = RESPONSE_CODE_WARNING;
+    LOG_FAIL_ID(handle, MSG_WARN_NOT_CALIBRATED);
 #else
     // No calibration exists to do, so there is nothing to warn about.
     (void)handle;
@@ -267,7 +265,7 @@ bool mem_util_refuse_bad_calibration(firestarter_handle_t* handle) {
         return false;
     }
     LOG_DATA_ID_U32_U32(MSG_ERR_CALIBRATION, cfg->r1, cfg->r2);
-    handle->response_code = RESPONSE_CODE_ERROR;
+    handle->response_code = msg_response_code(MSG_ERR_CALIBRATION);
     return true;
 }
 
@@ -346,8 +344,7 @@ void mem_util_set_address(firestarter_handle_t* handle, uint32_t address) {
 void memory_read_execute(firestarter_handle_t* handle) {
     if (handle->address > handle->mem_size) {
         handle->data_size = 0;
-        LOG_ERROR_ID(MSG_ERR_OUT_OF_RANGE);
-        handle->response_code = RESPONSE_CODE_ERROR;
+        LOG_FAIL_ID(handle, MSG_ERR_OUT_OF_RANGE);
         return;
     }
     const uint32_t remaining = handle->mem_size - handle->address;
@@ -404,8 +401,7 @@ void memory_write_execute(firestarter_handle_t* handle) {
     if (handle->data_size > DATA_BUFFER_SIZE ||
         !mem_util_range_fits(handle->address, handle->data_size,
                              mem_util_operation_end(handle))) {
-        LOG_ERROR_ID(MSG_ERR_OUT_OF_RANGE);
-        handle->response_code = RESPONSE_CODE_ERROR;
+        LOG_FAIL_ID(handle, MSG_ERR_OUT_OF_RANGE);
         return;
     }
     for (uint32_t i = 0; i < handle->data_size; i++) {
@@ -428,8 +424,7 @@ void memory_set_data(firestarter_handle_t* handle, uint32_t address, uint8_t dat
 void memory_verify_execute(firestarter_handle_t* handle) {
     if (handle->data_size > DATA_BUFFER_SIZE ||
         !mem_util_range_fits(handle->address, handle->data_size, handle->mem_size)) {
-        LOG_ERROR_ID(MSG_ERR_OUT_OF_RANGE);
-        handle->response_code = RESPONSE_CODE_ERROR;
+        LOG_FAIL_ID(handle, MSG_ERR_OUT_OF_RANGE);
         return;
     }
     for (uint32_t i = 0; i < handle->data_size; i++) {
@@ -455,8 +450,7 @@ void mem_util_report_verify_mismatch(firestarter_handle_t* handle, uint32_t addr
         (uint8_t)((address >> 8) & 0xFF),
         (uint8_t)(address & 0xFF),
     };
-    LOG_ERROR_ID_BYTES(MSG_ERR_VERIFY, _b, 5);
-    handle->response_code = RESPONSE_CODE_ERROR;
+    LOG_FAIL_ID_BYTES(handle, MSG_ERR_VERIFY, _b, 5);
 }
 
 // Utility functions

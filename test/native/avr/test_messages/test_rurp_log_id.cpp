@@ -41,6 +41,7 @@ extern "C" {
 #include "messages.h"
 }
 #include "deferred_log.h"
+#include "logging_id.h"
 // Table-free reference CRC8, independent of CRC8_TABLE in
 // rurp_serial_utils.cpp. If the production table drifts off-spec, the
 // reference disagrees with the frame's CRC byte and the test fails.
@@ -427,11 +428,32 @@ void test_frame_takes_one_write_per_segment(void) {
     Verify(Method(ArduinoFake(Serial), flush)).Once();
 }
 
+static void test_fail_macros_set_response_code_from_severity(void) {
+    firestarter_handle_t h = {};
+    h.response_code = RESPONSE_CODE_OK;
+    LOG_FAIL_ID(&h, MSG_ERR_NOT_SUPPORTED);
+    TEST_ASSERT_EQUAL_UINT8(RESPONSE_CODE_ERROR, h.response_code);
+
+    h.response_code = RESPONSE_CODE_OK;
+    LOG_FAIL_ID_U32(&h, MSG_WARN_MEM_SIZE_TOO_SMALL, 5u);
+    TEST_ASSERT_EQUAL_UINT8(RESPONSE_CODE_WARNING, h.response_code);
+
+    // A runtime id is evaluated once and gives the same result.
+    uint8_t id = MSG_ERR_ID_MAX;
+    h.response_code = RESPONSE_CODE_OK;
+    LOG_FAIL_ID(&h, id);
+    TEST_ASSERT_EQUAL_UINT8(RESPONSE_CODE_ERROR, h.response_code);
+    id = MSG_WARN_ID_MIN;
+    LOG_FAIL_ID(&h, id);
+    TEST_ASSERT_EQUAL_UINT8(RESPONSE_CODE_WARNING, h.response_code);
+}
+
 int main(int argc, char** argv) {
     (void)argc;
     (void)argv;
     UNITY_BEGIN();
 
+    RUN_TEST(test_fail_macros_set_response_code_from_severity);
     RUN_TEST(test_zero_param_frame);
     RUN_TEST(test_u32_param_frame);
     RUN_TEST(test_multi_param_frame);
