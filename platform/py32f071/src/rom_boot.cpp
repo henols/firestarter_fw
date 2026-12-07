@@ -1,5 +1,6 @@
 #include "boards/py32f071_rurp_shield.h"
 #include "rurp_rom_touch.h"
+#include "rurp_vpp.h"
 
 #if RURP_MICROPETAL_ROM_TOUCH
 namespace {
@@ -25,6 +26,8 @@ void jump_to_rom() {
         !(reset & 1U) || reset < rom_base || reset >= rom_base + 0x3000UL)
         return;
 
+    // Boost off and the DAC at its safe code before the ROM loader takes over.
+    rurp_disable_vpp_control();
     rurp_board_safe_idle();
     NVIC_DisableIRQ(USB_IRQn);
     __HAL_RCC_USB_FORCE_RESET();

@@ -18,6 +18,7 @@
 #include "rurp_shield.h"
 #include "rurp_pinout.h"
 #include "rurp_voltage_math.h"
+#include "rurp_vpp.h"
 #include "messages.h"
 
 // The release and CI workflows look for this symbol name in the ELF to prove
@@ -25,6 +26,10 @@
 // they looked for before is drawn on the host now. One byte of flash; `used`
 // keeps it through LTO.
 extern "C" const uint8_t firestarter_dev_tools_image PROGMEM __attribute__((used)) = 1;
+
+// Control-register bits that raise a high-voltage rail.
+#define DT_HV_BITS (CTRL_VPP_REGULATOR_ENABLE | CTRL_VPP_VPE_DROP_ENABLE | CTRL_VPP_P1_ENABLE | \
+                    CTRL_VPP_A9_ENABLE | CTRL_VPE_ENABLE)
 
 // Time, in milliseconds, a dev command waits for the user button.
 #define DT_BUTTON_WAIT_MS 30000UL
@@ -79,6 +84,13 @@ __attribute__((noinline)) bool dt_set_registers(firestarter_handle_t* handle) {
     ctrl_reg |= rurp_communication_read();
     int firestarter_reg = ctrl_reg & 0x8000;
     ctrl_reg &= 0x01FF;
+
+    // A board with a DAC-regulated rail must not raise it from a raw register
+    // write: the DAC code is not set, so the rail is unregulated.
+    if (rurp_vpp_control_mode() == RURP_VPP_CONTROL_DAC && (ctrl_reg & DT_HV_BITS) != 0) {
+        LOG_ERROR_ID(MSG_ERR_NOT_SUPPORTED);
+        return true;
+    }
 
     {
         uint8_t _b[2] = {
@@ -256,6 +268,10 @@ __attribute__((noinline)) bool dt_read_adc(firestarter_handle_t* handle) {
         return true;
     }
 #endif
+    if (rurp_vpp_control_mode() == RURP_VPP_CONTROL_DAC) {
+        LOG_ERROR_ID(MSG_ERR_NOT_SUPPORTED);  // the sampling would raise the rail
+        return true;
+    }
     rurp_set_programmer_mode();
     dt_sample_adc(&samples[DT_ADC_MODE_RAILS_OFF], 0);
     dt_sample_adc(&samples[DT_ADC_MODE_VPP],

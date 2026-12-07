@@ -408,3 +408,39 @@ period is about 3.9 s, the same as the AVR watchdog. The shared firmware code al
 `rurp_watchdog_reset()` inside each long wait. The IWDG cannot be stopped after it starts, so a build
 with `RURP_MICROPETAL_ROM_TOUCH` does not start it: the factory ROM loader would reset the chip after
 the period. No test on real silicon covers this.
+
+## DAC-regulated VPP (opt-in, MicroPetal only)
+
+The CMake option `RURP_MICROPETAL_VPP_DAC` (default `OFF`) builds the MicroPetal image with the VPP
+regulation driver. It has no effect on the generic PY32F071 image, the AVR images or an unmodified
+MicroPetal board. Those boards keep the manual potentiometer workflow. No DAC image is shipped by
+default, and a modified shield is required.
+
+**Behaviour in the firmware.** `rurp_vpp_control_mode()` returns `RURP_VPP_CONTROL_DAC` on this
+build. Then:
+
+- The EPROM write and VPP check, and the Intel flash write, call `rurp_set_vpp_target_mv()` with the
+  row's `vpp_mv` (tolerance 100 mV, timeout 500 ms) before they route the rail to the socket.
+- A regulation failure ends the command with an error. `--force` does not override it.
+- The EPROM erase, the chip-ID check and the automatic pre-erase are refused with
+  `MSG_ERR_NOT_SUPPORTED`. They need a per-operation voltage that the wire protocol does not yet
+  carry. This is the open protocol work in issue #194.
+- `command_done()` calls `rurp_disable_vpp_control()` after it clears the control register. The
+  timeout, session-change, setup-failure and normal-end paths all end in `command_done()`.
+- The dev commands `dev reg` and `dev adc` refuse the high-voltage control bits, because a raw
+  register write leaves the DAC code unset.
+
+**Not covered by software.** Issue #194 stays open for these gates. The firmware does not close
+them, and ROM programming with a DAC image is not allowed until all are done on hardware, with an
+empty socket first:
+
+1. Start-up, reset, USB disconnect and bootloader entry leave the rail off.
+2. A DAC fault and an ADC fault leave the rail off.
+3. The ramp and the discharge times, and the load and transient behaviour.
+4. The ADC accuracy over the whole range, against a meter.
+5. A hardware interlock or over-voltage protection that does not depend on the firmware.
+6. A native watchdog (`firestarter_fw#160`).
+7. The tuning constants in `py32f071_vpp_dac.cpp` (marked as bench defaults).
+
+The prototype range is estimated from nominal circuit values, 5.73 V to 23.11 V. Do not claim 25 V
+or 27 V support.
