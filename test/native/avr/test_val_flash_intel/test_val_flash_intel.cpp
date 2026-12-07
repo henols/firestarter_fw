@@ -168,6 +168,16 @@ void test_intel_sr_ready_without_error_succeeds(void) {
     TEST_ASSERT_EQUAL_size_t(0, s_wire_bytes.size());
 }
 
+extern bool test_host_gone;
+
+/* A ready status would succeed; a closed host port stops the poll first. */
+void test_intel_poll_stops_when_host_gone(void) {
+    test_host_gone = true;
+    firestarter_handle_t h = run_with_status(CMD_ERASE, 0x80);
+    test_host_gone = false;
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_ERROR, h.response_code);
+}
+
 void test_intel_sr3_is_vpp_low(void) {
     firestarter_handle_t h = run_with_status(CMD_WRITE, 0x88);
     TEST_ASSERT_EQUAL(RESPONSE_CODE_ERROR, h.response_code);
@@ -225,6 +235,7 @@ int main(int argc, char** argv) {
     RUN_TEST(test_flash_intel_dispatches_to_flash_intel);
 
     RUN_TEST(test_intel_sr_ready_without_error_succeeds);
+    RUN_TEST(test_intel_poll_stops_when_host_gone);
     RUN_TEST(test_intel_sr3_is_vpp_low);
     RUN_TEST(test_intel_sr4_is_a_program_error);
     RUN_TEST(test_intel_sr5_fails_the_erase);
