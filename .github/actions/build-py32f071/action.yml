@@ -1,9 +1,12 @@
 name: Build PY32F071 firmware
 description: >
-  Install the GNU Arm toolchain, configure and build platform/py32f071.
+  Install the GNU Arm toolchain and PlatformIO, then build one PY32F071 env
+  with `pio run -e <env>`.
 
   D-06: this is the ONLY place in the repo that holds the ARM toolchain
-  install + cmake configure + cmake build invocation. A composite action
+  install. The CMake configure and build commands are in the PlatformIO
+  builder (platform/py32f071/pio/builder/main.py), so CI, a release and a
+  local `pio run -e micropetal` build the image the same way. A composite action
   runs its steps in the calling job, on the same runner and in the same
   workspace as that job's own checkout -- which is exactly what keeps
   the "same job, after the version is written" property intact: this action
@@ -23,33 +26,16 @@ description: >
   S-5: every comment in this file names the decision or requirement that
   produced the line it sits on.
 inputs:
-  board:
-    description: PY32F071 board target
+  env:
+    description: >
+      PlatformIO env to build: micropetal (the release configuration),
+      micropetal_optin or micropetal_vpp_dac. platformio.ini sets the CMake
+      options of each env. The image is .pio/build/<env>/firestarter_<board>.hex.
     default: micropetal
     required: false
   dev_tools:
     description: Include the development diagnostics (RURP_DEV_TOOLS). A pre-release image has them.
     default: OFF
-    required: false
-  rom_touch:
-    description: Enable the experimental 1200-baud touch into the factory ROM loader (CI build check only)
-    default: OFF
-    required: false
-  vpp_dac:
-    description: Build the opt-in PA4 DAC-controlled VPP driver (micropetal only)
-    default: OFF
-    required: false
-  build_dir:
-    description: >
-      CMake build directory, relative to the workspace. Empty means
-      build/<board>. A second build of the same board needs its own value.
-    default: ''
-    required: false
-  deps-dir:
-    description: >
-      FetchContent base directory, relative to the workspace. Two builds that
-      give the same value share one SDK clone. Empty means <build_dir>/_deps.
-    default: ''
     required: false
 outputs:
   hex_path:
@@ -64,11 +50,15 @@ runs:
     # Composite action run steps require an explicit shell; unlike workflow
     # steps, they have no default shell.
     - id: toolchain
-      name: Install GNU Arm toolchain and build tools
+      name: Install GNU Arm toolchain, build tools and PlatformIO
       shell: bash
       run: |
         # Skip the install when all tools are present, for example on the
-        # second board build in the same job.
+        # second build in the same job, or in release.yml, which installs
+        # PlatformIO for the AVR images.
+        if ! command -v pio; then
+          python3 -m pip install --upgrade platformio
+        fi
         if command -v cmake && command -v ninja \
           && command -v arm-none-eabi-gcc && command -v arm-none-eabi-objcopy; then
           echo "Toolchain is present. Skip the install."
@@ -93,44 +83,25 @@ runs:
           arm-none-eabi-ld --version
           cmake --version
           ninja --version
+          pio --version
         } | tee tool-versions.txt
         # Consumed by py32f071.yml's failure-diagnostics upload, which stays
         # in that workflow -- this action does not upload artifacts itself.
-
-    - id: configure
-      name: Configure
-      shell: bash
-      env:
-        BUILD_DIR: ${{ inputs.build_dir || format('build/{0}', inputs.board) }}
-        DEPS_DIR: ${{ inputs.deps-dir || format('{0}/_deps', inputs.build_dir || format('build/{0}', inputs.board)) }}
-      run: |
-        set -o pipefail
-        cmake \
-          -S platform/py32f071 \
-          -B "$BUILD_DIR" \
-          -G Ninja \
-          -DCMAKE_BUILD_TYPE=Release \
-          -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
-          -DRURP_BOARD="${{ inputs.board }}" \
-          -DRURP_MICROPETAL_ROM_TOUCH="${{ inputs.rom_touch }}" \
-          -DRURP_DEV_TOOLS="${{ inputs.dev_tools }}" \
-          -DRURP_MICROPETAL_VPP_DAC="${{ inputs.vpp_dac }}" \
-          -DFETCHCONTENT_BASE_DIR:PATH="$PWD/$DEPS_DIR" \
-          2>&1 | tee configure.log
-        # Composite steps inherit the caller's checked-out workspace.
 
     - id: build
       name: Build and resolve outputs
       shell: bash
       env:
-        BUILD_DIR: ${{ inputs.build_dir || format('build/{0}', inputs.board) }}
-        DEPS_DIR: ${{ inputs.deps-dir || format('{0}/_deps', inputs.build_dir || format('build/{0}', inputs.board)) }}
+        PIO_ENV: ${{ inputs.env }}
+        # The builder maps -D DEV_TOOLS=1 to RURP_DEV_TOOLS=ON, the same
+        # recipe as for the AVR images.
+        PLATFORMIO_BUILD_FLAGS: ${{ inputs.dev_tools == 'ON' && '-D DEV_TOOLS=1' || '' }}
       run: |
         set -o pipefail
-        # One directory per build (henols/firestarter#187): a second build in
-        # the same job must not add a second image to the first one's
-        # directory, or the exactly-one-image check below fails.
-        cmake --build "$BUILD_DIR" 2>&1 | tee build.log
+        BUILD_DIR=".pio/build/$PIO_ENV"
+        # The builder runs the CMake configure and build. build.log holds
+        # both, for py32f071.yml's failure-diagnostics upload.
+        pio run -e "$PIO_ENV" 2>&1 | tee build.log
 
         # With nullglob, missing images produce zero matches instead of a literal
         # glob. Reject zero or multiple images before publishing.
@@ -149,9 +120,9 @@ runs:
         # branch v1.23-py32f071-integration, 2026-08-01) -- ninja object
         # paths under _deps/py32f071_sdk-src/ relative to the build dir.
         # This matches CMake's documented default
-        # <binary_dir>/_deps/<lowercaseName>-src. The configure step sets
-        # FETCHCONTENT_BASE_DIR to DEPS_DIR, so the source is in DEPS_DIR.
-        SRC="$DEPS_DIR/py32f071_sdk-src"
+        # <binary_dir>/_deps/<lowercaseName>-src. The PlatformIO builder sets
+        # FETCHCONTENT_BASE_DIR to .pio/py32f071_deps for every env.
+        SRC=".pio/py32f071_deps/py32f071_sdk-src"
         if [ ! -d "$SRC" ]; then
           # Deliberately non-fatal here: provenance enforcement is REL-04's
           # concern and its hard gate lives in the release job (Plan

@@ -1,0 +1,8 @@
+{
+  "name": "py32cmake",
+  "title": "PY32F071 (CMake wrapper)",
+  "description": "Local PlatformIO platform for the Firestarter PY32F071 port. Its builder runs the CMake project in platform/py32f071. It installs no toolchain: cmake, ninja and the GNU Arm toolchain must be on PATH.",
+  "version": "1.0.0",
+  "frameworks": {},
+  "packages": {}
+}

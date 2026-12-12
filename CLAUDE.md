@@ -11,7 +11,7 @@ Three workflows exist. Read the trigger before you decide that CI tested a commi
 |---|---|---|
 | `build.yml` | A push to any branch, and every pull request | Nothing. It is CI only. |
 | `release.yml` | A push of a version tag `X.Y.Z`, `X.Y.ZbN` or `X.Y.ZrcN` on `main` | **A GitHub release.** A `b`/`rc` tag gives a pre-release with dev tools and the PY32F071 image `micropetal` (also with dev tools). A plain tag gives a stable release marked Latest, without dev tools. |
-| `py32f071.yml` | A push to any branch, and pull requests that touch ARM paths | Nothing. It is the ARM build gate and never continues on error. |
+| `py32f071.yml` | A push to any branch, and pull requests that touch ARM paths | Nothing. It is the ARM build gate and never continues on error. It builds the PlatformIO envs `micropetal`, `micropetal_optin` and `micropetal_vpp_dac`. |
 
 **Only a version tag publishes.** A merge to `main` publishes nothing. To make a release, use the
 `release` skill of the meta repository. A commit that carries the binary command frame cannot be
@@ -32,6 +32,14 @@ tag into `include/version.h` before it builds, because the CMake build of the PY
 4. `pio run` three times: plain, with `-D DEV_TOOLS=1`, and with `-D RAM_TEST=0`.
 
 `release.yml` runs the same tests, then builds the configuration that the tag asks for.
+
+**The MicroPetal builds with PlatformIO too, but only when you name its env.** `pio run -e
+micropetal` uses the local platform in `platform/py32f071/pio/`, whose builder runs the CMake
+project in `platform/py32f071/`. The `micropetal*` envs are not in `default_envs`: the board is beta
+only, so a stable release must not build it, and they need the GNU Arm toolchain. The composite
+action `.github/actions/build-py32f071` installs the toolchain and runs `pio run -e <env>`; both
+`py32f071.yml` and `release.yml` (pre-release only, `continue-on-error`) call it. The image is
+`.pio/build/<env>/firestarter_micropetal.hex`.
 
 **Both test trees exercise code behavior.** `test/` holds the PlatformIO Unity suites. `tests/`
 holds Python harness tests that compile and execute production code or preprocess production

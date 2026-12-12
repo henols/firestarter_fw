@@ -174,7 +174,7 @@ jobs:
         continue-on-error: true
         uses: ./.github/actions/build-py32f071
         with:
-          board: micropetal
+          env: micropetal
           dev_tools: ON
 
       # Reads `outcome`, not `conclusion`: a continue-on-error step reports
@@ -184,7 +184,7 @@ jobs:
       - name: Report a missing MicroPetal image
         if: steps.tag.outputs.prerelease == 'true' && steps.arm_micropetal.outcome == 'failure'
         run: |
-          rm -f build/micropetal/firestarter_micropetal.hex
+          rm -f .pio/build/micropetal/firestarter_micropetal.hex
           MSG="micropetal image not produced — this release carries no micropetal asset."
           echo "::warning::${MSG}"
           { echo "### micropetal"; echo "${MSG}"; } >> "$GITHUB_STEP_SUMMARY"
@@ -201,8 +201,8 @@ jobs:
           set -euo pipefail
           BOARD=micropetal
           PINNED=$(sed -nE 's/^\s*GIT_TAG\s+([0-9a-f]{40})\s*$/\1/p' platform/py32f071/CMakeLists.txt | head -n1)
-          if [ "$HEX_PATH" != "build/$BOARD/firestarter_$BOARD.hex" ]; then
-            echo "::error::emitted asset '$HEX_PATH' is not build/$BOARD/firestarter_$BOARD.hex"
+          if [ "$HEX_PATH" != ".pio/build/$BOARD/firestarter_$BOARD.hex" ]; then
+            echo "::error::emitted asset '$HEX_PATH' is not .pio/build/$BOARD/firestarter_$BOARD.hex"
             exit 1
           fi
           if [ -z "$PINNED" ] || [ "$SDK_SHA" != "$PINNED" ]; then
@@ -223,12 +223,12 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name }}
-          # The MicroPetal entry matches nothing on a stable release or a failed
-          # ARM build (the report step removes a failed image).
-          # fail_on_unmatched_files stays false, so the asset is simply absent.
+          # The PlatformIO env micropetal builds to .pio/build/micropetal, so this
+          # one pattern also takes the MicroPetal image. It matches nothing for
+          # it on a stable release or a failed ARM build (the report step
+          # removes a failed image), and the asset is then simply absent.
           files: |
             .pio/build/**/firestarter_*.hex
-            build/micropetal/firestarter_micropetal.hex
           prerelease: ${{ steps.tag.outputs.prerelease == 'true' }}
           make_latest: ${{ steps.tag.outputs.latest }}
           generate_release_notes: true

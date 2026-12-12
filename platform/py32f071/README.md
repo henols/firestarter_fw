@@ -50,13 +50,26 @@ for a new board whose pin map is not final.
 Run from the repository root:
 
 ```sh
+pio run -e micropetal
+PLATFORMIO_BUILD_FLAGS="-D DEV_TOOLS=1" pio run -e micropetal   # as in a pre-release image
+```
+
+The build needs cmake, ninja and the GNU Arm toolchain with newlib on `PATH`. The `micropetal`
+env uses the local PlatformIO platform in `pio/`. Its builder runs this CMake project, so CI, a
+release and a local build make the image the same way. It writes an ELF, BIN, HEX, linker map and
+`compile_commands.json` to `.pio/build/micropetal/`, and clones the SDK once into
+`.pio/py32f071_deps/`. It passes the version from the git tags (`version_from_git.py`) to CMake.
+`pio run -e micropetal_optin` and `pio run -e micropetal_vpp_dac` build the opt-in features that
+CI checks. `upload` is not supported. Only `firestarter_micropetal.hex` goes into a release.
+
+The builder runs the same commands as this plain CMake build:
+
+```sh
 cmake -S platform/py32f071 -B build/micropetal -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build/micropetal
 ```
 
-`micropetal` is the default `RURP_BOARD`. Add `-DRURP_DEV_TOOLS=ON` to include the development
-diagnostics, as in a pre-release image. The build writes an ELF, BIN, HEX, linker map and size
-report to `build/micropetal/`. Only `firestarter_micropetal.hex` goes into a release. The host
+`micropetal` is the default `RURP_BOARD`. `-DRURP_DEV_TOOLS=ON` adds the development diagnostics. The host
 installer finds a release asset by the name `firestarter_<board>.hex`, where `<board>` is the
 board name that the firmware reports.
 

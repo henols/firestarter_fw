@@ -13,25 +13,28 @@ Firestarter: the CLI installs the firmware. Refer to the
 | `uno` | `uno` | ATmega328P | Arduino Uno R3 with the RURP shield, 1024-byte data buffer |
 | `uno328pb` | `uno328pb` | ATmega328PB | Uno-shaped board with an ATmega328PB, pin-compatible with `uno`, 1024-byte data buffer |
 | `leonardo` | `leonardo` | ATmega32U4 | Arduino Leonardo with the RURP shield, 1536-byte data buffer |
-| `micropetal` | CMake | PY32F071 | MicroPetal Uno R1 with the RURP shield. Beta only. Refer to [platform/py32f071/README.md](platform/py32f071/README.md) |
+| `micropetal` | `micropetal` | PY32F071 | MicroPetal Uno R1 with the RURP shield. Beta only. The env runs the CMake project in `platform/py32f071`. Refer to [platform/py32f071/README.md](platform/py32f071/README.md) |
 
 The firmware sends its board name when the CLI connects. The CLI uses that name to find the file
 `firestarter_<board>.hex` in a release.
 
 ## Build, test and flash
 
-The PlatformIO default builds `uno`, `uno328pb` and `leonardo`.
+The PlatformIO default builds `uno`, `uno328pb` and `leonardo`. The MicroPetal is beta only and
+needs the GNU Arm toolchain, so it builds only when you name its env.
 
 ```bash
 pio run                        # build all three AVR boards
 pio run -e uno                 # build one board
+pio run -e micropetal          # build the MicroPetal (needs cmake, ninja, arm-none-eabi-gcc)
 pio test -e native             # unit tests on the host
 pio test -e native_nodevtools  # unit tests without the dev commands
 pio run -t upload -e uno       # flash a connected board
 pio run -t monitor -e uno      # serial monitor, 250000 baud
 ```
 
-Replace `uno` with `uno328pb` or `leonardo` for the other boards. Additional Python
+Replace `uno` with `uno328pb` or `leonardo` for the other boards. `upload` does not work for
+`micropetal`: install a release image with `firestarter fw -i -b micropetal`. Additional Python
 regressions under `tests/` compile and execute production firmware code:
 
 ```bash
