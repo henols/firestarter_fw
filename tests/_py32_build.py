@@ -21,13 +21,11 @@ def arm_defines(source):
     assert '-DRURP_PY32F071_PINMAP_CONFIGURED=1' in defines
     board = next(d.split('=', 1)[1].strip('"') for d in defines if d.startswith('-DRURP_BOARD_NAME='))
     assert '-DRURP_HAS_HOST_SESSIONS=1' in defines
-    assert ('-DHARDWARE_REVISION=1' in defines) == (board == 'micropetal_uno')
-    # The default build is provisional. Only the MicroPetal full build
-    # (RURP_MICROPETAL_FULL=ON) is not.
-    if is_full_build(defines):
-        assert board == 'micropetal_uno'
-    else:
-        assert '-DRURP_PINMAP_PROVISIONAL=1' in defines
+    assert board == 'micropetal'
+    assert '-DHARDWARE_REVISION=1' in defines
+    # MicroPetal, the only board, is not provisional: its socket commands
+    # are enabled.
+    assert is_full_build(defines)
     return defines
 
 

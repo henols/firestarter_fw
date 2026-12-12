@@ -10,7 +10,7 @@ Three workflows exist. Read the trigger before you decide that CI tested a commi
 | Workflow | Fires on | Publishes |
 |---|---|---|
 | `build.yml` | A push to any branch, and every pull request | Nothing. It is CI only. |
-| `release.yml` | A push of a version tag `X.Y.Z`, `X.Y.ZbN` or `X.Y.ZrcN` on `main` | **A GitHub release.** A `b`/`rc` tag gives a pre-release with dev tools and the two PY32 images (`py32f071` and `micropetal_uno`). A plain tag gives a stable release marked Latest, without dev tools. |
+| `release.yml` | A push of a version tag `X.Y.Z`, `X.Y.ZbN` or `X.Y.ZrcN` on `main` | **A GitHub release.** A `b`/`rc` tag gives a pre-release with dev tools and the PY32F071 image `micropetal` (also with dev tools). A plain tag gives a stable release marked Latest, without dev tools. |
 | `py32f071.yml` | A push to any branch, and pull requests that touch ARM paths | Nothing. It is the ARM build gate and never continues on error. |
 
 **Only a version tag publishes.** A merge to `main` publishes nothing. To make a release, use the
@@ -21,7 +21,7 @@ The firmware releases independently of `firestarter_app`.
 **The version comes from the tag.** `version_from_git.py` (a `pre:` extra_script) defines `VERSION`
 from `git describe`: the tag itself on a tagged commit, `<next>.devN` between tags. With no release
 tag in reach, the fallback in `include/version.h` (`0.0.0`) applies. `release.yml` also writes the
-tag into `include/version.h` before it builds, because the CMake build of py32f071 reads the header.
+tag into `include/version.h` before it builds, because the CMake build of the PY32F071 port reads the header.
 
 `build.yml` ignores a commit that touches only `**.md`, `**.sh`, `.gitignore`, `docs/`,
 `documents/`, `images/`, `.vscode/` or `.editorconfig/`. It runs these steps in this order:
@@ -399,7 +399,7 @@ and the raw bandgap ADC count. The firmware takes that count in programmer mode,
 voltage measurement is taken in that mode. `firestarter cal --vcc` calculates
 `bandgap_mv = meter_mv * count / 1024`, refuses a result outside 1000–1200 mV, and writes the result
 with the config `bg` value. The firmware refuses a stored bandgap outside the same window
-(`rurp_config_commit`). On py32f071 the count is 0, and the decoder refuses `bg`.
+(`rurp_config_commit`). On the PY32F071 port the count is 0, and the decoder refuses `bg`.
 
 ### Platform Layer
 
@@ -451,8 +451,9 @@ the defines, update that wiki page in the same change. Nothing checks this autom
 ### PY32F071 Design Record
 
 `platform/py32f071/DESIGN.md` is the one design record for the port. It holds the flash map and
-config storage, the three-tier flash path, the PCB checklist (rows R1–R7), the flash budget and the
-USB identity. `platform/py32f071/README.md` gives the status and points to it.
+config storage, the three-tier flash path, the flash budget, the USB identity and the MicroPetal Uno
+R1 board (`micropetal`), the only board of the port. Its socket commands are enabled without a
+hardware check. `platform/py32f071/README.md` gives the status and points to it.
 
 Treat `DESIGN.md` as design documentation, not a test oracle. Changes to flash geometry, the
 configuration region or hardware assumptions require review against the actual linker and

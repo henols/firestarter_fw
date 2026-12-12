@@ -42,10 +42,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - board: py32f071
+          - board: micropetal
             tests: 'tests/test_py32_*.py tests/test_micropetal_*.py'
-          - board: micropetal_uno
-            tests: 'tests/test_py32_compile_db.py tests/test_micropetal_*.py'
     runs-on: ubuntu-latest
 
     steps:
@@ -99,41 +97,43 @@ jobs:
             build/${{ matrix.board }}/BUILD_COMMIT.txt
             build/${{ matrix.board }}/SHA256SUMS
 
-      # Run after uploading the default-safe image: the experimental image
-      # is build-checked, never substituted into the normal artifact.
-      # Its own build directory keeps it apart from build/micropetal_uno.
+      # Run after uploading the default image: the opt-in image is
+      # build-checked, never substituted into the normal artifact.
+      # Its own build directory keeps it apart from build/micropetal.
       - name: Build all opt-in MicroPetal features
-        if: matrix.board == 'micropetal_uno'
+        if: matrix.board == 'micropetal'
         uses: ./.github/actions/build-py32f071
         with:
-          board: micropetal_uno
-          experimental_micropetal: ON
-          build_dir: build/micropetal_uno_full
+          board: micropetal
+          dev_tools: ON
+          rom_touch: ON
+          build_dir: build/micropetal_optin
           # Reuse the SDK clone of the default build above.
-          deps-dir: build/micropetal_uno/_deps
+          deps-dir: build/micropetal/_deps
 
       # Compile-only check of the opt-in DAC VPP driver against the real
       # PY32 HAL. Never uploaded or released.
       - name: Build with the DAC-controlled VPP driver
-        if: matrix.board == 'micropetal_uno'
+        if: matrix.board == 'micropetal'
         uses: ./.github/actions/build-py32f071
         with:
-          board: micropetal_uno
-          experimental_micropetal: ON
+          board: micropetal
+          dev_tools: ON
+          rom_touch: ON
           vpp_dac: ON
-          build_dir: build/micropetal_uno_vpp_dac
-          deps-dir: build/micropetal_uno/_deps
+          build_dir: build/micropetal_vpp_dac
+          deps-dir: build/micropetal/_deps
 
-      # The full build sets ROM touch and full operation in the compile
-      # database, so the ROM-touch and full-mode test cases run here.
-      - name: Test ARM behavior with the full MicroPetal build
-        if: matrix.board == 'micropetal_uno'
+      # The opt-in build sets ROM touch and the dev tools in the compile
+      # database, so the ROM-touch and dev-tools test cases run here.
+      - name: Test ARM behavior with the opt-in MicroPetal build
+        if: matrix.board == 'micropetal'
         env:
-          FIRESTARTER_PY32_COMPILE_COMMANDS: build/micropetal_uno_full/compile_commands.json
+          FIRESTARTER_PY32_COMPILE_COMMANDS: build/micropetal_optin/compile_commands.json
         run: |
           python3 -m pytest tests/test_py32_*.py tests/test_micropetal_*.py -v
 
-      # Last step, so that it also collects a failure of the full build.
+      # Last step, so that it also collects a failure of the opt-in build.
       - name: Upload failed build diagnostics
         if: failure()
         uses: actions/upload-artifact@v4
@@ -146,7 +146,7 @@ jobs:
             tool-versions.txt
             build/${{ matrix.board }}/CMakeCache.txt
             build/${{ matrix.board }}/build.ninja
-            build/micropetal_uno_full/CMakeCache.txt
-            build/micropetal_uno_full/build.ninja
-            build/micropetal_uno_vpp_dac/CMakeCache.txt
-            build/micropetal_uno_vpp_dac/build.ninja
+            build/micropetal_optin/CMakeCache.txt
+            build/micropetal_optin/build.ninja
+            build/micropetal_vpp_dac/CMakeCache.txt
+            build/micropetal_vpp_dac/build.ninja

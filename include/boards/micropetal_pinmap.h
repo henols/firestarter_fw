@@ -12,7 +12,7 @@
 
 /* MicroPetal Uno R1, non-E PY32F071C1BU6. See platform/py32f071/DESIGN.md.
  * U4 CAN transceiver is DNP on the F071 assembly: D8/D9 are available.
- * Keep socket operations disabled until the board backend is validated.
+ * Socket operations are enabled. No hardware check of this board exists yet.
  * Startup must still drive latch enables low, /CE and /OE high, and clear
  * the physical control latch: floating controls are not electrically safe.
  */

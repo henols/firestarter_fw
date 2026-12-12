@@ -9,10 +9,10 @@ Board macro sets come from tools that resolve the build configuration, never
 from a scan of platformio.ini or CMakeLists.txt:
 
 - AVR envs: `pio project config --json-output` (interpolated build_flags).
-- py32f071: the compile_commands.json of a real CMake configure of
+- micropetal: the compile_commands.json of a real CMake configure of
   platform/py32f071 (`-DCMAKE_EXPORT_COMPILE_COMMANDS=ON`), named by the
   FIRESTARTER_PY32_COMPILE_COMMANDS environment variable. Without it, the
-  py32f071 case is skipped, because the configure needs the ARM toolchain
+  micropetal case is skipped, because the configure needs the ARM toolchain
   and the SDK download.
 """
 
@@ -70,19 +70,19 @@ def _py32_macro_set():
     if not path:
         return pytest.param(
             None,
-            id="py32f071",
+            id="micropetal",
             marks=pytest.mark.skip(
                 reason=(
                     f"{COMPILE_COMMANDS_ENV} is not set: configure platform/py32f071 "
                     "with -DCMAKE_EXPORT_COMPILE_COMMANDS=ON and point the variable at the "
-                    "compile_commands.json to test the py32f071 macro set"
+                    "compile_commands.json to test the micropetal macro set"
                 )
             ),
         )
     try:
-        return pytest.param(tuple(compile_defines(path, _SEAM_SRC)), id="py32f071")
+        return pytest.param(tuple(compile_defines(path, _SEAM_SRC)), id="micropetal")
     except LookupError as error:
-        return pytest.param(str(error), id="py32f071")
+        return pytest.param(str(error), id="micropetal")
 
 
 _AVR_MACRO_SETS, _AVR_CONFIG_ERROR = _avr_macro_sets()
@@ -143,7 +143,7 @@ def _has_error_directive_naming(stderr, text):
 def test_manual_control_on_every_board_macro_set(tmp_path, defines):
     """Coverage 1 -- one parametrized test asserting the seam refuses
     (control mode MANUAL, result MANUAL_ADJUSTMENT_REQUIRED) for every
-    board macro set (each AVR env, plus py32f071 when its compile commands
+    board macro set (each AVR env, plus micropetal when its compile commands
     are supplied), compiled AND run. Parses the result from stdout, never
     the run subprocess's exit code (Trap 2)."""
     assert not isinstance(defines, str), defines

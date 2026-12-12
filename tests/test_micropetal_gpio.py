@@ -9,12 +9,10 @@ def test_provisional_arm_safe_idle_and_operation_lockout(tmp_path, full):
     defines = arm_defines("platform/py32f071/src/py32f071_rurp_shield.cpp")
     # MicroPetal powers up with random shield latches: its safe idle must
     # clear them. The C driver checks that sequence for this flag.
-    if board_name(defines) == 'micropetal_uno':
-        assert pinmap_flag(defines, 'RURP_PY32F071_SAFE_IDLE_AT_RESET') == 1
-    if full and board_name(defines) != 'micropetal_uno':
-        pytest.skip('CMake allows full operation mode only on micropetal_uno')
-    # Set the mode explicitly. Then both cases run with the default and the
-    # full compile database.
+    assert board_name(defines) == 'micropetal'
+    assert pinmap_flag(defines, 'RURP_PY32F071_SAFE_IDLE_AT_RESET') == 1
+    # The build is not provisional. Set the mode explicitly, so that the
+    # lockout of a provisional pin map is also tested.
     defines = with_define(defines, 'RURP_PINMAP_PROVISIONAL', 0 if full else 1)
     # Only the HAL and serial transport are fake; the mapping, setup and bus
     # functions under test are the production translation unit.

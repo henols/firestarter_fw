@@ -3,7 +3,7 @@ name: Firestarter release
 # publishes; build.yml is CI only.
 #
 #   3.2.0b1, 3.2.0rc1  -> GitHub pre-release, images built WITH dev tools,
-#                         plus the py32f071 and micropetal_uno images
+#                         plus the micropetal image
 #   3.2.0              -> GitHub release, images WITHOUT dev tools; marked
 #                         Latest when it is the highest stable version
 #
@@ -111,7 +111,7 @@ jobs:
         run: pytest tests/ -v
 
       # version_from_git.py already gives the tag to a PlatformIO build on
-      # this commit. The py32f071 image is a CMake build and reads the header,
+      # this commit. The micropetal image is a CMake build and reads the header,
       # so write the tag there too. This edit is never committed,
       # and it comes after the tests, because some tests need a clean tree.
       - name: Write the tag into include/version.h
@@ -162,100 +162,73 @@ jobs:
           fi
           echo "PASS: uno, uno328pb and leonardo carry $TAG, dev commands=$PRERELEASE" | tee -a "$GITHUB_STEP_SUMMARY"
 
-      # py32f071 and micropetal_uno are beta-only boards, so only a pre-release
-      # carries their images. continue-on-error belongs HERE, never inside the
-      # composite action: the py32f071.yml gate uses the same action and must
-      # stay loud. A broken ARM build leaves that asset out of the release
-      # instead of failing the AVR release. Each board builds into its own
-      # build/<board> directory. Both boards use one SDK clone in build/_deps,
-      # and the second build does not install the toolchain again.
-      - name: Build the PY32F071 image
-        id: arm
-        if: steps.tag.outputs.prerelease == 'true'
-        continue-on-error: true
-        uses: ./.github/actions/build-py32f071
-        with:
-          board: py32f071
-          deps-dir: build/_deps
-
-      - name: Build the MicroPetal Uno image
+      # micropetal is a beta-only board, so only a pre-release carries its
+      # image, built WITH the dev tools like every other pre-release image.
+      # continue-on-error belongs HERE, never inside the composite action: the
+      # py32f071.yml gate uses the same action and must stay loud. A broken ARM
+      # build leaves that asset out of the release instead of failing the AVR
+      # release.
+      - name: Build the MicroPetal image
         id: arm_micropetal
         if: steps.tag.outputs.prerelease == 'true'
         continue-on-error: true
         uses: ./.github/actions/build-py32f071
         with:
-          board: micropetal_uno
-          deps-dir: build/_deps
+          board: micropetal
+          dev_tools: ON
 
       # Reads `outcome`, not `conclusion`: a continue-on-error step reports
       # conclusion success even when it failed. A failed build can leave its
-      # image on disk (the post-build size command runs after objcopy), and the
-      # check below skips a failed board. Remove that image, so that the
-      # Release step cannot publish it.
-      - name: Report a missing PY32 image
-        if: steps.tag.outputs.prerelease == 'true' && (steps.arm.outcome == 'failure' || steps.arm_micropetal.outcome == 'failure')
-        env:
-          OUTCOMES: py32f071=${{ steps.arm.outcome }} micropetal_uno=${{ steps.arm_micropetal.outcome }}
+      # image on disk (the post-build size command runs after objcopy). Remove
+      # that image, so that the Release step cannot publish it.
+      - name: Report a missing MicroPetal image
+        if: steps.tag.outputs.prerelease == 'true' && steps.arm_micropetal.outcome == 'failure'
         run: |
-          for PAIR in $OUTCOMES; do
-            [ "${PAIR#*=}" = failure ] || continue
-            BOARD="${PAIR%%=*}"
-            rm -f "build/$BOARD/firestarter_$BOARD.hex"
-            MSG="${BOARD} image not produced — this release carries no ${BOARD} asset."
-            echo "::warning::${MSG}"
-            { echo "### ${BOARD}"; echo "${MSG}"; } >> "$GITHUB_STEP_SUMMARY"
-          done
+          rm -f build/micropetal/firestarter_micropetal.hex
+          MSG="micropetal image not produced — this release carries no micropetal asset."
+          echo "::warning::${MSG}"
+          { echo "### micropetal"; echo "${MSG}"; } >> "$GITHUB_STEP_SUMMARY"
 
-      # firestarter_app's firmware.py looks for these exact asset names:
+      # firestarter_app's firmware.py looks for this exact asset name:
       # firestarter_<board>.hex, with the board name that the firmware reports.
-      - name: Check the PY32 images
-        if: steps.arm.outcome == 'success' || steps.arm_micropetal.outcome == 'success'
+      - name: Check the MicroPetal image
+        if: steps.arm_micropetal.outcome == 'success'
         env:
           TAG: ${{ github.ref_name }}
-          PY32_OUTCOME: ${{ steps.arm.outcome }}
-          PY32_HEX: ${{ steps.arm.outputs.hex_path }}
-          PY32_SDK: ${{ steps.arm.outputs.sdk_sha }}
-          MICROPETAL_OUTCOME: ${{ steps.arm_micropetal.outcome }}
-          MICROPETAL_HEX: ${{ steps.arm_micropetal.outputs.hex_path }}
-          MICROPETAL_SDK: ${{ steps.arm_micropetal.outputs.sdk_sha }}
+          HEX_PATH: ${{ steps.arm_micropetal.outputs.hex_path }}
+          SDK_SHA: ${{ steps.arm_micropetal.outputs.sdk_sha }}
         run: |
           set -euo pipefail
+          BOARD=micropetal
           PINNED=$(sed -nE 's/^\s*GIT_TAG\s+([0-9a-f]{40})\s*$/\1/p' platform/py32f071/CMakeLists.txt | head -n1)
-          check_image() {
-            local BOARD="$1" OUTCOME="$2" HEX_PATH="$3" SDK_SHA="$4"
-            [ "$OUTCOME" = success ] || return 0
-            if [ "$HEX_PATH" != "build/$BOARD/firestarter_$BOARD.hex" ]; then
-              echo "::error::emitted asset '$HEX_PATH' is not build/$BOARD/firestarter_$BOARD.hex"
-              exit 1
-            fi
-            if [ -z "$PINNED" ] || [ "$SDK_SHA" != "$PINNED" ]; then
-              echo "::error::$BOARD: resolved SDK SHA '$SDK_SHA' does not match the declared GIT_TAG '$PINNED'"
-              exit 1
-            fi
-            arm-none-eabi-objcopy -I ihex -O binary "$HEX_PATH" "$RUNNER_TEMP/$BOARD.bin"
-            # Write the strings to a file first. In a pipe, grep -q can stop
-            # strings with SIGPIPE, and pipefail then reports a false miss.
-            strings "$RUNNER_TEMP/$BOARD.bin" > "$RUNNER_TEMP/$BOARD.txt"
-            if ! grep -Fq -- "$TAG:$BOARD" "$RUNNER_TEMP/$BOARD.txt"; then
-              echo "::error::$BOARD image does not contain the version string '$TAG:$BOARD'"
-              exit 1
-            fi
-            echo "PASS: firestarter_$BOARD.hex carries $TAG, SDK $SDK_SHA" | tee -a "$GITHUB_STEP_SUMMARY"
-          }
-          check_image py32f071 "$PY32_OUTCOME" "$PY32_HEX" "$PY32_SDK"
-          check_image micropetal_uno "$MICROPETAL_OUTCOME" "$MICROPETAL_HEX" "$MICROPETAL_SDK"
+          if [ "$HEX_PATH" != "build/$BOARD/firestarter_$BOARD.hex" ]; then
+            echo "::error::emitted asset '$HEX_PATH' is not build/$BOARD/firestarter_$BOARD.hex"
+            exit 1
+          fi
+          if [ -z "$PINNED" ] || [ "$SDK_SHA" != "$PINNED" ]; then
+            echo "::error::$BOARD: resolved SDK SHA '$SDK_SHA' does not match the declared GIT_TAG '$PINNED'"
+            exit 1
+          fi
+          arm-none-eabi-objcopy -I ihex -O binary "$HEX_PATH" "$RUNNER_TEMP/$BOARD.bin"
+          # Write the strings to a file first. In a pipe, grep -q can stop
+          # strings with SIGPIPE, and pipefail then reports a false miss.
+          strings "$RUNNER_TEMP/$BOARD.bin" > "$RUNNER_TEMP/$BOARD.txt"
+          if ! grep -Fq -- "$TAG:$BOARD" "$RUNNER_TEMP/$BOARD.txt"; then
+            echo "::error::$BOARD image does not contain the version string '$TAG:$BOARD'"
+            exit 1
+          fi
+          echo "PASS: firestarter_$BOARD.hex carries $TAG, SDK $SDK_SHA" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name }}
-          # The PY32 entries match nothing on a stable release or a failed
+          # The MicroPetal entry matches nothing on a stable release or a failed
           # ARM build (the report step removes a failed image).
           # fail_on_unmatched_files stays false, so the asset is simply absent.
           files: |
             .pio/build/**/firestarter_*.hex
-            build/py32f071/firestarter_py32f071.hex
-            build/micropetal_uno/firestarter_micropetal_uno.hex
+            build/micropetal/firestarter_micropetal.hex
           prerelease: ${{ steps.tag.outputs.prerelease == 'true' }}
           make_latest: ${{ steps.tag.outputs.latest }}
           generate_release_notes: true
