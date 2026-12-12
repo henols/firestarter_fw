@@ -85,7 +85,8 @@ name `firestarter_<board>.hex`. `<board>` is the board name that the firmware re
 2. Remove the chip from the socket.
 3. Set BOOT0 high and power-cycle the board. The factory bootloader starts only when the option
    bit nBOOT1 is 1.
-4. Run `firestarter fw -i --pre -b py32f071`.
+4. Run `firestarter fw -i -b py32f071`. A pre-release CLI installs pre-release firmware by default,
+   and only pre-release firmware has the PY32 images.
 
 The CLI has its own DFU client, so you do not need `dfu-util` or a vendor tool. It refuses an image
 that reaches past the application region.
