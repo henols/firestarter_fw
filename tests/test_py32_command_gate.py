@@ -1,13 +1,19 @@
 """Check refusal with the real ARM command-handler compile definitions."""
-from ._py32_build import arm_defines, is_full_build
+import pytest
+
+from ._py32_build import arm_defines, with_define
 from ._host_build import INCLUDE, compile_ok, host_cxx, run_binary
 
 
-def test_real_arm_command_handler_refuses_socket_commands(tmp_path):
-    defines = arm_defines('src/proms/memory.cpp')
-    # A provisional build refuses every memory command. The full build
-    # refuses none.
-    expect_refuse = 0 if is_full_build(defines) else 1
+@pytest.mark.parametrize("provisional", [0, 1])
+def test_real_arm_command_handler_refuses_socket_commands(tmp_path, provisional):
+    # The real build is not provisional. Set the flag explicitly, so that the
+    # refusal of a provisional pin map is also tested. A provisional build
+    # refuses every memory command. A build that is not provisional refuses
+    # none.
+    defines = with_define(arm_defines('src/proms/memory.cpp'),
+                          'RURP_PINMAP_PROVISIONAL', provisional)
+    expect_refuse = provisional
     driver = tmp_path / 'gate.cpp'
     # No board header: shared command handlers must receive the flag from
     # their build configuration, not accidentally from hardware includes.

@@ -25,14 +25,18 @@ description: >
 inputs:
   board:
     description: PY32F071 board target
-    default: py32f071
+    default: micropetal
     required: false
-  experimental_micropetal:
-    description: Enable full MicroPetal operations, ROM touch and diagnostics for CI
+  dev_tools:
+    description: Include the development diagnostics (RURP_DEV_TOOLS). A pre-release image has them.
+    default: OFF
+    required: false
+  rom_touch:
+    description: Enable the experimental 1200-baud touch into the factory ROM loader (CI build check only)
     default: OFF
     required: false
   vpp_dac:
-    description: Build the opt-in PA4 DAC-controlled VPP driver (micropetal_uno with full operations only)
+    description: Build the opt-in PA4 DAC-controlled VPP driver (micropetal only)
     default: OFF
     required: false
   build_dir:
@@ -108,9 +112,8 @@ runs:
           -DCMAKE_BUILD_TYPE=Release \
           -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
           -DRURP_BOARD="${{ inputs.board }}" \
-          -DRURP_MICROPETAL_FULL="${{ inputs.experimental_micropetal }}" \
-          -DRURP_MICROPETAL_ROM_TOUCH="${{ inputs.experimental_micropetal }}" \
-          -DRURP_DEV_TOOLS="${{ inputs.experimental_micropetal }}" \
+          -DRURP_MICROPETAL_ROM_TOUCH="${{ inputs.rom_touch }}" \
+          -DRURP_DEV_TOOLS="${{ inputs.dev_tools }}" \
           -DRURP_MICROPETAL_VPP_DAC="${{ inputs.vpp_dac }}" \
           -DFETCHCONTENT_BASE_DIR:PATH="$PWD/$DEPS_DIR" \
           2>&1 | tee configure.log

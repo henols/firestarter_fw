@@ -17,8 +17,8 @@ with the RURP shield. The `firestarter` command-line tool installs it on your bo
 - [PROTOCOLS.md](PROTOCOLS.md): how the firmware writes, erases and identifies each chip family.
 - [PINOUTS.md](PINOUTS.md): how the Arduino pins connect to the shield, and the control-register
   bits.
-- [platform/py32f071/README.md](platform/py32f071/README.md): the PY32F071 port (beta only, no
-  PCB exists).
+- [platform/py32f071/README.md](platform/py32f071/README.md): the PY32F071 port for the
+  MicroPetal Uno (beta only, not checked on real hardware).
 
 ## Project
 

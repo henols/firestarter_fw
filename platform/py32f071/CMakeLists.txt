@@ -24,32 +24,30 @@ endif()
 
 # Host release assets must be named firestarter_<board>.hex using the
 # RURP_BOARD_NAME reported by firmware.
-set(RURP_BOARD "py32f071" CACHE STRING "PY32F071 board: py32f071 or micropetal_uno")
-set(RURP_BOARDS py32f071 micropetal_uno)
+set(RURP_BOARD "micropetal" CACHE STRING "PY32F071 board: micropetal")
+set(RURP_BOARDS micropetal)
 set_property(CACHE RURP_BOARD PROPERTY STRINGS ${RURP_BOARDS})
 if(NOT RURP_BOARD IN_LIST RURP_BOARDS)
     message(FATAL_ERROR "Unknown RURP_BOARD: ${RURP_BOARD}")
 endif()
-set(RURP_PROVISIONAL_py32f071 1)
-set(RURP_PROVISIONAL_micropetal_uno 1)
+# 1 when the pin map is provisional: every command that drives the socket is
+# refused. No board is provisional now. The mechanism stays for a new board.
+# The MicroPetal socket commands are enabled without a hardware check.
+set(RURP_PROVISIONAL_micropetal 0)
 # 1 when the board reads the shield revision on an ADC input. The pin map must
 # then set RURP_PY32F071_HAS_REVISION_ADC 1; the board header checks this.
-set(RURP_HARDWARE_REVISION_py32f071 0)
-set(RURP_HARDWARE_REVISION_micropetal_uno 1)
+set(RURP_HARDWARE_REVISION_micropetal 1)
 option(RURP_MICROPETAL_ROM_TOUCH "Experimental 1200-baud touch into factory ROM USB loader" OFF)
-if(RURP_MICROPETAL_ROM_TOUCH AND NOT RURP_BOARD STREQUAL "micropetal_uno")
+if(RURP_MICROPETAL_ROM_TOUCH AND NOT RURP_BOARD STREQUAL "micropetal")
     message(FATAL_ERROR "ROM touch requires MicroPetal")
 endif()
-option(RURP_MICROPETAL_FULL "Enable all implemented MicroPetal socket operations (experimental)" OFF)
 option(RURP_DEV_TOOLS "Include development diagnostics" OFF)
 # Closed-loop VPP regulation through a DAC on PA4. Needs the one-resistor shield
 # modification (issue #194). Off by default: no released image enables it.
 option(RURP_MICROPETAL_VPP_DAC "Experimental DAC-controlled VPP on a modified MicroPetal shield" OFF)
 if(RURP_MICROPETAL_VPP_DAC)
-    if(NOT RURP_BOARD STREQUAL "micropetal_uno" OR NOT RURP_MICROPETAL_FULL)
-        message(FATAL_ERROR
-            "RURP_MICROPETAL_VPP_DAC=ON requires RURP_BOARD=micropetal_uno "
-            "and RURP_MICROPETAL_FULL=ON")
+    if(NOT RURP_BOARD STREQUAL "micropetal")
+        message(FATAL_ERROR "RURP_MICROPETAL_VPP_DAC=ON requires RURP_BOARD=micropetal")
     endif()
     set(RURP_VPP_DAC_VALUE 1)
 else()
@@ -69,18 +67,10 @@ if(RURP_BUILD_VERSION_HELP STREQUAL "Version for an untagged local build")
     set(RURP_LOCAL_BUILD_VERSION "")
 endif()
 unset(RURP_BUILD_VERSION CACHE)
-if(RURP_MICROPETAL_FULL)
-    if(NOT RURP_BOARD STREQUAL "micropetal_uno")
-        message(FATAL_ERROR "Full operation mode requires MicroPetal")
-    endif()
-    set(RURP_PROVISIONAL_micropetal_uno 0)
-endif()
 # A provisional build blocks all register writes, so the dev commands would
 # report values that the shield never received.
-if(RURP_DEV_TOOLS AND NOT RURP_MICROPETAL_FULL)
-    message(FATAL_ERROR
-        "RURP_DEV_TOOLS=ON requires RURP_MICROPETAL_FULL=ON "
-        "(and RURP_BOARD=micropetal_uno)")
+if(RURP_DEV_TOOLS AND RURP_PROVISIONAL_${RURP_BOARD})
+    message(FATAL_ERROR "RURP_DEV_TOOLS=ON requires a board that is not provisional")
 endif()
 set(TARGET_NAME firestarter_${RURP_BOARD}.elf)
 set(REPOSITORY_ROOT "${CMAKE_CURRENT_LIST_DIR}/../..")
@@ -194,7 +184,8 @@ target_compile_definitions(
         RURP_PLATFORM_PY32F071=1
         RURP_BOARD_NAME="${RURP_BOARD}"
         MONITOR_SPEED=250000
-        # Keep bring-up RAM small until socket operations are validated.
+        # The smallest legal buffer (one 512-byte page). A larger buffer needs a
+        # measured RAM and stack budget.
         DATA_BUFFER_SIZE=512
         RURP_PY32_PINMAP_HEADER="boards/${RURP_BOARD}_pinmap.h"
         RURP_PY32F071_PINMAP_CONFIGURED=1

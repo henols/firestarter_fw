@@ -21,33 +21,48 @@ def _preprocess(tmp_path, pinmap_header, *extra):
         *extra, source, "-o", tmp_path / "unit.i"])
 
 
-@pytest.mark.parametrize("board,extra", [
-    ("py32f071", ()),
-    ("micropetal_uno", ("-DHARDWARE_REVISION=1", "-DRURP_MICROPETAL_ROM_TOUCH=1")),
-])
-def test_each_board_header_defines_every_flag(tmp_path, board, extra):
-    result = _preprocess(tmp_path, f"boards/{board}_pinmap.h", *extra)
+_MICROPETAL_PINMAP = INCLUDE / "boards" / "micropetal_pinmap.h"
+
+
+def _variant_pinmap(tmp_path, flag, value):
+    """A new-board pin map: the MicroPetal map with one capability flag set
+    to `value`, or removed when `value` is None."""
+    lines = _MICROPETAL_PINMAP.read_text().splitlines()
+    out = []
+    for line in lines:
+        if line.startswith(f"#define {flag} "):
+            if value is not None:
+                out.append(f"#define {flag} {value}")
+            continue
+        out.append(line)
+    assert len(out) == len(lines) - (value is None)
+    (tmp_path / "new_board_pinmap.h").write_text("\n".join(out) + "\n")
+    return "new_board_pinmap.h"
+
+
+def test_micropetal_header_defines_every_flag(tmp_path):
+    result = _preprocess(tmp_path, "boards/micropetal_pinmap.h",
+                         "-DHARDWARE_REVISION=1", "-DRURP_MICROPETAL_ROM_TOUCH=1")
     assert result.returncode == 0, result.stderr
 
 
 @pytest.mark.parametrize("missing", _FLAGS)
 def test_a_pinmap_without_a_flag_fails_to_compile(tmp_path, missing):
-    lines = (INCLUDE / "boards" / "micropetal_uno_pinmap.h").read_text().splitlines()
-    kept = [line for line in lines if not line.startswith(f"#define {missing} ")]
-    assert len(kept) == len(lines) - 1
-    (tmp_path / "new_board_pinmap.h").write_text("\n".join(kept) + "\n")
-    result = _preprocess(tmp_path, "new_board_pinmap.h", "-DHARDWARE_REVISION=1")
+    header = _variant_pinmap(tmp_path, missing, None)
+    result = _preprocess(tmp_path, header, "-DHARDWARE_REVISION=1")
     assert result.returncode != 0
     assert "must define" in result.stderr and missing in result.stderr
 
 
 def test_revision_detection_needs_a_revision_adc(tmp_path):
-    result = _preprocess(tmp_path, "boards/py32f071_pinmap.h", "-DHARDWARE_REVISION=1")
+    header = _variant_pinmap(tmp_path, "RURP_PY32F071_HAS_REVISION_ADC", 0)
+    result = _preprocess(tmp_path, header, "-DHARDWARE_REVISION=1")
     assert result.returncode != 0
     assert "needs a revision-detect ADC input" in result.stderr
 
 
 def test_rom_touch_needs_a_rom_touch_board(tmp_path):
-    result = _preprocess(tmp_path, "boards/py32f071_pinmap.h", "-DRURP_MICROPETAL_ROM_TOUCH=1")
+    header = _variant_pinmap(tmp_path, "RURP_PY32F071_HAS_ROM_TOUCH", 0)
+    result = _preprocess(tmp_path, header, "-DRURP_MICROPETAL_ROM_TOUCH=1")
     assert result.returncode != 0
     assert "needs a board with RURP_PY32F071_HAS_ROM_TOUCH 1" in result.stderr
