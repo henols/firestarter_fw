@@ -79,9 +79,9 @@ name `firestarter_<board>.hex`. `<board>` is the board name that the firmware re
 > The pin map is provisional, and during a DFU install the factory bootloader controls the pins,
 > not Firestarter. [DESIGN.md](DESIGN.md) gives the full reason.
 
-1. Install a pre-release of the CLI with the `py32` extra: `pip install --pre "firestarter[py32]"`.
-   The extra adds `pyusb`. You also need a libusb backend. On Windows, you need a WinUSB driver
-   for the DFU device.
+1. Install a pre-release of the CLI, 3.3.1b5 or later: `pip install --pre firestarter`. It installs
+   `pyusb`. You also need the libusb library. On Windows, you need a WinUSB driver for the DFU
+   device.
 2. Remove the chip from the socket.
 3. Set BOOT0 high and power-cycle the board. The factory bootloader starts only when the option
    bit nBOOT1 is 1.
