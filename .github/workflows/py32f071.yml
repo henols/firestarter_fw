@@ -17,6 +17,8 @@ on:
   pull_request:
     paths:
       - "platform/py32f071/**"
+      - "platformio.ini"
+      - "version_from_git.py"
       - "include/**"
       - "src/**"
       - ".github/workflows/py32f071.yml"
@@ -42,27 +44,38 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - board: micropetal
+          # env is the PlatformIO env (platformio.ini); board is the
+          # firmware board name, which names the image.
+          - env: micropetal
+            board: micropetal
             tests: 'tests/test_py32_*.py tests/test_micropetal_*.py'
     runs-on: ubuntu-latest
 
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+        with:
+          # version_from_git.py needs the tags to label the image.
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install PlatformIO Core and pytest
+        run: pip install --upgrade platformio pytest
 
       # Use the shared composite build action; do not mask failures.
       - name: Build PY32F071 firmware
         id: arm
         uses: ./.github/actions/build-py32f071
         with:
-          board: ${{ matrix.board }}
+          env: ${{ matrix.env }}
 
       - name: Test ARM behavior with actual build definitions
         env:
-          FIRESTARTER_PY32_COMPILE_COMMANDS: build/${{ matrix.board }}/compile_commands.json
-        run: |
-          python3 -m pip install pytest
-          python3 -m pytest ${{ matrix.tests }} -v
+          FIRESTARTER_PY32_COMPILE_COMMANDS: .pio/build/${{ matrix.env }}/compile_commands.json
+        run: python -m pytest ${{ matrix.tests }} -v
 
       # ad47c3b: size goes to the job log, which is worth seeing on every
       # run, and is worth nothing as an artifact -- no longer teed to a file.
@@ -70,17 +83,17 @@ jobs:
         run: |
           set -o pipefail
           arm-none-eabi-size \
-            build/${{ matrix.board }}/firestarter_${{ matrix.board }}.elf
+            .pio/build/${{ matrix.env }}/firestarter_${{ matrix.board }}.elf
 
       # Require the install image to exist and be nonempty.
       - name: Verify the install image exists and is non-empty
-        working-directory: build/${{ matrix.board }}
+        working-directory: .pio/build/${{ matrix.env }}
         run: |
           set -euxo pipefail
           test -s firestarter_${{ matrix.board }}.hex
 
       - name: Record firmware provenance and image checksums
-        working-directory: build/${{ matrix.board }}
+        working-directory: .pio/build/${{ matrix.env }}
         run: |
           git rev-parse HEAD > BUILD_COMMIT.txt
           sha256sum firestarter_${{ matrix.board }}.{bin,hex,elf,map} > SHA256SUMS
@@ -93,23 +106,19 @@ jobs:
           name: firestarter_${{ matrix.board }}
           if-no-files-found: error
           path: |
-            build/${{ matrix.board }}/firestarter_${{ matrix.board }}.*
-            build/${{ matrix.board }}/BUILD_COMMIT.txt
-            build/${{ matrix.board }}/SHA256SUMS
+            .pio/build/${{ matrix.env }}/firestarter_${{ matrix.board }}.*
+            .pio/build/${{ matrix.env }}/BUILD_COMMIT.txt
+            .pio/build/${{ matrix.env }}/SHA256SUMS
 
       # Run after uploading the default image: the opt-in image is
       # build-checked, never substituted into the normal artifact.
-      # Its own build directory keeps it apart from build/micropetal.
+      # Its own env (dev tools + ROM touch) and build directory keep it apart
+      # from .pio/build/micropetal. All envs share one SDK clone.
       - name: Build all opt-in MicroPetal features
         if: matrix.board == 'micropetal'
         uses: ./.github/actions/build-py32f071
         with:
-          board: micropetal
-          dev_tools: ON
-          rom_touch: ON
-          build_dir: build/micropetal_optin
-          # Reuse the SDK clone of the default build above.
-          deps-dir: build/micropetal/_deps
+          env: micropetal_optin
 
       # Compile-only check of the opt-in DAC VPP driver against the real
       # PY32 HAL. Never uploaded or released.
@@ -117,21 +126,15 @@ jobs:
         if: matrix.board == 'micropetal'
         uses: ./.github/actions/build-py32f071
         with:
-          board: micropetal
-          dev_tools: ON
-          rom_touch: ON
-          vpp_dac: ON
-          build_dir: build/micropetal_vpp_dac
-          deps-dir: build/micropetal/_deps
+          env: micropetal_vpp_dac
 
       # The opt-in build sets ROM touch and the dev tools in the compile
       # database, so the ROM-touch and dev-tools test cases run here.
       - name: Test ARM behavior with the opt-in MicroPetal build
         if: matrix.board == 'micropetal'
         env:
-          FIRESTARTER_PY32_COMPILE_COMMANDS: build/micropetal_optin/compile_commands.json
-        run: |
-          python3 -m pytest tests/test_py32_*.py tests/test_micropetal_*.py -v
+          FIRESTARTER_PY32_COMPILE_COMMANDS: .pio/build/micropetal_optin/compile_commands.json
+        run: python -m pytest tests/test_py32_*.py tests/test_micropetal_*.py -v
 
       # Last step, so that it also collects a failure of the opt-in build.
       - name: Upload failed build diagnostics
@@ -141,12 +144,11 @@ jobs:
           name: firestarter_${{ matrix.board }}_build_diagnostics
           if-no-files-found: warn
           path: |
-            configure.log
             build.log
             tool-versions.txt
-            build/${{ matrix.board }}/CMakeCache.txt
-            build/${{ matrix.board }}/build.ninja
-            build/micropetal_optin/CMakeCache.txt
-            build/micropetal_optin/build.ninja
-            build/micropetal_vpp_dac/CMakeCache.txt
-            build/micropetal_vpp_dac/build.ninja
+            .pio/build/${{ matrix.env }}/CMakeCache.txt
+            .pio/build/${{ matrix.env }}/build.ninja
+            .pio/build/micropetal_optin/CMakeCache.txt
+            .pio/build/micropetal_optin/build.ninja
+            .pio/build/micropetal_vpp_dac/CMakeCache.txt
+            .pio/build/micropetal_vpp_dac/build.ninja

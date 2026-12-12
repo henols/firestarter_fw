@@ -1,0 +1,116 @@
+# PlatformIO builder for the PY32F071 port.
+#
+# The PY32F071 image is a CMake project (platform/py32f071/CMakeLists.txt).
+# This builder runs that project, so that `pio run -e micropetal` builds the
+# same image as a plain CMake build. CMake stays the only description of the
+# build. The builder adds no compiler flags of its own.
+#
+# Env options (platformio.ini):
+#   custom_rurp_board  RURP_BOARD for CMake. Default: micropetal.
+#   custom_cmake_args  More -D options for CMake, for example
+#                      -DRURP_MICROPETAL_ROM_TOUCH=ON.
+#   build_flags        Only -D DEV_TOOLS=1 has an effect: it sets
+#                      RURP_DEV_TOOLS=ON, as PLATFORMIO_BUILD_FLAGS does for
+#                      the AVR envs.
+#
+# The CMake build directory is the env's build directory, so the image is
+# .pio/build/<env>/firestarter_<board>.hex, as for the AVR envs. All envs share
+# one SDK clone in .pio/py32f071_deps. PlatformIO empties .pio/build when
+# platformio.ini changes; the SDK clone is outside it and stays.
+
+import os
+import shlex
+import shutil
+import subprocess
+
+from SCons.Script import AlwaysBuild, Default, DefaultEnvironment
+
+env = DefaultEnvironment()
+
+PROJECT_DIR = env.subst("$PROJECT_DIR")
+BUILD_DIR = env.subst("$BUILD_DIR")
+SOURCE_DIR = os.path.join(PROJECT_DIR, "platform", "py32f071")
+DEPS_DIR = os.path.join(PROJECT_DIR, ".pio", "py32f071_deps")
+REQUIRED_TOOLS = ("cmake", "ninja", "arm-none-eabi-gcc", "arm-none-eabi-objcopy")
+
+
+def _defines():
+    """Return the -D defines of this env as a dict (name -> value or None)."""
+    defines = {}
+    flags = env.ParseFlags(env.get("BUILD_FLAGS", []))
+    items = list(flags.get("CPPDEFINES", [])) + list(env.get("CPPDEFINES", []))
+    for item in items:
+        if isinstance(item, (list, tuple)) and len(item) == 2:
+            defines[str(item[0])] = str(item[1])
+        else:
+            defines[str(item)] = None
+    return defines
+
+
+def _unquote(value):
+    """VERSION comes from version_from_git.py as \\"3.3.2b4\\"; strip the quotes."""
+    v = value.strip()
+    for quote in ('\\"', '"'):
+        if v.startswith(quote) and v.endswith(quote) and len(v) >= 2 * len(quote):
+            return v[len(quote):-len(quote)]
+    return v
+
+
+def _cmake_configure_args():
+    defines = _defines()
+    board = env.GetProjectOption("custom_rurp_board", "micropetal")
+    dev_tools = "DEV_TOOLS" in defines and defines["DEV_TOOLS"] != "0"
+    args = [
+        "cmake",
+        "-S", SOURCE_DIR,
+        "-B", BUILD_DIR,
+        "-G", "Ninja",
+        "-DCMAKE_BUILD_TYPE=Release",
+        "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON",
+        "-DRURP_BOARD=%s" % board,
+        "-DRURP_DEV_TOOLS=%s" % ("ON" if dev_tools else "OFF"),
+        "-DFETCHCONTENT_BASE_DIR:PATH=%s" % DEPS_DIR,
+    ]
+    # version_from_git.py (a pre: script) gives VERSION from the git tags.
+    # Without it (no git, no release tag), include/version.h applies.
+    if defines.get("VERSION"):
+        args.append("-DRURP_BUILD_VERSION=%s" % _unquote(defines["VERSION"]))
+    args += shlex.split(env.GetProjectOption("custom_cmake_args", ""))
+    return args
+
+
+def _run(args):
+    print(" ".join(shlex.quote(a) for a in args))
+    return subprocess.call(args, cwd=PROJECT_DIR)
+
+
+def cmake_build(target, source, env):
+    missing = [t for t in REQUIRED_TOOLS if shutil.which(t) is None]
+    if missing:
+        print(
+            "Error: the PY32F071 build needs %s on PATH. Install cmake, ninja "
+            "and the GNU Arm toolchain with newlib "
+            "(Debian/Ubuntu: cmake ninja-build gcc-arm-none-eabi "
+            "binutils-arm-none-eabi libnewlib-arm-none-eabi "
+            "libstdc++-arm-none-eabi-newlib)." % ", ".join(missing)
+        )
+        return 1
+    return _run(_cmake_configure_args()) or _run(["cmake", "--build", BUILD_DIR])
+
+
+def refuse_upload(target, source, env):
+    print(
+        "Error: PlatformIO cannot install a PY32F071 image. The CLI installs "
+        "release images: put the board in BOOT0 mode and run "
+        "`firestarter fw -i -b micropetal`. A local image needs SWD or a "
+        "vendor tool for the PY32F071 ROM loader."
+    )
+    return 1
+
+
+build = env.Alias("buildprog", None, env.VerboseAction(cmake_build, "Building with CMake"))
+AlwaysBuild(build)
+Default(build)
+
+upload = env.Alias("upload", build, env.VerboseAction(refuse_upload, "Upload"))
+AlwaysBuild(upload)
