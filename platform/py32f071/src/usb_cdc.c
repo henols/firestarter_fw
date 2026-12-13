@@ -9,6 +9,7 @@
 #include "rurp_shield.h"
 #include "usbd_cdc.h"
 #include "usbd_core.h"
+#include "usb_strings.h"
 
 #define FIRESTARTER_CDC_IN_EP 0x81U
 #define FIRESTARTER_CDC_OUT_EP 0x02U
@@ -20,15 +21,10 @@
 #define FIRESTARTER_USB_TX_CAPACITY 1024U
 #define FIRESTARTER_USB_TIMEOUT_MS 100U
 
-#ifndef FIRESTARTER_USB_VID
-#define FIRESTARTER_USB_VID 0x1209U
-#endif
-
-#ifndef FIRESTARTER_USB_PID
-#define FIRESTARTER_USB_PID 0x0001U
-#endif
-
-/* 1209:0001 is a pid.codes private-testing pair, NOT an allocated PID.
+/* FIRESTARTER_USB_VID and FIRESTARTER_USB_PID come from platformio.ini
+ * (custom_usb_vid, custom_usb_pid) through CMakeLists.txt.
+ *
+ * 1209:0001 is a pid.codes private-testing pair, NOT an allocated PID.
  * It is not universally unique and must not be used outside a test
  * environment. Do not ship a board under this identity until a PID is
  * allocated under VID 0x1209 (see DESIGN.md, "USB identity"). */
@@ -60,14 +56,9 @@ static const uint8_t firestarter_cdc_descriptor[] = {
 
     USB_LANGID_INIT(0x0409),
 
-    24, USB_DESCRIPTOR_TYPE_STRING,
-    'F', 0, 'i', 0, 'r', 0, 'e', 0, 's', 0, 't', 0,
-    'a', 0, 'r', 0, 't', 0, 'e', 0, 'r', 0,
-
-    42, USB_DESCRIPTOR_TYPE_STRING,
-    'F', 0, 'i', 0, 'r', 0, 'e', 0, 's', 0, 't', 0,
-    'a', 0, 'r', 0, 't', 0, 'e', 0, 'r', 0, ' ', 0,
-    'P', 0, 'Y', 0, '3', 0, '2', 0, 'F', 0, '0', 0, '7', 0, '1', 0,
+    /* From platformio.ini: custom_usb_manufacturer, custom_usb_product. */
+    FIRESTARTER_USB_MANUFACTURER_DESCRIPTOR,
+    FIRESTARTER_USB_PRODUCT_DESCRIPTOR,
 
     18, USB_DESCRIPTOR_TYPE_STRING,
     '0', 0, '0', 0, '0', 0, '0', 0, '0', 0, '0', 0, '0', 0, '1', 0,
