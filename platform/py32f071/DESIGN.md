@@ -134,7 +134,7 @@ bootloader or flash-map migration is introduced. With BOOT0 high at reset, the R
 enumerates as a USB HID device (`ffff:0448`) and speaks the Puya serial bootloader protocol
 inside 64-byte HID reports. The CLI implements that protocol (`py32_hid_isp.py`, framing from
 puyaisp), so a user needs no external tool. The MicroPetal Uno was flashed this way on the bench
-with puyaisp. The procedure is in [the MicroPetal wiki](https://github.com/henols/firestarter/wiki/MicroPetal-Uno).
+with puyaisp. The procedure is in [the wiki Install page](https://github.com/henols/firestarter/wiki/Install#micropetal-uno-beta).
 
 The following is a deferred long-term design, not a current implementation requirement.
 This design considered three ways to write the flash, in order of priority.
@@ -335,7 +335,7 @@ The read-operation TX check is the result of the current MSG_DATA_CHUNK frame, n
 
 MicroPetal revision detection runs before USB enumeration, so its boot-time UNKNOWN warning is not delivered on ARM. The normal ready reply reports the effective hardware revision, including UNKNOWN when no override is set. This is not proof of physical shield identification.
 
-Operator build/install and board-arrival procedures live in the [MicroPetal wiki](https://github.com/henols/firestarter/wiki/MicroPetal-Uno) and [bring-up checklist](BRING-UP.md), not a second per-board design record.
+Operator build/install and board-arrival procedures live in the [wiki Install page](https://github.com/henols/firestarter/wiki/Install#micropetal-uno-beta) and [bring-up checklist](BRING-UP.md), not a second per-board design record.
 
 ### MicroPetal application safe idle
 
