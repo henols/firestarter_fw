@@ -217,7 +217,8 @@ This rule is stricter than on the AVR boards, for these reasons:
    chapter of the reference manual can answer whether the PHY has an internal one. Do not guess.
 3. **Bootloader entry.** A protocol command or the strap only. With the strap only, the BOOT0
    strap must stay reachable on every board. The experimental ROM touch
-   (`RURP_MICROPETAL_ROM_TOUCH`) is not reliable yet.
+   (`RURP_MICROPETAL_ROM_TOUCH`) worked on every attempt in one bench session on one board. That
+   is not enough to ship it.
 4. **A pid.codes request before a schematic.** The registry instructions and its FAQ do not agree.
    The project owner can ask the registry.
 5. **The release asset for self-flash.** The host looks for `firestarter_<board>.hex`. A
@@ -353,9 +354,22 @@ the cache: give it again at each configure.
 checks BOOT0 low and ROM vectors, clears shield controls, resets USB, holds
 fixed-pull-up D+ low for 100 ms, resets clocks/interrupt state, and jumps to
 ROM. The pin map must set `RURP_PY32F071_HAS_ROM_TOUCH 1`.
-The socket must be empty. A successful physical attempt and a later
-failed re-enumeration were observed: keep hardware BOOT/RESET recovery and
-do not present this opt-in experiment as reliable unattended installation.
+The socket must be empty.
+
+Bench, one MicroPetal Uno, 2026-12-13: 14 of 14 touches reached the ROM loader in about 0.6 s,
+and with BOOT0 high the touch was refused. The "failed re-enumeration" seen earlier was the host,
+not the board. After GO the application ran, but the host kept the ROM loader's enumeration,
+because the fixed D+ pull-up never signalled a detach. Since the USB-start pulse below, the
+application enumerated about 0.5 s after each GO, also after a full install, with no replug. One
+board and one session do not make this a reliable unattended install: keep hardware BOOT/RESET
+recovery.
+
+**USB start.** Every application start holds D+ (PA12) low for 100 ms before USB starts
+(`signal_usb_detach()` in `src/main.cpp`). Before that, it stops and resets the USB controller,
+which the ROM loader leaves running after GO. Without the pulse, the host keeps the loader's
+enumeration after GO, and the CDC port appears only after a replug. With it, the port appears
+about 0.5 s after an install, also while the BOOT jumper is still fitted. Every start, power-up
+included, takes 100 ms longer.
 
 ## Watchdog
 
