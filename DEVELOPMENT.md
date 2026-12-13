@@ -52,6 +52,7 @@ Do not edit these files. Change the source, run the generator, and commit the re
 | `include/messages.h` | `tools/catalog/messages.toml` in the meta repository | `tools/catalog/sync_to_subrepos.sh` in the meta repository |
 | `include/command_frame.h` | `tools/protocol/command_frame.toml` in the meta repository | `tools/protocol/sync_to_subrepos.sh` in the meta repository |
 | `include/eprom_rows.h` | `tools/protocol/eprom_rows.toml` in the meta repository | `tools/protocol/sync_to_subrepos.sh` in the meta repository |
+| `include/proto_constants.h` | `tools/protocol/protocols.toml` in the meta repository | `tools/protocol/sync_to_subrepos.sh` in the meta repository |
 | `test/native/avr/test_command_decode/command_vectors.h` | `tools/protocol/command_frame.toml` in the meta repository | `tools/protocol/sync_to_subrepos.sh` in the meta repository |
 | `test/native/avr/_shared/sdp_bus_config.h` | `firestarter/data/pinouts.json` in firestarter_app | `tools/gen_sdp_bus_config.py` in firestarter_app |
 

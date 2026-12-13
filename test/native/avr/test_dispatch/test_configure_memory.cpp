@@ -31,6 +31,8 @@ extern "C" {
 #include "flash_5v_page.h"
 #include "flash_intel.h"
 #include "flash_nor_unlock.h"
+#include "not_implemented.h"
+#include "proto_constants.h"
 #include "sram.h"
 
 #include "../_shared/dispatch_expect.h"
@@ -157,21 +159,30 @@ struct protocol_family_row_t {
     configure_family_fn_t family;
 };
 
+/* Every row of the generated PROTO_TABLE, with the handler its family selects. */
+#define FAMILY_FN_flash_5v_page configure_flash_5v_page
+#define FAMILY_FN_flash_nor_unlock configure_flash_nor_unlock
+#define FAMILY_FN_eprom configure_eprom
+#define FAMILY_FN_eeprom_28c configure_eeprom28c
+#define FAMILY_FN_sram configure_sram
+#define FAMILY_FN_flash_intel configure_flash_intel
+#define FAMILY_FN_not_implemented configure_not_implemented
+#define PROTOCOL_FAMILY_ROW(name, protocol, family) {protocol, #family " (" #name ")", FAMILY_FN_##family},
+
 static const protocol_family_row_t kAllProtocolFamilies[] = {
-    {0x07, "eprom (0x07/0x08/0x0B)", configure_eprom},
-    {0x08, "eprom (0x07/0x08/0x0B)", configure_eprom},
-    {0x0B, "eprom (0x07/0x08/0x0B)", configure_eprom},
-    {0x0D, "eeprom28c (0x0D)", configure_eeprom28c},
-    {0x10, "flash_intel (0x10)", configure_flash_intel},
-    {0x06, "flash_nor_unlock (0x06)", configure_flash_nor_unlock},
-    {0x05, "flash_5v_page (0x05/0x35/0x39)", configure_flash_5v_page},
-    {0x35, "flash_5v_page (0x05/0x35/0x39)", configure_flash_5v_page},
-    {0x39, "flash_5v_page (0x05/0x35/0x39)", configure_flash_5v_page},
-    {0x0E, "sram (0x0E/0x27/0x28/0x29)", configure_sram},
-    {0x27, "sram (0x0E/0x27/0x28/0x29)", configure_sram},
-    {0x28, "sram (0x0E/0x27/0x28/0x29)", configure_sram},
-    {0x29, "sram (0x0E/0x27/0x28/0x29)", configure_sram},
+    PROTO_TABLE(PROTOCOL_FAMILY_ROW)
 };
+static void assert_family_reached(uint32_t protocol, configure_family_fn_t family, uint8_t cmd, const char* ctx) {
+    if (family == configure_not_implemented) {
+        firestarter_handle_t h = make_handle(protocol, 0, cmd);
+        configure_memory(&h);
+        TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, h.response_code, ctx);
+        TEST_ASSERT_NULL_MESSAGE(h.firestarter_operation_main, ctx);
+    } else {
+        assert_dispatches_to(make_handle(protocol, 0, cmd), family, ctx);
+    }
+}
+
 static const size_t kAllProtocolFamiliesCount = sizeof(kAllProtocolFamilies) / sizeof(kAllProtocolFamilies[0]);
 
 void test_case_group1_read_write_verify_never_null_main_for_any_protocol(void) {
@@ -181,6 +192,9 @@ void test_case_group1_read_write_verify_never_null_main_for_any_protocol(void) {
     static const uint8_t cmds[] = {CMD_READ, CMD_WRITE};
     static const char* cmd_names[] = {"CMD_READ", "CMD_WRITE"};
     for (size_t i = 0; i < kAllProtocolFamiliesCount; i++) {
+        if (kAllProtocolFamilies[i].family == configure_not_implemented) {
+            continue;
+        }
         for (size_t c = 0; c < 2; c++) {
             firestarter_handle_t h = make_handle(kAllProtocolFamilies[i].protocol, 0, cmds[c]);
             configure_memory(&h);
@@ -346,6 +360,37 @@ void test_case_group6_not_implemented_protocol_unchanged_no_double_error(void) {
         "by this task");
 }
 
+/* Every id in the generated PROTO_TABLE reaches the handler its family names. */
+void test_every_table_protocol_reaches_its_family_handler(void) {
+    static const uint8_t cmds[] = {CMD_READ, CMD_WRITE};
+    for (size_t i = 0; i < kAllProtocolFamiliesCount; i++) {
+        for (size_t c = 0; c < 2; c++) {
+            char msg[128];
+            snprintf(msg, sizeof(msg), "protocol 0x%02X (%s)",
+                     (unsigned)kAllProtocolFamilies[i].protocol, kAllProtocolFamilies[i].family_name);
+            assert_family_reached(kAllProtocolFamilies[i].protocol, kAllProtocolFamilies[i].family, cmds[c], msg);
+        }
+    }
+}
+
+/* An id that is not in PROTO_TABLE reaches configure_not_implemented. */
+void test_unlisted_protocol_reaches_not_implemented(void) {
+    for (uint32_t protocol = 0; protocol <= 0xFF; protocol++) {
+        bool listed = false;
+        for (size_t i = 0; i < kAllProtocolFamiliesCount; i++) {
+            if (kAllProtocolFamilies[i].protocol == protocol) {
+                listed = true;
+            }
+        }
+        if (listed) {
+            continue;
+        }
+        char msg[64];
+        snprintf(msg, sizeof(msg), "unlisted protocol 0x%02X", (unsigned)protocol);
+        assert_family_reached(protocol, configure_not_implemented, CMD_READ, msg);
+    }
+}
+
 int main(int argc, char** argv) {
     (void)argc;
     (void)argv;
@@ -378,6 +423,8 @@ int main(int argc, char** argv) {
     RUN_TEST(test_case_group4b_0x0d_chip_id_null_main_devtest01);
     RUN_TEST(test_case_group5_sram_erase_chip_id_null_main);
     RUN_TEST(test_case_group6_not_implemented_protocol_unchanged_no_double_error);
+    RUN_TEST(test_every_table_protocol_reaches_its_family_handler);
+    RUN_TEST(test_unlisted_protocol_reaches_not_implemented);
 
     return UNITY_END();
 }
