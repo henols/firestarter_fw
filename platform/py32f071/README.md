@@ -8,8 +8,9 @@ is the MicroPetal Uno R1, with the board name `micropetal`. The design record fo
 the configuration storage, the flash path and the MicroPetal pin map is in
 [DESIGN.md](DESIGN.md).
 
-The operator procedures are in the wiki: [MicroPetal installation](https://github.com/henols/firestarter/wiki/MicroPetal-Uno)
-and the [bring-up checklist](https://github.com/henols/firestarter/wiki/MicroPetal-Bring-up).
+The user install is on the wiki page
+[MicroPetal Uno](https://github.com/henols/firestarter/wiki/MicroPetal-Uno). The board-arrival
+checklist is [BRING-UP.md](BRING-UP.md).
 
 ## Status
 
@@ -20,7 +21,7 @@ and the [bring-up checklist](https://github.com/henols/firestarter/wiki/MicroPet
   with the dev tools. An ARM build failure in `release.yml` cannot stop the AVR assets.
 - **The socket commands are enabled, but nobody has checked them on real hardware.** Read, write,
   erase, chip ID, the SDP commands and lock status all drive the socket. The operator decided to
-  release them before a bench check. Do the [bring-up checklist](https://github.com/henols/firestarter/wiki/MicroPetal-Bring-up)
+  release them before a bench check. Do the [bring-up checklist](BRING-UP.md)
   before you put a chip in the socket.
 
 ## What the port contains
@@ -80,22 +81,11 @@ board name that the firmware reports.
 > **Before any firmware install, the PROM socket must be empty.** During the install the factory
 > ROM loader controls the pins, not Firestarter. [DESIGN.md](DESIGN.md) gives the full reason.
 
-1. Install a pre-release of the CLI that knows the `micropetal` board:
-   `pip install --pre firestarter`, or with pipx, `pipx install --force --pip-args=--pre firestarter`.
-   It installs `hidapi`.
-2. Remove the chip from the socket.
-3. Set BOOT0 high and reset the board. The PY32F071 ROM loader then starts as a USB HID device
-   (`ffff:0448`).
-4. Run `firestarter fw -i -b micropetal`. A pre-release CLI installs pre-release firmware by
-   default.
-5. Set BOOT0 low and reset the board, so that it starts the new firmware.
-
-The CLI talks to the ROM loader itself, so you do not need a vendor tool. It keeps the
-configuration region and the option bytes, and it saves the whole flash to
-`~/.firestarter/backups/` before the mass erase.
-
-The board name was renamed to `micropetal`. A board that has an older image still reports the old
-name, which the CLI does not know any more. Install it again with the steps above.
+The install steps are on the wiki page
+[MicroPetal Uno](https://github.com/henols/firestarter/wiki/MicroPetal-Uno). In short: set BOOT0
+high, reset the board, and run `firestarter fw -i -b micropetal` with a pre-release CLI. The CLI
+talks to the ROM loader (`ffff:0448`) itself. It keeps the configuration region and the option
+bytes, and saves the whole flash to `~/.firestarter/backups/` before the mass erase.
 
 ## Flash path
 

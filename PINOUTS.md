@@ -2,9 +2,9 @@
 
 # Shield pin assignments
 
-This page shows how the firmware drives the RURP shield. The socket pin maps for each chip family
-and the DIP24 adapter wiring are on the [Pin Maps](https://github.com/henols/firestarter/wiki/Pin-Maps)
-wiki page.
+This page shows how the firmware drives the RURP shield. The socket placement of each chip is on the
+[Pin Maps](https://github.com/henols/firestarter/wiki/Pin-Maps) wiki page.
+`firestarter info -a <chip>` draws the pin map of a chip.
 
 ## Arduino pins
 
@@ -35,6 +35,21 @@ and PC7. The Leonardo build has no user button. The mapping is in
 
 The firmware reads A3 only in a build that defines `HARDWARE_REVISION`. All AVR environments in
 `platformio.ini` define it.
+
+## Revision detection
+
+At start-up, `rurp_detect_hardware_revision()` in `include/rurp_hw_rev_utils.h` reads A3 eight
+times and uses the average. The band edges are in `include/rurp_pinout.h`.
+
+| A3 reading | Revision | Note |
+|---|---|---|
+| Below 200 | `REVISION_2_0` | Stock Rev 2.0, 2.1, 2.2 and 2.3 all read here. |
+| 200 to 219 | `REVISION_UNKNOWN` | The firmware switches on no voltage. Set an override. |
+| 220 to 599 | `REVISION_2_3` | Only a board with an external pull-up on A3. |
+| 600 and above | `REVISION_1` or `REVISION_0` | A second reading on A2 selects: below 1000 is Rev 1. |
+
+The `hardware_revision` value in the stored configuration (`firestarter config --rev`) overrides
+the detected revision.
 
 ## Control register
 

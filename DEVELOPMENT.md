@@ -10,9 +10,9 @@ Firestarter: the CLI installs the firmware. Refer to the
 
 | Board | PlatformIO env | MCU | Notes |
 |---|---|---|---|
-| `uno` | `uno` | ATmega328P | Arduino Uno R3 with the RURP shield, 1024-byte data buffer |
-| `uno328pb` | `uno328pb` | ATmega328PB | Uno-shaped board with an ATmega328PB, pin-compatible with `uno`, 1024-byte data buffer |
-| `leonardo` | `leonardo` | ATmega32U4 | Arduino Leonardo with the RURP shield, 1536-byte data buffer |
+| `uno` | `uno` | ATmega328P | Arduino Uno R3 with the RURP shield |
+| `uno328pb` | `uno328pb` | ATmega328PB | Uno-shaped board with an ATmega328PB, pin-compatible with `uno` |
+| `leonardo` | `leonardo` | ATmega32U4 | Arduino Leonardo with the RURP shield |
 | `micropetal` | `micropetal` | PY32F071 | MicroPetal Uno R1 with the RURP shield. Beta only. The env runs the CMake project in `platform/py32f071`. Refer to [platform/py32f071/README.md](platform/py32f071/README.md) |
 
 The firmware sends its board name when the CLI connects. The CLI uses that name to find the file
@@ -41,14 +41,30 @@ regressions under `tests/` compile and execute production firmware code:
 python3 -m pytest tests/
 ```
 
-Tests assert observable results from compiled code, rather than the spelling of source
-comments, exact file hashes or Git history.
+[tests/README.md](tests/README.md) tells you what a test must check.
+
+## Generated files
+
+Do not edit these files. Change the source, run the generator, and commit the result.
+
+| File | Source | Generator |
+|---|---|---|
+| `include/messages.h` | `tools/catalog/messages.toml` in the meta repository | `tools/catalog/sync_to_subrepos.sh` in the meta repository |
+| `include/command_frame.h` | `tools/protocol/command_frame.toml` in the meta repository | `tools/protocol/sync_to_subrepos.sh` in the meta repository |
+| `include/eprom_rows.h` | `tools/protocol/eprom_rows.toml` in the meta repository | `tools/protocol/sync_to_subrepos.sh` in the meta repository |
+| `test/native/avr/test_command_decode/command_vectors.h` | `tools/protocol/command_frame.toml` in the meta repository | `tools/protocol/sync_to_subrepos.sh` in the meta repository |
+| `test/native/avr/_shared/sdp_bus_config.h` | `firestarter/data/pinouts.json` in firestarter_app | `tools/gen_sdp_bus_config.py` in firestarter_app |
+
+The meta repository [DEVELOPMENT.md](https://github.com/henols/firestarter/blob/main/DEVELOPMENT.md)
+tells you how to run its generators.
 
 ## Releases
 
-A push to `beta` publishes a pre-release with one `.hex` file for each board. A push to `main`
-publishes a stable release when the version in `include/version.h` has no tag yet. The
-[release runbook](https://github.com/henols/firestarter/blob/main/RELEASING.md) has the details.
+A merge to `main` publishes nothing. A release happens only when a maintainer pushes a version tag
+on `main`: `3.3.2b1` publishes a pre-release and `3.3.2` a stable release, with one `.hex` file for
+each board. The tag is the version; the release workflow writes it into the build. The
+[release runbook](https://github.com/henols/firestarter/blob/main/RELEASING.md) tells how to make a
+release.
 
 ## Pull requests
 

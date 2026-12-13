@@ -3,7 +3,7 @@
 # Programming protocols
 
 This is the developer reference for the protocol handlers in `src/proms/`. The user description of
-each protocol is on the [Programming Protocols](https://github.com/henols/firestarter/wiki/Programming-Protocols)
+each protocol is on the [Chip Database](https://github.com/henols/firestarter/wiki/Chip-Database)
 wiki page.
 
 ## Purpose
@@ -14,29 +14,26 @@ The host sends the chip's `algorithm` value in each command. That value is the m
 `include/proto_constants.h`. An unknown value goes to `configure_not_implemented()`, which returns
 `MSG_ERR_PROTOCOL_NOT_IMPLEMENTED` (`0xBB`) and changes no hardware state.
 
-Since release 3.1.0 the firmware has no verify command and no blank-check command. The host reads
+The firmware has no verify command and no blank-check command. The host reads
 the chip back and compares the data. Some write paths also read back each byte or page. The
 sections below say where.
 
 ## Overview
 
-The chip counts come from `chip_database.json` in `firestarter_app`. The database has 746 chips.
-The count is the number of rows with that `programming.algorithm` value.
-
-| Protocol | Name | Handler (`src/proms/`) | Chips | VPP and VCC |
-|---|---|---|---:|---|
-| `0x05` | `PROTO_FLASH_5V_PAGE` | `configure_flash_5v_page()`, `flash_5v_page.cpp` | 27 | 5 V only. No control-register voltage bit. |
-| `0x06` | `PROTO_FLASH_NOR_UNLOCK` | `configure_flash_nor_unlock()`, `flash_nor_unlock.cpp` | 190 | 5 V only. No control-register voltage bit. |
-| `0x07` | `PROTO_EPROM_28PIN` | `configure_eprom()`, `eprom.cpp` | 170 | VPP through the drop resistor. |
-| `0x08` | `PROTO_EPROM_32PIN` | `configure_eprom()`, `eprom.cpp` | 127 | VPP through the drop resistor. |
-| `0x0B` | `PROTO_EPROM_24PIN` | `configure_eprom()`, `eprom.cpp` | 32 | Direct VPE rail. |
-| `0x0D` | `PROTO_EEPROM_PARALLEL` | `configure_eeprom28c()`, `eeprom_28c.cpp` | 84 | 5 V write. The chip-ID read puts VPP on A9. |
-| `0x0E` | `PROTO_SRAM_32PIN` | `configure_sram()`, `sram.cpp` | 20 | 5 V only. |
-| `0x10` | `PROTO_FLASH_INTEL` | `configure_flash_intel()`, `flash_intel.cpp` | 39 | VPP regulator on socket pin 1. |
-| `0x27` | `PROTO_SRAM_24PIN` | `configure_sram()`, `sram.cpp` | 2 | 5 V only. |
-| `0x28` | `PROTO_SRAM_28PIN` | `configure_sram()`, `sram.cpp` | 34 | 5 V only. |
-| `0x29` | `PROTO_SRAM_32PIN_NVRAM` | `configure_sram()`, `sram.cpp` | 20 | 5 V only. |
-| `0x34` | `PROTO_EEPROM_8051BUS` | `configure_not_implemented()` | 1 | Not implemented. |
+| Protocol | Name | Handler (`src/proms/`) | VPP and VCC |
+|---|---|---|---|
+| `0x05` | `PROTO_FLASH_5V_PAGE` | `configure_flash_5v_page()`, `flash_5v_page.cpp` | 5 V only. No control-register voltage bit. |
+| `0x06` | `PROTO_FLASH_NOR_UNLOCK` | `configure_flash_nor_unlock()`, `flash_nor_unlock.cpp` | 5 V only. No control-register voltage bit. |
+| `0x07` | `PROTO_EPROM_28PIN` | `configure_eprom()`, `eprom.cpp` | VPP through the drop resistor. |
+| `0x08` | `PROTO_EPROM_32PIN` | `configure_eprom()`, `eprom.cpp` | VPP through the drop resistor. |
+| `0x0B` | `PROTO_EPROM_24PIN` | `configure_eprom()`, `eprom.cpp` | Direct VPE rail. |
+| `0x0D` | `PROTO_EEPROM_PARALLEL` | `configure_eeprom28c()`, `eeprom_28c.cpp` | 5 V write. The chip-ID read puts VPP on A9. |
+| `0x0E` | `PROTO_SRAM_32PIN` | `configure_sram()`, `sram.cpp` | 5 V only. |
+| `0x10` | `PROTO_FLASH_INTEL` | `configure_flash_intel()`, `flash_intel.cpp` | VPP regulator on socket pin 1. |
+| `0x27` | `PROTO_SRAM_24PIN` | `configure_sram()`, `sram.cpp` | 5 V only. |
+| `0x28` | `PROTO_SRAM_28PIN` | `configure_sram()`, `sram.cpp` | 5 V only. |
+| `0x29` | `PROTO_SRAM_32PIN_NVRAM` | `configure_sram()`, `sram.cpp` | 5 V only. |
+| `0x34` | `PROTO_EEPROM_8051BUS` | `configure_not_implemented()` | Not implemented. |
 
 The control-register bits named below are in `include/rurp_pinout.h`. [PINOUTS.md](PINOUTS.md)
 shows the bit layout.
@@ -78,17 +75,12 @@ reads the sector-protection byte at `0x0002` in ID mode (AMD Am29F040B datasheet
 
 ## `0x07`, `0x08` and `0x0B`: UV-EPROM and electrically erasable EPROM
 
-The three protocols share one handler, `configure_eprom()`. The table
-`src/proms/eprom_params.cpp` holds the values that differ between them.
-
-| | `0x07` | `0x08` | `0x0B` |
-|---|---|---|---|
-| Socket pins of the chip | 28 | 32 | 24 |
-| Pulse width when `pulse-delay` is 0 | 1000 µs | 100 µs | 500 µs |
-| `max_pulses` | 25 | 25 | 255 |
-| `energy_cap_us` | 0 (no cap) | 0 (no cap) | 50000 |
-| `verify_mode` | `VERIFY_PER_PULSE_PLUS_FINAL` | `VERIFY_PER_PULSE_PLUS_FINAL` | `VERIFY_PER_PULSE` |
-| `vpp_path` | `VPP_PATH_DROP_RESISTOR` | `VPP_PATH_DROP_RESISTOR` | `VPP_PATH_DIRECT_VPE` |
+The three protocols share one handler, `configure_eprom()`. The values that differ between them
+are in `src/proms/eprom_params.cpp`: the socket pin count, the verify mode and the VPP path
+(`0x07` and `0x08` use the drop resistor, `0x0B` the direct VPE rail). The pulse budget
+(`max_pulses`, `energy_cap_us` and the pulse width when `pulse-delay` is 0) comes from the
+generated `include/eprom_rows.h`. Its source is `tools/protocol/eprom_rows.toml` in the meta
+repository. Refer to [DEVELOPMENT.md](DEVELOPMENT.md#generated-files).
 
 **VPP route.** `eprom_hv_route_mask()` selects the route in this order:
 
