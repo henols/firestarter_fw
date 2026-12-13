@@ -216,9 +216,8 @@ This rule is stricter than on the AVR boards, for these reasons:
 2. **The D+ pull-up.** The MicroPetal Uno has a fixed pull-up on PA12. For a new board, the USB
    chapter of the reference manual can answer whether the PHY has an internal one. Do not guess.
 3. **Bootloader entry.** A protocol command or the strap only. With the strap only, the BOOT0
-   strap must stay reachable on every board. The experimental ROM touch
-   (`RURP_MICROPETAL_ROM_TOUCH`) worked on every attempt in one bench session on one board. That
-   is not enough to ship it.
+   strap must stay reachable on every board. The ROM touch (`RURP_MICROPETAL_ROM_TOUCH`, on in
+   the `micropetal` env) is the software entry. Keep the strap as the recovery path.
 4. **A pid.codes request before a schematic.** The registry instructions and its FAQ do not agree.
    The project owner can ask the registry.
 5. **The release asset for self-flash.** The host looks for `firestarter_<board>.hex`. A
@@ -350,19 +349,34 @@ PY32 raw ADC uses fixed 1200 mV VREFINT, not stored AVR calibration.
 `RURP_BUILD_VERSION` labels an untagged bench build. CMake does not keep it in
 the cache: give it again at each configure.
 
-`RURP_MICROPETAL_ROM_TOUCH=ON` enables a 1200-baud DTR close request. Main
-checks BOOT0 low and ROM vectors, clears shield controls, resets USB, holds
-fixed-pull-up D+ low for 100 ms, resets clocks/interrupt state, and jumps to
-ROM. The pin map must set `RURP_PY32F071_HAS_ROM_TOUCH 1`.
-The socket must be empty.
+`RURP_MICROPETAL_ROM_TOUCH=ON` enables a 1200-baud DTR close request. The `micropetal` env in
+`platformio.ini` sets it, so the release image has it. `micropetal_optin` builds without it, so CI
+compiles both configurations. The pin map must set `RURP_PY32F071_HAS_ROM_TOUCH 1`. The socket
+must be empty.
 
-Bench, one MicroPetal Uno, 2026-12-13: 14 of 14 touches reached the ROM loader in about 0.6 s,
-and with BOOT0 high the touch was refused. The "failed re-enumeration" seen earlier was the host,
-not the board. After GO the application ran, but the host kept the ROM loader's enumeration,
-because the fixed D+ pull-up never signalled a detach. Since the USB-start pulse below, the
-application enumerated about 0.5 s after each GO, also after a full install, with no replug. One
-board and one session do not make this a reliable unattended install: keep hardware BOOT/RESET
-recovery.
+The entry has two steps, because the IWDG cannot be stopped and would reset the ROM loader:
+
+1. Main loop (`rurp_rom_boot_poll()`): it checks BOOT0 low and the ROM vectors, turns VPP off,
+   puts the shield in safe idle, writes a request word and its complement to `.noinit` RAM, and
+   resets the chip. A system reset stops the IWDG.
+2. Next start (`rurp_rom_boot_early()`, in `main()` before the clocks, USB and the IWDG): it
+   clears the request word, checks BOOT0 and the ROM vectors again, resets USB, holds D+ low for
+   100 ms, resets clocks/interrupt state, and jumps to ROM.
+
+`.noinit` is between `.bss` and the heap. The startup code does not clear it, so the word
+survives a system reset. A power-up leaves random RAM, so the word and its complement must both
+match. With BOOT0 high, the touch is refused and the application keeps running.
+
+**The ROM loader leaves system memory mapped at address 0.** GO starts the application with
+`SYSCFG MEM_MODE` still at system memory, and a system reset keeps it. A later reset (the touch,
+the IWDG) then boots the ROM loader with no D+ pulse, and the host keeps the application's stale
+enumeration. `main()` therefore maps main flash at 0 before anything else.
+
+Bench, one MicroPetal Uno, 2026-12-13, with the IWDG on: the ROM loader stayed up for 20 s (five
+IWDG periods) and still answered. Touches reached the loader in about 0.6 s, and the application
+enumerated about 0.5 s after each GO, with no replug or host reset. This includes touches on an
+application that GO had started, and a full install through the touch. With BOOT0 high, the touch
+was refused. Keep hardware BOOT/RESET recovery.
 
 **USB start.** Every application start holds D+ (PA12) low for 100 ms before USB starts
 (`signal_usb_detach()` in `src/main.cpp`). Before that, it stops and resets the USB controller,
@@ -375,9 +389,9 @@ included, takes 100 ms longer.
 
 `rurp_watchdog_start()` starts the IWDG on the LSI clock with prescaler 32 and reload 4000. The
 period is about 3.9 s, the same as the AVR watchdog. The shared firmware code already calls
-`rurp_watchdog_reset()` inside each long wait. The IWDG cannot be stopped after it starts, so a build
-with `RURP_MICROPETAL_ROM_TOUCH` does not start it: the factory ROM loader would reset the chip after
-the period. No test on real silicon covers this.
+`rurp_watchdog_reset()` inside each long wait. The IWDG cannot be stopped after it starts. Every
+build starts it, also with `RURP_MICROPETAL_ROM_TOUCH`: the ROM touch resets the chip, which stops
+the IWDG, before it enters the ROM loader (see above).
 
 ## DAC-regulated VPP (opt-in, MicroPetal only)
 
