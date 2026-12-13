@@ -42,9 +42,7 @@ checklist is [BRING-UP.md](BRING-UP.md).
 ## Pin map
 
 The MicroPetal pin map is in `include/boards/micropetal_pinmap.h`. The table of shield signals
-is in [DESIGN.md](DESIGN.md#rurp-shield-mapping). CMake selects the header from the board name,
-and sets the `RURP_PINMAP_PROVISIONAL` flag. The flag is 0 for MicroPetal. The mechanism stays
-for a new board whose pin map is not final.
+is in [DESIGN.md](DESIGN.md#rurp-shield-mapping). CMake selects the header from the board name.
 
 ## Build
 
@@ -65,8 +63,7 @@ CI checks. `upload` is not supported. Only `firestarter_micropetal.hex` goes int
 
 PlatformIO is the only supported build. CMake holds the sources, the chip and the toolchain.
 `platformio.ini` holds the firmware defines (`MONITOR_SPEED`, `HARDWARE_REVISION`,
-`DATA_BUFFER_SIZE`, `RURP_PINMAP_PROVISIONAL`, `RURP_HAS_HOST_SESSIONS`,
-`RURP_MICROPETAL_ROM_TOUCH`) in the build_flags of the `micropetal*` envs and of `[env]`, as for
+`DATA_BUFFER_SIZE`, `RURP_HAS_HOST_SESSIONS`, `RURP_MICROPETAL_ROM_TOUCH`) in the build_flags of the `micropetal*` envs and of `[env]`, as for
 the AVR envs, and the USB identity in the `custom_usb_*` options of `[micropetal_base]`. The
 builder gives them to CMake. A plain `cmake` configure
 without them stops with an error.

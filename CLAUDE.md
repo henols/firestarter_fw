@@ -36,9 +36,8 @@ tag into `include/version.h` before it builds, because the CMake build of the PY
 **The MicroPetal builds with PlatformIO too, but only when you name its env.** `pio run -e
 micropetal` uses the local platform in `platform/py32f071/pio/`, whose builder runs the CMake
 project in `platform/py32f071/`. The firmware defines of the MicroPetal (`MONITOR_SPEED`,
-`HARDWARE_REVISION`, `DATA_BUFFER_SIZE`, `RURP_PINMAP_PROVISIONAL`, `RURP_HAS_HOST_SESSIONS`,
-`RURP_MICROPETAL_ROM_TOUCH`) are in the build_flags of `platformio.ini`, and the USB identity is in
-its `custom_usb_*` options. `CMakeLists.txt` has no defaults for them.
+`HARDWARE_REVISION`, `DATA_BUFFER_SIZE`, `RURP_HAS_HOST_SESSIONS`, `RURP_MICROPETAL_ROM_TOUCH`) are
+in the build_flags of `platformio.ini`, and the USB identity is in its `custom_usb_*` options. `CMakeLists.txt` has no defaults for them.
 The builder gives every `-D` to CMake, so `PLATFORMIO_BUILD_FLAGS` works as for AVR. CMake keeps
 only the sources, the chip, the toolchain and the options that select sources
 (`RURP_MICROPETAL_VPP_DAC`, and `RURP_DEV_TOOLS` from `-D DEV_TOOLS=1`). A plain `cmake` configure
@@ -101,16 +100,10 @@ Dispatch uses the named `PROTO_<NAME>` constants in `include/proto_constants.h`.
 to the raw hex dispatch key that it names. `PROTOCOLS.md` is the source of
 truth for the name set.
 
-**Two gates run before the protocol chain:**
-
-1. `rurp_pinmap_refuses(handle->cmd)` refuses each command that can energise the PROM bus while the
-   pin map of the board is provisional. It refuses before the firmware configures a handler. It
-   sends `MSG_ERR_NOT_SUPPORTED` with no parameter. It leaves
-   all three operation pointers NULL. AVR targets never define `RURP_PINMAP_PROVISIONAL`, so on AVR
-   this gate compiles to nothing.
-2. A `switch (handle->cmd)` sets the main operation for `CMD_READ` and `CMD_WRITE`. The firmware has
-   no standalone verify or blank-check command. The project reserves their wire ordinals, 6 and 4.
-   Never reuse them. `include/firestarter.h` records the reserved ordinals.
+**Before the protocol chain**, a `switch (handle->cmd)` sets the main operation for `CMD_READ` and
+`CMD_WRITE`. The firmware has no standalone verify or blank-check command. The project reserves
+their wire ordinals, 6 and 4. Never reuse them. `include/firestarter.h` records the reserved
+ordinals.
 
 `configure_memory` in `src/proms/memory.cpp` dispatches in this order. Keep this list the same as
 the code:

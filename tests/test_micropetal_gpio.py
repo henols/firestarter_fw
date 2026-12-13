@@ -1,19 +1,14 @@
 """Exercise the actual ARM board backend without a connected shield."""
-import pytest
-from ._py32_build import arm_defines, board_name, pinmap_flag, with_define
+from ._py32_build import arm_defines, board_name, pinmap_flag
 from ._host_build import INCLUDE, REPO_ROOT, host_cc, host_cxx, compile_ok, run_binary
 
 
-@pytest.mark.parametrize("full", [False, True])
-def test_provisional_arm_safe_idle_and_operation_lockout(tmp_path, full):
+def test_arm_safe_idle_and_socket_bus(tmp_path):
     defines = arm_defines("platform/py32f071/src/py32f071_rurp_shield.cpp")
     # MicroPetal powers up with random shield latches: its safe idle must
     # clear them. The C driver checks that sequence for this flag.
     assert board_name(defines) == 'micropetal'
     assert pinmap_flag(defines, 'RURP_PY32F071_SAFE_IDLE_AT_RESET') == 1
-    # The build is not provisional. Set the mode explicitly, so that the
-    # lockout of a provisional pin map is also tested.
-    defines = with_define(defines, 'RURP_PINMAP_PROVISIONAL', 0 if full else 1)
     # Only the HAL and serial transport are fake; the mapping, setup and bus
     # functions under test are the production translation unit.
     hal = r'''
@@ -117,7 +112,6 @@ extern "C" rurp_configuration_t *rurp_get_config() {
 }
 constexpr uint32_t data_pins = 0xFFU << RURP_PY32F071_DATA_SHIFT;
 struct Write { GPIO_TypeDef *port; uint32_t pin; GPIO_PinState state; };
-#if RURP_PY32F071_SAFE_IDLE_AT_RESET
 // Safe idle: preload and drive /CE, /OE high, LSB, MSB, CTRL low, the data
 // bus low, then pulse CTRL to clear the physical control latch.
 const Write safe_idle_writes[] = {
@@ -131,9 +125,6 @@ const Write safe_idle_writes[] = {
     {RURP_PY32F071_CONTROL_PORT, RURP_PY32F071_CONTROL_PIN, GPIO_PIN_RESET},
 };
 constexpr unsigned safe_idle_count = 8, safe_idle_output_count = 6;
-#else
-constexpr unsigned safe_idle_count = 0, safe_idle_output_count = 0;
-#endif
 // /CE and /OE high, LSB, MSB, CTRL and the data bus low: no latch can
 // capture an HV-on byte.
 static bool controls_idle() {
@@ -148,7 +139,6 @@ static uint32_t data_modes() {
     return (RURP_PY32F071_DATA_PORT->MODER >> (RURP_PY32F071_DATA_SHIFT * 2U)) & 0xFFFFU;
 }
 void HAL_GPIO_WritePin(GPIO_TypeDef *p, uint16_t pin, GPIO_PinState state) {
-#if RURP_PY32F071_SAFE_IDLE_AT_RESET
     assert(gpio_writes < safe_idle_count);
     const Write &w = safe_idle_writes[gpio_writes];
     assert(p == w.port && pin == w.pin && state == w.state);
@@ -160,13 +150,8 @@ void HAL_GPIO_WritePin(GPIO_TypeDef *p, uint16_t pin, GPIO_PinState state) {
     }
     ++gpio_writes;
     if (state == GPIO_PIN_SET) p->ODR |= pin; else p->ODR &= ~pin;
-#else
-    (void)p; (void)pin; (void)state;
-    __builtin_trap();
-#endif
 }
 void HAL_GPIO_Init(GPIO_TypeDef *p, GPIO_InitTypeDef *c) {
-#if RURP_PY32F071_SAFE_IDLE_AT_RESET
     if (c->Mode == GPIO_MODE_OUTPUT_PP) {
         assert(gpio_outputs < safe_idle_output_count);
         const Write &w = safe_idle_writes[gpio_outputs];
@@ -179,7 +164,6 @@ void HAL_GPIO_Init(GPIO_TypeDef *p, GPIO_InitTypeDef *c) {
         ++gpio_outputs;
         return;
     }
-#endif
     // Only the pin-map ADC inputs and the optional button may be configured.
     if (p == RURP_PY32F071_VPP_ADC_PORT && c->Pin == RURP_PY32F071_VPP_ADC_PIN
         && c->Mode == GPIO_MODE_ANALOG) ++adc_pins;
@@ -193,43 +177,20 @@ void HAL_GPIO_Init(GPIO_TypeDef *p, GPIO_InitTypeDef *c) {
 #endif
     else __builtin_trap();
 }
-// No pin of the port is in output mode (MODER field 01).
-static bool no_output_mode(const GPIO_TypeDef &p) {
-    for (unsigned bit = 0; bit < 16; ++bit)
-        if (((p.MODER >> (bit * 2)) & 3U) == 1U) return false;
-    return true;
-}
 int main() {
     // Simulate stale/random control latch inputs and a nonzero bus latch.
-#if RURP_PY32F071_SAFE_IDLE_AT_RESET
     a.ODR = b.ODR = 0xFFFF;
-#else
-    // PY32 GPIO reset state is analog mode. The provisional generic board
-    // may change pins to input, but never to output.
-    a.MODER = b.MODER = 0xFFFFFFFFU;
-#endif
     // Exercise the early-main hook before ADC/serial setup, then its safe
     // reapplication in board setup (the runtime follows this same sequence).
     rurp_board_safe_idle();
-#if RURP_PY32F071_SAFE_IDLE_AT_RESET
     assert(gpio_writes == safe_idle_count && gpio_outputs == safe_idle_output_count);
     assert(adc_pins == 0 && button_pins == 0);
     gpio_writes = gpio_outputs = 0;
-#else
-    assert(no_output_mode(a) && no_output_mode(b) && a.BSRR == 0 && b.BSRR == 0);
-#endif
     rurp_board_setup();
-#if RURP_PY32F071_SAFE_IDLE_AT_RESET
     assert(gpio_writes == safe_idle_count && gpio_outputs == safe_idle_output_count);
     assert(controls_idle());
     assert(data_modes() == 0); // bus released, control drivers stay active
-#else
-    assert(gpio_writes == 0 && gpio_outputs == 0);
-    assert(no_output_mode(a) && no_output_mode(b));
-#endif
-#if !RURP_PINMAP_PROVISIONAL
-    // Full mode must deliver all 256 data bytes unmodified to CTRL. This
-    // distinguishes real operation enablement from the bench-zero clamp.
+    // All 256 data bytes must reach CTRL unmodified.
     for (unsigned n = 0; n < 256; ++n) {
         bsrr_count = 0;
         rurp_write_data_buffer(n);
@@ -241,10 +202,6 @@ int main() {
         rurp_set_control_pin(CONTROL_REGISTER, 0);
         assert(bsrr_trace[2] == (RURP_PY32F071_CONTROL_PIN << 16U));
     }
-    return 0;
-#endif
-    const auto idle_mode = b.MODER;
-    const auto idle_odr = b.ODR;
     assert(adc_pins == 1 + RURP_PY32F071_HAS_REVISION_ADC && button_pins == RURP_PY32F071_HAS_USER_BUTTON);
 #ifdef HARDWARE_REVISION
     rurp_get_config()->hardware_revision = 0xFF;
@@ -279,18 +236,11 @@ int main() {
                 expected = (n & 0xDE) | ((n & 256) ? 1 : 0)
                     | ((n & 1) ? 32 : 0) | ((n & 32) ? 8 : 0);
             assert(rurp_map_ctrl_reg_for_hardware_revision(n) == expected);
-            rurp_write_to_register(CONTROL_REGISTER, n);
-            assert(a.BSRR == 0 && b.BSRR == 0);
         }
     }
 #endif
     for (unsigned n = 0; n < 256; ++n) {
-        rurp_write_data_buffer(n);
-        rurp_set_control_pin(n, 0);
-        rurp_set_control_pin(n, 1);
-        assert(b.BSRR == 0 && b.MODER == idle_mode && b.ODR == idle_odr && b.OTYPER == 0);
-        assert(a.BSRR == 0);
-        b.IDR = n;
+        RURP_PY32F071_DATA_PORT->IDR = n << RURP_PY32F071_DATA_SHIFT;
         assert(rurp_read_data_buffer() == n);
     }
     // A genuine zero is a valid sample, not an ADC error. Every second
@@ -339,11 +289,12 @@ int main() {
     }
     cfg->r1 = VALUE_R1;
     cfg->r2 = VALUE_R2;
+    // The data bus switches between output and input; the control drivers
+    // are untouched.
     rurp_set_data_output();
-    assert(b.MODER == idle_mode);
-#if !RURP_PY32F071_SAFE_IDLE_AT_RESET
-    assert(no_output_mode(a) && no_output_mode(b));
-#endif
+    assert(data_modes() == 0x5555);
+    rurp_set_data_input();
+    assert(data_modes() == 0);
     assert(gpio_writes == safe_idle_count);
 #if RURP_PY32F071_HAS_USER_BUTTON
     RURP_PY32F071_BUTTON_PORT->IDR = RURP_PY32F071_BUTTON_PIN;

@@ -22,7 +22,7 @@ entry compiles a requested file.
 checkout path that pytest reads: a database made in another checkout (for example a
 devcontainer build read on the host) has no matching entry.
 Tests derive the board identity from its definitions, remove `NDEBUG` so assertions
-execute, and fail when expected target/provisional flags are absent. Without a
+execute, and fail when expected target flags are absent. Without a
 database ARM tests skip; the ARM CI supplies it. Board-specific GPIO tests and the
 compile-database check run in both matrix legs; transport and command-gate tests run once on the generic target.
 

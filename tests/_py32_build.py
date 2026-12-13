@@ -23,9 +23,6 @@ def arm_defines(source):
     assert '-DRURP_HAS_HOST_SESSIONS=1' in defines
     assert board == 'micropetal'
     assert '-DHARDWARE_REVISION=1' in defines
-    # MicroPetal, the only board, is not provisional: its socket commands
-    # are enabled.
-    assert is_full_build(defines)
     return defines
 
 
@@ -47,10 +44,6 @@ def pinmap_flag(defines, name):
               if line.startswith(f'#define {name} ')]
     assert values in (['0'], ['1']), f'{header} must define {name} as 0 or 1'
     return int(values[0])
-
-
-def is_full_build(defines):
-    return '-DRURP_PINMAP_PROVISIONAL=0' in defines
 
 
 def with_define(defines, name, value):

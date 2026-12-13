@@ -31,14 +31,13 @@ if(NOT RURP_BOARD IN_LIST RURP_BOARDS)
     message(FATAL_ERROR "Unknown RURP_BOARD: ${RURP_BOARD}")
 endif()
 # The firmware defines (MONITOR_SPEED, HARDWARE_REVISION, DATA_BUFFER_SIZE,
-# RURP_PINMAP_PROVISIONAL, RURP_HAS_HOST_SESSIONS, RURP_MICROPETAL_ROM_TOUCH,
-# ...) are in platformio.ini, in the build_flags of the micropetal envs. The
+# RURP_HAS_HOST_SESSIONS, RURP_MICROPETAL_ROM_TOUCH, ...) are in platformio.ini, in the build_flags of the micropetal envs. The
 # PlatformIO builder (pio/builder/main.py) gives them here as a list of
 # NAME=VALUE. Build with `pio run -e micropetal`.
 set(RURP_FW_DEFINES "" CACHE STRING "Firmware defines from platformio.ini; the PlatformIO builder sets it")
 # These have no safe default, so a build without them must stop here.
 # RURP_HAS_HOST_SESSIONS has a header default of 0, which is wrong for USB CDC.
-foreach(RURP_REQUIRED_DEFINE MONITOR_SPEED RURP_PINMAP_PROVISIONAL RURP_HAS_HOST_SESSIONS)
+foreach(RURP_REQUIRED_DEFINE MONITOR_SPEED RURP_HAS_HOST_SESSIONS)
     set(RURP_FOUND_DEFINE ${RURP_FW_DEFINES})
     list(FILTER RURP_FOUND_DEFINE INCLUDE REGEX "^${RURP_REQUIRED_DEFINE}=")
     if(NOT RURP_FOUND_DEFINE)
@@ -47,9 +46,6 @@ foreach(RURP_REQUIRED_DEFINE MONITOR_SPEED RURP_PINMAP_PROVISIONAL RURP_HAS_HOST
             "the firmware defines: build with `pio run -e micropetal`.")
     endif()
 endforeach()
-set(RURP_PINMAP_PROVISIONAL_VALUE ${RURP_FW_DEFINES})
-list(FILTER RURP_PINMAP_PROVISIONAL_VALUE INCLUDE REGEX "^RURP_PINMAP_PROVISIONAL=")
-string(REGEX REPLACE "^RURP_PINMAP_PROVISIONAL=" "" RURP_PINMAP_PROVISIONAL_VALUE "${RURP_PINMAP_PROVISIONAL_VALUE}")
 option(RURP_DEV_TOOLS "Include development diagnostics" OFF)
 # The USB identity. [micropetal_base] in platformio.ini sets it
 # (custom_usb_vid, custom_usb_pid, custom_usb_manufacturer, custom_usb_product).
@@ -129,11 +125,6 @@ if(RURP_BUILD_VERSION_HELP STREQUAL "Version for an untagged local build")
     set(RURP_LOCAL_BUILD_VERSION "")
 endif()
 unset(RURP_BUILD_VERSION CACHE)
-# A provisional build blocks all register writes, so the dev commands would
-# report values that the shield never received.
-if(RURP_DEV_TOOLS AND NOT RURP_PINMAP_PROVISIONAL_VALUE STREQUAL "0")
-    message(FATAL_ERROR "RURP_DEV_TOOLS=ON requires a board that is not provisional")
-endif()
 set(TARGET_NAME firestarter_${RURP_BOARD}.elf)
 set(REPOSITORY_ROOT "${CMAKE_CURRENT_LIST_DIR}/../..")
 set(PY32_SDK_ROOT "${py32f071_sdk_SOURCE_DIR}")
@@ -238,7 +229,7 @@ target_include_directories(
 
 # Development diagnostics are opt-in through RURP_DEV_TOOLS below.
 # The pin-map guard requires an explicitly configured board to avoid silently
-# compiling provisional GPIO mappings. The VPP DAC capability is
+# compiling unconfigured GPIO mappings. The VPP DAC capability is
 # off unless RURP_MICROPETAL_VPP_DAC=ON (bench builds on a modified shield).
 target_compile_definitions(
     ${TARGET_NAME}

@@ -145,13 +145,7 @@ bool read_adc_average(uint32_t channel, uint8_t sample_count, uint16_t *out)
     return true;
 }
 
-bool socket_output_allowed()
-{
-    return !RURP_PINMAP_PROVISIONAL;
-}
-
-/* Preload inactive levels before enabling output drivers.
- * No provisional check: safe idle must also drive these pins. */
+/* Preload inactive levels before enabling output drivers. */
 void configure_control_outputs()
 {
     configure_output(RURP_PY32F071_CE_PORT, RURP_PY32F071_CE_PIN, GPIO_PIN_SET);
@@ -167,7 +161,6 @@ void configure_socket_outputs()
     // safe_idle already configures these pins and clears the physical latch.
     return;
 #endif
-    if (!socket_output_allowed()) return;
     configure_control_outputs();
 }
 
@@ -249,7 +242,6 @@ extern "C" void rurp_board_setup(void)
 
 extern "C" void rurp_set_control_pin(uint8_t control_pin, uint8_t state)
 {
-    if (!socket_output_allowed()) return;
     const PhysicalControlPin gpio = control_pin_to_gpio(control_pin);
     if (gpio.port == nullptr)
     {
@@ -263,7 +255,6 @@ extern "C" void rurp_set_control_pin(uint8_t control_pin, uint8_t state)
 
 extern "C" void rurp_set_data_output(void)
 {
-    if (!socket_output_allowed()) return;
     GPIO_TypeDef *const port = RURP_PY32F071_DATA_PORT;
     const uint32_t mode_mask = data_mode_mask();
     const uint32_t output_modes =
@@ -285,7 +276,6 @@ extern "C" void rurp_set_data_input(void)
 
 extern "C" void rurp_write_data_buffer(uint8_t data)
 {
-    if (!socket_output_allowed()) return;
     rurp_set_data_output();
 
     const uint32_t set_mask =

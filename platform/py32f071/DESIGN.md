@@ -280,9 +280,7 @@ use the board's non-Uno-compatible UART pin pair for host communication.
 
 ## Socket operations: enabled without a hardware check
 
-The MicroPetal build is not provisional: `platformio.ini` sets `-D RURP_PINMAP_PROVISIONAL=0`
-in `[micropetal_base]`, so the firmware
-accepts read, write, erase, chip ID, the SDP commands and lock status, and drives the socket.
+The firmware accepts read, write, erase, chip ID, the SDP commands and lock status, and drives the socket.
 The operator decided on 2026-12-12 to release these commands before a bench check. Nobody has
 run them on an assembled board. The facts below are the hardware analysis that this decision
 rests on. The [bring-up checklist](BRING-UP.md)
@@ -317,13 +315,7 @@ are covered by host regressions, but physical backend/timing validation is pendi
 
 ### Bring-up safety and buffers
 
-One `RURP_PINMAP_PROVISIONAL` flag from the env's build_flags controls the memory-command refusal
-and the backend output gate. MicroPetal sets it to 0. The mechanism stays for a new board
-whose pin map is not final. When the flag is 1, the backend suppresses **all socket GPIO
-output writes**, including startup, voltage-monitor setup and command cleanup: D0–D7 stay
-inputs, control pins stay at their reset input state, voltage monitoring is passive only and
-cannot enable the regulator, and the firmware refuses every memory command. On MicroPetal,
-PA2/PA3 are analog inputs and PB14 is the button input in both modes.
+PA2/PA3 are analog inputs and PB14 is the button input.
 
 The physical routes, the startup and reset sequence, the ADC accuracy and the timing have not
 passed a bench check. Builds and host simulation do not prove them.
@@ -358,7 +350,7 @@ Operator build/install and board-arrival procedures live in the [wiki Install pa
 MicroPetal preloads /CE and /OE high and the latch enables low before it
 enables output drivers. It then writes zero to the physical control latch
 with the data bus actively driven, and releases the data bus. This runs
-before clock, ADC and USB initialization, independently of operation refusal.
+before clock, ADC and USB initialization.
 It cannot protect reset or ROM-loader intervals; those require hardware bias.
 The pin-map flag `RURP_PY32F071_SAFE_IDLE_AT_RESET 1` selects this sequence.
 The board header refuses a pin map that does not define the flag.
@@ -367,9 +359,7 @@ The board header refuses a pin map that does not define the flag.
 
 The default build enables the implemented socket commands. That is not chip programming
 qualification. `RURP_DEV_TOOLS=ON` includes the shared register, address and raw ADC
-diagnostics. A pre-release image has them, as on the AVR boards. CMake refuses
-`RURP_DEV_TOOLS=ON` on a provisional board, because there the dev commands would report
-values that the shield never received.
+diagnostics. A pre-release image has them, as on the AVR boards.
 PY32 raw ADC uses fixed 1200 mV VREFINT, not stored AVR calibration.
 `RURP_BUILD_VERSION` labels an untagged bench build. CMake does not keep it in
 the cache: give it again at each configure.
