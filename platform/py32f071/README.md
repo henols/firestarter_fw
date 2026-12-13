@@ -82,9 +82,10 @@ board name that the firmware reports.
 > ROM loader controls the pins, not Firestarter. [DESIGN.md](DESIGN.md) gives the full reason.
 
 The install steps are on the wiki page
-[MicroPetal Uno](https://github.com/henols/firestarter/wiki/MicroPetal-Uno). In short: set BOOT0
-high, reset the board, and run `firestarter fw -i -b micropetal` with a pre-release CLI. The CLI
-talks to the ROM loader (`ffff:0448`) itself. It keeps the configuration region and the option
+[MicroPetal Uno](https://github.com/henols/firestarter/wiki/MicroPetal-Uno). In short: the first
+install needs BOOT0 high; after that, `firestarter fw -i -b micropetal` restarts the board in its
+ROM loader with the ROM touch (firmware 3.3.2b6 and later, CLI 3.3.1b8 and later). The CLI talks to
+the ROM loader (`ffff:0448`) itself. It keeps the configuration region and the option
 bytes, and saves the whole flash to `~/.firestarter/backups/` before the mass erase.
 
 ## Flash path
