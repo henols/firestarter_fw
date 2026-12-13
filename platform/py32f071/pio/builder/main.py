@@ -17,6 +17,11 @@
 # .pio/build/<env>/firestarter_<board>.hex, as for the AVR envs. All envs share
 # one SDK clone in .pio/py32f071_deps. PlatformIO empties .pio/build when
 # platformio.ini changes; the SDK clone is outside it and stays.
+#
+# Paths come from the include and workspace dirs, not from $PROJECT_DIR. The
+# meta repository's generated /workspaces/platformio.ini keeps $PROJECT_DIR at
+# the repo root and moves those dirs into firestarter_fw/, so both layouts
+# build the same image.
 
 import os
 import shlex
@@ -27,10 +32,10 @@ from SCons.Script import AlwaysBuild, Default, DefaultEnvironment
 
 env = DefaultEnvironment()
 
-PROJECT_DIR = env.subst("$PROJECT_DIR")
+FW_DIR = os.path.dirname(env.subst("$PROJECT_INCLUDE_DIR"))
 BUILD_DIR = env.subst("$BUILD_DIR")
-SOURCE_DIR = os.path.join(PROJECT_DIR, "platform", "py32f071")
-DEPS_DIR = os.path.join(PROJECT_DIR, ".pio", "py32f071_deps")
+SOURCE_DIR = os.path.join(FW_DIR, "platform", "py32f071")
+DEPS_DIR = os.path.join(env.subst("$PROJECT_WORKSPACE_DIR"), "py32f071_deps")
 REQUIRED_TOOLS = ("cmake", "ninja", "arm-none-eabi-gcc", "arm-none-eabi-objcopy")
 
 
@@ -81,7 +86,7 @@ def _cmake_configure_args():
 
 def _run(args):
     print(" ".join(shlex.quote(a) for a in args))
-    return subprocess.call(args, cwd=PROJECT_DIR)
+    return subprocess.call(args, cwd=FW_DIR)
 
 
 def cmake_build(target, source, env):
