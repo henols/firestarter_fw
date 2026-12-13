@@ -2,6 +2,7 @@
 
 Uses the same host-compiler / real-compile-database seam as other ARM tests.
 The mocked USB controller only supplies packets and completion callbacks.
+The USB identity test reads the descriptor list that the firmware registers.
 """
 import pytest
 
@@ -9,22 +10,25 @@ from ._host_build import REPO_ROOT, compile_ok, host_cc, host_cxx, run_binary
 from ._py32_build import arm_defines, pinmap_flag, with_define
 
 
-@pytest.mark.parametrize('stress_size', [None, 4096], ids=['production', '4k-stress'])
-@pytest.mark.parametrize('rom_touch', [False, True], ids=['normal', 'rom-touch'])
-def test_large_usb_frames_and_stalled_host(tmp_path, stress_size, rom_touch):
-    def transport_defines(source):
-        defines = arm_defines(source)
-        if rom_touch and source == 'platform/py32f071/src/usb_cdc.c':
-            if not pinmap_flag(defines, 'RURP_PY32F071_HAS_ROM_TOUCH'):
-                pytest.skip('the pin map has no ROM USB touch')
-            defines = with_define(defines, 'RURP_MICROPETAL_ROM_TOUCH', 1)
-        elif source == 'platform/py32f071/src/usb_cdc.c':
-            defines = with_define(defines, 'RURP_MICROPETAL_ROM_TOUCH', 0)
-        # The real image stays at its CMake size. This second configuration
-        # stresses streaming across a much smaller USB ring, not shipped RAM.
-        if stress_size is not None:
-            defines = with_define(defines, 'DATA_BUFFER_SIZE', stress_size)
-        return defines
+# Fake CherryUSB descriptor macros. Each one gives a placeholder descriptor of
+# the real length, so the descriptor list can be walked by bLength as
+# CherryUSB walks it. The CDC placeholder carries its string index (iInterface)
+# in byte 2.
+_USBD_CORE_FAKE_HEAD = (
+    '#pragma once\n'
+    '#define USB_SIZEOF_DEVICE_DESC 18\n'
+    '#define USB_DEVICE_DESCRIPTOR_INIT(...) 18, 1' + ', 0' * 16 + '\n'
+    '#define USB_CONFIG_DESCRIPTOR_INIT(...) 9, 2' + ', 0' * 7 + '\n'
+    '#define CDC_ACM_DESCRIPTOR_LEN 66\n'
+    '#define CDC_ACM_DESCRIPTOR_INIT(intf, int_ep, out_ep, in_ep, str_idx) '
+    '66, 0x24, str_idx' + ', 0' * 63 + '\n'
+    '#define USB_LANGID_INIT(id) 4, 3, ((id) & 0xFF), ((id) >> 8)\n'
+    '#define USB_DESCRIPTOR_TYPE_STRING 3\n'
+)
+
+
+def _write_usb_fakes(tmp_path):
+    """Fake board, platform and CherryUSB headers for a host build of usb_cdc.c."""
     (tmp_path / 'boards').mkdir()
     (tmp_path / 'avr').mkdir()
     (tmp_path / 'boards/py32f071_rurp_shield.h').write_text('''
@@ -36,6 +40,9 @@ void test_enable_irq(void);
 #define __disable_irq() test_disable_irq()
 #define __enable_irq() test_enable_irq()
 #define __NOP() ((void)0)
+#define HAL_GetUIDw0() 0x0123ABCDu
+#define HAL_GetUIDw1() 0x89EF4567u
+#define HAL_GetUIDw2() 0x00FF10E0u
 #define __HAL_RCC_SYSCFG_CLK_ENABLE() ((void)0)
 #define __HAL_RCC_USB_CLK_ENABLE() ((void)0)
 #define NVIC_EnableIRQ(x) ((void)0)
@@ -47,22 +54,17 @@ uint32_t test_millis(void);
 #define RURP_DELAY_MS(value) ((void)(value))
 #define RURP_DELAY_US(value) ((void)(value))
 ''')
-    # CMake generates usb_strings.h from platformio.ini. The fake descriptor
-    # macros above turn the descriptor into placeholders anyway.
+    # CMake generates usb_strings.h from platformio.ini: "F" and "P" here.
     (tmp_path / 'usb_strings.h').write_text('''
 #pragma once
 #define FIRESTARTER_USB_MANUFACTURER_DESCRIPTOR 4, USB_DESCRIPTOR_TYPE_STRING, 0x46, 0
 #define FIRESTARTER_USB_PRODUCT_DESCRIPTOR 4, USB_DESCRIPTOR_TYPE_STRING, 0x50, 0
+#define FIRESTARTER_USB_MANUFACTURER_DESCRIPTOR_LEN 4U
+#define FIRESTARTER_USB_PRODUCT_DESCRIPTOR_LEN 4U
 ''')
     (tmp_path / 'usbd_cdc.h').write_text('#include "usbd_core.h"\nstruct cdc_line_coding { uint32_t dwDTERate; };\n')
-    (tmp_path / 'usbd_core.h').write_text('''
-#pragma once
+    (tmp_path / 'usbd_core.h').write_text(_USBD_CORE_FAKE_HEAD + '''
 #define USB_MEM_ALIGNX
-#define USB_DEVICE_DESCRIPTOR_INIT(...) 0
-#define USB_CONFIG_DESCRIPTOR_INIT(...) 0
-#define CDC_ACM_DESCRIPTOR_INIT(...) 0
-#define USB_LANGID_INIT(...) 0
-#define USB_DESCRIPTOR_TYPE_STRING 3
 struct usbd_interface { int unused; };
 struct usbd_endpoint { unsigned ep_addr; void (*ep_cb)(uint8_t, uint32_t); };
 void fake_ep_write(uint8_t, const uint8_t *, size_t);
@@ -74,7 +76,8 @@ static inline int usbd_ep_start_write(uint8_t ep, const uint8_t *buf, size_t n) 
     fake_ep_write(ep, buf, n);
     return 0;
 }
-static inline void usbd_desc_register(const uint8_t *desc) {}
+void fake_desc_register(const uint8_t *desc);
+static inline void usbd_desc_register(const uint8_t *desc) { fake_desc_register(desc); }
 static inline struct usbd_interface *usbd_cdc_acm_init_intf(struct usbd_interface *p) { return p; }
 static inline void usbd_add_interface(struct usbd_interface *p) {}
 static inline void usbd_add_endpoint(struct usbd_endpoint *p) {}
@@ -114,11 +117,32 @@ void rurp_communication_frame_end(void);
 #endif
 ''')
 
+
+@pytest.mark.parametrize('stress_size', [None, 4096], ids=['production', '4k-stress'])
+@pytest.mark.parametrize('rom_touch', [False, True], ids=['normal', 'rom-touch'])
+def test_large_usb_frames_and_stalled_host(tmp_path, stress_size, rom_touch):
+    def transport_defines(source):
+        defines = arm_defines(source)
+        if rom_touch and source == 'platform/py32f071/src/usb_cdc.c':
+            if not pinmap_flag(defines, 'RURP_PY32F071_HAS_ROM_TOUCH'):
+                pytest.skip('the pin map has no ROM USB touch')
+            defines = with_define(defines, 'RURP_MICROPETAL_ROM_TOUCH', 1)
+        elif source == 'platform/py32f071/src/usb_cdc.c':
+            defines = with_define(defines, 'RURP_MICROPETAL_ROM_TOUCH', 0)
+        # The real image stays at its CMake size. This second configuration
+        # stresses streaming across a much smaller USB ring, not shipped RAM.
+        if stress_size is not None:
+            defines = with_define(defines, 'DATA_BUFFER_SIZE', stress_size)
+        return defines
+    _write_usb_fakes(tmp_path)
+
     backend = tmp_path / 'usb_backend.c'
     backend.write_text(r'''
 #include <assert.h>
 #include <string.h>
 #include "platform/py32f071/src/usb_cdc.c"
+
+void fake_desc_register(const uint8_t *desc) { (void)desc; }
 
 /* Capture the independent 3000-byte streaming case as well as frames. */
 static uint8_t received[DATA_BUFFER_SIZE + 3000U + 32U];
@@ -915,3 +939,77 @@ int main() {
                 driver, backend_obj, '-o', binary])
     result = run_binary(binary)
     assert result.returncode == 0, result.stderr
+
+
+def _usb_strings(descriptor):
+    """The string descriptors of a CherryUSB descriptor list, in list order,
+    decoded from UTF-16LE. Walks by bLength to the 0 terminator, as
+    CherryUSB does, and checks each descriptor stays inside the list."""
+    strings = []
+    at = 0
+    while descriptor[at] != 0:
+        length, kind = descriptor[at], descriptor[at + 1]
+        assert at + length < len(descriptor), 'descriptor runs past the list'
+        if kind == 3:
+            strings.append(bytes(descriptor[at + 2:at + length]))
+        at += length
+    return strings, at
+
+
+@pytest.mark.parametrize('version, bcd', [
+    ('3.3.2b6', 0x0332),
+    ('3.3.3.dev4', 0x0333),
+    ('12.3.4', 0x1234),
+    ('3.10.0', 0x0000),
+    ('0.0.0', 0x0000),
+    ('unknown', 0x0000),
+])
+def test_usb_identity_serial_version_and_bcd(tmp_path, version, bcd):
+    """The descriptor the firmware registers carries the chip UID as serial
+    number, the FW_VERSION text as string 4 (the CDC iInterface), and the
+    BCD version as bcdDevice."""
+    defines = with_define(arm_defines('platform/py32f071/src/usb_cdc.c'),
+                          'RURP_MICROPETAL_ROM_TOUCH', 0)
+    defines = with_define(defines, 'VERSION', f'"{version}"')
+    _write_usb_fakes(tmp_path)
+    program = tmp_path / 'identity.c'
+    program.write_text(r'''
+#include <stdio.h>
+#include "platform/py32f071/src/usb_cdc.c"
+
+static const uint8_t *registered;
+void fake_desc_register(const uint8_t *desc) { registered = desc; }
+unsigned test_irq_state(void) { return 0; }
+void test_disable_irq(void) {}
+void test_enable_irq(void) {}
+uint32_t test_millis(void) { return 0; }
+bool fake_configured;
+void fake_ep_write(uint8_t ep, const uint8_t *buf, size_t n) { (void)ep; (void)buf; (void)n; }
+void fake_ep_read(void) {}
+
+int main(void) {
+    rurp_communication_begin();
+    if (registered == NULL) return 1;
+    for (size_t i = 0; i < sizeof(firestarter_cdc_descriptor); ++i) printf("%02x", registered[i]);
+    printf("\n");
+    return 0;
+}
+''')
+    binary = tmp_path / 'identity'
+    compile_ok([host_cc(), '-std=c11', *defines, '-UNDEBUG', '-I', tmp_path,
+                '-I', REPO_ROOT, '-I', REPO_ROOT / 'include', program, '-o', binary])
+    result = run_binary(binary)
+    assert result.returncode == 0, result.stderr
+    descriptor = bytes.fromhex(result.stdout.strip())
+
+    assert descriptor[0:2] == bytes([18, 1])
+    assert int.from_bytes(descriptor[12:14], 'little') == bcd
+
+    strings, end = _usb_strings(descriptor)
+    assert [s.decode('utf-16-le') for s in strings] == [
+        'Љ', 'F', 'P', '0123ABCD89EF456700FF10E0', f'{version}:micropetal']
+    # The list ends right after the version string: the unused room is 0.
+    assert set(descriptor[end:]) == {0}
+    # The CDC interface names string 4, the version (byte 2 of the fake).
+    cdc = descriptor.index(bytes([66, 0x24]))
+    assert descriptor[cdc + 2] == 4

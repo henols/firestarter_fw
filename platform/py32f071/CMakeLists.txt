@@ -87,6 +87,7 @@ function(rurp_usb_string_descriptor name text out_var)
     string(REGEX REPLACE ", $" "" bytes "${bytes}")
     set(${out_var}
         "${descriptor_length}, USB_DESCRIPTOR_TYPE_STRING, ${bytes}" PARENT_SCOPE)
+    set(${out_var}_LEN "${descriptor_length}U" PARENT_SCOPE)
 endfunction()
 rurp_usb_string_descriptor(RURP_USB_MANUFACTURER "${RURP_USB_MANUFACTURER}"
     RURP_USB_MANUFACTURER_DESCRIPTOR)
@@ -100,6 +101,8 @@ file(CONFIGURE OUTPUT "${RURP_GENERATED_INCLUDE_DIR}/usb_strings.h" @ONLY CONTEN
 #pragma once
 #define FIRESTARTER_USB_MANUFACTURER_DESCRIPTOR @RURP_USB_MANUFACTURER_DESCRIPTOR@
 #define FIRESTARTER_USB_PRODUCT_DESCRIPTOR @RURP_USB_PRODUCT_DESCRIPTOR@
+#define FIRESTARTER_USB_MANUFACTURER_DESCRIPTOR_LEN @RURP_USB_MANUFACTURER_DESCRIPTOR_LEN@
+#define FIRESTARTER_USB_PRODUCT_DESCRIPTOR_LEN @RURP_USB_PRODUCT_DESCRIPTOR_LEN@
 ")
 # Closed-loop VPP regulation through a DAC on PA4. Needs the one-resistor shield
 # modification (issue #194). Off by default: no released image enables it.

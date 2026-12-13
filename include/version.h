@@ -16,4 +16,9 @@
 #define VERSION "0.0.0"
 #endif
 
+// The firmware identity string, for example "3.3.2b6:micropetal". The
+// firmware reports it in MSG_OK_READY and CMD_FW_VERSION, and the PY32F071
+// port also announces it as a USB string descriptor (usb_cdc.c).
+#define FW_VERSION VERSION ":" RURP_BOARD_NAME
+
 #endif // __VERSION_H__

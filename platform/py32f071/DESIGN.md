@@ -179,6 +179,21 @@ it refuses to configure when one is missing. CMake also refuses a VID or PID tha
 `usb_strings.h` in the build directory. The host finds the board by the manufacturer string
 (`FIRMWARE_USB_MANUFACTURER` in `firestarter_app`), so change both together.
 
+The firmware writes three fields at start-up, before it registers the descriptors
+(`usb_descriptors_fill()` in `usb_cdc.c`):
+
+- **Serial number** (string 3): the 96-bit chip unique ID (`HAL_GetUIDw0/1/2()`), as 24 upper-case
+  hex digits, word 0 first. Each board therefore has its own serial number, and an operating
+  system can tell two boards apart.
+- **Firmware version** (string 4): the `FW_VERSION` text (`<version>:<board>`), the same text that
+  `CMD_FW_VERSION` and `MSG_OK_READY` send. The CDC control interface names this string as its
+  `iInterface`. The host can read it without opening the port (on Linux: the `interface` file
+  of the USB interface in sysfs, and `iInterface` in `lsusb -v`). The build stops if the text is
+  longer than the room in the descriptor.
+- **`bcdDevice`**: the version as BCD `0xJJMN` (major as two digits, minor and patch as one
+  digit each). If the version does not start with `major.minor.patch`, or a part does not fit,
+  the value is `0x0000`. String 4 is then the only source of the version.
+
 `0x1209` is the pid.codes vendor ID for open-source hardware. `1209:0001` is the pid.codes PID for
 private testing. It is not an allocated PID. The pid.codes terms ask that source code with this
 PID warns that the PID is not unique. `usb_cdc.c` has that warning.

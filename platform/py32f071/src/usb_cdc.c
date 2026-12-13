@@ -10,6 +10,7 @@
 #include "usbd_cdc.h"
 #include "usbd_core.h"
 #include "usb_strings.h"
+#include "version.h"
 
 #define FIRESTARTER_CDC_IN_EP 0x81U
 #define FIRESTARTER_CDC_OUT_EP 0x02U
@@ -28,7 +29,6 @@
 #endif
 
 /*
- *
  * 1209:0001 is a pid.codes private-testing pair, NOT an allocated PID.
  * It is not universally unique and must not be used outside a test
  * environment. Do not ship a board under this identity until a PID is
@@ -36,40 +36,143 @@
 
 #define FIRESTARTER_USB_CONFIG_SIZE (9U + CDC_ACM_DESCRIPTOR_LEN)
 
-static const uint8_t firestarter_cdc_descriptor[] = {
-    USB_DEVICE_DESCRIPTOR_INIT(
+/* String descriptors in list order: 0 language IDs, then
+ * USB_STRING_MFC_INDEX (1), USB_STRING_PRODUCT_INDEX (2),
+ * USB_STRING_SERIAL_INDEX (3) and the firmware version (4). */
+#define FIRESTARTER_USB_STR_VERSION 0x04U
+
+/* The serial number is the 96-bit chip unique ID as 24 hex digits. */
+#define FIRESTARTER_USB_SERIAL_CHARS 24U
+/* Room for FW_VERSION, for example "3.3.2b7.dev15:micropetal" (24). */
+#define FIRESTARTER_USB_VERSION_MAX 48U
+#define FIRESTARTER_USB_STRING_SIZE(chars) (2U + 2U * (chars))
+
+_Static_assert(sizeof(FW_VERSION) - 1U <= FIRESTARTER_USB_VERSION_MAX,
+               "FW_VERSION does not fit the USB version string descriptor");
+
+/* CherryUSB walks one contiguous byte list by bLength and stops at a
+ * bLength of 0. All members are uint8_t arrays, so the struct has no padding.
+ * The serial number, the version string and bcdDevice are only known at run
+ * time: usb_descriptors_fill() writes them before usbd_desc_register(). */
+static struct
+{
+    uint8_t device[USB_SIZEOF_DEVICE_DESC];
+    uint8_t config[FIRESTARTER_USB_CONFIG_SIZE];
+    uint8_t langid[4];
+    uint8_t manufacturer[FIRESTARTER_USB_MANUFACTURER_DESCRIPTOR_LEN];
+    uint8_t product[FIRESTARTER_USB_PRODUCT_DESCRIPTOR_LEN];
+    uint8_t serial[FIRESTARTER_USB_STRING_SIZE(FIRESTARTER_USB_SERIAL_CHARS)];
+    /* bLength is the real length. The unused tail stays 0 and ends the list. */
+    uint8_t version[FIRESTARTER_USB_STRING_SIZE(FIRESTARTER_USB_VERSION_MAX)];
+    uint8_t end;
+} firestarter_cdc_descriptor = {
+    .device = {USB_DEVICE_DESCRIPTOR_INIT(
         USB_2_0,
         0xEF,
         0x02,
         0x01,
         FIRESTARTER_USB_VID,
         FIRESTARTER_USB_PID,
-        0x0100,
-        0x01),
-    USB_CONFIG_DESCRIPTOR_INIT(
-        FIRESTARTER_USB_CONFIG_SIZE,
-        0x02,
-        0x01,
-        USB_CONFIG_BUS_POWERED,
-        100),
-    CDC_ACM_DESCRIPTOR_INIT(
-        0x00,
-        FIRESTARTER_CDC_INT_EP,
-        FIRESTARTER_CDC_OUT_EP,
-        FIRESTARTER_CDC_IN_EP,
-        0x02),
-
-    USB_LANGID_INIT(0x0409),
-
+        0x0000, /* bcdDevice: usb_descriptors_fill() */
+        0x01)},
+    .config = {USB_CONFIG_DESCRIPTOR_INIT(
+                   FIRESTARTER_USB_CONFIG_SIZE,
+                   0x02,
+                   0x01,
+                   USB_CONFIG_BUS_POWERED,
+                   100),
+               /* The CDC interface names the version string (iInterface). */
+               CDC_ACM_DESCRIPTOR_INIT(
+                   0x00,
+                   FIRESTARTER_CDC_INT_EP,
+                   FIRESTARTER_CDC_OUT_EP,
+                   FIRESTARTER_CDC_IN_EP,
+                   FIRESTARTER_USB_STR_VERSION)},
+    .langid = {USB_LANGID_INIT(0x0409)},
     /* From platformio.ini: custom_usb_manufacturer, custom_usb_product. */
-    FIRESTARTER_USB_MANUFACTURER_DESCRIPTOR,
-    FIRESTARTER_USB_PRODUCT_DESCRIPTOR,
-
-    18, USB_DESCRIPTOR_TYPE_STRING,
-    '0', 0, '0', 0, '0', 0, '0', 0, '0', 0, '0', 0, '0', 0, '1', 0,
-
-    0x00
+    .manufacturer = {FIRESTARTER_USB_MANUFACTURER_DESCRIPTOR},
+    .product = {FIRESTARTER_USB_PRODUCT_DESCRIPTOR},
 };
+
+/* Offset of bcdDevice in the device descriptor (USB 2.0, 9.6.1). */
+#define FIRESTARTER_USB_BCD_DEVICE_OFFSET 12U
+
+/* bcdDevice is 0xJJMN: major as two BCD digits, minor and patch as one each.
+ * Returns 0 if VERSION does not start with a major.minor.patch that fits.
+ * The version string descriptor always has the full version. */
+static uint16_t usb_bcd_from_version(const char *text)
+{
+    unsigned parts[3] = {0U, 0U, 0U};
+    for (unsigned i = 0U; i < 3U; ++i)
+    {
+        if (*text < '0' || *text > '9')
+        {
+            return 0U;
+        }
+        while (*text >= '0' && *text <= '9')
+        {
+            parts[i] = parts[i] * 10U + (unsigned)(*text - '0');
+            if (parts[i] > 99U)
+            {
+                return 0U;
+            }
+            ++text;
+        }
+        if (i < 2U)
+        {
+            if (*text != '.')
+            {
+                return 0U;
+            }
+            ++text;
+        }
+    }
+    if (parts[1] > 9U || parts[2] > 9U)
+    {
+        return 0U;
+    }
+    return (uint16_t)(((parts[0] / 10U) << 12) | ((parts[0] % 10U) << 8) |
+                      (parts[1] << 4) | parts[2]);
+}
+
+static void usb_string_begin(uint8_t *descriptor, size_t chars)
+{
+    descriptor[0] = (uint8_t)FIRESTARTER_USB_STRING_SIZE(chars);
+    descriptor[1] = USB_DESCRIPTOR_TYPE_STRING;
+}
+
+static void usb_string_put_hex(uint8_t *descriptor, size_t at, uint32_t word)
+{
+    static const char digits[] = "0123456789ABCDEF";
+    for (unsigned i = 0U; i < 8U; ++i)
+    {
+        uint8_t *unit = &descriptor[2U + 2U * (at + i)];
+        unit[0] = (uint8_t)digits[(word >> (28U - 4U * i)) & 0x0FU];
+        unit[1] = 0U;
+    }
+}
+
+static void usb_descriptors_fill(void)
+{
+    const uint16_t bcd = usb_bcd_from_version(VERSION);
+    firestarter_cdc_descriptor.device[FIRESTARTER_USB_BCD_DEVICE_OFFSET] = (uint8_t)(bcd & 0xFFU);
+    firestarter_cdc_descriptor.device[FIRESTARTER_USB_BCD_DEVICE_OFFSET + 1U] = (uint8_t)(bcd >> 8);
+
+    uint8_t *serial = firestarter_cdc_descriptor.serial;
+    usb_string_begin(serial, FIRESTARTER_USB_SERIAL_CHARS);
+    usb_string_put_hex(serial, 0U, HAL_GetUIDw0());
+    usb_string_put_hex(serial, 8U, HAL_GetUIDw1());
+    usb_string_put_hex(serial, 16U, HAL_GetUIDw2());
+
+    static const char version[] = FW_VERSION;
+    uint8_t *text = firestarter_cdc_descriptor.version;
+    usb_string_begin(text, sizeof(version) - 1U);
+    for (size_t i = 0U; i + 1U < sizeof(version); ++i)
+    {
+        text[2U + 2U * i] = (uint8_t)version[i];
+        text[3U + 2U * i] = 0U;
+    }
+}
 
 USB_MEM_ALIGNX static uint8_t cdc_out_packet[FIRESTARTER_CDC_MAX_PACKET_SIZE];
 USB_MEM_ALIGNX static uint8_t cdc_in_packet[FIRESTARTER_CDC_MAX_PACKET_SIZE];
@@ -337,7 +440,8 @@ void rurp_communication_begin(void)
     __HAL_RCC_SYSCFG_CLK_ENABLE();
     __HAL_RCC_USB_CLK_ENABLE();
 
-    usbd_desc_register(firestarter_cdc_descriptor);
+    usb_descriptors_fill();
+    usbd_desc_register((const uint8_t *)&firestarter_cdc_descriptor);
     usbd_add_interface(usbd_cdc_acm_init_intf(&cdc_control_interface));
     usbd_add_interface(usbd_cdc_acm_init_intf(&cdc_data_interface));
     usbd_add_endpoint(&cdc_out_endpoint);
