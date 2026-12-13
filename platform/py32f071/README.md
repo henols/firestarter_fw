@@ -28,7 +28,7 @@ checklist is [BRING-UP.md](BRING-UP.md).
 
 - A CMake and Ninja build with the GNU Arm toolchain, and a pinned Puya PY32F071 SDK.
 - The PY32F071 CMSIS startup code and vector table.
-- A 48 MHz system clock from the internal HSI oscillator and the PLL. USB needs this clock.
+- A system clock from the internal HSI oscillator and the PLL, at the rate that USB needs.
 - USB CDC serial through CherryUSB. The target does not define `SERIAL_ON_IO`.
 - Millisecond timing from SysTick, and microsecond delays from TIM3.
 - A safe idle at reset: `/CE` and `/OE` high, the latch enables low and the control latch
@@ -84,7 +84,7 @@ board name that the firmware reports.
 The install steps are on the wiki page
 [MicroPetal Uno](https://github.com/henols/firestarter/wiki/MicroPetal-Uno). In short: the first
 install needs BOOT0 high; after that, `firestarter fw -i -b micropetal` restarts the board in its
-ROM loader with the ROM touch (firmware 3.3.2b6 and later, CLI 3.3.1b8 and later). The CLI talks to
+ROM loader with the ROM touch, when the firmware and the CLI both have it. The CLI talks to
 the ROM loader (`ffff:0448`) itself. It keeps the configuration region and the option
 bytes, and saves the whole flash to `~/.firestarter/backups/` before the mass erase.
 

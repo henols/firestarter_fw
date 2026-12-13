@@ -12,7 +12,7 @@ The host sends the chip's `algorithm` value in each command. That value is the m
 `protocol_id` of the chip. The firmware stores it in `handle->protocol` and dispatches on it only.
 `configure_memory()` in `src/proms/memory.cpp` selects the handler. The protocol constants are in
 `include/proto_constants.h`. An unknown value goes to `configure_not_implemented()`, which returns
-`MSG_ERR_PROTOCOL_NOT_IMPLEMENTED` (`0xBB`) and changes no hardware state.
+`MSG_ERR_PROTOCOL_NOT_IMPLEMENTED` and changes no hardware state.
 
 The firmware has no verify command and no blank-check command. The host reads
 the chip back and compares the data. Some write paths also read back each byte or page. The
@@ -38,179 +38,134 @@ sections below say where.
 The control-register bits named below are in `include/rurp_pinout.h`. [PINOUTS.md](PINOUTS.md)
 shows the bit layout.
 
+## How to read this page
+
+This page tells what each handler does and in which order. It does not give the waits, timeouts,
+pulse counts or voltage limits: they are constants in the handler file, and they can change. The
+message IDs are in the generated `include/messages.h`.
+
 ## `0x05`: 5 V page-write flash
 
-**Write.** The host sends the page size in the `page-size` field. The value must be a power of
-two and 512 or less. Other values fail with `MSG_ERR_FL4_PAGE_SIZE` (`0xBF`). The start address and
-the length must align to the page. Other values fail with `MSG_ERR_FL4_PAGE_ALIGN` (`0xC0`). At the
-start of each page the firmware sends the three-byte unlock `5555<-AA, 2AAA<-55, 5555<-A0`. It then
-loads the bytes of the page.
-
-**Completion.** After the last byte of a page, the firmware reads that byte until it equals the
-data. It reads at most 1024 times, with 10 µs between reads. A timeout sends
-`MSG_ERR_FL4_VERIFY_TIMEOUT` (`0xB3`).
-
-**Erase.** The handler has no erase. The chip erases each page when it writes the page. A
-standalone erase command gets `MSG_ERR_NOT_SUPPORTED` (`0xA5`).
-
-**Chip ID and lock status.** The firmware enters ID mode with `AA, 55, 90` and reads addresses
-`0x0000` and `0x0001`. It leaves ID mode with `AA, 55, F0`. The lock-status command reads the
-boot-block status at `0x0002` in ID mode (Winbond W29C020C datasheet, p. 9). `0xFF` means unlocked
-and `0xFE` means locked.
+- **Write.** The host sends the page size. The page size must be a power of two, and the start
+  address and the length must align to the page, or the firmware refuses the write. At the start
+  of each page, the firmware sends the unlock `5555<-AA, 2AAA<-55, 5555<-A0` and loads the page.
+  It then reads the last byte of the page until it matches, with a timeout.
+- **Erase.** None. The chip erases each page when it writes it. A standalone erase gets
+  `MSG_ERR_NOT_SUPPORTED`.
+- **Chip ID and lock status.** ID mode is `AA, 55, 90`; the ID is at `0x0000` and `0x0001`; `AA, 55,
+  F0` leaves it. Lock status is the boot-block byte at `0x0002` in ID mode (Winbond W29C020C
+  datasheet).
 
 ## `0x06`: AMD and SST unlock-sequence flash
 
-**Write.** For each byte the firmware sends `5555<-AA, 2AAA<-55, 5555<-A0` and then writes the
-byte. It then polls DQ7 for at most 150 ms. It accepts DQ7 when two reads in sequence match the
-data. A timeout sends `MSG_ERR_OP_TIMEOUT` (`0xB7`).
-
-**Erase.** An erase at address 0 sends the six-byte chip erase that ends with `5555<-10`. An erase
-at a different address sends the sector erase that ends with `<address><-30`. Before a write, the
-firmware erases the chip if the host sets `FLAG_CAN_ERASE` and does not set `FLAG_SKIP_ERASE`. It
-then waits 105 ms.
-
-**Chip ID and lock status.** The chip ID uses the same ID mode as `0x05`. The lock-status command
-reads the sector-protection byte at `0x0002` in ID mode (AMD Am29F040B datasheet, Rev. F, p. 11).
-`0x00` means unprotected and `0x01` means protected. The byte shows the lowest sector only.
+- **Write.** For each byte: the unlock `5555<-AA, 2AAA<-55, 5555<-A0`, the byte, then a DQ7 poll
+  with a timeout.
+- **Erase.** At address 0, the six-byte chip erase that ends with `5555<-10`. At another address,
+  the sector erase that ends with `<address><-30`. A write erases first when the host sets
+  `FLAG_CAN_ERASE` and not `FLAG_SKIP_ERASE`.
+- **Chip ID and lock status.** The same ID mode as `0x05`. Lock status is the sector-protection
+  byte at `0x0002` in ID mode (AMD Am29F040B datasheet). It shows the lowest sector only.
 
 ## `0x07`, `0x08` and `0x0B`: UV-EPROM and electrically erasable EPROM
 
-The three protocols share one handler, `configure_eprom()`. The values that differ between them
-are in `src/proms/eprom_params.cpp`: the socket pin count, the verify mode and the VPP path
-(`0x07` and `0x08` use the drop resistor, `0x0B` the direct VPE rail). The pulse budget
-(`max_pulses`, `energy_cap_us` and the pulse width when `pulse-delay` is 0) comes from the
-generated `include/eprom_rows.h`. Its source is `tools/protocol/eprom_rows.toml` in the meta
-repository. Refer to [DEVELOPMENT.md](DEVELOPMENT.md#generated-files).
+The three protocols share `configure_eprom()`. The values that differ between them are in
+`src/proms/eprom_params.cpp`: the pin count, the verify mode and the VPP path (`0x07` and `0x08`
+use the drop resistor, `0x0B` the direct VPE rail). The pulse budget (`max_pulses`,
+`energy_cap_us` and the default pulse width) comes from the generated `include/eprom_rows.h`.
+Its source is `tools/protocol/eprom_rows.toml` in the meta repository. Refer to
+[DEVELOPMENT.md](DEVELOPMENT.md#generated-files).
 
 **VPP route.** `eprom_hv_route_mask()` selects the route in this order:
 
-1. `FLAG_VPE_AS_VPP` (host option `--vpe-as-vpp`) selects the direct VPE rail,
-   `CTRL_VPP_REGULATOR_ENABLE`.
+1. `FLAG_VPE_AS_VPP` (host option `--vpe-as-vpp`) selects the direct VPE rail.
 2. `VPP_PATH_DIRECT_VPE` selects the direct VPE rail.
-3. A requested VPP above 17380 mV selects the direct VPE rail. The drop resistor cannot supply
-   more.
-4. All other cases use `CTRL_VPP_REGULATOR_ENABLE | CTRL_VPP_VPE_DROP_ENABLE`. The drop resistor
-   lowers VPE to the VPP level.
+3. A requested VPP above what the drop resistor can give selects the direct VPE rail.
+4. All other cases use the regulator with the drop resistor.
 
-`CTRL_VPE_ENABLE` switches the rail onto the OE/VPP line of the chip. The firmware uses
-`CTRL_VPP_P1_ENABLE` in its place when the host puts VPP on socket pin 1. That is pin 1 of a
-28-pin or 32-pin chip, or pin 21 of a 24-pin chip. A jumper on the shield connects that switch to
-the correct socket pin. The
-[Shield Revisions](https://github.com/henols/firestarter/wiki/Shield-Revisions) wiki page gives the
-jumper settings.
+`CTRL_VPE_ENABLE` switches the rail onto the OE/VPP line of the chip. `CTRL_VPP_P1_ENABLE` takes
+its place when VPP goes to socket pin 1. A jumper on the shield connects that switch to the socket
+pin. The [Shield Revisions](https://github.com/henols/firestarter/wiki/Shield-Revisions) wiki page
+gives the jumper settings.
 
-**VPP check.** Before a write, erase or chip-ID command, the firmware switches the route on, waits
-100 ms and reads the rail on A2. It does not connect the rail to the socket during this check. A
-value more than 500 mV above the requested VPP sends `MSG_ERR_VPP_HIGH` (`0xB8`). With `--force`
-it sends a warning. A value below 95 % of the requested VPP sends `MSG_WARN_VPP_LOW` (`0x81`). On
-Rev 0 hardware the firmware skips the check and sends a warning.
+**VPP check.** Before a write, an erase or a chip ID, the firmware switches the route on, lets it
+settle, and measures the rail on A2 without connecting it to the socket.
+`mem_util_check_vpp_window()` in `src/proms/memory.cpp` compares it with the requested VPP: too
+high is an error (a warning with `--force`), too low is a warning. The limits are the
+`RURP_VPP_*` defines in `include/rurp_pinout.h`. Rev 0 cannot measure the rail, so the firmware
+skips the check and warns. A read never switches a high-voltage route on.
 
-A read does no VPP check and no chip-ID check. The host blank check is a read. A read never switches
-a high-voltage route on, so the state of the rail cannot make it fail.
+**Write.** One block at a time:
 
-**Write.** The firmware writes one data block at a time:
+1. Switch the route on, if it is off. A good block leaves it on for the next block.
+2. Read each byte of the block that is not `0xFF`, and mark each byte that does not match.
+3. Switch `CTRL_VPE_ENABLE` on, pulse CE low on each marked byte for the pulse width, and switch
+   `CTRL_VPE_ENABLE` off.
+4. Read the marked bytes again. Repeat steps 3 and 4 until all bytes match.
 
-1. If the regulator is off, it switches the route on and waits 500 ms. A successful block leaves
-   the route on for the next block.
-2. It reads each byte of the block that is not `0xFF` and marks each byte that does not match.
-3. It switches `CTRL_VPE_ENABLE` on and waits 1000 µs. It pulses CE low on each marked byte for
-   the pulse width. It waits 100 µs and switches `CTRL_VPE_ENABLE` off.
-4. It reads the marked bytes again. Step 3 and step 4 repeat until all bytes match.
+The route must be off for each read, because Program Verify needs OE/VPP low. After `max_pulses`
+the write fails with `MSG_ERR_MAX_PULSES`. On `0x0B`, a pulse total that reaches `energy_cap_us`
+fails with `MSG_ERR_ENERGY_CAP`. There is no overprogram pulse. The datasheet source of each
+budget value is in `tests/golden/eprom_params_citations.json`.
 
-The pulse width does not change between pulses. The route must be off for each read, because
-Program Verify needs OE/VPP low (Winbond W27C512 datasheet, operating-mode table). After
-`max_pulses` pulses the write fails with `MSG_ERR_MAX_PULSES` (`0xBD`). On `0x0B`, a pulse total
-that reaches `energy_cap_us` fails with `MSG_ERR_ENERGY_CAP` (`0xBE`). The firmware has no
-overprogram pulse. The limit of 25 pulses comes from the Winbond W27C512 "Smart Programming
-Algorithm 2" flowchart and ST M27C512 Rev. 3, Fig. 4. The 50 ms cap on `0x0B` is the
-per-location pulse `t_w(PR)` in the TI TMS 2516 datasheet (programming timing table).
+**Verify.** With `VERIFY_PER_PULSE_PLUS_FINAL`, the firmware reads the full block once more after
+the loop. `0x0B` does no final pass. The host sets `FLAG_SKIP_FINAL_VERIFY` for `write --verify`,
+because it reads the region back itself.
 
-**Verify.** With `VERIFY_PER_PULSE_PLUS_FINAL` the firmware reads the full block one more time
-after the loop. A mismatch sends `MSG_ERR_VERIFY` (`0xAF`). `0x0B` does no final pass. The host
-sets `FLAG_SKIP_FINAL_VERIFY` (`0x200`) for `write --verify`, which reads the region back itself,
-and the firmware then skips the final pass.
+**Erase.** Only when the host sets `FLAG_CAN_ERASE`. For an electrically erasable part, the
+firmware puts VPE on A9 and on OE/VPP and holds CE low for the erase pulse of the datasheet.
+A write erases first, unless the host sets `FLAG_SKIP_ERASE`.
 
-**Erase.** The firmware erases only when the host sets `FLAG_CAN_ERASE`. A UV-EPROM has no
-electrical erase. For an electrically erasable part, the firmware puts VPE on A9 and on OE/VPP and
-holds CE low for 100 ms. That is the typical `T_PWE` of 95 to 105 ms (Winbond W27C512 datasheet).
-A write erases the chip first, unless the host sets `FLAG_SKIP_ERASE`.
-
-**Chip ID.** The firmware switches the regulator on without the drop resistor, puts VPP on A9 and
-reads addresses `0x0000` and `0x0001`.
+**Chip ID.** The regulator without the drop resistor, VPP on A9, then a read of `0x0000` and
+`0x0001`.
 
 ## `0x0D`: 5 V parallel EEPROM
 
-**Write init.** If the database gives a chip ID, the firmware checks it first. It puts VPP on A9
-and reads the ID at `memory-size − 64`. The firmware then sends the six-byte SDP disable
-`AA, 55, 80, AA, 55, 20` to `5555`/`2AAA`. The host option `--skip-sdp-unlock` omits it. The
-firmware reports the time that the sequence took. It sends a warning when the time is more than
-100 µs per byte (`t_BLC`). It then waits 10 ms, the `t_WC` of the Microchip AT28C256 datasheet (p. 10), and polls the
-DQ6 toggle bit at `0x5555`. The chip does not report its SDP state. A sent sequence
-therefore does not prove the state before or after it.
-
-**Write.** The page size comes from `page-size`. The firmware uses 64 when the value is 0, is not
-a power of two, or is more than 512. After the last byte of a page, the firmware polls DQ7 of that
-byte for at most 2000 reads. A timeout sends `MSG_ERR_EEPROM_TIMEOUT` (`0xB2`). The firmware then
-reads each byte of the page back. A mismatch sends `MSG_ERR_VERIFY` (`0xAF`). The firmware does no
-blank check before a write, because the chip erases each page when it writes it.
-
-**Erase.** The firmware sends the SDP disable and then the six-byte software chip erase
-`AA, 55, 80, AA, 55, 10`. It waits 20 ms (`t_EC`) with no poll (Atmel application note
-"Software Chip Erase", Rev. 0544B-10/98). The erase is always for the full chip.
+- **Write init.** If the database gives a chip ID, the firmware checks it first, with VPP on A9.
+  Then it sends the SDP disable `AA, 55, 80, AA, 55, 20` to `5555`/`2AAA` (the host option
+  `--skip-sdp-unlock` omits it), waits the write cycle time, and polls the DQ6 toggle bit. The chip
+  does not report its SDP state, so a sent sequence does not prove the state before or after it.
+- **Write.** A page at a time, from the `page-size` field (a default when the value is not valid).
+  After the last byte of a page, a DQ7 poll with a timeout, then a read-back of the page. No blank
+  check: the chip erases each page when it writes it.
+- **Erase.** The SDP disable, then the software chip erase `AA, 55, 80, AA, 55, 10`, then the
+  erase time with no poll. Always the full chip.
+- **SDP commands.** `CMD_SDP_UNLOCK` sends the SDP disable. `CMD_SDP_LOCK` sends
+  `5555<-AA, 2AAA<-55, 5555<-A0`.
 
 > [!WARNING]
-> Do not add the datasheet hardware chip-erase mode. It puts 12 V on OE, pin 22 of a 28-pin part,
-> and that voltage can damage a 5 V EEPROM.
-
-**SDP commands.** `CMD_SDP_UNLOCK` sends the SDP disable. `CMD_SDP_LOCK` sends
-`5555<-AA, 2AAA<-55, 5555<-A0` and waits 10 ms.
+> Do not add the datasheet hardware chip-erase mode. It puts a high voltage on OE, and that
+> voltage can damage a 5 V EEPROM.
 
 ## `0x10`: Intel 28F command-register flash
 
-**VPP.** The firmware switches on `CTRL_VPP_REGULATOR_ENABLE | CTRL_VPP_P1_ENABLE` and waits
-500 ms. It checks the rail with the same limits as the EPROM protocols. If the check fails, it
-switches VPP off before it returns.
-
-**Write.** For each byte the firmware writes `0x40` and then the data byte. It then reads the
-status register until bit 7 is 1, for at most 150 ms. Status bit 4 sends `MSG_ERR_INTEL_VPP`
-(`0xB4`). Status bit 3 sends `MSG_ERR_INTEL_PROGRAM` (`0xB5`). A timeout sends
-`MSG_ERR_INTEL_SR_TIMEOUT` (`0xB6`).
-
-**Erase.** The firmware writes `0x20` and then `0xD0` to address 0. It polls the status register
-for at most 15 s. A write erases the chip first when the host sets `FLAG_CAN_ERASE` and does not
-set `FLAG_SKIP_ERASE`.
-
-**End and chip ID.** At the end of the operation the firmware writes `0xFF` (read-array mode) and
-switches VPP off. The chip ID writes `0x90`, reads `0x0000` and `0x0001` and writes `0xFF`.
+- **VPP.** `CTRL_VPP_REGULATOR_ENABLE | CTRL_VPP_P1_ENABLE`, then the same rail check as the
+  EPROM protocols. If the check fails, VPP goes off before the handler returns.
+- **Write.** For each byte: `0x40`, the data byte, then a status-register poll for bit 7, with a
+  timeout. Status bit 4 is a VPP error, status bit 3 a program error.
+- **Erase.** `0x20`, then `0xD0` to address 0, then a status-register poll with a timeout. A write
+  erases first when the host sets `FLAG_CAN_ERASE` and not `FLAG_SKIP_ERASE`.
+- **End and chip ID.** The operation ends with `0xFF` (read-array mode) and VPP off. The chip ID
+  writes `0x90`, reads `0x0000` and `0x0001`, and writes `0xFF`.
 
 ## `0x0E`, `0x27`, `0x28` and `0x29`: SRAM, NVRAM and FRAM
 
-`configure_sram()` adds nothing to the common memory functions in `memory.cpp`. The handler never
-switches on the VPP regulator. Read and write are the only commands.
+`configure_sram()` uses the common memory functions in `memory.cpp`. It never switches on the VPP
+regulator. A write holds WE low and pulses CE; a read holds WE high and sets OE and CE low. There
+is no erase.
 
-- **Write.** The host bus configuration holds WE low. The firmware sets the address and the data
-  and pulses CE low.
-- **Read.** The firmware holds WE high, sets OE and CE low and reads the data bus.
+## Pulse width and program VCC
 
-There is no erase.
+`write --pulse-us` sets the pulse width. The command frame carries it with no clamp.
+`configure_eprom()` refuses a pulse that is too wide with `MSG_ERR_PULSE_TOO_WIDE`, before any
+high voltage is on.
 
-## Pulse-width override and program-VCC limit
-
-The host option `firestarter write --pulse-us N` accepts 1 to 65535 µs. That range copies the
-minipro `-o pulse=N` option, which is a `uint16`. It is not a wire limit. The command frame
-carries `pulse-delay` as a `uint32_t` with no clamp. `configure_eprom()` refuses a pulse wider than
-`energy_cap_us` with `MSG_ERR_PULSE_TOO_WIDE` (`0xAE`), before any high voltage is on. Only `0x0B`
-has a cap, so only `0x0B` can refuse a pulse width.
-
-The vendor EPROM algorithms program and verify at a raised VCC to check the cell margin. The shield
-cannot raise VCC. The firmware therefore verifies at the normal VCC. It gives the datasheet timing
-and pulse count, but not the margin check.
+The vendor EPROM algorithms verify at a raised VCC to check the cell margin. The shield cannot
+raise VCC, so the firmware verifies at the normal VCC.
 
 ## Protocol IDs that the firmware does not implement
 
-- **`0x34`** has one database chip, the X88C64. It has no handler. The final fail-closed call in
-  `configure_memory()` refuses it.
+- **`0x34`** has no handler. The final fail-closed call in `configure_memory()` refuses it.
 - **`0x11`, `0x2A`, `0x2B` and `0x2C`** are FWH and GAL/PLD protocols. The RURP bus cannot drive
-  them. `configure_memory()` names them and sends them to `configure_not_implemented()`.
+  them. They go to `configure_not_implemented()`.
 - **`0x35` and `0x39`** go to the `0x05` handler. No database chip uses them.
 - **All other values**, `0` included, go to `configure_not_implemented()`.
