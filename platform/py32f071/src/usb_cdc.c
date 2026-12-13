@@ -29,10 +29,10 @@
 #endif
 
 /*
- * 1209:0001 is a pid.codes private-testing pair, NOT an allocated PID.
- * It is not universally unique and must not be used outside a test
- * environment. Do not ship a board under this identity until a PID is
- * allocated under VID 0x1209 (see DESIGN.md, "USB identity"). */
+ * 1209:FE57 is requested from pid.codes (pidcodes/pidcodes.github.com#1456)
+ * and is NOT allocated yet. Until pid.codes accepts the request, it is not
+ * known to be unique. Do not ship a board under this identity before then
+ * (see DESIGN.md, "USB identity"). */
 
 #define FIRESTARTER_USB_CONFIG_SIZE (9U + CDC_ACM_DESCRIPTOR_LEN)
 

@@ -53,7 +53,7 @@ string(REGEX REPLACE "^RURP_PINMAP_PROVISIONAL=" "" RURP_PINMAP_PROVISIONAL_VALU
 option(RURP_DEV_TOOLS "Include development diagnostics" OFF)
 # The USB identity. [micropetal_base] in platformio.ini sets it
 # (custom_usb_vid, custom_usb_pid, custom_usb_manufacturer, custom_usb_product).
-# 1209:0001 is the pid.codes private-testing pair (DESIGN.md, "USB identity").
+# 1209:FE57 is requested from pid.codes, not allocated yet (DESIGN.md, "USB identity").
 # The host finds the board by the manufacturer string
 # (FIRMWARE_USB_MANUFACTURER in firestarter_app): change both together.
 # No defaults here: the PlatformIO builder always gives all four.

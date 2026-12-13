@@ -171,7 +171,7 @@ It carries the migration cost above.
 ## USB identity
 
 `platformio.ini` sets the USB identity in `[micropetal_base]`: `custom_usb_vid` (`0x1209`),
-`custom_usb_pid` (`0x0001`), `custom_usb_manufacturer` (`Firestarter`) and `custom_usb_product`
+`custom_usb_pid` (`0xFE57`), `custom_usb_manufacturer` (`Firestarter`) and `custom_usb_product`
 (`Firestarter PY32F071`). The PlatformIO builder gives them to CMake as `RURP_USB_VID`,
 `RURP_USB_PID`, `RURP_USB_MANUFACTURER` and `RURP_USB_PRODUCT`. CMake has no defaults for them:
 it refuses to configure when one is missing. CMake also refuses a VID or PID that is not a 16-bit hex number, and a string that is not 1 to
@@ -194,20 +194,21 @@ The firmware writes three fields at start-up, before it registers the descriptor
   digit each). If the version does not start with `major.minor.patch`, or a part does not fit,
   the value is `0x0000`. String 4 is then the only source of the version.
 
-`0x1209` is the pid.codes vendor ID for open-source hardware. `1209:0001` is the pid.codes PID for
-private testing. It is not an allocated PID. The pid.codes terms ask that source code with this
-PID warns that the PID is not unique. `usb_cdc.c` has that warning.
+`0x1209` is the pid.codes vendor ID for open-source hardware. `1209:FE57` is the PID that the
+project requested from pid.codes (pull request `pidcodes/pidcodes.github.com#1456`). pid.codes has
+not allocated it yet. Until it does, the PID is not known to be unique, and `usb_cdc.c` warns
+about this. If pid.codes gives a different PID, change `custom_usb_pid`.
 
-The previous pair was `0x36B7`/`0xFFFF`. `0x36B7` belongs to Puya Semiconductor. The pair came
+Before `FE57`, the firmware used `1209:0001`, the pid.codes PID for private testing. Before that,
+the pair was `0x36B7`/`0xFFFF`. `0x36B7` belongs to Puya Semiconductor. The pair came
 from the SDK USB CDC example, `usbd_cdc_if.c`, and its Windows driver file, `pycdc.inf`, at SDK
 commit `0ed2f4b4d3391eccfd4491006a30295fd78e32c2`. The board then showed the vendor ID of another
 company.
 
-**Ship gate: no PY32F071 board ships, and no release advertises a USB identity, until a PID allocated under VID 0x1209 exists.**
+**Ship gate: no PY32F071 board ships, and no release advertises a USB identity, until pid.codes accepts the request for `1209:FE57`.**
 
-To get a PID, open a pull request on the pid.codes registry. The registry asks for public PCB
-design files. The request can therefore have to wait for a schematic. The project owner files the
-request.
+pid.codes asks for public PCB design files, or a justification for a firmware-only project. The
+request is firmware-only, so pid.codes can ask for more information.
 
 This identity is the one of the Firestarter application. The factory ROM loader has its own USB
 identity, `ffff:0448`, and the CLI's HID ISP client finds the loader by that pair
