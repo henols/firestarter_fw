@@ -91,6 +91,14 @@ void test_protocol_zero_fail_closes_not_implemented(void) {
     check_not_implemented(0, CMD_READ);
 }
 
+void test_retired_protocol_0x35_not_implemented(void) {
+    check_not_implemented(0x35, CMD_WRITE);
+}
+
+void test_retired_protocol_0x39_not_implemented(void) {
+    check_not_implemented(0x39, CMD_WRITE);
+}
+
 void test_protocol_0x0C_adjacent_not_implemented(void) {
     check_not_implemented(0x0C, CMD_WRITE);
 }
@@ -116,6 +124,8 @@ int main(int argc, char** argv) {
     /* SC#1: protocol == 0 fail-closed (no mem_type fallback) */
     RUN_TEST(test_protocol_zero_fail_closes_not_implemented);
 
+    RUN_TEST(test_retired_protocol_0x35_not_implemented);
+    RUN_TEST(test_retired_protocol_0x39_not_implemented);
     RUN_TEST(test_protocol_0x0C_adjacent_not_implemented);
     RUN_TEST(test_protocol_0x0F_adjacent_not_implemented);
 

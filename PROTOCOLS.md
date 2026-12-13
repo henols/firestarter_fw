@@ -167,5 +167,4 @@ raise VCC, so the firmware verifies at the normal VCC.
 - **`0x34`** has no handler. The final fail-closed call in `configure_memory()` refuses it.
 - **`0x11`, `0x2A`, `0x2B` and `0x2C`** are FWH and GAL/PLD protocols. The RURP bus cannot drive
   them. They go to `configure_not_implemented()`.
-- **`0x35` and `0x39`** go to the `0x05` handler. No database chip uses them.
-- **All other values**, `0` included, go to `configure_not_implemented()`.
+- **All other values**, `0`, `0x35` and `0x39` included, go to `configure_not_implemented()`.

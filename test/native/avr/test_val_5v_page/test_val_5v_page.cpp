@@ -4,8 +4,8 @@
  *
  * Permission is hereby granted under MIT license.
  *
- * Tests the 0x05 family (0x05, 0x35, 0x39) through the recording bus stub:
- * configure_memory sends these protocols to configure_flash_5v_page, and the
+ * Tests protocol 0x05 through the recording bus stub:
+ * configure_memory sends this protocol to configure_flash_5v_page, and the
  * page write, the chip erase and the lock-status read drive the expected
  * {address, data} command cycles and set no high-voltage control bit.
  */
@@ -105,14 +105,6 @@ static void check_dispatches_to_5v_page(uint32_t protocol) {
 
 void test_5v_page_0x05_dispatches_to_5v_page(void) {
     check_dispatches_to_5v_page(0x05);
-}
-
-void test_5v_page_0x35_dispatches_to_5v_page(void) {
-    check_dispatches_to_5v_page(0x35);
-}
-
-void test_5v_page_0x39_dispatches_to_5v_page(void) {
-    check_dispatches_to_5v_page(0x39);
 }
 
 /*
@@ -790,10 +782,8 @@ int main(int argc, char** argv) {
     RUN_TEST(test_5v_page_erase_sends_the_six_cycle_sequence_and_waits);
     RUN_TEST(test_5v_page_erase_that_leaves_address_zero_is_not_blank);
 
-    /* configure_memory sends 0x05, 0x35 and 0x39 to configure_flash_5v_page */
+    /* configure_memory sends 0x05 to configure_flash_5v_page */
     RUN_TEST(test_5v_page_0x05_dispatches_to_5v_page);
-    RUN_TEST(test_5v_page_0x35_dispatches_to_5v_page);
-    RUN_TEST(test_5v_page_0x39_dispatches_to_5v_page);
 
     /* FIX-02B: operation-phase SDP emission + VPP-safety proofs */
     RUN_TEST(test_5v_page_write_execute_emits_sdp);

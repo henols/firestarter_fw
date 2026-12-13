@@ -208,8 +208,7 @@ typedef struct firestarter_handle {
     uint8_t cmd;
     uint8_t operation_state;
     uint8_t response_code;
-    uint8_t protocol;            /* largest dispatched value is 0x39 (PROTO_PHANTOM_0x39),
-                                   * which fits uint8_t */
+    uint8_t protocol;            /* protocol ids are one byte */
     uint8_t pins;
     uint32_t mem_size;
     uint32_t address;
