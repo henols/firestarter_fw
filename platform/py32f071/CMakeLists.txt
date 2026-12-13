@@ -53,7 +53,7 @@ string(REGEX REPLACE "^RURP_PINMAP_PROVISIONAL=" "" RURP_PINMAP_PROVISIONAL_VALU
 option(RURP_DEV_TOOLS "Include development diagnostics" OFF)
 # The USB identity. [micropetal_base] in platformio.ini sets it
 # (custom_usb_vid, custom_usb_pid, custom_usb_manufacturer, custom_usb_product).
-# 1209:0001 is the pid.codes private-testing pair (DESIGN.md, "USB identity").
+# 1209:FE57 is requested from pid.codes, not allocated yet (DESIGN.md, "USB identity").
 # The host finds the board by the manufacturer string
 # (FIRMWARE_USB_MANUFACTURER in firestarter_app): change both together.
 # No defaults here: the PlatformIO builder always gives all four.
@@ -87,6 +87,7 @@ function(rurp_usb_string_descriptor name text out_var)
     string(REGEX REPLACE ", $" "" bytes "${bytes}")
     set(${out_var}
         "${descriptor_length}, USB_DESCRIPTOR_TYPE_STRING, ${bytes}" PARENT_SCOPE)
+    set(${out_var}_LEN "${descriptor_length}U" PARENT_SCOPE)
 endfunction()
 rurp_usb_string_descriptor(RURP_USB_MANUFACTURER "${RURP_USB_MANUFACTURER}"
     RURP_USB_MANUFACTURER_DESCRIPTOR)
@@ -100,6 +101,8 @@ file(CONFIGURE OUTPUT "${RURP_GENERATED_INCLUDE_DIR}/usb_strings.h" @ONLY CONTEN
 #pragma once
 #define FIRESTARTER_USB_MANUFACTURER_DESCRIPTOR @RURP_USB_MANUFACTURER_DESCRIPTOR@
 #define FIRESTARTER_USB_PRODUCT_DESCRIPTOR @RURP_USB_PRODUCT_DESCRIPTOR@
+#define FIRESTARTER_USB_MANUFACTURER_DESCRIPTOR_LEN @RURP_USB_MANUFACTURER_DESCRIPTOR_LEN@
+#define FIRESTARTER_USB_PRODUCT_DESCRIPTOR_LEN @RURP_USB_PRODUCT_DESCRIPTOR_LEN@
 ")
 # Closed-loop VPP regulation through a DAC on PA4. Needs the one-resistor shield
 # modification (issue #194). Off by default: no released image enables it.
