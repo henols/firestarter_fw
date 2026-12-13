@@ -33,7 +33,6 @@ sections below say where.
 | `0x27` | `PROTO_SRAM_24PIN` | `configure_sram()`, `sram.cpp` | 5 V only. |
 | `0x28` | `PROTO_SRAM_28PIN` | `configure_sram()`, `sram.cpp` | 5 V only. |
 | `0x29` | `PROTO_SRAM_32PIN_NVRAM` | `configure_sram()`, `sram.cpp` | 5 V only. |
-| `0x34` | `PROTO_EEPROM_8051BUS` | `configure_not_implemented()` | Not implemented. |
 
 The control-register bits named below are in `include/rurp_pinout.h`. [PINOUTS.md](PINOUTS.md)
 shows the bit layout.
@@ -164,7 +163,6 @@ raise VCC, so the firmware verifies at the normal VCC.
 
 ## Protocol IDs that the firmware does not implement
 
-- **`0x34`** has no handler. The final fail-closed call in `configure_memory()` refuses it.
 - **`0x11`, `0x2A`, `0x2B` and `0x2C`** are FWH and GAL/PLD protocols. The RURP bus cannot drive
   them. They go to `configure_not_implemented()`.
 - **`0x35` and `0x39`** go to the `0x05` handler. No database chip uses them.
