@@ -387,7 +387,7 @@ application that GO had started, and a full install through the touch. With BOOT
 was refused. Keep hardware BOOT/RESET recovery.
 
 **USB start.** Every application start holds D+ (PA12) low for 100 ms before USB starts
-(`py32_usb_detach_hold()` and `py32_usb_detach_release()` in `src/usb_cdc.c`, which
+(`py32_usb_detach_hold()` and `py32_usb_detach_release()` in `src/usb_detach.c`, which
 `jump_to_rom()` also uses). Before that, it stops and resets the USB controller,
 which the ROM loader leaves running after GO. Without the pulse, the host keeps the loader's
 enumeration after GO, and the CDC port appears only after a replug. With it, the port appears

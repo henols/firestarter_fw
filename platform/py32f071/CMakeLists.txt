@@ -168,6 +168,7 @@ set(PY32_PLATFORM_SOURCES
     src/serial_port.cpp
     src/timing.cpp
     src/usb_cdc.c
+    src/usb_detach.c
     src/py32f071_rurp_shield.cpp
     src/config_storage_flash.cpp
     src/config_storage_dualslot.cpp
