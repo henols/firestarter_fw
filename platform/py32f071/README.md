@@ -9,7 +9,7 @@ the configuration storage, the flash path and the MicroPetal pin map is in
 [DESIGN.md](DESIGN.md).
 
 The user install is on the wiki page
-[MicroPetal Uno](https://github.com/henols/firestarter/wiki/MicroPetal-Uno). The board-arrival
+[Install](https://github.com/henols/firestarter/wiki/Install#micropetal-uno-beta). The board-arrival
 checklist is [BRING-UP.md](BRING-UP.md).
 
 ## Status
@@ -82,7 +82,7 @@ board name that the firmware reports.
 > ROM loader controls the pins, not Firestarter. [DESIGN.md](DESIGN.md) gives the full reason.
 
 The install steps are on the wiki page
-[MicroPetal Uno](https://github.com/henols/firestarter/wiki/MicroPetal-Uno). In short: the first
+[Install](https://github.com/henols/firestarter/wiki/Install#micropetal-uno-beta). In short: the first
 install needs BOOT0 high; after that, `firestarter fw -i -b micropetal` restarts the board in its
 ROM loader with the ROM touch, when the firmware and the CLI both have it. The CLI talks to
 the ROM loader (`ffff:0448`) itself. It keeps the configuration region and the option
