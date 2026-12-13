@@ -29,8 +29,8 @@ inputs:
   env:
     description: >
       PlatformIO env to build: micropetal (the release configuration),
-      micropetal_optin or micropetal_vpp_dac. platformio.ini sets the CMake
-      options of each env. The image is .pio/build/<env>/firestarter_<board>.hex.
+      micropetal_optin or micropetal_vpp_dac. platformio.ini sets the firmware
+      defines and the CMake options of each env. The image is .pio/build/<env>/firestarter_<board>.hex.
     default: micropetal
     required: false
   dev_tools:

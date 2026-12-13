@@ -62,14 +62,14 @@ release and a local build make the image the same way. It writes an ELF, BIN, HE
 `pio run -e micropetal_optin` and `pio run -e micropetal_vpp_dac` build the opt-in features that
 CI checks. `upload` is not supported. Only `firestarter_micropetal.hex` goes into a release.
 
-The builder runs the same commands as this plain CMake build:
+PlatformIO is the only supported build. CMake holds the sources, the chip and the toolchain.
+`platformio.ini` holds the firmware defines (`MONITOR_SPEED`, `HARDWARE_REVISION`,
+`DATA_BUFFER_SIZE`, `RURP_PINMAP_PROVISIONAL`, `RURP_HAS_HOST_SESSIONS`,
+`RURP_MICROPETAL_ROM_TOUCH`) in the build_flags of the `micropetal*` envs and of `[env]`, as for
+the AVR envs. The builder gives them to CMake in `RURP_FW_DEFINES`. A plain `cmake` configure
+without them stops with an error.
 
-```sh
-cmake -S platform/py32f071 -B build/micropetal -G Ninja -DCMAKE_BUILD_TYPE=Release
-cmake --build build/micropetal
-```
-
-`micropetal` is the default `RURP_BOARD`. `-DRURP_DEV_TOOLS=ON` adds the development diagnostics. The host
+`micropetal` is the default `RURP_BOARD`. `-D DEV_TOOLS=1` adds the development diagnostics. The host
 installer finds a release asset by the name `firestarter_<board>.hex`, where `<board>` is the
 board name that the firmware reports.
 

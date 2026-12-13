@@ -30,18 +30,26 @@ set_property(CACHE RURP_BOARD PROPERTY STRINGS ${RURP_BOARDS})
 if(NOT RURP_BOARD IN_LIST RURP_BOARDS)
     message(FATAL_ERROR "Unknown RURP_BOARD: ${RURP_BOARD}")
 endif()
-# 1 when the pin map is provisional: every command that drives the socket is
-# refused. No board is provisional now. The mechanism stays for a new board.
-# The MicroPetal socket commands are enabled without a hardware check.
-set(RURP_PROVISIONAL_micropetal 0)
-# 1 when the board reads the shield revision on an ADC input. The pin map must
-# then set RURP_PY32F071_HAS_REVISION_ADC 1; the board header checks this.
-set(RURP_HARDWARE_REVISION_micropetal 1)
-# [env:micropetal] in platformio.ini turns it on; micropetal_optin builds without.
-option(RURP_MICROPETAL_ROM_TOUCH "1200-baud touch into the factory ROM USB loader" OFF)
-if(RURP_MICROPETAL_ROM_TOUCH AND NOT RURP_BOARD STREQUAL "micropetal")
-    message(FATAL_ERROR "ROM touch requires MicroPetal")
-endif()
+# The firmware defines (MONITOR_SPEED, HARDWARE_REVISION, DATA_BUFFER_SIZE,
+# RURP_PINMAP_PROVISIONAL, RURP_HAS_HOST_SESSIONS, RURP_MICROPETAL_ROM_TOUCH,
+# ...) are in platformio.ini, in the build_flags of the micropetal envs. The
+# PlatformIO builder (pio/builder/main.py) gives them here as a list of
+# NAME=VALUE. Build with `pio run -e micropetal`.
+set(RURP_FW_DEFINES "" CACHE STRING "Firmware defines from platformio.ini; the PlatformIO builder sets it")
+# These have no safe default, so a build without them must stop here.
+# RURP_HAS_HOST_SESSIONS has a header default of 0, which is wrong for USB CDC.
+foreach(RURP_REQUIRED_DEFINE MONITOR_SPEED RURP_PINMAP_PROVISIONAL RURP_HAS_HOST_SESSIONS)
+    set(RURP_FOUND_DEFINE ${RURP_FW_DEFINES})
+    list(FILTER RURP_FOUND_DEFINE INCLUDE REGEX "^${RURP_REQUIRED_DEFINE}=")
+    if(NOT RURP_FOUND_DEFINE)
+        message(FATAL_ERROR
+            "RURP_FW_DEFINES has no ${RURP_REQUIRED_DEFINE}. platformio.ini holds "
+            "the firmware defines: build with `pio run -e micropetal`.")
+    endif()
+endforeach()
+set(RURP_PINMAP_PROVISIONAL_VALUE ${RURP_FW_DEFINES})
+list(FILTER RURP_PINMAP_PROVISIONAL_VALUE INCLUDE REGEX "^RURP_PINMAP_PROVISIONAL=")
+string(REGEX REPLACE "^RURP_PINMAP_PROVISIONAL=" "" RURP_PINMAP_PROVISIONAL_VALUE "${RURP_PINMAP_PROVISIONAL_VALUE}")
 option(RURP_DEV_TOOLS "Include development diagnostics" OFF)
 # The USB identity. [micropetal_base] in platformio.ini sets it
 # (custom_usb_vid, custom_usb_pid, custom_usb_manufacturer, custom_usb_product).
@@ -112,7 +120,7 @@ endif()
 unset(RURP_BUILD_VERSION CACHE)
 # A provisional build blocks all register writes, so the dev commands would
 # report values that the shield never received.
-if(RURP_DEV_TOOLS AND RURP_PROVISIONAL_${RURP_BOARD})
+if(RURP_DEV_TOOLS AND NOT RURP_PINMAP_PROVISIONAL_VALUE STREQUAL "0")
     message(FATAL_ERROR "RURP_DEV_TOOLS=ON requires a board that is not provisional")
 endif()
 set(TARGET_NAME firestarter_${RURP_BOARD}.elf)
@@ -228,25 +236,14 @@ target_compile_definitions(
         PY32F071xB
         RURP_PLATFORM_PY32F071=1
         RURP_BOARD_NAME="${RURP_BOARD}"
-        MONITOR_SPEED=250000
-        # The smallest legal buffer (one 512-byte page). A larger buffer needs a
-        # measured RAM and stack budget.
-        DATA_BUFFER_SIZE=512
         RURP_PY32_PINMAP_HEADER="boards/${RURP_BOARD}_pinmap.h"
         RURP_PY32F071_PINMAP_CONFIGURED=1
-        # Shared handlers do not include the board header. Apply the refusal
-        # to every translation unit, not only the hardware backend.
-        RURP_PINMAP_PROVISIONAL=${RURP_PROVISIONAL_${RURP_BOARD}}
         RURP_HAS_VPP_DAC=${RURP_VPP_DAC_VALUE}
-        # USB CDC starts a new host session on each port open (rurp_shield.h).
-        RURP_HAS_HOST_SESSIONS=1
+        # The firmware defines from platformio.ini, for every translation unit.
+        ${RURP_FW_DEFINES}
         FIRESTARTER_USB_VID=${RURP_USB_VID}U
         FIRESTARTER_USB_PID=${RURP_USB_PID}U
 )
-
-if(RURP_HARDWARE_REVISION_${RURP_BOARD})
-    target_compile_definitions(${TARGET_NAME} PRIVATE HARDWARE_REVISION=1)
-endif()
 
 if(RURP_DEV_TOOLS)
     target_compile_definitions(${TARGET_NAME} PRIVATE DEV_TOOLS=1)
@@ -256,10 +253,6 @@ if(RURP_LOCAL_BUILD_VERSION)
     target_compile_definitions(${TARGET_NAME} PRIVATE VERSION="${RURP_LOCAL_BUILD_VERSION}")
 endif()
 
-
-if(RURP_MICROPETAL_ROM_TOUCH)
-    target_compile_definitions(${TARGET_NAME} PRIVATE RURP_MICROPETAL_ROM_TOUCH=1)
-endif()
 
 target_compile_features(${TARGET_NAME} PRIVATE c_std_11 cxx_std_17)
 

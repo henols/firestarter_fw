@@ -35,7 +35,13 @@ tag into `include/version.h` before it builds, because the CMake build of the PY
 
 **The MicroPetal builds with PlatformIO too, but only when you name its env.** `pio run -e
 micropetal` uses the local platform in `platform/py32f071/pio/`, whose builder runs the CMake
-project in `platform/py32f071/`. The `micropetal*` envs are not in `default_envs`: the board is beta
+project in `platform/py32f071/`. The firmware defines of the MicroPetal (`MONITOR_SPEED`,
+`HARDWARE_REVISION`, `DATA_BUFFER_SIZE`, `RURP_PINMAP_PROVISIONAL`, `RURP_HAS_HOST_SESSIONS`,
+`RURP_MICROPETAL_ROM_TOUCH`) are in the build_flags of `platformio.ini`, not in `CMakeLists.txt`.
+The builder gives every `-D` to CMake, so `PLATFORMIO_BUILD_FLAGS` works as for AVR. CMake keeps
+only the sources, the chip, the toolchain and the options that select sources
+(`RURP_MICROPETAL_VPP_DAC`, and `RURP_DEV_TOOLS` from `-D DEV_TOOLS=1`). A plain `cmake` configure
+stops with an error. The `micropetal*` envs are not in `default_envs`: the board is beta
 only, so a stable release must not build it, and they need the GNU Arm toolchain. The composite
 action `.github/actions/build-py32f071` installs the toolchain and runs `pio run -e <env>`; both
 `py32f071.yml` and `release.yml` (pre-release only, `continue-on-error`) call it. The image is
