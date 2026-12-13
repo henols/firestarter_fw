@@ -94,9 +94,18 @@ void signal_usb_detach()
 
 extern "C" int main(void)
 {
+    /* The ROM loader starts the application with GO and leaves system memory
+     * mapped at address 0 (SYSCFG MEM_MODE). A system reset keeps that
+     * mapping, so a later reset (a ROM touch, the IWDG) would boot the ROM
+     * loader and not this application. Map main flash at 0 first. */
+    __HAL_RCC_SYSCFG_CLK_ENABLE();
+    MODIFY_REG(SYSCFG->CFGR1, SYSCFG_CFGR1_MEM_MODE, 0U);
+
     HAL_Init();
     // Establish shield idle before clock/ADC/USB paths can fail or wait.
     rurp_board_safe_idle();
+    // A ROM touch reset the chip to stop the IWDG; enter the loader now.
+    rurp_rom_boot_early();
     configure_system_clock();
     rurp_timing_init();
     signal_usb_detach();

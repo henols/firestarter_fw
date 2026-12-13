@@ -112,7 +112,7 @@ jobs:
 
       # Run after uploading the default image: the opt-in image is
       # build-checked, never substituted into the normal artifact.
-      # Its own env (dev tools + ROM touch) and build directory keep it apart
+      # Its own env (dev tools, ROM touch off) and build directory keep it apart
       # from .pio/build/micropetal. All envs share one SDK clone.
       - name: Build all opt-in MicroPetal features
         if: matrix.board == 'micropetal'
@@ -128,8 +128,9 @@ jobs:
         with:
           env: micropetal_vpp_dac
 
-      # The opt-in build sets ROM touch and the dev tools in the compile
-      # database, so the ROM-touch and dev-tools test cases run here.
+      # The opt-in build sets the dev tools and turns ROM touch off in the
+      # compile database, so the dev-tools and no-ROM-touch test cases run
+      # here. The default build (ROM touch on) covers the ROM-touch cases.
       - name: Test ARM behavior with the opt-in MicroPetal build
         if: matrix.board == 'micropetal'
         env:

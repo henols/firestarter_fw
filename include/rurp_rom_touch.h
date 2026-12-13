@@ -30,6 +30,8 @@ extern "C" {
 #endif
 bool py32_usb_take_rom_request(void);
 void rurp_rom_boot_poll(void);
+/* At start, before the IWDG: enters the ROM loader if a touch asked for it. */
+void rurp_rom_boot_early(void);
 #ifdef __cplusplus
 }
 #endif

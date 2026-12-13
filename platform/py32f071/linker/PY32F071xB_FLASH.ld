@@ -154,6 +154,16 @@ SECTIONS
         __bss_end__ = _ebss;
     } > RAM
 
+    /* Not zeroed or copied by the startup code, so a value survives a system
+     * reset (not a power-up). The ROM-touch entry (rom_boot.cpp) uses it. */
+    .noinit (NOLOAD) :
+    {
+        . = ALIGN(4);
+        *(.noinit)
+        *(.noinit*)
+        . = ALIGN(4);
+    } > RAM
+
     ._user_heap_stack (NOLOAD) :
     {
         . = ALIGN(8);
