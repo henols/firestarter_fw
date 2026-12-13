@@ -170,7 +170,15 @@ It carries the migration cost above.
 
 ## USB identity
 
-`src/usb_cdc.c` sets `FIRESTARTER_USB_VID` to `0x1209` and `FIRESTARTER_USB_PID` to `0x0001`.
+`platformio.ini` sets the USB identity in `[micropetal_base]`: `custom_usb_vid` (`0x1209`),
+`custom_usb_pid` (`0x0001`), `custom_usb_manufacturer` (`Firestarter`) and `custom_usb_product`
+(`Firestarter PY32F071`). The PlatformIO builder gives them to CMake as `RURP_USB_VID`,
+`RURP_USB_PID`, `RURP_USB_MANUFACTURER` and `RURP_USB_PRODUCT`. The CMake defaults are the same
+values. CMake refuses a VID or PID that is not a 16-bit hex number, and a string that is not 1 to
+126 printable ASCII characters. It writes the string descriptors to the generated header
+`usb_strings.h` in the build directory. The host finds the board by the manufacturer string
+(`FIRMWARE_USB_MANUFACTURER` in `firestarter_app`), so change both together.
+
 `0x1209` is the pid.codes vendor ID for open-source hardware. `1209:0001` is the pid.codes PID for
 private testing. It is not an allocated PID. The pid.codes terms ask that source code with this
 PID warns that the PID is not unique. `usb_cdc.c` has that warning.
@@ -379,7 +387,8 @@ application that GO had started, and a full install through the touch. With BOOT
 was refused. Keep hardware BOOT/RESET recovery.
 
 **USB start.** Every application start holds D+ (PA12) low for 100 ms before USB starts
-(`signal_usb_detach()` in `src/main.cpp`). Before that, it stops and resets the USB controller,
+(`py32_usb_detach_hold()` and `py32_usb_detach_release()` in `src/usb_detach.c`, which
+`jump_to_rom()` also uses). Before that, it stops and resets the USB controller,
 which the ROM loader leaves running after GO. Without the pulse, the host keeps the loader's
 enumeration after GO, and the CDC port appears only after a replug. With it, the port appears
 about 0.5 s after an install, also while the BOOT jumper is still fitted. Every start, power-up

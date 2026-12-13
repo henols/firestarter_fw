@@ -7,6 +7,10 @@
 #
 # Env options (platformio.ini):
 #   custom_rurp_board  RURP_BOARD for CMake. Default: micropetal.
+#   custom_usb_vid, custom_usb_pid, custom_usb_manufacturer, custom_usb_product
+#                      The USB identity (RURP_USB_VID, RURP_USB_PID,
+#                      RURP_USB_MANUFACTURER, RURP_USB_PRODUCT). An option
+#                      that is not set keeps the CMake default.
 #   custom_cmake_args  More -D options for CMake, for example
 #                      -DRURP_MICROPETAL_ROM_TOUCH=ON.
 #   build_flags        Only -D DEV_TOOLS=1 has an effect: it sets
@@ -76,6 +80,15 @@ def _cmake_configure_args():
         "-DRURP_DEV_TOOLS=%s" % ("ON" if dev_tools else "OFF"),
         "-DFETCHCONTENT_BASE_DIR:PATH=%s" % DEPS_DIR,
     ]
+    for option, cmake_var in (
+        ("custom_usb_vid", "RURP_USB_VID"),
+        ("custom_usb_pid", "RURP_USB_PID"),
+        ("custom_usb_manufacturer", "RURP_USB_MANUFACTURER"),
+        ("custom_usb_product", "RURP_USB_PRODUCT"),
+    ):
+        value = env.GetProjectOption(option, "")
+        if value:
+            args.append("-D%s=%s" % (cmake_var, value))
     # version_from_git.py (a pre: script) gives VERSION from the git tags.
     # Without it (no git, no release tag), include/version.h applies.
     if defines.get("VERSION"):

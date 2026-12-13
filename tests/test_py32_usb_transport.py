@@ -47,6 +47,13 @@ uint32_t test_millis(void);
 #define RURP_DELAY_MS(value) ((void)(value))
 #define RURP_DELAY_US(value) ((void)(value))
 ''')
+    # CMake generates usb_strings.h from platformio.ini. The fake descriptor
+    # macros above turn the descriptor into placeholders anyway.
+    (tmp_path / 'usb_strings.h').write_text('''
+#pragma once
+#define FIRESTARTER_USB_MANUFACTURER_DESCRIPTOR 4, USB_DESCRIPTOR_TYPE_STRING, 0x46, 0
+#define FIRESTARTER_USB_PRODUCT_DESCRIPTOR 4, USB_DESCRIPTOR_TYPE_STRING, 0x50, 0
+''')
     (tmp_path / 'usbd_cdc.h').write_text('#include "usbd_core.h"\nstruct cdc_line_coding { uint32_t dwDTERate; };\n')
     (tmp_path / 'usbd_core.h').write_text('''
 #pragma once
