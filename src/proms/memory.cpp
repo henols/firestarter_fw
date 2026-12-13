@@ -20,7 +20,6 @@
 #include "not_implemented.h"
 #include "operation_utils.h"
 #include "proto_constants.h"
-#include "rurp_pinmap_guard.h"
 #include "rurp_shield.h"
 #include "rurp_voltage_math.h"
 #include "rurp_vpp.h"
@@ -49,17 +48,6 @@ void configure_memory(firestarter_handle_t* handle) {
     handle->firestarter_operation_init = NULL;
     handle->firestarter_operation_main = NULL;
     handle->firestarter_operation_end = NULL;
-
-    // While the board's pin map is provisional (RURP_PINMAP_PROVISIONAL, set by a
-    // board header), refuse every command that can energise the PROM bus, BEFORE
-    // any handler is configured. The three operation pointers are still NULL here,
-    // so this early return leaves the handle exactly as configure_not_implemented()
-    // would. MSG_ERR_NOT_SUPPORTED has no parameters in the wire catalog. On AVR
-    // targets RURP_PINMAP_PROVISIONAL is never defined, so this compiles to nothing.
-    if (rurp_pinmap_refuses(handle->cmd)) {
-        LOG_FAIL_ID(handle, MSG_ERR_NOT_SUPPORTED);
-        return;
-    }
 
     switch (handle->cmd) {
         case CMD_READ:

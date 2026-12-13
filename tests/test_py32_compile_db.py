@@ -1,5 +1,5 @@
 """The shared compile-database reader, and the single source of the
-provisional pin-map flag in a real ARM build."""
+host-session flag in a real ARM build."""
 import json
 import os
 
@@ -27,19 +27,19 @@ def test_compile_defines_matches_entry_and_names_a_missing_one(tmp_path):
     assert str(database) in str(error.value) and "src/firestarter.cpp" in str(error.value)
 
 
-def test_provisional_flag_has_one_value_in_every_firmware_unit():
-    """henols/firestarter#187: socket GPIO (the board backend) and the
-    memory-command refusal (shared handlers) must read the same flag value,
-    so it must reach every translation unit exactly once, from the build."""
+def test_host_session_flag_has_one_value_in_every_firmware_unit():
+    """The USB transport defines the session hooks and the shared serial and
+    command code calls them (rurp_shield.h), so the flag must reach every
+    translation unit exactly once, from the build, with one value."""
     database = os.environ.get(COMPILE_COMMANDS_ENV)
     if not database:
         pytest.skip("requires compile_commands.json from an ARM CMake build")
     units = firmware_defines(database)
-    assert any(source == "src/proms/memory.cpp" for source, _ in units)
-    assert any(source.endswith("py32f071_rurp_shield.cpp") for source, _ in units)
+    assert any(source == "src/firestarter.cpp" for source, _ in units)
+    assert any(source.endswith("usb_cdc.c") for source, _ in units)
     values = {}
     for source, defines in units:
-        flags = [d for d in defines if d.split("=", 1)[0] == "RURP_PINMAP_PROVISIONAL"]
+        flags = [d for d in defines if d.split("=", 1)[0] == "RURP_HAS_HOST_SESSIONS"]
         assert len(flags) == 1, f"{source}: {flags}"
         values[source] = flags[0]
     assert len(set(values.values())) == 1, values

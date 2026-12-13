@@ -113,8 +113,8 @@
 // part. Admitting a command here is a hardware-safety decision.
 //
 // It lists the memory commands by name instead of testing an ordinal range.
-// firestarter.cpp (the admission test in parse_command) and rurp_pinmap_guard.h
-// use this predicate and do not list the set again.
+// firestarter.cpp (the admission test in parse_command) uses this predicate and
+// does not list the set again.
 //
 // Hard constraints:
 //  - No preprocessor conditional in this function's body. All eight named

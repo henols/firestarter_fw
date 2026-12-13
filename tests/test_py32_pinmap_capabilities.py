@@ -17,7 +17,7 @@ def _preprocess(tmp_path, pinmap_header, *extra):
     return run_compiler([
         host_cc(), "-E", "-I", tmp_path, "-I", INCLUDE,
         "-DRURP_PLATFORM_PY32F071=1", "-DRURP_PY32F071_PINMAP_CONFIGURED=1",
-        "-DRURP_PINMAP_PROVISIONAL=1", f'-DRURP_PY32_PINMAP_HEADER="{pinmap_header}"',
+        f'-DRURP_PY32_PINMAP_HEADER="{pinmap_header}"',
         *extra, source, "-o", tmp_path / "unit.i"])
 
 

@@ -10,14 +10,7 @@
 #error "py32f071_rurp_shield.h included for the wrong platform"
 #endif
 
-/* CMake selects one board, and the build_flags of its env in platformio.ini
- * give one safety flag, for every translation unit. RURP_PINMAP_PROVISIONAL
- * comes only from the build; a pin-map header must not define it. See
- * rurp_pinmap_guard.h. */
 #include "py32f071_pinmap_guard.h"
-#ifndef RURP_PINMAP_PROVISIONAL
-#error "Set RURP_PINMAP_PROVISIONAL explicitly for this board"
-#endif
 #ifndef RURP_PY32_PINMAP_HEADER
 #error "Select a PY32 board pin-map header in CMake"
 #endif
