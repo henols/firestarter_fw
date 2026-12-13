@@ -269,7 +269,7 @@ in `[micropetal_base]`, so the firmware
 accepts read, write, erase, chip ID, the SDP commands and lock status, and drives the socket.
 The operator decided on 2026-12-12 to release these commands before a bench check. Nobody has
 run them on an assembled board. The facts below are the hardware analysis that this decision
-rests on. The [bring-up checklist](https://github.com/henols/firestarter/wiki/MicroPetal-Bring-up)
+rests on. The [bring-up checklist](BRING-UP.md)
 is the bench check that is still to do.
 
 The owner confirms that **U4 SN65HVD230 is DNP on the F071 assembly**. Its
@@ -335,7 +335,7 @@ The read-operation TX check is the result of the current MSG_DATA_CHUNK frame, n
 
 MicroPetal revision detection runs before USB enumeration, so its boot-time UNKNOWN warning is not delivered on ARM. The normal ready reply reports the effective hardware revision, including UNKNOWN when no override is set. This is not proof of physical shield identification.
 
-Operator build/install and board-arrival procedures live in the [MicroPetal wiki](https://github.com/henols/firestarter/wiki/MicroPetal-Uno) and [bring-up checklist](https://github.com/henols/firestarter/wiki/MicroPetal-Bring-up), not a second per-board design record.
+Operator build/install and board-arrival procedures live in the [MicroPetal wiki](https://github.com/henols/firestarter/wiki/MicroPetal-Uno) and [bring-up checklist](BRING-UP.md), not a second per-board design record.
 
 ### MicroPetal application safe idle
 

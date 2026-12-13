@@ -98,7 +98,7 @@ The SRAM protocols (`0x0E`, `0x27`, `0x28`, `0x29`) therefore go to `configure_s
 That voltage is a hazard to a 5V SRAM part.
 
 Dispatch uses the named `PROTO_<NAME>` constants in `include/proto_constants.h`. Each value is equal
-to the raw hex dispatch key that it names. The `Programming Protocols` wiki page is the source of
+to the raw hex dispatch key that it names. `PROTOCOLS.md` is the source of
 truth for the name set.
 
 **Two gates run before the protocol chain:**
@@ -319,7 +319,7 @@ host `blank` command is available as a separate step.
 **Only software tests prove this code.** `0x0D` stays `UNVERIFIED`. No test shows that the write
 path works on a real part. The firmware reports that it sent the SDP-disable sequence and how long
 the sequence took. The part does not report its SDP state. A sent sequence therefore proves nothing
-about the state before or after. The `Programming Protocols` wiki page, section 1.6, has the full model.
+about the state before or after. `PROTOCOLS.md` has the full model.
 
 ### Wire Protocol
 
@@ -460,8 +460,8 @@ pull-up is off, so the R_top of the R41 detect divider is not active. The ADC ba
 - Floating → high band.
 
 The `ADC_BAND_R41_*` defines in `rurp_pinout.h` are the source of truth for these thresholds. The
-"Detection bands" section of the `Shield Revisions` wiki page shows the same values. If you change
-the defines, update that wiki page in the same change. Nothing checks this automatically.
+"Revision detection" section of `PINOUTS.md` shows the same values. If you change
+the defines, update that section in the same change. Nothing checks this automatically.
 
 ### PY32F071 Design Record
 
