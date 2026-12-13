@@ -27,7 +27,7 @@ database ARM tests skip; the ARM CI supplies it. Board-specific GPIO tests and t
 compile-database check run in both matrix legs; transport and command-gate tests run once on the generic target.
 
 The USB integration test compiles the production backend and shared encoder/decoder.
-It covers the production block size plus a test-only 4 KiB stress configuration,
+It covers the production block size plus a larger test-only stress configuration,
 CRC/COBS errors and resynchronization, ring wraparound, OUT backpressure, stalled IN
 transfers, DTR recovery, a command sent right after a DTR edge and session changes mid-frame. It reuses the native suite's
 reference encoders. Hardware enumeration, throughput and timing remain unverified.

@@ -460,8 +460,8 @@ pull-up is off, so the R_top of the R41 detect divider is not active. The ADC ba
 - Floating → high band.
 
 The `ADC_BAND_R41_*` defines in `rurp_pinout.h` are the source of truth for these thresholds. The
-"Revision detection" section of `PINOUTS.md` shows the same values. If you change
-the defines, update that section in the same change. Nothing checks this automatically.
+"Revision detection" section of `PINOUTS.md` names these defines, not their values. If you
+rename or add a band, update that section in the same change.
 
 ### PY32F071 Design Record
 

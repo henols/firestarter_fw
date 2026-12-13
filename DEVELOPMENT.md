@@ -30,7 +30,7 @@ pio run -e micropetal          # build the MicroPetal (needs cmake, ninja, arm-n
 pio test -e native             # unit tests on the host
 pio test -e native_nodevtools  # unit tests without the dev commands
 pio run -t upload -e uno       # flash a connected board
-pio run -t monitor -e uno      # serial monitor, 250000 baud
+pio run -t monitor -e uno      # serial monitor at MONITOR_SPEED from platformio.ini
 ```
 
 Replace `uno` with `uno328pb` or `leonardo` for the other boards. `upload` does not work for
@@ -61,7 +61,7 @@ tells you how to run its generators.
 ## Releases
 
 A merge to `main` publishes nothing. A release happens only when a maintainer pushes a version tag
-on `main`: `3.3.2b1` publishes a pre-release and `3.3.2` a stable release, with one `.hex` file for
+on `main`: `X.Y.ZbN` publishes a pre-release and `X.Y.Z` a stable release, with one `.hex` file for
 each board. The tag is the version; the release workflow writes it into the build. The
 [release runbook](https://github.com/henols/firestarter/blob/main/RELEASING.md) tells how to make a
 release.
