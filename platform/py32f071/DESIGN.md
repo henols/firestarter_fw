@@ -173,8 +173,8 @@ It carries the migration cost above.
 `platformio.ini` sets the USB identity in `[micropetal_base]`: `custom_usb_vid` (`0x1209`),
 `custom_usb_pid` (`0x0001`), `custom_usb_manufacturer` (`Firestarter`) and `custom_usb_product`
 (`Firestarter PY32F071`). The PlatformIO builder gives them to CMake as `RURP_USB_VID`,
-`RURP_USB_PID`, `RURP_USB_MANUFACTURER` and `RURP_USB_PRODUCT`. The CMake defaults are the same
-values. CMake refuses a VID or PID that is not a 16-bit hex number, and a string that is not 1 to
+`RURP_USB_PID`, `RURP_USB_MANUFACTURER` and `RURP_USB_PRODUCT`. CMake has no defaults for them:
+it refuses to configure when one is missing. CMake also refuses a VID or PID that is not a 16-bit hex number, and a string that is not 1 to
 126 printable ASCII characters. It writes the string descriptors to the generated header
 `usb_strings.h` in the build directory. The host finds the board by the manufacturer string
 (`FIRMWARE_USB_MANUFACTURER` in `firestarter_app`), so change both together.

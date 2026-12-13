@@ -66,7 +66,8 @@ PlatformIO is the only supported build. CMake holds the sources, the chip and th
 `platformio.ini` holds the firmware defines (`MONITOR_SPEED`, `HARDWARE_REVISION`,
 `DATA_BUFFER_SIZE`, `RURP_PINMAP_PROVISIONAL`, `RURP_HAS_HOST_SESSIONS`,
 `RURP_MICROPETAL_ROM_TOUCH`) in the build_flags of the `micropetal*` envs and of `[env]`, as for
-the AVR envs. The builder gives them to CMake in `RURP_FW_DEFINES`. A plain `cmake` configure
+the AVR envs, and the USB identity in the `custom_usb_*` options of `[micropetal_base]`. The
+builder gives them to CMake. A plain `cmake` configure
 without them stops with an error.
 
 `micropetal` is the default `RURP_BOARD`. `-D DEV_TOOLS=1` adds the development diagnostics. The host

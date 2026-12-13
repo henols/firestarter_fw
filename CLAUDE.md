@@ -37,7 +37,8 @@ tag into `include/version.h` before it builds, because the CMake build of the PY
 micropetal` uses the local platform in `platform/py32f071/pio/`, whose builder runs the CMake
 project in `platform/py32f071/`. The firmware defines of the MicroPetal (`MONITOR_SPEED`,
 `HARDWARE_REVISION`, `DATA_BUFFER_SIZE`, `RURP_PINMAP_PROVISIONAL`, `RURP_HAS_HOST_SESSIONS`,
-`RURP_MICROPETAL_ROM_TOUCH`) are in the build_flags of `platformio.ini`, not in `CMakeLists.txt`.
+`RURP_MICROPETAL_ROM_TOUCH`) are in the build_flags of `platformio.ini`, and the USB identity is in
+its `custom_usb_*` options. `CMakeLists.txt` has no defaults for them.
 The builder gives every `-D` to CMake, so `PLATFORMIO_BUILD_FLAGS` works as for AVR. CMake keeps
 only the sources, the chip, the toolchain and the options that select sources
 (`RURP_MICROPETAL_VPP_DAC`, and `RURP_DEV_TOOLS` from `-D DEV_TOOLS=1`). A plain `cmake` configure

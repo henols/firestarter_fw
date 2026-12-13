@@ -56,15 +56,23 @@ option(RURP_DEV_TOOLS "Include development diagnostics" OFF)
 # 1209:0001 is the pid.codes private-testing pair (DESIGN.md, "USB identity").
 # The host finds the board by the manufacturer string
 # (FIRMWARE_USB_MANUFACTURER in firestarter_app): change both together.
-set(RURP_USB_VID "0x1209" CACHE STRING "USB vendor ID")
-set(RURP_USB_PID "0x0001" CACHE STRING "USB product ID")
+# No defaults here: the PlatformIO builder always gives all four.
+set(RURP_USB_VID "" CACHE STRING "USB vendor ID, from custom_usb_vid")
+set(RURP_USB_PID "" CACHE STRING "USB product ID, from custom_usb_pid")
+set(RURP_USB_MANUFACTURER "" CACHE STRING "USB manufacturer string, from custom_usb_manufacturer")
+set(RURP_USB_PRODUCT "" CACHE STRING "USB product string, from custom_usb_product")
+foreach(id RURP_USB_VID RURP_USB_PID RURP_USB_MANUFACTURER RURP_USB_PRODUCT)
+    if("${${id}}" STREQUAL "")
+        message(FATAL_ERROR
+            "${id} is not set. platformio.ini holds the USB identity "
+            "(custom_usb_* in [micropetal_base]): build with `pio run -e micropetal`.")
+    endif()
+endforeach()
 foreach(id RURP_USB_VID RURP_USB_PID)
     if(NOT ${id} MATCHES "^0x[0-9A-Fa-f]?[0-9A-Fa-f]?[0-9A-Fa-f]?[0-9A-Fa-f]$")
         message(FATAL_ERROR "${id} must be a hex number 0x0000 to 0xFFFF: '${${id}}'")
     endif()
 endforeach()
-set(RURP_USB_MANUFACTURER "Firestarter" CACHE STRING "USB manufacturer string")
-set(RURP_USB_PRODUCT "Firestarter PY32F071" CACHE STRING "USB product string")
 
 # A USB string descriptor as C initializer bytes: length, type, UTF-16LE text.
 function(rurp_usb_string_descriptor name text out_var)
