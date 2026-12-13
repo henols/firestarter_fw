@@ -166,7 +166,6 @@ struct protocol_family_row_t {
 #define FAMILY_FN_eeprom_28c configure_eeprom28c
 #define FAMILY_FN_sram configure_sram
 #define FAMILY_FN_flash_intel configure_flash_intel
-#define FAMILY_FN_not_implemented configure_not_implemented
 #define PROTOCOL_FAMILY_ROW(name, protocol, family) {protocol, #family " (" #name ")", FAMILY_FN_##family},
 
 static const protocol_family_row_t kAllProtocolFamilies[] = {
@@ -192,9 +191,6 @@ void test_case_group1_read_write_verify_never_null_main_for_any_protocol(void) {
     static const uint8_t cmds[] = {CMD_READ, CMD_WRITE};
     static const char* cmd_names[] = {"CMD_READ", "CMD_WRITE"};
     for (size_t i = 0; i < kAllProtocolFamiliesCount; i++) {
-        if (kAllProtocolFamilies[i].family == configure_not_implemented) {
-            continue;
-        }
         for (size_t c = 0; c < 2; c++) {
             firestarter_handle_t h = make_handle(kAllProtocolFamilies[i].protocol, 0, cmds[c]);
             configure_memory(&h);

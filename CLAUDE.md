@@ -127,8 +127,8 @@ the code:
 6. `PROTO_SRAM_32PIN` (`0x0E`), `PROTO_SRAM_24PIN` (`0x27`), `PROTO_SRAM_28PIN` (`0x28`) and
    `PROTO_SRAM_32PIN_NVRAM` (`0x29`) → `configure_sram()`. This arm never enables the VPP regulator.
 7. All other values → `configure_not_implemented()`. This catches FWH (`0x11`) and GAL/PLD (`0x2A`,
-   `0x2B`, `0x2C`), which RURP hardware cannot drive, `protocol == 0`, `PROTO_EEPROM_8051BUS`
-   (`0x34`) and each unknown value. It returns `MSG_ERR_PROTOCOL_NOT_IMPLEMENTED` (`0xBB`) and
+   `0x2B`, `0x2C`), which RURP hardware cannot drive, `protocol == 0` and each unknown
+   value (`0x34`, removed in henols/firestarter#224, is one). It returns `MSG_ERR_PROTOCOL_NOT_IMPLEMENTED` (`0xBB`) and
    changes no hardware state.
 
 `configure_memory` selects the handler before it touches the bus. It writes address 0 to the
@@ -154,7 +154,6 @@ are in `src/proms/`.
 | `0x35` | `PROTO_PHANTOM_0x35` | `flash_5v_page.cpp` | None (5V) | Phantom. No database chips. The upstream label names an ITE EC MCU. |
 | `0x39` | `PROTO_PHANTOM_0x39` | `flash_5v_page.cpp` | None (5V) | Phantom. No database chips. No upstream algorithm constant exists. |
 | `0x10` | `PROTO_FLASH_INTEL` | `flash_intel.cpp` | Regulator on pin 1 (`CTRL_VPP_P1_ENABLE`), routed only after the rail measures in the window | Command register, status-register poll. |
-| `0x34` | `PROTO_EEPROM_8051BUS` | none | None (5V) | PCB-blocked. The terminal fail-closed call catches it. |
 
 ### The three 27C rows (`0x07`, `0x08`, `0x0B`)
 

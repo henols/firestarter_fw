@@ -20,7 +20,6 @@
 #define PROTO_SRAM_24PIN 0x27
 #define PROTO_SRAM_28PIN 0x28
 #define PROTO_SRAM_32PIN_NVRAM 0x29
-#define PROTO_EEPROM_8051BUS 0x34
 #define PROTO_PHANTOM_0x35 0x35
 #define PROTO_PHANTOM_0x39 0x39
 
@@ -36,7 +35,6 @@
     X(PROTO_SRAM_24PIN, 0x27, sram) \
     X(PROTO_SRAM_28PIN, 0x28, sram) \
     X(PROTO_SRAM_32PIN_NVRAM, 0x29, sram) \
-    X(PROTO_EEPROM_8051BUS, 0x34, not_implemented) \
     X(PROTO_PHANTOM_0x35, 0x35, flash_5v_page) \
     X(PROTO_PHANTOM_0x39, 0x39, flash_5v_page)
 

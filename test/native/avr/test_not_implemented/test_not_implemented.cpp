@@ -83,6 +83,10 @@ void test_protocol_0x2C_pld_not_implemented(void) {
     check_not_implemented(0x2C, CMD_READ);
 }
 
+void test_removed_protocol_0x34_not_implemented(void) {
+    check_not_implemented(0x34, CMD_READ);
+}
+
 void test_unknown_nonzero_protocol_0x99_not_implemented(void) {
     check_not_implemented(0x99, CMD_READ);
 }
@@ -111,6 +115,7 @@ int main(int argc, char** argv) {
     RUN_TEST(test_protocol_0x2C_pld_not_implemented);
 
     /* Generic catch-all */
+    RUN_TEST(test_removed_protocol_0x34_not_implemented);
     RUN_TEST(test_unknown_nonzero_protocol_0x99_not_implemented);
 
     /* SC#1: protocol == 0 fail-closed (no mem_type fallback) */
