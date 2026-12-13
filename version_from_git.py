@@ -28,7 +28,10 @@ def _version_from_git():
     try:
         out = subprocess.run(
             ["git", "describe", "--tags", "--long", "--match", "[0-9]*"],
-            cwd=env["PROJECT_DIR"],
+            # The include dir, not $PROJECT_DIR: the meta repository's
+            # generated /workspaces/platformio.ini keeps $PROJECT_DIR at the
+            # meta repo root, which has no release tags.
+            cwd=env.subst("$PROJECT_INCLUDE_DIR"),
             capture_output=True,
             text=True,
             check=True,
