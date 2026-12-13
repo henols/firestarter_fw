@@ -63,6 +63,12 @@ def test_revision_detection_needs_a_revision_adc(tmp_path):
 
 def test_rom_touch_needs_a_rom_touch_board(tmp_path):
     header = _variant_pinmap(tmp_path, "RURP_PY32F071_HAS_ROM_TOUCH", 0)
-    result = _preprocess(tmp_path, header, "-DRURP_MICROPETAL_ROM_TOUCH=1")
+    # The variant keeps the MicroPetal revision ADC, so it needs
+    # HARDWARE_REVISION. With ROM touch off the header compiles: ROM touch is
+    # then the only cause of the failure below.
+    control = _preprocess(tmp_path, header, "-DHARDWARE_REVISION=1")
+    assert control.returncode == 0, control.stderr
+    result = _preprocess(tmp_path, header, "-DHARDWARE_REVISION=1",
+                         "-DRURP_MICROPETAL_ROM_TOUCH=1")
     assert result.returncode != 0
     assert "needs a board with RURP_PY32F071_HAS_ROM_TOUCH 1" in result.stderr
