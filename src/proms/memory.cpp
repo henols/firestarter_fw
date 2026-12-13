@@ -89,7 +89,7 @@ void configure_memory(firestarter_handle_t* handle) {
         configure = configure_eeprom28c;
     } else if (handle->protocol == PROTO_FLASH_NOR_UNLOCK) {
         configure = configure_flash_nor_unlock;
-    } else if (handle->protocol == PROTO_FLASH_5V_PAGE) {
+    } else if (handle->protocol == PROTO_FLASH_5V_PAGE || handle->protocol == PROTO_PHANTOM_0x35 || handle->protocol == PROTO_PHANTOM_0x39) {
         configure = configure_flash_5v_page;
     } else if (handle->protocol == PROTO_EPROM_28PIN || handle->protocol == PROTO_EPROM_32PIN || handle->protocol == PROTO_EPROM_24PIN) {
         configure = configure_eprom;

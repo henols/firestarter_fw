@@ -19,7 +19,7 @@
  * that size, so the firmware can choose a size per command. Page families
  * get the buffer rounded down to whole pages, so a chunk never splits a page:
  *
- *   0x05              flash_5v_page_write_execute refuses a block that is not
+ *   0x05, 0x35, 0x39  flash_5v_page_write_execute refuses a block that is not
  *                     whole pages (MSG_ERR_FL4_PAGE_ALIGN). The validity rule
  *                     is the same as flash_5v_page_mask(). An invalid page
  *                     size gives the full buffer: the handler refuses it with
@@ -44,6 +44,8 @@ static inline uint16_t fs_ready_chunk_size(uint16_t buffer, uint8_t protocol, ui
     uint16_t page;
     switch (protocol) {
         case PROTO_FLASH_5V_PAGE:
+        case PROTO_PHANTOM_0x35:
+        case PROTO_PHANTOM_0x39:
             if (!ready_chunk_page_valid(page_size)) {
                 return buffer;
             }

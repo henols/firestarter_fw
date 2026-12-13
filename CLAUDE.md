@@ -119,7 +119,9 @@ the code:
 2. `PROTO_EEPROM_PARALLEL` (`0x0D`) → `configure_eeprom28c()`. AT28C-series 5V EEPROM, page write.
 3. `PROTO_FLASH_NOR_UNLOCK` (`0x06`) → `configure_flash_nor_unlock()`. AMD unlock flash, sector
    erase.
-4. `PROTO_FLASH_5V_PAGE` (`0x05`) → `configure_flash_5v_page()`. Page-write flash.
+4. `PROTO_FLASH_5V_PAGE` (`0x05`), `PROTO_PHANTOM_0x35` and `PROTO_PHANTOM_0x39` →
+   `configure_flash_5v_page()`. Page-write flash. Only `0x05` has database chips. The two phantom
+   values have no chips. The host database pipeline does not emit them.
 5. `PROTO_EPROM_28PIN` (`0x07`), `PROTO_EPROM_32PIN` (`0x08`) and `PROTO_EPROM_24PIN` (`0x0B`) →
    `configure_eprom()`. The UV-EPROM family.
 6. `PROTO_SRAM_32PIN` (`0x0E`), `PROTO_SRAM_24PIN` (`0x27`), `PROTO_SRAM_28PIN` (`0x28`) and
@@ -149,6 +151,8 @@ are in `src/proms/`.
 | `0x0E`, `0x27`, `0x28`, `0x29` | `PROTO_SRAM_32PIN`, `_24PIN`, `_28PIN`, `_32PIN_NVRAM` | `sram.cpp`, `march.cpp` | None (5V) | Generic read and write. `CMD_RAM_TEST` (`18`) runs March C- on all four protocols, once for each data background (`0x00`, `0x55`, `0x33`, `0x0F`). It stops at the first failure and sends `MSG_ERR_RAM_TEST` (`0xC5`) with the element (`background × 6 + element`, 0-23), address, expected value and value read. The firmware cannot tell a non-volatile row from a volatile one: only the host refuses non-volatile rows, unless the operator gives `--force`. |
 | `0x06` | `PROTO_FLASH_NOR_UNLOCK` | `flash_nor_unlock.cpp` | None (5V) | AMD unlock. Chip erase, or sector erase at a non-zero address. Each program and erase waits on DQ7. A write at a non-zero address does not erase. |
 | `0x05` | `PROTO_FLASH_5V_PAGE` | `flash_5v_page.cpp` | None (5V) | Page write, then DQ7 poll. Software chip erase. |
+| `0x35` | `PROTO_PHANTOM_0x35` | `flash_5v_page.cpp` | None (5V) | Phantom. No database chips. The upstream label names an ITE EC MCU. |
+| `0x39` | `PROTO_PHANTOM_0x39` | `flash_5v_page.cpp` | None (5V) | Phantom. No database chips. No upstream algorithm constant exists. |
 | `0x10` | `PROTO_FLASH_INTEL` | `flash_intel.cpp` | Regulator on pin 1 (`CTRL_VPP_P1_ENABLE`), routed only after the rail measures in the window | Command register, status-register poll. |
 | `0x34` | `PROTO_EEPROM_8051BUS` | none | None (5V) | PCB-blocked. The terminal fail-closed call catches it. |
 
@@ -374,7 +378,7 @@ only.
 - **`buffer_size`** — the data chunk size for this command, 2 bytes. The host reads it from every
   ack and sends chunks of exactly this size. `fs_ready_chunk_size()` in `include/ready_chunk.h`
   sets it:
-  - `0x05` and `0x0D`: `DATA_BUFFER_SIZE` rounded down to whole pages. A chunk
+  - `0x05`, `0x35`, `0x39` and `0x0D`: `DATA_BUFFER_SIZE` rounded down to whole pages. A chunk
     then never splits a page. The `0x05` page write refuses a block that is not whole pages.
   - All other protocols, and the short form: `DATA_BUFFER_SIZE`.
 

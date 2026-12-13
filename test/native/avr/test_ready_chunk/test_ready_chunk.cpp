@@ -30,7 +30,7 @@ static void assert_whole_pages(uint16_t buffer, uint16_t page, uint16_t chunk) {
 }
 
 static void test_flash_5v_page_family_rounds_to_whole_pages(void) {
-    const uint8_t protos[] = {PROTO_FLASH_5V_PAGE};
+    const uint8_t protos[] = {PROTO_FLASH_5V_PAGE, PROTO_PHANTOM_0x35, PROTO_PHANTOM_0x39};
     for (uint8_t proto : protos) {
         for (uint16_t buffer : kBuffers) {
             for (uint16_t page : kPages) {
@@ -55,6 +55,7 @@ static void test_flash_5v_page_invalid_page_gives_full_buffer(void) {
     const uint16_t invalid[] = {0, 3, 100, 513, 1024, 0xFFFF};
     for (uint16_t page : invalid) {
         TEST_ASSERT_EQUAL_UINT16(1280, fs_ready_chunk_size(1280, PROTO_FLASH_5V_PAGE, page));
+        TEST_ASSERT_EQUAL_UINT16(1792, fs_ready_chunk_size(1792, PROTO_PHANTOM_0x39, page));
     }
 }
 
