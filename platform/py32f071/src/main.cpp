@@ -1,4 +1,5 @@
 #include "boards/py32f071_rurp_shield.h"
+#include "boards/py32f071_usb.h"
 #include "rurp_rom_touch.h"
 
 extern void setup(void);
@@ -63,33 +64,6 @@ void configure_system_clock()
     }
 }
 
-/* The MicroPetal has a fixed 1.5k pull-up on D+ (PA12), so nothing tells the
- * host that the device changed when the application starts from the ROM
- * loader (GO after an install, or a ROM-touch round trip): the host keeps
- * the loader's enumeration and the CDC port never appears. Every start
- * therefore holds D+ low for 100 ms before USB starts, so the host sees a
- * detach and enumerates the application. The loader leaves its USB
- * controller running, so stop and reset it first, as jump_to_rom() does.
- * Without an external pull-up, D+ is low at this point anyway. */
-void signal_usb_detach()
-{
-    NVIC_DisableIRQ(USB_IRQn);
-    __HAL_RCC_USB_FORCE_RESET();
-    __HAL_RCC_USB_RELEASE_RESET();
-    __HAL_RCC_USB_CLK_DISABLE();
-
-    __HAL_RCC_GPIOA_CLK_ENABLE();
-    HAL_GPIO_WritePin(GPIOA, GPIO_PIN_12, GPIO_PIN_RESET);
-    GPIO_InitTypeDef dp = {};
-    dp.Pin = GPIO_PIN_12;
-    dp.Mode = GPIO_MODE_OUTPUT_OD;
-    dp.Pull = GPIO_NOPULL;
-    dp.Speed = GPIO_SPEED_FREQ_LOW;
-    HAL_GPIO_Init(GPIOA, &dp);
-    HAL_Delay(100U);
-    dp.Mode = GPIO_MODE_INPUT;
-    HAL_GPIO_Init(GPIOA, &dp);
-}
 }
 
 extern "C" int main(void)
@@ -108,7 +82,14 @@ extern "C" int main(void)
     rurp_rom_boot_early();
     configure_system_clock();
     rurp_timing_init();
-    signal_usb_detach();
+    /* Nothing else tells the host that the device changed when the
+     * application starts from the ROM loader (GO after an install, or a
+     * ROM-touch round trip): the host keeps the loader's enumeration and the
+     * CDC port never appears. Every start therefore signals a detach before
+     * USB starts. The loader leaves its USB controller running; the hold
+     * stops it. Without an external pull-up, D+ is low here anyway. */
+    py32_usb_detach_hold();
+    py32_usb_detach_release();
 
     setup();
 

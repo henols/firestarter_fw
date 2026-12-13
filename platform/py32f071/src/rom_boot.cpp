@@ -1,4 +1,5 @@
 #include "boards/py32f071_rurp_shield.h"
+#include "boards/py32f071_usb.h"
 #include "rurp_rom_touch.h"
 #include "rurp_vpp.h"
 
@@ -43,22 +44,8 @@ bool rom_entry_allowed() {
 void jump_to_rom() {
     const uint32_t stack = *reinterpret_cast<volatile uint32_t *>(rom_base);
     const uint32_t reset = *reinterpret_cast<volatile uint32_t *>(rom_base + 4U);
-    NVIC_DisableIRQ(USB_IRQn);
-    __HAL_RCC_USB_FORCE_RESET();
-    __HAL_RCC_USB_RELEASE_RESET();
-    __HAL_RCC_USB_CLK_DISABLE();
-
-    // Fixed 1.5k D+ pull-up: stopping USB alone does not signal detach.
-    // Sink it briefly as open-drain GPIO (~2.2mA), D- stays high impedance.
-    __HAL_RCC_GPIOA_CLK_ENABLE();
-    HAL_GPIO_WritePin(GPIOA, GPIO_PIN_12, GPIO_PIN_RESET);
-    GPIO_InitTypeDef dp = {};
-    dp.Pin = GPIO_PIN_12;
-    dp.Mode = GPIO_MODE_OUTPUT_OD;
-    dp.Pull = GPIO_NOPULL;
-    dp.Speed = GPIO_SPEED_FREQ_LOW;
-    HAL_GPIO_Init(GPIOA, &dp);
-    HAL_Delay(100U);
+    // Detach from the host; D- stays high impedance.
+    py32_usb_detach_hold();
 
     __HAL_RCC_TIM3_FORCE_RESET();
     __HAL_RCC_TIM3_RELEASE_RESET();
@@ -83,9 +70,7 @@ void jump_to_rom() {
 
     // Release D+ immediately before the ROM initializes its USB controller.
     // Shield control pins remain actively safe until ROM takes ownership.
-    __HAL_RCC_GPIOA_CLK_ENABLE();
-    dp.Mode = GPIO_MODE_INPUT;
-    HAL_GPIO_Init(GPIOA, &dp);
+    py32_usb_detach_release();
     enter_rom(stack, reset);
 }
 }

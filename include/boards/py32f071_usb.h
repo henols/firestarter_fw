@@ -22,6 +22,13 @@ size_t py32_usb_read_bytes(char *buffer, size_t length);
 size_t py32_usb_write(const uint8_t *buffer, size_t length);
 void py32_usb_flush(void);
 
+/* The MicroPetal has a fixed 1.5k pull-up on D+ (PA12), so stopping USB alone
+ * does not tell the host that the device left. py32_usb_detach_hold() stops and
+ * resets the USB controller, then sinks D+ as an open-drain output (~2.2 mA)
+ * for 100 ms. D+ stays low until py32_usb_detach_release(). Uses HAL_Delay. */
+void py32_usb_detach_hold(void);
+void py32_usb_detach_release(void);
+
 #ifdef __cplusplus
 }
 #endif

@@ -37,7 +37,8 @@ set(RURP_PROVISIONAL_micropetal 0)
 # 1 when the board reads the shield revision on an ADC input. The pin map must
 # then set RURP_PY32F071_HAS_REVISION_ADC 1; the board header checks this.
 set(RURP_HARDWARE_REVISION_micropetal 1)
-option(RURP_MICROPETAL_ROM_TOUCH "Experimental 1200-baud touch into factory ROM USB loader" OFF)
+# [env:micropetal] in platformio.ini turns it on; micropetal_optin builds without.
+option(RURP_MICROPETAL_ROM_TOUCH "1200-baud touch into the factory ROM USB loader" OFF)
 if(RURP_MICROPETAL_ROM_TOUCH AND NOT RURP_BOARD STREQUAL "micropetal")
     message(FATAL_ERROR "ROM touch requires MicroPetal")
 endif()
