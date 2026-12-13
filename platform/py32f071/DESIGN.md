@@ -173,8 +173,8 @@ It carries the migration cost above.
 `platformio.ini` sets the USB identity in `[micropetal_base]`: `custom_usb_vid` (`0x1209`),
 `custom_usb_pid` (`0x0001`), `custom_usb_manufacturer` (`Firestarter`) and `custom_usb_product`
 (`Firestarter PY32F071`). The PlatformIO builder gives them to CMake as `RURP_USB_VID`,
-`RURP_USB_PID`, `RURP_USB_MANUFACTURER` and `RURP_USB_PRODUCT`. The CMake defaults are the same
-values. CMake refuses a VID or PID that is not a 16-bit hex number, and a string that is not 1 to
+`RURP_USB_PID`, `RURP_USB_MANUFACTURER` and `RURP_USB_PRODUCT`. CMake has no defaults for them:
+it refuses to configure when one is missing. CMake also refuses a VID or PID that is not a 16-bit hex number, and a string that is not 1 to
 126 printable ASCII characters. It writes the string descriptors to the generated header
 `usb_strings.h` in the build directory. The host finds the board by the manufacturer string
 (`FIRMWARE_USB_MANUFACTURER` in `firestarter_app`), so change both together.
@@ -264,7 +264,8 @@ use the board's non-Uno-compatible UART pin pair for host communication.
 
 ## Socket operations: enabled without a hardware check
 
-The MicroPetal build is not provisional: `RURP_PROVISIONAL_micropetal` is 0, so the firmware
+The MicroPetal build is not provisional: `platformio.ini` sets `-D RURP_PINMAP_PROVISIONAL=0`
+in `[micropetal_base]`, so the firmware
 accepts read, write, erase, chip ID, the SDP commands and lock status, and drives the socket.
 The operator decided on 2026-12-12 to release these commands before a bench check. Nobody has
 run them on an assembled board. The facts below are the hardware analysis that this decision
@@ -300,7 +301,7 @@ are covered by host regressions, but physical backend/timing validation is pendi
 
 ### Bring-up safety and buffers
 
-One CMake-selected `RURP_PINMAP_PROVISIONAL` flag controls the memory-command refusal
+One `RURP_PINMAP_PROVISIONAL` flag from the env's build_flags controls the memory-command refusal
 and the backend output gate. MicroPetal sets it to 0. The mechanism stays for a new board
 whose pin map is not final. When the flag is 1, the backend suppresses **all socket GPIO
 output writes**, including startup, voltage-monitor setup and command cleanup: D0–D7 stay
@@ -357,8 +358,8 @@ PY32 raw ADC uses fixed 1200 mV VREFINT, not stored AVR calibration.
 `RURP_BUILD_VERSION` labels an untagged bench build. CMake does not keep it in
 the cache: give it again at each configure.
 
-`RURP_MICROPETAL_ROM_TOUCH=ON` enables a 1200-baud DTR close request. The `micropetal` env in
-`platformio.ini` sets it, so the release image has it. `micropetal_optin` builds without it, so CI
+`RURP_MICROPETAL_ROM_TOUCH=1` enables a 1200-baud DTR close request. The build_flags of the
+`micropetal` env in `platformio.ini` set it, so the release image has it. `micropetal_optin` builds without it, so CI
 compiles both configurations. The pin map must set `RURP_PY32F071_HAS_ROM_TOUCH 1`. The socket
 must be empty.
 

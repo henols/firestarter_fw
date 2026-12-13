@@ -10,9 +10,10 @@
 #error "py32f071_rurp_shield.h included for the wrong platform"
 #endif
 
-/* CMake selects one board and one safety flag for every translation unit.
- * RURP_PINMAP_PROVISIONAL comes only from CMake (RURP_PROVISIONAL_<board>);
- * a pin-map header must not define it. See rurp_pinmap_guard.h. */
+/* CMake selects one board, and the build_flags of its env in platformio.ini
+ * give one safety flag, for every translation unit. RURP_PINMAP_PROVISIONAL
+ * comes only from the build; a pin-map header must not define it. See
+ * rurp_pinmap_guard.h. */
 #include "py32f071_pinmap_guard.h"
 #ifndef RURP_PINMAP_PROVISIONAL
 #error "Set RURP_PINMAP_PROVISIONAL explicitly for this board"
@@ -32,7 +33,7 @@
 #error "HARDWARE_REVISION detection needs a revision-detect ADC input (RURP_PY32F071_HAS_REVISION_ADC 1)"
 #endif
 #if RURP_PY32F071_HAS_REVISION_ADC && !defined(HARDWARE_REVISION)
-#error "A revision-detect ADC input needs HARDWARE_REVISION (set RURP_HARDWARE_REVISION_<board> 1 in CMake)"
+#error "A revision-detect ADC input needs HARDWARE_REVISION (set -D HARDWARE_REVISION in the build_flags of the env in platformio.ini)"
 #endif
 
 #if RURP_PY32F071_DATA_SHIFT > 8

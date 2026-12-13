@@ -13,9 +13,8 @@
  *
  * The flag is platform-neutral because configure_memory() is compiled by every
  * target; shared code tests only the neutral name. It has ONE source: the
- * build. platform/py32f071/CMakeLists.txt passes
- * RURP_PINMAP_PROVISIONAL=${RURP_PROVISIONAL_<board>} to every translation
- * unit. Do not define it in a board or pin-map header: the shared handlers do
+ * build. The build_flags of the board env in platformio.ini give
+ * -D RURP_PINMAP_PROVISIONAL=<0|1> to every translation unit. Do not define it in a board or pin-map header: the shared handlers do
  * not include those, so a header value would release socket GPIO in the
  * backend while this refusal still blocks every memory command (or the
  * reverse). tests/test_py32_compile_db.py checks that every firmware
