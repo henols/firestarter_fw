@@ -34,7 +34,7 @@ package may lack standard headers). CI uses Ubuntu's gcc-arm-none-eabi package.
 - With the shield disconnected and socket empty, install the firmware with
   `firestarter fw -i -b micropetal`, as in
   [Install](https://github.com/henols/firestarter/wiki/Install#micropetal-uno-beta).
-  A new board needs the BOOT shunt for this first install. J3 **3–4** is BOOT;
+  A new board needs the BOOT shunt for this first install. J3 **1–3** is BOOT;
   **5–6 shorts the supply**. Remove BOOT with power off before application boot.
   Keep a known-good image and factory-ISP/SWD recovery available.
 - Use the newest pre-release CLI. An older CLI can lack the ROM touch, or not know
