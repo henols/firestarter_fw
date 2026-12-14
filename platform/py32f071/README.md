@@ -9,8 +9,7 @@ the configuration storage, the flash path and the MicroPetal pin map is in
 [DESIGN.md](DESIGN.md).
 
 The user install is on the wiki page
-[Install](https://github.com/henols/firestarter/wiki/Install#micropetal-uno-beta). The board-arrival
-checklist is [BRING-UP.md](BRING-UP.md).
+[Install](https://github.com/henols/firestarter/wiki/Install#micropetal-uno).
 
 ## Status
 
@@ -19,10 +18,6 @@ checklist is [BRING-UP.md](BRING-UP.md).
 - CI builds the image. `py32f071.yml` builds it on each branch push, and on pull requests that
   change ARM paths. `release.yml` attaches `firestarter_micropetal.hex` to each pre-release, built
   with the dev tools. An ARM build failure in `release.yml` cannot stop the AVR assets.
-- **The socket commands are enabled, but nobody has checked them on real hardware.** Read, write,
-  erase, chip ID, the SDP commands and lock status all drive the socket. The operator decided to
-  release them before a bench check. Do the [bring-up checklist](BRING-UP.md)
-  before you put a chip in the socket.
 
 ## What the port contains
 
@@ -74,12 +69,8 @@ board name that the firmware reports.
 
 ## Install
 
-> [!WARNING]
-> **Before any firmware install, the PROM socket must be empty.** During the install the factory
-> ROM loader controls the pins, not Firestarter. [DESIGN.md](DESIGN.md) gives the full reason.
-
 The install steps are on the wiki page
-[Install](https://github.com/henols/firestarter/wiki/Install#micropetal-uno-beta). The CLI
+[Install](https://github.com/henols/firestarter/wiki/Install#micropetal-uno). The CLI
 talks to the ROM loader (`ffff:0448`) itself. On firmware with the ROM touch, the CLI opens the
 serial port at 1200 baud and drops DTR, and the board restarts in its ROM loader. The CLI keeps
 the configuration region and the option bytes, and saves the whole flash to
@@ -93,13 +84,3 @@ See [the design record](DESIGN.md#flash-path) for the detail. The ways to write 
 2. A self-flash bootloader over the USB CDC link. This is a deferred option. It does not
    exist yet.
 3. SWD, as the last resort.
-
-## Before you connect a chip
-
-Before you connect a PROM or apply a programming voltage, measure these items with test equipment:
-
-- The startup pin levels.
-- All data values from `0x00` to `0xFF` on the data bus.
-- Each change of bus direction and each control signal.
-- The USB framing and the voltage readings.
-- All PROM timing.
