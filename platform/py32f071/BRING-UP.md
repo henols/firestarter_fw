@@ -33,7 +33,7 @@ package may lack standard headers). CI uses Ubuntu's gcc-arm-none-eabi package.
 - Inspect for shorts. Measure VCC and VCCA and verify they match.
 - With the shield disconnected and socket empty, install the firmware with
   `firestarter fw -i -b micropetal`, as in
-  [Install the firmware for the first time](https://github.com/henols/firestarter/wiki/Install#micropetal-first-install).
+  [Install](https://github.com/henols/firestarter/wiki/Install#micropetal-uno-beta).
   A new board needs the BOOT shunt for this first install. J3 **3–4** is BOOT;
   **5–6 shorts the supply**. Remove BOOT with power off before application boot.
   Keep a known-good image and factory-ISP/SWD recovery available.
