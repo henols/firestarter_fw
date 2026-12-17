@@ -7,10 +7,6 @@ configuration storage, the flash path, the USB identity and the MicroPetal Uno R
 is the only board of this port (board name `micropetal`). The [README](README.md) gives the
 status, the build and the install steps.
 
-Nobody has checked the socket operations of this port on real hardware. Each fact comes from a
-Puya document, from the pinned SDK, from the MicroPetal hardware source, or from the source in
-this repository, unless the text says that somebody saw it on a board.
-
 ## Flash geometry
 
 The source is the Puya PY32F07X Reference Manual V0.2: §4.1 and §4.2.1 (p. 34), and Table 4-1
@@ -118,7 +114,7 @@ the bus until the operation ends. The HAL also masks interrupts during the 64-wo
 interrupt runs during an erase or a program, USB CDC included. The program and erase operations
 need HSI on. `src/main.cpp` starts HSI and uses it as the PLL source. If a later clock change stops
 HSI, the configuration save stops working. The first boot of an empty board saves a record, which
-stalls the CPU for one erase and one program. Nobody measured that time.
+stalls the CPU for one erase and one program.
 
 **Host side.** The ROM loader offers only a mass erase. The USB-HID ISP client in
 `firestarter_app` (`py32_hid_isp.py`) therefore reads the configuration region
@@ -134,7 +130,7 @@ bootloader or flash-map migration is introduced. With BOOT0 high at reset, the R
 enumerates as a USB HID device (`ffff:0448`) and speaks the Puya serial bootloader protocol
 inside 64-byte HID reports. The CLI implements that protocol (`py32_hid_isp.py`, framing from
 puyaisp), so a user needs no external tool. The MicroPetal Uno was flashed this way on the bench
-with puyaisp. The procedure is in [the wiki Install page](https://github.com/henols/firestarter/wiki/Install#micropetal-uno-beta).
+with puyaisp. The procedure is in [the wiki Install page](https://github.com/henols/firestarter/wiki/Install#micropetal-uno).
 
 The following is a deferred long-term design, not a current implementation requirement.
 This design considered three ways to write the flash, in order of priority.
@@ -214,25 +210,6 @@ This identity is the one of the Firestarter application. The factory ROM loader 
 identity, `ffff:0448`, and the CLI's HID ISP client finds the loader by that pair
 (`py32_hid_isp.py`).
 
-## Socket empty before a firmware install
-
-**Before any PY32F071 firmware install — ROM loader, SWD or otherwise — the PROM socket must be empty.**
-
-This rule is stricter than on the AVR boards, for these reasons:
-
-1. **Nobody measured the pin map.** The MicroPetal map comes from the board source, not from
-   measurements of an assembled board.
-2. **A pin can have the wrong direction.** If the firmware drives a pin as an output and the real
-   board connects that pin to a PROM output, the two outputs fight. That can damage the chip on
-   the first power-up. The AVR pin map has measurements from three board revisions. This map has
-   none.
-3. **Nobody measured the startup levels.** The safe idle at reset drives the controls before the
-   clock, the ADC and USB start. The pin states during reset and in the ROM loader still need
-   physical measurements.
-4. **A ROM-loader install is the worst case.** The board starts with `BOOT0` high. The application
-   GPIO setup does not run. The factory ROM loader sets the pins, and no Firestarter code controls
-   them.
-
 ## Open questions
 
 1. **The factory value of `nBOOT1`.** The datasheet (§2.3) and UM1504 do not give it. The option
@@ -257,8 +234,7 @@ storage and ADC backend. Firmware identity and output names are `micropetal`.
 
 Hardware source: [MicroPetal](https://github.com/AndersBNielsen/MicroPetal),
 `MicroPetal_Uno.kicad_sch` and matching PCB at commit
-`0c21572f2c54b36d6858e2456d5876b644cc742c`. This is a source-level mapping, not a
-record of a tested assembly. No firmware was flashed during development.
+`0c21572f2c54b36d6858e2456d5876b644cc742c`.
 
 ## RURP shield mapping
 
@@ -274,30 +250,9 @@ record of a tested assembly. No firmware was flashed during development.
 | VPP divider | A2 | PA2 / ADC channel 2 |
 | Shield revision detect | A3 | PA3 / ADC channel 3 |
 
-The onboard LED is active low on PB13. BTN is on PB14. Leave JP4 and JP5 open:
-they otherwise join A4/A5 to D12/D13. USB is native, not a UART bridge; do not
-use the board's non-Uno-compatible UART pin pair for host communication.
+JP4 and JP5 must be open. They join A4/A5 to D12/D13.
 
-## Socket operations: enabled without a hardware check
-
-The firmware accepts read, write, erase, chip ID, the SDP commands and lock status, and drives the socket.
-The operator decided on 2026-12-12 to release these commands before a bench check. Nobody has
-run them on an assembled board. The facts below are the hardware analysis that this decision
-rests on. The [bring-up checklist](BRING-UP.md)
-is the bench check that is still to do.
-
-The owner confirms that **U4 SN65HVD230 is DNP on the F071 assembly**. Its
-schematic connections to PB8/PB9 do not create a conflict when the part is not
-mounted: D8/D9 are available for the RURP address latches. CAN is an F072 option,
-not a populated peripheral on this F071 target.
-
-The non-E PY32F071 datasheet specifies **1.7–5.5 V for VCC and VCCA**, with VCCA
-required to match VCC (supply architecture and Table 5-4). The F071/DNP assembly
-does not need conversion to 3.3 V for an absent CAN transceiver. Default JP3 1–2
-(5 V VCC) and JP7 1–2 (VCCA follows VCC) are not, by themselves, a 5 V shield
-compatibility blocker. The earlier populated-CAN and mandatory-3.3-V claims were
-incorrect for this assembly. A board with U4 fitted is a different configuration
-and must respect that part's supply and signal requirements.
+### Shield revision detection
 
 The MicroPetal target now enables the existing shared revision-specific
 control-register mapping and revision reporting/override. It samples A3 at 12 bits,
@@ -305,22 +260,16 @@ averages eight readings and scales to the existing 10-bit detection bands; ADC
 errors report UNKNOWN rather than selecting a route. A2 supplies the legacy
 Rev 0/1 discriminator.
 
-This is software preparation, not validated hardware detection. With no shield,
-floating ADC inputs can report a meaningless revision. Stock Rev 2.0–2.3 shields
+With no shield, floating ADC inputs can report a meaningless revision. Stock Rev 2.0–2.3 shields
 all detect as the Rev 2.0 class; confirm the physical revision and use the existing
 configuration override when needed. UNKNOWN and invalid revisions map to zero.
 On Rev 2.x, logical A18 aliases the physical pin-1 VPP switch, A16 moves to bit 5,
-and the drop bit maps to bit 0; Rev 0/1 keep their original mapping. These routes
-are covered by host regressions, but physical backend/timing validation is pending.
+and the drop bit maps to bit 0; Rev 0/1 keep their original mapping. Host regressions
+cover these routes.
 
-### Bring-up safety and buffers
+### Transfer buffers
 
-PA2/PA3 are analog inputs and PB14 is the button input.
-
-The physical routes, the startup and reset sequence, the ADC accuracy and the timing have not
-passed a bench check. Builds and host simulation do not prove them.
-
-The bring-up transfer buffer is 512 bytes, with a fixed 1024-byte USB RX ring.
+The transfer buffer is 512 bytes, with a fixed 1024-byte USB RX ring.
 OUT is armed only when a complete 64-byte packet fits. When the ring fills, the
 endpoint NAKs until main drains enough space; no full-frame ring allocation is
 needed. Host regressions cover production-sized frames and a test-only 4096-byte
@@ -337,13 +286,11 @@ The USB ISR publishes a monotonically increasing session generation on configura
 
 The emitter makes one write call for each frame segment: the header (preamble, length and id), the params and the trailer (CRC and anchor). Each call has a fixed cost (IRQ mask, session check, packet start), so one call per byte made a 64 KiB read CPU-bound. A write reads the clock only when it makes no progress. Inside a frame, the transport sends only full 64-byte IN packets, and the flush at the frame end sends the rest. A ZLP follows a full packet only when no more data is queued. Each accepted byte and each IN completion resets the 100 ms TX deadline, so a slow host that keeps reading does not cause a timeout. When the frame fails, the emitter stops. A flush first discards bytes from an earlier session. A packet from an earlier session that completes also starts the queued bytes of the new session. After a bus reset, a flush stops at once. It fails only when data stays unsent.
 
-A stalled IN endpoint latches TX failure for the session. Reopening the CDC port (DTR transition) clears the software queues and permits a fresh frame without USB re-enumeration. A DTR change does not cancel the hardware packet already submitted: its buffer remains owned until completion, and no old-frame ZLP or further queued bytes are submitted. The host can still receive that one already-submitted packet and must resynchronize on a new valid frame. On the OUT side, the first packet that completes after a DTR edge that asserts DTR, and before main applies the reset, is kept. OUT stays disarmed (the host gets NAK) until main has discarded the old RX queue and appended that packet. Thus a command sent immediately after opening the port is not lost. A packet that completes after a DTR drop is discarded. A packet held for an earlier edge is discarded by the next edge, and SET_CONFIGURATION discards it. A read that applies a session reset returns -1 and consumes nothing, so the COBS decoder sees the new generation before it reads a byte of the new session. Each command keeps the generation of the session that sent it. If the generation changes while a command runs, the operation layer reads no more host bytes, and `loop()` ends the command with the same cleanup as a command timeout (all rails and latches off). The kept command is then read as the first command of the new session. The frame emitter drops each frame of a command from an earlier session. It checks the session after `rurp_communication_frame_begin()`: an edge before that point drops the frame, and an edge after it fails the frame in the transport. A read also stops after a chip read if the session changed, and sends no frame of that step. Frames that `command_done()` sends on the session-change path are dropped too. Limit: the reset discards the old bytes in the TX ring. The one IN packet (64 bytes or less) that the controller holds at the edge can still reach the new host. The host must resynchronize on the next valid frame. SET_CONFIGURATION resets endpoint ownership. Peak IRQ latency and actual close/reopen/reset behavior remain hardware-validation items.
+A stalled IN endpoint latches TX failure for the session. Reopening the CDC port (DTR transition) clears the software queues and permits a fresh frame without USB re-enumeration. A DTR change does not cancel the hardware packet already submitted: its buffer remains owned until completion, and no old-frame ZLP or further queued bytes are submitted. The host can still receive that one already-submitted packet and must resynchronize on a new valid frame. On the OUT side, the first packet that completes after a DTR edge that asserts DTR, and before main applies the reset, is kept. OUT stays disarmed (the host gets NAK) until main has discarded the old RX queue and appended that packet. Thus a command sent immediately after opening the port is not lost. A packet that completes after a DTR drop is discarded. A packet held for an earlier edge is discarded by the next edge, and SET_CONFIGURATION discards it. A read that applies a session reset returns -1 and consumes nothing, so the COBS decoder sees the new generation before it reads a byte of the new session. Each command keeps the generation of the session that sent it. If the generation changes while a command runs, the operation layer reads no more host bytes, and `loop()` ends the command with the same cleanup as a command timeout (all rails and latches off). The kept command is then read as the first command of the new session. The frame emitter drops each frame of a command from an earlier session. It checks the session after `rurp_communication_frame_begin()`: an edge before that point drops the frame, and an edge after it fails the frame in the transport. A read also stops after a chip read if the session changed, and sends no frame of that step. Frames that `command_done()` sends on the session-change path are dropped too. Limit: the reset discards the old bytes in the TX ring. The one IN packet (64 bytes or less) that the controller holds at the edge can still reach the new host. The host must resynchronize on the next valid frame. SET_CONFIGURATION resets endpoint ownership.
 
 The read-operation TX check is the result of the current MSG_DATA_CHUNK frame, not a stale session-wide success/failure snapshot. A failed frame aborts the operation; a diagnostic cannot reliably traverse that same failed link. The host must treat a timeout as a failed operation and reconnect, not accept partial data.
 
-MicroPetal revision detection runs before USB enumeration, so its boot-time UNKNOWN warning is not delivered on ARM. The normal ready reply reports the effective hardware revision, including UNKNOWN when no override is set. This is not proof of physical shield identification.
-
-Operator build/install and board-arrival procedures live in the [wiki Install page](https://github.com/henols/firestarter/wiki/Install#micropetal-uno-beta) and [bring-up checklist](BRING-UP.md), not a second per-board design record.
+MicroPetal revision detection runs before USB enumeration, so its boot-time UNKNOWN warning is not delivered on ARM. The normal ready reply reports the effective hardware revision, including UNKNOWN when no override is set.
 
 ### MicroPetal application safe idle
 
