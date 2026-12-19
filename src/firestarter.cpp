@@ -66,6 +66,11 @@ void setup() {
     // Last: the Leonardo serial wait in board setup can block until a host
     // opens the port, and every route is off until a command arrives.
     rurp_watchdog_start();
+#ifdef SERIAL_ON_IO
+    // Opening the port resets a serial board, and the bootloader runs first.
+    // The host waits for this frame instead of a fixed delay.
+    LOG_ID(MSG_DATA_BOOT_READY);
+#endif
 }
 
 bool parse_command(firestarter_handle_t* handle) {
