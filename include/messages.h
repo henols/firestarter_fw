@@ -12,7 +12,7 @@
  * then synced here. Edit the catalog there and re-sync.
  *
  * Catalog version: 1
- * Total messages: 92
+ * Total messages: 93
  */
 
 #ifndef __MESSAGES_H__
@@ -133,6 +133,7 @@ extern "C" {
 #define MSG_DATA_CHUNK                    0xE6
 #define MSG_DATA_ADC_RAW                  0xE7
 #define MSG_DATA_VPE_MV                   0xE8
+#define MSG_DATA_BOOT_READY               0xE9
 #define MSG_DEBUG                         0xF0
 
 // --- Debug sub-IDs (sorted ascending) ---
