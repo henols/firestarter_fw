@@ -269,12 +269,22 @@ cover these routes.
 
 ### Transfer buffers
 
-The transfer buffer is 512 bytes, with a fixed 1024-byte USB RX ring.
+The transfer buffer is 4096 bytes, with a fixed 1024-byte USB RX ring.
 OUT is armed only when a complete 64-byte packet fits. When the ring fills, the
 endpoint NAKs until main drains enough space; no full-frame ring allocation is
-needed. Host regressions cover production-sized frames and a test-only 4096-byte
-stress configuration. Any larger production buffer requires a measured RAM/stack
-budget. AVR sizes are unchanged.
+needed. Host regressions cover production-sized frames and a 4096-byte stress
+configuration, which is now the production size.
+
+The 4096-byte budget is measured. Static RAM (`.data` + `.bss`) is 8888 bytes,
+which leaves 8512 bytes between `_ebss` and `_estack`. The worst-case stack,
+taken from the disassembled image, is 708 bytes for the deepest direct chain
+from `main`. Counting each indirect call as the deepest chain gives 1416 bytes,
+and the deepest ISR chain adds 168 bytes. The margin is more than 6 KB. 4096 is
+also the largest chunk the host accepts, so the buffer must not be larger.
+
+On a W27C512 (64 KiB), 4096 bytes against 512 bytes makes a read 8% faster
+(1.73 s against 1.88 s). A write does not change (14.8 s), because the
+programming pulses and the VPP switching set its time. AVR sizes are unchanged.
 
 Supply reference: [Puya PY32F071 datasheet V1.4](https://www.puyasemi.com/download_path/%E6%95%B0%E6%8D%AE%E6%89%8B%E5%86%8C/MCU%20%E5%BE%AE%E5%A4%84%E7%90%86%E5%99%A8/PY32F071%E7%B3%BB%E5%88%97%E6%95%B0%E6%8D%AE%E6%89%8B%E5%86%8C_V1.4.pdf).
 
