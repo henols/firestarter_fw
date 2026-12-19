@@ -415,6 +415,17 @@ uint8_t memory_get_data(firestarter_handle_t* handle, uint32_t address) {
     uint8_t data = rurp_read_data_buffer();
     rurp_chip_disable();
 
+    /*
+     * The control latch shares the data bus with the chip. On a 328PB board
+     * a strobe glitch while the chip drove the bus made the latch capture a
+     * data byte. That byte switched on the VPP regulator and the A9 and VPE
+     * routes, and the read pulses then erased a W27C512. The register cache
+     * still held the correct value, so no later write corrected the latch.
+     * Writing the cached value again after each byte limits a captured byte
+     * to one read cycle.
+     */
+    rurp_refresh_control_register();
+
     return data;
 }
 

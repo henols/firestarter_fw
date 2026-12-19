@@ -167,6 +167,11 @@ extern "C" {
     }
 
     void rurp_write_to_register(uint8_t reg, rurp_register_t data);
+    // Writes the cached control register to the latch again, also when the
+    // cache did not change. A strobe glitch can make the latch capture a data
+    // byte that the chip drives. The cache then no longer matches the latch,
+    // and rurp_write_to_register skips a write of the same value.
+    void rurp_refresh_control_register(void);
     rurp_register_t rurp_read_from_register(uint8_t reg);
     // millis() at the last write that switched the VPP regulator off.
     uint32_t rurp_get_regulator_off_ms();

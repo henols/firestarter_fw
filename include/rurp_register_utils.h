@@ -70,6 +70,14 @@ uint32_t rurp_get_regulator_off_ms() {
     return regulator_off_ms;
 }
 
+void rurp_refresh_control_register(void) {
+    rurp_register_t data = control_register;
+#ifdef HARDWARE_REVISION
+    data = rurp_map_ctrl_reg_for_hardware_revision(data);
+#endif
+    rurp_internal_write_to_register(CONTROL_REGISTER, data);
+}
+
 void rurp_internal_write_to_register(uint8_t reg, rurp_register_t data) {
 #if defined(ARDUINO_AVR_UNO) || defined(ARDUINO_AVR_ATmega328PB)
     // On Uno, PORTD bit 6 doubles as the chip socket's data line D6 AND the

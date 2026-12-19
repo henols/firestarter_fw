@@ -190,6 +190,12 @@ extern "C" void rurp_write_to_register(uint8_t reg, rurp_register_t data) {
 #endif
 
 #ifndef HOST_STUBS_REAL_REGISTER_UTILS
+/* The real one is in include/rurp_register_utils.h. It writes no cache, so a
+ * suite that records register writes sees no change. */
+extern "C" void rurp_refresh_control_register(void) {}
+#endif
+
+#ifndef HOST_STUBS_REAL_REGISTER_UTILS
 extern "C" rurp_register_t rurp_read_from_register(uint8_t reg) {
     (void)reg;
     return 0;
