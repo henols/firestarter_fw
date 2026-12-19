@@ -141,7 +141,7 @@ are in `src/proms/`.
 | `0x08` | `PROTO_EPROM_32PIN` | `eprom.cpp` | Drop-resistor route | 32-pin UV-EPROM. Refer to the 27C section. |
 | `0x0B` | `PROTO_EPROM_24PIN` | `eprom.cpp` | Direct VPE route | 24-pin UV-EPROM. Refer to the 27C section. |
 | `0x0D` | `PROTO_EEPROM_PARALLEL` | `eeprom_28c.cpp` | None (5V) | SDP disable, then DQ7 page poll. Refer to the 0x0D section. |
-| `0x0E`, `0x27`, `0x28`, `0x29` | `PROTO_SRAM_32PIN`, `_24PIN`, `_28PIN`, `_32PIN_NVRAM` | `sram.cpp`, `march.cpp` | None (5V) | Generic read and write. `CMD_RAM_TEST` (`18`) runs March C- on all four protocols, once for each data background (`0x00`, `0x55`, `0x33`, `0x0F`). It stops at the first failure and sends `MSG_ERR_RAM_TEST` (`0xC5`) with the element (`background × 6 + element`, 0-23), address, expected value and value read. The firmware cannot tell a non-volatile row from a volatile one: only the host refuses non-volatile rows, unless the operator gives `--force`. |
+| `0x0E`, `0x27`, `0x28`, `0x29` | `PROTO_SRAM_32PIN`, `_24PIN`, `_28PIN`, `_32PIN_NVRAM` | `sram.cpp`, `march.cpp` | None (5V) | Generic read and write. `CMD_RAM_TEST` (`18`) runs March C- on all four protocols, once for each data background (`0x00`, `0x55`, `0x33`, `0x0F`). It stops at the first failure and sends `MSG_ERR_RAM_TEST` (`0xC5`) with the element (`background × 6 + element`, 0-23), address, expected value and value read. The firmware cannot tell a non-volatile row from a volatile one. The host warns that the stored data is lost on a non-volatile part, and runs the test. |
 | `0x06` | `PROTO_FLASH_NOR_UNLOCK` | `flash_nor_unlock.cpp` | None (5V) | AMD unlock. Chip erase, or sector erase at a non-zero address. Each program and erase waits on DQ7. A write at a non-zero address does not erase. |
 | `0x05` | `PROTO_FLASH_5V_PAGE` | `flash_5v_page.cpp` | None (5V) | Page write, then DQ7 poll. Software chip erase. |
 | `0x35` | `PROTO_PHANTOM_0x35` | `flash_5v_page.cpp` | None (5V) | Phantom. No database chips. The upstream label names an ITE EC MCU. |
@@ -348,7 +348,12 @@ The decoder checks the full frame before it writes any handle field. The refusal
   address line, a gap in the address lines, a control or static-high line outside the bus, a read
   timing above 1000 µs, a `vpp_mv` above 25000, a start address past the end, an unknown config
   value (this includes the retired calibration `vcc` bit, `0x08`), or a `rev` that is not 0–5 or
-  255. A memory command (`is_memory_cmd()`) also needs a non-zero `mem_size`, `protocol`, `pins` and `vpp_mv`.
+  255. A memory command (`is_memory_cmd()`) also needs a non-zero `mem_size`, `protocol` and `pins`.
+  `vpp_mv` 0 is valid: a chip with no VPP sends none. Each high-voltage step (the 27C pre-flight
+  `eprom_check_vpp`, the `0x10` `flash_intel_vpp_up`) refuses a `vpp_mv` of 0 with the same
+  `MISSING_FIELD` code (`mem_util_refuse_missing_vpp`). The `0x0D` chip-ID step measures its rail
+  against `AT28C_A9_ID_MV` (12 V, the datasheet A9 identification voltage) when the frame has no
+  `vpp_mv`.
 
 Before the binary protocol, the JSON parser clamped the read timings to 1000 µs. The decoder
 refuses them. It also refuses the bus-line values that the JSON parser used as unchecked shift

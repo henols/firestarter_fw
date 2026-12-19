@@ -58,12 +58,14 @@ static uint8_t validate_memory(uint8_t cmd, const uint8_t* p) {
         be32(p + CF_MEMORY_OFF_READ_STROBE_US) > CF_READ_TIMING_MAX_US) {
         return CF_REFUSE_READ_TIMING;
     }
-    /* Every host memory command carries these four, even for 5V-only
-     * families. Zero means omitted; refuse it before configuring hardware.
-     * Dev commands 7 and 8 share the payload but not this rule. */
+    /* Every host memory command carries these three. Zero means omitted;
+     * refuse it before configuring hardware. vpp_mv 0 is valid: a chip with
+     * no VPP sends none, and each high-voltage step refuses a missing VPP
+     * itself (mem_util_refuse_missing_vpp). Dev commands 7 and 8 share the
+     * payload but not this rule. */
     if (is_memory_cmd(cmd) &&
         (be32(p + CF_MEMORY_OFF_MEM_SIZE) == 0 || p[CF_MEMORY_OFF_PROTOCOL] == 0 ||
-         p[CF_MEMORY_OFF_PINS] == 0 || be16(p + CF_MEMORY_OFF_VPP_MV) == 0)) {
+         p[CF_MEMORY_OFF_PINS] == 0)) {
         return CF_REFUSE_MISSING_FIELD;
     }
     /* No chip in the database needs more; the JSON parser refused it too. */

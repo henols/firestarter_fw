@@ -42,6 +42,10 @@
 // UNCONDITIONAL DELAY -- the erase path must not reuse the SDP completion
 // poll.
 #define AT28C_TEC_MAX_MS 20
+// Device identification raises A9 to 12V +/- 0.5V (AT28C64/AT28C256 data
+// sheets, "Device Identification"). The chip database carries no VPP for a
+// 5V EEPROM, so this is the target the chip-ID step measures the rail against.
+#define AT28C_A9_ID_MV 12000
 
 // t_BLC, us: datasheet MAXIMUM interval between consecutive byte loads within
 // a command sequence [Microchip DS20006432B 6.6.2 p.10]. A budget to stay
@@ -76,6 +80,7 @@
 #define AT28C_PAGE_POLL_MAX_READS 2000
 
 void eeprom28c_write_init(firestarter_handle_t* handle);
+static void eeprom28c_check_chip_id_execute(firestarter_handle_t* handle);
 void eeprom28c_write_execute(firestarter_handle_t* handle);
 static void eeprom28c_emit_command_sequence(firestarter_handle_t* handle, const byte_flip_t* sequence, size_t length);
 static void eeprom28c_wait_for_sdp_completion(firestarter_handle_t* handle);
@@ -152,6 +157,9 @@ void configure_eeprom28c(firestarter_handle_t* handle) {
         case CMD_SDP_LOCK:
             handle->firestarter_operation_main = eeprom28c_sdp_lock_execute;
             break;
+        case CMD_CHECK_CHIP_ID:
+            handle->firestarter_operation_main = eeprom28c_check_chip_id_execute;
+            break;
     }
 }
 
@@ -162,9 +170,9 @@ void configure_eeprom28c(firestarter_handle_t* handle) {
 //
 // The regulator is asserted alone and measured before A9 is raised. A rail
 // outside the VPP window, or a calibration that cannot be evaluated, refuses
-// the read. Rev 0 cannot measure the rail, and a handle without a vpp_mv has no
-// target to compare with, so both skip the measurement.
-static void eeprom28c_check_chip_id(firestarter_handle_t* handle) {
+// the read. Rev 0 cannot measure the rail, so it skips the measurement. A
+// handle without a vpp_mv measures against AT28C_A9_ID_MV.
+static void eeprom28c_check_chip_id(firestarter_handle_t* handle, bool warn_only) {
     LOG_DEBUG_ID_SUB(DBG_CHECK_CHIP_ID_28C);
     // Underflow guard: mem_size < 64 would wrap mfr_addr to ~0xFFFFFFC0 and drive
     // 12V on A9 of an arbitrary address. Canonical DB entries are >= 2 KiB, but
@@ -177,7 +185,10 @@ static void eeprom28c_check_chip_id(firestarter_handle_t* handle) {
         }
         return;
     }
-    bool measure = handle->vpp_mv != 0;
+    if (handle->vpp_mv == 0) {
+        handle->vpp_mv = AT28C_A9_ID_MV;
+    }
+    bool measure = true;
 #ifdef HARDWARE_REVISION
     if (rurp_get_hardware_revision() == REVISION_0) {
         measure = false;
@@ -200,7 +211,13 @@ static void eeprom28c_check_chip_id(firestarter_handle_t* handle) {
     uint32_t mfr_addr = handle->mem_size - 64;  // 0x7FC0 (AT28C256) / 0x1FC0 (AT28C64) / ...
     uint16_t chip_id = mem_util_read_u16_be(handle, mfr_addr);
     handle->firestarter_set_control_register(handle, CTRL_VPP_REGULATOR_ENABLE | CTRL_VPP_A9_ENABLE, 0);
-    mem_util_report_chip_id(handle, chip_id, is_flag_set(FLAG_FORCE));
+    mem_util_report_chip_id(handle, chip_id, warn_only);
+}
+
+// Standalone CMD_CHECK_CHIP_ID: a mismatch is the answer, so it is an error
+// whatever FLAG_FORCE says, as on the 27C path.
+static void eeprom28c_check_chip_id_execute(firestarter_handle_t* handle) {
+    eeprom28c_check_chip_id(handle, false);
 }
 
 // Remap-aware command-sequence emitter. Every write goes through
@@ -354,7 +371,7 @@ void eeprom28c_write_init(firestarter_handle_t* handle) {
     // Check chip identity via A9-12V BEFORE SDP-disable: failing fast on
     // identity leaves the chip write-protected on mismatch.
     if (handle->chip_id > 0) {
-        eeprom28c_check_chip_id(handle);
+        eeprom28c_check_chip_id(handle, is_flag_set(FLAG_FORCE));
         if (handle->response_code == RESPONSE_CODE_ERROR) {
             return;
         }

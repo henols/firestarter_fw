@@ -480,6 +480,9 @@ uint16_t eprom_get_chip_id(firestarter_handle_t* handle) {
 
 void eprom_check_vpp(firestarter_handle_t* handle) {
     LOG_DEBUG_ID_SUB(DBG_CHECK_VPP);
+    if (mem_util_refuse_missing_vpp(handle)) {
+        return;
+    }
 #ifdef HARDWARE_REVISION
     if (rurp_get_hardware_revision() == REVISION_0) {
         LOG_FAIL_ID(handle, MSG_WARN_REV0_VPP_UNSUPPORTED);

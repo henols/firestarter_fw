@@ -41,6 +41,9 @@ static bool flash_intel_poll_sr(firestarter_handle_t* handle, uint16_t timeout_m
 // does.
 static bool flash_intel_vpp_up(firestarter_handle_t* handle) {
     LOG_DEBUG_ID_SUB(DBG_CHECK_VPP_INTEL);
+    if (mem_util_refuse_missing_vpp(handle)) {
+        return false;
+    }
 #ifdef HARDWARE_REVISION
     if (rurp_get_hardware_revision() == REVISION_0) {
         LOG_FAIL_ID(handle, MSG_WARN_REV0_VPP_UNSUPPORTED);

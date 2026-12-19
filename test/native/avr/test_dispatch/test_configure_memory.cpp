@@ -281,21 +281,13 @@ void test_case_group4a_0x0d_erase_dispatches_to_a_real_op_erase03(void) {
         "the new arm assigns only firestarter_operation_main");
 }
 
-/* Case group 4b — the still-true half of the old combined case: CMD_CHECK_CHIP_ID
- * on 0x0D leaves firestarter_operation_main NULL. Unchanged from the old
- * function's chip-id half; only the function name and the erase half were
- * split out (see Case group 4a above). */
-void test_case_group4b_0x0d_chip_id_null_main_devtest01(void) {
+/* Case group 4b: CMD_CHECK_CHIP_ID on 0x0D installs the standalone A9 chip-ID
+ * check. */
+void test_case_group4b_0x0d_chip_id_has_main(void) {
     firestarter_handle_t h_chip_id = make_handle(0x0D, 0, CMD_CHECK_CHIP_ID);
     configure_memory(&h_chip_id);
-    TEST_ASSERT_NULL_MESSAGE(h_chip_id.firestarter_operation_main,
-        "Case group 4: CMD_CHECK_CHIP_ID on 0x0D also leaves firestarter_operation_main NULL -- also "
-        "a phantom today, honestly qualified: eprom_check_chip_id already refuses earlier with "
-        "MSG_ERR_NO_CHIP_ID when handle->chip_id == 0, and TRACE-05 pinned chip_id_check: false "
-        "across all 84 algorithm==13 DB entries, so in practice the host never sends a non-zero "
-        "chip id for 0x0D and this cell is already refused upstream -- this guard's coverage here "
-        "is real but not the primary mitigation, so this is not over-claimed as the fix for this "
-        "cell");
+    TEST_ASSERT_NOT_NULL_MESSAGE(h_chip_id.firestarter_operation_main,
+        "CMD_CHECK_CHIP_ID on 0x0D must install the standalone chip-ID check");
 }
 
 /* Case group 5 — the newly-refused non-0x0D cells, enumerated: the SRAM
@@ -416,7 +408,7 @@ int main(int argc, char** argv) {
     RUN_TEST(test_case_group2_sdp_cmds_null_main_for_every_non_0x0d_protocol);
     RUN_TEST(test_case_group3_sdp_cmds_dispatch_on_0x0d_with_null_init_end);
     RUN_TEST(test_case_group4a_0x0d_erase_dispatches_to_a_real_op_erase03);
-    RUN_TEST(test_case_group4b_0x0d_chip_id_null_main_devtest01);
+    RUN_TEST(test_case_group4b_0x0d_chip_id_has_main);
     RUN_TEST(test_case_group5_sram_erase_chip_id_null_main);
     RUN_TEST(test_case_group6_not_implemented_protocol_unchanged_no_double_error);
     RUN_TEST(test_every_table_protocol_reaches_its_family_handler);
