@@ -27,6 +27,24 @@ void rurp_delay_us(uint32_t microseconds);
 #define RURP_MILLIS() rurp_millis()
 #define RURP_MICROS() rurp_micros()
 
+/* The platform writes a latch (LSB, MSB or control register) itself, with
+ * direct GPIO register writes: rurp_latch_write(). It runs for every byte on
+ * the bus, and the generic path through rurp_write_data_buffer() and
+ * rurp_set_control_pin() costs about 5 us there. */
+#define RURP_HAS_LATCH_WRITE 1
+#ifdef __cplusplus
+extern "C" {
+#endif
+void rurp_latch_write(uint8_t reg, uint8_t data);
+#ifdef __cplusplus
+}
+#endif
+/* The default read strobe (/CE low before the data is sampled) when the host
+ * sends none. The TIM3 delay is accurate to 1 us and returns no earlier, so
+ * 1 us is more than the access time of any supported EPROM (450 ns or less).
+ * The host can still ask for a longer strobe (read-strobe-us). */
+#define RURP_DEFAULT_READ_STROBE_US 1
+
 #elif defined(__AVR__)
 
 #define RURP_PLATFORM_AVR 1
@@ -74,4 +92,11 @@ void loop(void);
 #define RURP_MILLIS() millis()
 #define RURP_MICROS() micros()
 
+#endif
+
+/* The default for the platforms that do not set it. On AVR,
+ * delayMicroseconds() is not accurate below about 3 us at 16 MHz, so the AVR
+ * value stays as it was. */
+#ifndef RURP_DEFAULT_READ_STROBE_US
+#define RURP_DEFAULT_READ_STROBE_US 3
 #endif

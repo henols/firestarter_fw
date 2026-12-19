@@ -89,12 +89,16 @@ void rurp_internal_write_to_register(uint8_t reg, rurp_register_t data) {
         __asm__ __volatile__("nop\n\tnop\n\tnop\n\tnop\n\t");
     }
 #endif
+#if defined(RURP_HAS_LATCH_WRITE)
+    rurp_latch_write(reg, (uint8_t)data);
+#else
     rurp_write_data_buffer(data);
     rurp_set_control_pin(reg, 1);
     // Probably useless - verify later
     RURP_DELAY_US(1);
 
     rurp_set_control_pin(reg, 0);
+#endif
 }
 
 rurp_register_t rurp_read_from_register(uint8_t reg) {

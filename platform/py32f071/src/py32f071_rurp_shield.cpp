@@ -72,6 +72,14 @@ void configure_output(
     HAL_GPIO_Init(port, &configuration);
 }
 
+/* Push-pull, no pull on the data pins; see rurp_set_data_output(). */
+void configure_data_pins()
+{
+    GPIO_TypeDef *const port = RURP_PY32F071_DATA_PORT;
+    port->OTYPER &= ~data_pin_mask();
+    port->PUPDR &= ~data_mode_mask();
+}
+
 void configure_adc()
 {
     __HAL_RCC_ADC_CLK_ENABLE();
@@ -206,6 +214,7 @@ extern "C" void rurp_board_safe_idle(void)
     HAL_GPIO_WritePin(RURP_PY32F071_CONTROL_PORT, RURP_PY32F071_CONTROL_PIN, GPIO_PIN_RESET);
     settle();
 #endif
+    configure_data_pins();
     rurp_set_data_input();
 }
 
@@ -240,38 +249,91 @@ extern "C" void rurp_board_setup(void)
     RURP_DELAY_MS(50);
 }
 
+/* Runs several times for every byte on the bus, so each case writes its
+ * BSRR directly: no struct return and no second branch. The pins are the
+ * same as in control_pin_to_gpio(). */
 extern "C" void rurp_set_control_pin(uint8_t control_pin, uint8_t state)
 {
-    const PhysicalControlPin gpio = control_pin_to_gpio(control_pin);
-    if (gpio.port == nullptr)
+    const uint32_t shift = state != 0U ? 0U : 16U;
+    switch (control_pin)
     {
-        return;
+        case LEAST_SIGNIFICANT_BYTE:
+            RURP_PY32F071_LSB_PORT->BSRR = static_cast<uint32_t>(RURP_PY32F071_LSB_PIN) << shift;
+            break;
+        case MOST_SIGNIFICANT_BYTE:
+            RURP_PY32F071_MSB_PORT->BSRR = static_cast<uint32_t>(RURP_PY32F071_MSB_PIN) << shift;
+            break;
+        case OUTPUT_ENABLE:
+            RURP_PY32F071_OE_PORT->BSRR = static_cast<uint32_t>(RURP_PY32F071_OE_PIN) << shift;
+            break;
+        case CONTROL_REGISTER:
+            RURP_PY32F071_CONTROL_PORT->BSRR = static_cast<uint32_t>(RURP_PY32F071_CONTROL_PIN) << shift;
+            break;
+        case CHIP_ENABLE:
+            RURP_PY32F071_CE_PORT->BSRR = static_cast<uint32_t>(RURP_PY32F071_CE_PIN) << shift;
+            break;
+        default:
+            break;
     }
-
-    gpio.port->BSRR = state != 0U
-        ? static_cast<uint32_t>(gpio.pin)
-        : static_cast<uint32_t>(gpio.pin) << 16U;
 }
 
+/* The data pins are push-pull with no pull (configure_data_pins(), at board
+ * setup), so a direction change writes only MODER. It runs at least twice
+ * for every byte on the bus. */
 extern "C" void rurp_set_data_output(void)
 {
     GPIO_TypeDef *const port = RURP_PY32F071_DATA_PORT;
-    const uint32_t mode_mask = data_mode_mask();
     const uint32_t output_modes =
         0x5555UL << (RURP_PY32F071_DATA_SHIFT * 2U);
 
-    port->MODER = (port->MODER & ~mode_mask) | output_modes;
-    port->OTYPER &= ~data_pin_mask();
-    port->PUPDR &= ~mode_mask;
+    port->MODER = (port->MODER & ~data_mode_mask()) | output_modes;
 }
 
 extern "C" void rurp_set_data_input(void)
 {
     GPIO_TypeDef *const port = RURP_PY32F071_DATA_PORT;
-    const uint32_t mode_mask = data_mode_mask();
 
-    port->MODER &= ~mode_mask;
-    port->PUPDR &= ~mode_mask;
+    port->MODER &= ~data_mode_mask();
+}
+
+/* rurp_internal_write_to_register() for this platform (RURP_HAS_LATCH_WRITE):
+ * drive the data bus, then pulse the latch enable of `reg`. The same steps
+ * as rurp_write_data_buffer() and two rurp_set_control_pin() calls, without
+ * the calls. LE stays high for about 250 ns (12 cycles at 48 MHz); the
+ * 74HC573 needs about 20 ns. */
+extern "C" void rurp_latch_write(uint8_t reg, uint8_t data)
+{
+    GPIO_TypeDef *le_port;
+    uint32_t le_pin;
+    switch (reg)
+    {
+        case LEAST_SIGNIFICANT_BYTE:
+            le_port = RURP_PY32F071_LSB_PORT;
+            le_pin = RURP_PY32F071_LSB_PIN;
+            break;
+        case MOST_SIGNIFICANT_BYTE:
+            le_port = RURP_PY32F071_MSB_PORT;
+            le_pin = RURP_PY32F071_MSB_PIN;
+            break;
+        case CONTROL_REGISTER:
+            le_port = RURP_PY32F071_CONTROL_PORT;
+            le_pin = RURP_PY32F071_CONTROL_PIN;
+            break;
+        default:
+            return;
+    }
+
+    GPIO_TypeDef *const port = RURP_PY32F071_DATA_PORT;
+    port->MODER = (port->MODER & ~data_mode_mask()) |
+                  (0x5555UL << (RURP_PY32F071_DATA_SHIFT * 2U));
+    port->BSRR = (static_cast<uint32_t>(data) << RURP_PY32F071_DATA_SHIFT) |
+                 ((static_cast<uint32_t>(~data) & 0xFFU) << (RURP_PY32F071_DATA_SHIFT + 16U));
+
+    le_port->BSRR = le_pin;
+    __asm__ volatile(
+        "nop\n nop\n nop\n nop\n nop\n nop\n"
+        "nop\n nop\n nop\n nop\n nop\n nop\n");
+    le_port->BSRR = le_pin << 16U;
 }
 
 extern "C" void rurp_write_data_buffer(uint8_t data)
