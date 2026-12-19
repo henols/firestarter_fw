@@ -308,7 +308,17 @@ static void assert_page_starts(const firestarter_handle_t& h, int expected,
     TEST_ASSERT_EQUAL_MESSAGE(expected, sig_count,
         "one SDP signature per page the span covers -- a capacity-derived page would produce a different count");
     if (expected > 1) {
-        TEST_ASSERT_TRUE_MESSAGE(indices[1] >= (int)(3 * page_size),
+        /* Each data byte writes the LSB once: consecutive addresses differ in
+         * their low byte. The MSB and control writes are skipped while the
+         * high address bits stay the same, so count LSB writes, not all
+         * register writes. */
+        int lsb_writes = 0;
+        for (int i = 0; i < indices[1]; i++) {
+            if (recorded_reg(i) == LEAST_SIGNIFICANT_BYTE) {
+                lsb_writes++;
+            }
+        }
+        TEST_ASSERT_TRUE_MESSAGE(lsb_writes >= (int)page_size,
             "the second page start must not be observable before at least page_size bytes were processed -- an under-sized derived page fires it earlier");
     }
 }

@@ -320,6 +320,19 @@ void mem_util_delay_us(uint32_t us) {
     }
 }
 
+/* The address fast path. After a full address write, set_address_high holds
+ * address >> 8 and set_address_ctrl the control register that the write left.
+ * When the next address has the same high bits, and the MSB and control
+ * caches still hold what that write left, the MSB and control writes are both
+ * no-ops: the top-address calculation is idempotent for one address
+ * (top = A | (ctrl & keep) | P, so feeding its result back gives the same
+ * value), and the register cache skips an equal value. Only the LSB is then
+ * written. mem_util_set_read_high_mask() clears the key, because the keep
+ * mask and the pin count can change with each command. */
+static bool set_address_valid = false;
+static uint32_t set_address_high = 0;
+static rurp_register_t set_address_ctrl = 0;
+
 void mem_util_set_address(firestarter_handle_t* handle, uint32_t address) {
 #ifdef DEBUG_ADDRESS
     LOG_DEBUG_ID_SUB_U24(DBG_ADDRESS, address);
@@ -327,11 +340,22 @@ void mem_util_set_address(firestarter_handle_t* handle, uint32_t address) {
     uint8_t lsb = mem_util_calculate_lsb_register(handle, address);
     rurp_write_to_register(LEAST_SIGNIFICANT_BYTE, lsb);
 
+    const uint32_t high = address >> 8;
+    if (set_address_valid && high == set_address_high &&
+        rurp_read_from_register(MOST_SIGNIFICANT_BYTE) == (uint8_t)high &&
+        rurp_read_from_register(CONTROL_REGISTER) == set_address_ctrl) {
+        return;
+    }
+
     uint8_t msb = mem_util_calculate_msb_register(handle, address);
     rurp_write_to_register(MOST_SIGNIFICANT_BYTE, msb);
 
     rurp_register_t top_address = mem_util_calculate_top_address_register(handle, address);
     rurp_write_to_register(CONTROL_REGISTER, top_address);
+
+    set_address_high = high;
+    set_address_ctrl = rurp_read_from_register(CONTROL_REGISTER);
+    set_address_valid = true;
 
 #ifdef DEBUG_ADDRESS
     LOG_DEBUG_ID_SUB_U8_U8_U8(DBG_TOP_MSB_LSB, (uint8_t)top_address, msb, lsb);
@@ -384,7 +408,7 @@ uint8_t memory_get_data(firestarter_handle_t* handle, uint32_t address) {
      * -> handle->read_strobe_us.
      * Read-timing cap: clamped at parse time; secondary guard here for safety.
      */
-    uint32_t strobe = handle->read_strobe_us ? handle->read_strobe_us : 3UL;
+    uint32_t strobe = handle->read_strobe_us ? handle->read_strobe_us : (uint32_t)RURP_DEFAULT_READ_STROBE_US;
     if (strobe > 1000UL) strobe = 1000UL;   /* read-timing secondary guard */
     RURP_DELAY_US(strobe);
 
@@ -532,6 +556,7 @@ void mem_util_set_read_high_mask(firestarter_handle_t* handle) {
     config->straight_mask = config->address_lines[0] == 0xFF ? 0xFFFFUL
                                                              : (1UL << config->matching_lines) - 1;
     config->ctrl_keep_mask = mem_util_ctrl_keep_mask(handle);
+    set_address_valid = false;
     remap_high_key = 0;
     remap_high_value = remap_high_bits(config, 0);
 }
