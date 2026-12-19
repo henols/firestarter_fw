@@ -72,6 +72,14 @@ void mem_util_report_voltage(firestarter_handle_t* handle, uint16_t measured_mv,
  */
 bool mem_util_refuse_bad_calibration(firestarter_handle_t* handle);
 
+/*
+ * Refuse a high-voltage step when the command carries no VPP (vpp_mv 0).
+ * A chip with no VPP sends none, so its protocol cannot raise the rail.
+ * Sends MSG_ERR_BAD_COMMAND with CF_REFUSE_MISSING_FIELD and returns true.
+ * Call it before any high-voltage bit.
+ */
+bool mem_util_refuse_missing_vpp(firestarter_handle_t* handle);
+
 /* Apply the common measured-VPP acceptance window and report the matching
  * error code. Shared by the EPROM, Intel flash and AT28C chip-ID paths. */
 void mem_util_check_vpp_window(firestarter_handle_t* handle, uint16_t vpp_mv);

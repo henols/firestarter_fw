@@ -83,14 +83,15 @@ void setUp(void) {
 
 void tearDown(void) {}
 
-/* Build a zero-initialized handle with protocol, cmd, and a VPP setpoint of 0
- * (so eprom_check_vpp voltage comparison does not error on 0 mV reading). */
+/* Build a zero-initialized handle with protocol, cmd, and a 12000 mV VPP
+ * setpoint, which the suite's voltage stub measures. A VPP of 0 is a chip
+ * with no VPP: eprom_check_vpp refuses it. */
 static firestarter_handle_t make_handle(uint32_t protocol, uint8_t cmd) {
     firestarter_handle_t h = {};
     h.protocol   = protocol;
     h.cmd        = cmd;
     h.response_code = RESPONSE_CODE_OK;
-    h.vpp_mv     = 0;  /* vpp setpoint=0 matches stub voltage=0: no warn/error */
+    h.vpp_mv     = 12000;  /* matches the stub rail: no warn/error */
     h.chip_id    = 0;  /* skip chip-ID branch */
     h.mem_size   = 65536; /* 64 KB — keeps blank_check from NULL-ptr in mock */
     h.ctrl_flags = FLAG_SKIP_ERASE;
@@ -397,7 +398,7 @@ static firestarter_handle_t make_write_handle(void) {
     h.bus_config = VAL_EPROM_BUS_CONFIG_0x07;
     h.cmd = CMD_WRITE;
     h.response_code = RESPONSE_CODE_OK;
-    h.vpp_mv = 0;
+    h.vpp_mv = 12000;
     h.chip_id = 0;
     h.ctrl_flags = FLAG_SKIP_ERASE;
     return h;
@@ -577,7 +578,7 @@ void test_shadow_seed_is_address_keyed_not_modulo_aliased(void) {
     h.mem_size      = 16384;
     h.ctrl_flags    = 0;
     h.chip_id       = 0;
-    h.vpp_mv        = 0;
+    h.vpp_mv        = 12000;
     h.response_code = RESPONSE_CODE_OK;
     /* Identity address mapping. A zeroed bus_config is DEGENERATE, not an
      * identity remap -- see VAL_EPROM_BUS_CONFIG_0x07's own comment above.
@@ -625,7 +626,7 @@ static firestarter_handle_t make_region_handle(uint32_t protocol, uint8_t cmd, u
     h.protocol      = protocol;
     h.cmd           = cmd;
     h.response_code = RESPONSE_CODE_OK;
-    h.vpp_mv        = 0;
+    h.vpp_mv        = 12000;
     h.chip_id       = 0;
     h.mem_size      = mem_size;
     h.address       = 0;

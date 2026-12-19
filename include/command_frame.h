@@ -72,7 +72,7 @@
 #define CF_REFUSE_STATIC_HIGH 7  /* a static-high line is outside the bus */
 #define CF_REFUSE_READ_TIMING 8  /* a read timing exceeds 1000 us */
 #define CF_REFUSE_CONFIG_FIELD 9  /* the config frame names an unknown or unsupported value */
-#define CF_REFUSE_MISSING_FIELD 10  /* a memory command lacks memory-size, algorithm, pin-count or vpp_mv */
+#define CF_REFUSE_MISSING_FIELD 10  /* a memory command lacks memory-size, algorithm or pin-count, or a high-voltage step has no vpp_mv */
 #define CF_REFUSE_ADDRESS_RANGE 11  /* the start address is past the end of the device or the write region */
 #define CF_REFUSE_VPP_RANGE 12  /* vpp_mv is above 25000 mV, the highest VPP in the chip database */
 #define CF_REFUSE_CALIBRATION_VCC 13  /* the calibration supply voltage is above 10000 mV (no longer sent) */

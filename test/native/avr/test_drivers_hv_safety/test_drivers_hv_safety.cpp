@@ -207,10 +207,49 @@ void test_28c_chip_id_nominal_reads_id(void) {
     assert_regulator_before_a9();
 }
 
-void test_28c_chip_id_without_target_skips_measurement(void) {
+/* A 5V EEPROM row carries no VPP. The rail is then measured against the
+ * datasheet A9 identification voltage (12 V), so a high rail still refuses. */
+void test_28c_chip_id_without_target_measures_against_a9_id_voltage(void) {
     firestarter_handle_t h = run_28c_chip_id(0, 20000);
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_ERROR, h.response_code);
+    TEST_ASSERT_EQUAL_INT(-1, first_assert_of(CTRL_VPP_A9_ENABLE));
+}
+
+void test_28c_chip_id_without_target_reads_id_at_12v(void) {
+    firestarter_handle_t h = run_28c_chip_id(0, 12000);
     TEST_ASSERT_NOT_EQUAL(RESPONSE_CODE_ERROR, h.response_code);
     assert_regulator_before_a9();
+}
+
+/* ---- a high-voltage step without a VPP ---- */
+
+/* A row with no VPP sends vpp_mv 0. The 27C and Intel 28F pre-flights refuse
+ * it before any high-voltage bit. */
+void test_eprom_write_without_vpp_refused_before_hv(void) {
+    const uint32_t protocols[] = {0x07, 0x08, 0x0B};
+    for (unsigned i = 0; i < sizeof(protocols) / sizeof(protocols[0]); i++) {
+        clear_bus_recording();
+        set_mock_vpp_mv(12000);
+        firestarter_handle_t h = make_handle(protocols[i], CMD_WRITE, 0, FLAG_SKIP_ERASE);
+        configure_memory(&h);
+        wire_mocks(&h);
+        h.firestarter_operation_init(&h);
+        TEST_ASSERT_EQUAL(RESPONSE_CODE_ERROR, h.response_code);
+        TEST_ASSERT_EQUAL_INT(-1, first_assert_of(CTRL_VPP_REGULATOR_ENABLE));
+        TEST_ASSERT_EQUAL_INT(-1, first_assert_of(CTRL_VPE_ENABLE));
+    }
+}
+
+void test_flash_intel_write_without_vpp_refused_before_hv(void) {
+    clear_bus_recording();
+    set_mock_vpp_mv(12000);
+    firestarter_handle_t h = make_handle(0x10, CMD_WRITE, 0, 0);
+    configure_memory(&h);
+    wire_mocks(&h);
+    h.firestarter_operation_init(&h);
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_ERROR, h.response_code);
+    TEST_ASSERT_EQUAL_INT(-1, first_assert_of(CTRL_VPP_REGULATOR_ENABLE));
+    TEST_ASSERT_EQUAL_INT(-1, first_assert_of(CTRL_VPP_P1_ENABLE));
 }
 
 #ifdef HARDWARE_REVISION
@@ -253,7 +292,10 @@ int main(int, char**) {
     RUN_TEST(test_28c_chip_id_high_vpp_never_raises_a9);
     RUN_TEST(test_28c_chip_id_bad_calibration_refused_before_hv);
     RUN_TEST(test_28c_chip_id_nominal_reads_id);
-    RUN_TEST(test_28c_chip_id_without_target_skips_measurement);
+    RUN_TEST(test_28c_chip_id_without_target_measures_against_a9_id_voltage);
+    RUN_TEST(test_28c_chip_id_without_target_reads_id_at_12v);
+    RUN_TEST(test_eprom_write_without_vpp_refused_before_hv);
+    RUN_TEST(test_flash_intel_write_without_vpp_refused_before_hv);
 #ifdef HARDWARE_REVISION
     RUN_TEST(test_28c_chip_id_rev0_skips_measurement);
 #endif

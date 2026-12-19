@@ -29,6 +29,13 @@ extern "C" {
  * eprom_check_vpp takes the early-return path, never writing VPP bits. */
 #define HOST_STUBS_CUSTOM_HW_REVISION
 
+/* The rail measures VAL_EPROM_VPP_MV, the VPP every handle in the suite sets,
+ * so eprom_check_vpp sees an in-window rail. */
+#define HOST_STUBS_CUSTOM_VOLTAGE_MV
+extern "C" uint16_t rurp_read_voltage_mv() {
+    return 12000;
+}
+
 /* Debug session w27c512-write-slow-3x: opt OUT of the shared .inc's default
  * rurp_read_data_buffer (always 0) so this file can supply the stateful
  * read-back model at the bottom, which is what lets the write-cadence cases

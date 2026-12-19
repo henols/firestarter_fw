@@ -17,6 +17,7 @@
 #include "eeprom_28c.h"
 #include "logging_id.h"
 #include "memory_utils.h"
+#include "command_frame.h"
 #include "not_implemented.h"
 #include "operation_utils.h"
 #include "proto_constants.h"
@@ -254,6 +255,14 @@ bool mem_util_refuse_bad_calibration(firestarter_handle_t* handle) {
     }
     LOG_DATA_ID_U32_U32(MSG_ERR_CALIBRATION, cfg->r1, cfg->r2);
     handle->response_code = msg_response_code(MSG_ERR_CALIBRATION);
+    return true;
+}
+
+bool mem_util_refuse_missing_vpp(firestarter_handle_t* handle) {
+    if (handle->vpp_mv != 0) {
+        return false;
+    }
+    LOG_FAIL_ID_U8(handle, MSG_ERR_BAD_COMMAND, CF_REFUSE_MISSING_FIELD);
     return true;
 }
 
