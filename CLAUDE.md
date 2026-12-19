@@ -254,11 +254,10 @@ that switch to the socket:
 
 - Rev 0/1: JP3 connects it to socket pin 1 ("32pin") or socket pin 3 ("28pin").
 - Rev 2.x: JP5 is a solder jumper that ships bridged. It connects the switch to socket pin 1. That is
-  pin 1 of a 32-pin part, so JP4 stays open. JP4's common pad is also socket pin 1. On Rev 2.2/2.3
-  the pole toward the ZIF socket joins it to socket pin 3 (28-pin pin 1). The pole toward the board
-  edge joins it to socket pin 25 (24-pin pin 21). This was measured on a Rev 2.2 board in v1.37
-  Phase 182 (2026-09-10). The Rev 2.0/2.1 "Closed" position is inferred to reach socket pin 3. It
-  is not measured.
+  pin 1 of a 32-pin part, so JP4 stays open. JP4's common pad is also socket pin 1. On Rev 2.2 and
+  later, the pole toward the board edge joins it to socket pin 3 (28-pin pin 1). The pole toward
+  the ZIF socket joins it to socket pin 25 (24-pin pin 21). The Rev 2.0/2.1 "Closed" position is
+  inferred to reach socket pin 3. It is not measured.
 
 **Pin 1 during a read (32-pin VPP-on-pin-1 parts, issue #142).** A read drives the VPP bus line
 high, because these parts need VPP at VCC level in read mode. On Rev 2.x, line 21 is the pin-1
