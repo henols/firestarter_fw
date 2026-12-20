@@ -16,6 +16,10 @@
 
 #if defined(ARDUINO_AVR_UNO) || defined(ARDUINO_AVR_ATmega328PB) || defined(ARDUINO_AVR_LEONARDO)
 
+#if defined(RURP_CPU_CLOCK_DIV2) && F_CPU != 8000000L
+#error "RURP_CPU_CLOCK_DIV2 divides a 16 MHz crystal by 2: set board_build.f_cpu = 8000000L"
+#endif
+
 /*
  * After a watchdog reset the watchdog stays on at its shortest period (about
  * 15 ms) until WDRF is cleared. A bootloader usually turns it off, but an
@@ -26,6 +30,18 @@ extern "C" void rurp_watchdog_early_off(void) __attribute__((naked, used, sectio
 extern "C" void rurp_watchdog_early_off(void) {
     MCUSR = 0;
     wdt_disable();
+#if defined(RURP_CPU_CLOCK_DIV2)
+    // Run the CPU at half the crystal frequency (see RURP_CPU_CLOCK_DIV2 in
+    // platformio.ini). CLKPR accepts the new prescaler only within 4 cycles
+    // after CLKPCE is set, so both writes are in one asm block. Interrupts are
+    // still off here. Every reset sets CLKPR back to 1, so the bootloader
+    // always runs at the full crystal frequency.
+    __asm__ __volatile__(
+        "sts %0, %1\n\t"
+        "sts %0, %2\n\t"
+        :
+        : "M"(_SFR_MEM_ADDR(CLKPR)), "d"((uint8_t)_BV(CLKPCE)), "d"((uint8_t)_BV(CLKPS0)));
+#endif
 }
 
 // 4 s is longer than any single wait that does not reset the watchdog.
