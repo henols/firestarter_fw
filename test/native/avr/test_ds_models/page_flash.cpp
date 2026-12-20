@@ -12,6 +12,9 @@
  * the datasheet shows: the model records no violation and gives the
  * documented result. For each rule(...) call of the model, a negative test
  * breaks that one rule: it fires, with its page.
+ *
+ * "Note 0550B" is the Atmel "Software Chip Erase" application note,
+ * Memory_Datasheets/04/Atmel_AT29_Software_Chip_Erase_0550B.pdf.
  */
 
 #include <unity.h>
@@ -27,7 +30,14 @@ using namespace ds;
 namespace {
 
 struct Bench {
-    explicit Bench(const PageFlashSpec& spec) : s(spec), c(spec), d(c, false) {}
+    /* A part with no 5 V in its VCC range (the AT29LV256) runs at the middle
+     * of its range, and the driver puts a 1 on D0..D7 at that level. */
+    explicit Bench(const PageFlashSpec& spec) : s(spec), c(spec), d(c, false) {
+        if (s.vcc.has() && !s.vcc.contains(kVccMv)) {
+            d.vcc((uint16_t)((s.vcc.min_mv + s.vcc.max_mv) / 2));
+            c.bus_high_mv = d.p.vcc_mv;
+        }
+    }
     const PageFlashSpec& s;
     PageFlash c;
     PinDriver d;
@@ -92,7 +102,184 @@ struct Bench {
             TEST_ASSERT_EQUAL_HEX8_MESSAGE((uint8_t)(seed + i), c.mem[base + i], s.part);
         }
     }
+    /* One full page as the datasheet flow loads it: AA/55/A0 first when SDP
+     * is on. */
+    void page(uint32_t base, uint8_t seed) {
+        if (c.sdp_enabled) {
+            code3(0xA0);
+        }
+        bytes(base, seed, s.page_size);
+    }
+    /* The product ID entry that the part documents (the 6-byte entry when
+     * it has no AA/55/90), then the pause. */
+    void id_entry() {
+        if (s.no_short_id_entry) {
+            code6(0x60);
+        } else {
+            code3(0x90);
+        }
+        wait(s.t_ida_us);
+    }
+    void id_exit() {
+        code3(0xF0);
+        wait(s.t_ida_us);
+    }
 };
+
+/* The reference flows. Each runs one function of a part as its datasheet
+ * draws it. The model records no violation. */
+
+/* A full page at the top of the part (A from the highest address line), as
+ * the datasheet flow loads it. DATA polling: I/O7 is the complement of the
+ * last byte during the cycle. */
+void ref_page_write(const PageFlashSpec& spec) {
+    Bench b(spec);
+    const uint32_t base = spec.size - spec.page_size;
+    b.page(base, 0x5A);
+    b.wait(spec.t_load_end_us + 1);
+    const uint8_t last = (uint8_t)(0x5A + spec.page_size - 1);
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE((uint8_t)(~last & 0x80), b.read(spec.size - 1) & 0x80, "I/O7 during the cycle");
+    b.wait(spec.t_wc_us);
+    TEST_ASSERT_TRUE(b.c.idle(b.d.t));
+    b.assert_bytes(base, 0x5A, spec.page_size);
+    TEST_ASSERT_EQUAL_UINT32(1, b.c.write_cycles);
+    ASSERT_CLEAN(b.c);
+}
+
+/* SDP off: AA/55/A0 and a page write the page and turn SDP on. With SDP on,
+ * a page without the code stores nothing. The part is busy for
+ * t_protected (0: no cycle starts). */
+void ref_sdp_enable_and_protected_write(const PageFlashSpec& spec) {
+    Bench b(spec);
+    b.c.sdp_enabled = false;
+    b.code3(0xA0);
+    b.bytes(0x0000, 0x10, spec.page_size);
+    b.wait_cycle();
+    TEST_ASSERT_TRUE(b.c.sdp_enabled);
+    b.assert_bytes(0x0000, 0x10, spec.page_size);
+    b.bytes(spec.page_size, 0x20, spec.page_size);
+    b.wait(spec.t_load_end_us + 1);
+    TEST_ASSERT_EQUAL_MESSAGE(spec.t_protected_us == 0, b.c.idle(b.d.t), "busy only for t_protected");
+    b.wait(spec.t_protected_us);
+    TEST_ASSERT_TRUE(b.c.idle(b.d.t));
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xFF, b.c.mem[spec.page_size], "nothing is written");
+    TEST_ASSERT_EQUAL_UINT32(1, b.c.pages_stored);
+    ASSERT_CLEAN(b.c);
+}
+
+/* The 6-byte disable code (and the page of data where the flow has it). SDP
+ * is off at the end of the cycle. */
+void ref_sdp_disable(const PageFlashSpec& spec) {
+    Bench b(spec);
+    b.c.sdp_enabled = true;
+    b.code6(0x20);
+    if (spec.disable_takes_data) {
+        b.bytes(0x0100 % spec.size, 0x30, spec.page_size);
+    }
+    b.wait_cycle();
+    TEST_ASSERT_FALSE(b.c.sdp_enabled);
+    if (spec.disable_takes_data) {
+        b.assert_bytes(0x0100 % spec.size, 0x30, spec.page_size);
+    }
+    ASSERT_CLEAN(b.c);
+}
+
+/* The 6-byte chip erase: the toggle bit during the erase, then every byte is
+ * FFh. SDP does not change (note 0550B p.1). */
+void ref_chip_erase(const PageFlashSpec& spec) {
+    Bench b(spec);
+    memset(b.c.mem.data(), 0x00, b.c.mem.size());
+    const bool sdp = b.c.sdp_enabled;
+    b.code6(0x10);
+    TEST_ASSERT_NOT_EQUAL(b.read(0) & 0x40, b.read(0) & 0x40);
+    b.wait(spec.t_erase_us);
+    TEST_ASSERT_TRUE(b.c.idle(b.d.t));
+    TEST_ASSERT_EQUAL_UINT32(1, b.c.chip_erases);
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0]);
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[spec.size - 1]);
+    TEST_ASSERT_EQUAL_MESSAGE(sdp, b.c.sdp_enabled, "the chip erase does not change SDP");
+    ASSERT_CLEAN(b.c);
+}
+
+/* The product ID entry, the codes at A0 = 0 and 1 (the bits above the mask
+ * do not care), FE at the lock status bytes, the exit. */
+void ref_software_product_id(const PageFlashSpec& spec) {
+    Bench b(spec);
+    b.c.mem[0] = 0x12;
+    b.id_entry();
+    TEST_ASSERT_TRUE(b.c.in_id_mode());
+    TEST_ASSERT_EQUAL_HEX8(spec.manufacturer_id, b.read(0x00000));
+    TEST_ASSERT_EQUAL_HEX8(spec.device_id, b.read(0x00001));
+    const uint32_t above = (spec.id_mask + 2) % spec.size; /* the first bit above the mask, 0 if none */
+    TEST_ASSERT_EQUAL_HEX8(spec.device_id, b.read(above | 1));
+    if (spec.has_boot_blocks) {
+        TEST_ASSERT_EQUAL_HEX8(0xFE, b.read(0x00002));
+        TEST_ASSERT_EQUAL_HEX8(0xFE, b.read(spec.size - 14));
+    }
+    b.id_exit();
+    TEST_ASSERT_FALSE(b.c.in_id_mode());
+    TEST_ASSERT_EQUAL_HEX8(0x12, b.read(0x00000));
+    TEST_ASSERT_EQUAL_UINT32(0, b.c.write_cycles);
+    ASSERT_CLEAN(b.c);
+}
+
+/* A9 at VH (12 V), /CE and /OE low, /WE high, the other address bits low. */
+void ref_hardware_product_id(const PageFlashSpec& spec) {
+    Bench b(spec);
+    TEST_ASSERT_TRUE(b.c.high_voltage_pins() & HV_A9);
+    b.d.a9(12000);
+    TEST_ASSERT_EQUAL_HEX8(spec.manufacturer_id, b.read(0x00000));
+    TEST_ASSERT_EQUAL_HEX8(spec.device_id, b.read(0x00001));
+    b.d.a9(0);
+    ASSERT_CLEAN(b.c);
+}
+
+/* The lockout of each boot block (7 bytes, then the pause): a page in a
+ * locked block does not change, the page after it does. The lock status
+ * bytes give FF. The chip erase does nothing. */
+void ref_boot_block_lockout(const PageFlashSpec& spec, uint32_t upper_address) {
+    Bench b(spec);
+    const uint32_t bb = spec.boot_block_size;
+    b.code6(0x40);
+    b.byte(0x00000, 0x00);
+    TEST_ASSERT_TRUE(b.c.lower_boot_block_locked);
+    b.wait(spec.t_lockout_us);
+    b.page(bb - spec.page_size, 0x5A);
+    b.wait_cycle();
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xFF, b.c.mem[bb - spec.page_size], "the last page of the block is locked");
+    b.page(bb, 0x5A);
+    b.wait_cycle();
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x5A, b.c.mem[bb], "the first page after the block is programmed");
+    b.code6(0x40);
+    b.byte(upper_address, 0xFF);
+    TEST_ASSERT_TRUE(b.c.upper_boot_block_locked);
+    b.wait(spec.t_lockout_us);
+    b.page(spec.size - bb, 0x5A);
+    b.wait_cycle();
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xFF, b.c.mem[spec.size - bb], "the first page of the upper block is locked");
+    b.id_entry();
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.read(0x00002));
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.read(spec.size - 14));
+    b.id_exit();
+    b.code6(0x10);
+    TEST_ASSERT_TRUE(b.c.idle(b.d.t));
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(0, b.c.chip_erases, "a lockout disables the chip erase");
+    ASSERT_CLEAN(b.c);
+}
+
+/* A part whose bytes not loaded go to FFh: half a page, then the cycle. */
+void ref_bytes_not_loaded_read_ff(const PageFlashSpec& spec) {
+    Bench b(spec);
+    memset(b.c.mem.data(), 0x00, spec.page_size);
+    if (b.c.sdp_enabled) {
+        b.code3(0xA0);
+    }
+    b.bytes(0x0000, 0x40, spec.page_size / 2);
+    b.wait_cycle();
+    b.assert_bytes(0x0000, 0x40, spec.page_size / 2);
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[spec.page_size - 1]);
+    ASSERT_CLEAN(b.c);
+}
 
 }  // namespace
 
@@ -534,6 +721,381 @@ void test_sst29ee010_has_no_hardware_product_id(void) {
     ASSERT_CLEAN(b.c);
 }
 
+
+/* AT29C010A.pdf p.4: the optional chip erase, "see Software Chip Erase
+ * application note". Note 0550B p.1: AA/55/80/AA/55/10, tEC 20 ms max. */
+void test_at29c010a_chip_erase(void) {
+    ref_chip_erase(at29c010a());
+}
+
+/* ------------------------------------------------------------- AT29C256 */
+
+/* Memory_Datasheets/08/AT29C256.pdf p.2, p.7: 64 bytes of a page (A6-A14), t_BLC 150 us, t_WC
+ * 10 ms. p.3: DATA polling. Shipped with SDP off (p.2). */
+void test_at29c256_page_write(void) {
+    ref_page_write(at29c256());
+}
+
+/* Memory_Datasheets/08/AT29C256.pdf p.8 and p.3: AA/55/A0 and a page turn SDP on. A page with no
+ * code starts the timers for t_WC and writes nothing. */
+void test_at29c256_sdp_enable_and_protected_write(void) {
+    ref_sdp_enable_and_protected_write(at29c256());
+}
+
+/* Memory_Datasheets/08/AT29C256.pdf p.8: the disable code, then the 64 bytes of a page (note 4). */
+void test_at29c256_sdp_disable_with_a_page(void) {
+    ref_sdp_disable(at29c256());
+}
+
+/* Memory_Datasheets/08/AT29C256.pdf p.3 and note 0550B p.1: the 6-byte chip erase. p.1 gives
+ * 10 ms. */
+void test_at29c256_chip_erase(void) {
+    ref_chip_erase(at29c256());
+}
+
+/* Memory_Datasheets/08/AT29C256.pdf p.4 Operating Modes, High Voltage Chip Erase: /CE low, /OE at
+ * VH (12.0 V +-0.5 V, note 3), /WE low. The file gives no time. */
+void test_at29c256_chip_erase_with_oe_at_vh(void) {
+    Bench b(at29c256());
+    TEST_ASSERT_EQUAL_HEX8(HV_A9 | HV_OE, b.c.high_voltage_pins());
+    memset(b.c.mem.data(), 0x00, b.c.mem.size());
+    b.d.oe_hv(12000);
+    b.byte(0x1234, 0xFF);
+    b.d.oe_hv(0);
+    TEST_ASSERT_EQUAL_UINT32(1, b.c.hv_erases);
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0]);
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x7FFF]);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(0, b.c.write_cycles, "the byte is not a page load");
+    ASSERT_CLEAN(b.c);
+}
+
+/* Memory_Datasheets/08/AT29C256.pdf p.10: AA/55/90, PAUSE 10 mS, 1F/DC (note 5), A1-A14 low. */
+void test_at29c256_software_product_id(void) {
+    ref_software_product_id(at29c256());
+}
+
+/* Memory_Datasheets/08/AT29C256.pdf p.4: A9 at VH, A1-A14 low. */
+void test_at29c256_hardware_product_id(void) {
+    ref_hardware_product_id(at29c256());
+}
+
+/* ------------------------------------------------------------ AT29LV256 */
+
+/* Memory_Datasheets/08/AT29LV256.pdf p.2, p.7 at VCC 3.3 V: AA/55/A0 before each 64-byte sector
+ * (the part has no other write), t_WC 20 ms. */
+void test_at29lv256_sector_write_at_3v3(void) {
+    Bench b(at29lv256());
+    TEST_ASSERT_EQUAL_UINT16(3300, b.d.p.vcc_mv);
+    TEST_ASSERT_TRUE_MESSAGE(b.c.sdp_enabled, "p.2: only programmed with the SDP feature");
+    ref_page_write(at29lv256());
+}
+
+/* Memory_Datasheets/08/AT29LV256.pdf p.2: a write without the code starts the timers for t_WC.
+ * No data is written. */
+void test_at29lv256_write_without_the_code_stores_nothing(void) {
+    Bench b(at29lv256());
+    b.bytes(0x0400, 0x20, 64);
+    b.wait(b.s.t_load_end_us + 1);
+    TEST_ASSERT_FALSE(b.c.idle(b.d.t));
+    b.wait(b.s.t_wc_us);
+    TEST_ASSERT_TRUE(b.c.idle(b.d.t));
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x0400]);
+    ASSERT_CLEAN(b.c);
+}
+
+/* Memory_Datasheets/08/AT29LV256.pdf p.2 and p.7 give no disable code: AA/55/80/AA/55/20 is not a
+ * command. The bytes are a load without the code (in two sectors): SDP stays
+ * on and nothing is written. */
+void test_at29lv256_has_no_sdp_disable(void) {
+    Bench b(at29lv256());
+    b.code6(0x20);
+    b.wait_cycle();
+    TEST_ASSERT_TRUE(b.c.sdp_enabled);
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x5555]);
+    ASSERT_ONLY_RULE(b.c, "page_leave", "Memory_Datasheets/08/AT29LV256.pdf p.2");
+}
+
+/* Memory_Datasheets/08/AT29LV256.pdf p.2: "Any byte that is not loaded ... will be erased to read
+ * FFh" (p.7 note 3 says indeterminate; the model takes FFh). */
+void test_at29lv256_bytes_not_loaded_read_ff(void) {
+    ref_bytes_not_loaded_read_ff(at29lv256());
+}
+
+/* Memory_Datasheets/08/AT29LV256.pdf p.3 and note 0550B p.1: the 6-byte chip erase. */
+void test_at29lv256_chip_erase(void) {
+    ref_chip_erase(at29lv256());
+}
+
+/* Memory_Datasheets/08/AT29LV256.pdf p.9: AA/55/90, PAUSE 20 mS, 1F/BC (note 5). */
+void test_at29lv256_software_product_id(void) {
+    ref_software_product_id(at29lv256());
+}
+
+/* Memory_Datasheets/08/AT29LV256.pdf p.4: A9 at VH; p.3 rates A9 at 13.5 V. */
+void test_at29lv256_hardware_product_id(void) {
+    ref_hardware_product_id(at29lv256());
+}
+
+/* ------------------------------------------------------------- AT29C020 */
+
+/* Memory_Datasheets/09/AT29C020.pdf p.2, p.7: 256 bytes of a sector (A8-A17). */
+void test_at29c020_sector_write(void) {
+    ref_page_write(at29c020());
+}
+
+/* Memory_Datasheets/09/AT29C020.pdf p.8, p.2-3. */
+void test_at29c020_sdp_enable_and_protected_write(void) {
+    ref_sdp_enable_and_protected_write(at29c020());
+}
+
+/* Memory_Datasheets/09/AT29C020.pdf p.8 note 4: 256 bytes after the disable code. */
+void test_at29c020_sdp_disable_with_a_sector(void) {
+    ref_sdp_disable(at29c020());
+}
+
+/* Memory_Datasheets/09/AT29C020.pdf p.3 and note 0550B p.1. */
+void test_at29c020_chip_erase(void) {
+    ref_chip_erase(at29c020());
+}
+
+/* Memory_Datasheets/09/AT29C020.pdf p.3: two 8K boot blocks; p.10: 00 to 00000H, FF to FFFFFH
+ * (3FFFFH on the pins), PAUSE 10 mS; p.4: FF at 00002 and FFFF2H. */
+void test_at29c020_boot_block_lockout(void) {
+    ref_boot_block_lockout(at29c020(), 0x3FFFF);
+}
+
+/* Memory_Datasheets/09/AT29C020.pdf p.10: 1F/DA, A1-A17 low; p.4: FE at 00002 and 3FFF2. */
+void test_at29c020_software_product_id(void) {
+    ref_software_product_id(at29c020());
+}
+
+/* Memory_Datasheets/09/AT29C020.pdf p.4. */
+void test_at29c020_hardware_product_id(void) {
+    ref_hardware_product_id(at29c020());
+}
+
+/* ------------------------------------------------------------ AT29C040A */
+
+/* Memory_Datasheets/09/AT29C040A.pdf p.2, p.9: 256 bytes of a sector (A8-A18). */
+void test_at29c040a_sector_write(void) {
+    ref_page_write(at29c040a());
+}
+
+/* Memory_Datasheets/09/AT29C040A.pdf p.2: bytes not loaded read FFH (p.9 note 3: indeterminate;
+ * the model takes FFH). */
+void test_at29c040a_bytes_not_loaded_read_ff(void) {
+    ref_bytes_not_loaded_read_ff(at29c040a());
+}
+
+/* Memory_Datasheets/09/AT29C040A.pdf p.10, p.3. */
+void test_at29c040a_sdp_enable_and_protected_write(void) {
+    ref_sdp_enable_and_protected_write(at29c040a());
+}
+
+/* Memory_Datasheets/09/AT29C040A.pdf p.10: LOAD DATA TO PAGE (256 BYTES) after the disable code. */
+void test_at29c040a_sdp_disable_with_a_sector(void) {
+    ref_sdp_disable(at29c040a());
+}
+
+/* Memory_Datasheets/09/AT29C040A.pdf p.3 and note 0550B p.1. */
+void test_at29c040a_chip_erase(void) {
+    ref_chip_erase(at29c040a());
+}
+
+/* Memory_Datasheets/09/AT29C040A.pdf p.4: two 16K boot blocks; p.12: the 7th byte FF to FFFFFH
+ * (7FFFFH on the pins), PAUSE 10 mS. */
+void test_at29c040a_boot_block_lockout_of_16k(void) {
+    ref_boot_block_lockout(at29c040a(), 0x7FFFF);
+}
+
+/* Memory_Datasheets/09/AT29C040A.pdf p.12: 1F/A4, A1-A18 low; p.4: FE at 00002 and 7FFF2. */
+void test_at29c040a_software_product_id(void) {
+    ref_software_product_id(at29c040a());
+}
+
+/* Memory_Datasheets/09/AT29C040A.pdf p.5. */
+void test_at29c040a_hardware_product_id(void) {
+    ref_hardware_product_id(at29c040a());
+}
+
+/* ------------------------------------------------------------- AT29C512 */
+
+/* Memory_Datasheets/09/AT29C512.pdf p.2, p.7: 128 bytes of a sector (A7-A15). */
+void test_at29c512_sector_write(void) {
+    ref_page_write(at29c512());
+}
+
+/* Memory_Datasheets/09/AT29C512.pdf p.8, p.3. */
+void test_at29c512_sdp_enable_and_protected_write(void) {
+    ref_sdp_enable_and_protected_write(at29c512());
+}
+
+/* Memory_Datasheets/09/AT29C512.pdf p.8: LOAD DATA TO PAGE (128 BYTES) after the disable code. */
+void test_at29c512_sdp_disable_with_a_sector(void) {
+    ref_sdp_disable(at29c512());
+}
+
+/* Memory_Datasheets/09/AT29C512.pdf p.3 and note 0550B p.1. */
+void test_at29c512_chip_erase(void) {
+    ref_chip_erase(at29c512());
+}
+
+/* Memory_Datasheets/09/AT29C512.pdf p.10: 1F/5D, A1-A15 low. No boot blocks. */
+void test_at29c512_software_product_id(void) {
+    ref_software_product_id(at29c512());
+}
+
+/* Memory_Datasheets/09/AT29C512.pdf p.4. */
+void test_at29c512_hardware_product_id(void) {
+    ref_hardware_product_id(at29c512());
+}
+
+/* ------------------------------------------- W29C010M and W29EE011 */
+
+/* Memory_Datasheets/10/W29C010M.pdf p.3, p.6: shipped with SDP on; AA/55/A0, then the bytes of a
+ * page; the load ends TBLCO (300 us, p.11) after the last byte. */
+void test_w29c010m_page_write(void) {
+    ref_page_write(w29c010m());
+}
+
+/* Memory_Datasheets/10/W29C010M.pdf p.3: a byte not loaded is erased to FFh. */
+void test_w29c010m_bytes_not_loaded_read_ff(void) {
+    ref_bytes_not_loaded_read_ff(w29c010m());
+}
+
+/* Memory_Datasheets/10/W29C010M.pdf p.3: with SDP on, a load without the code is not activated. */
+void test_w29c010m_sdp_enable_and_protected_write(void) {
+    ref_sdp_enable_and_protected_write(w29c010m());
+}
+
+/* Memory_Datasheets/10/W29C010M.pdf p.6: the 6-byte disable code, no data. */
+void test_w29c010m_sdp_disable(void) {
+    ref_sdp_disable(w29c010m());
+}
+
+/* Memory_Datasheets/10/W29C010M.pdf p.7: the 6-byte chip erase, Pause 50 mS. */
+void test_w29c010m_chip_erase(void) {
+    ref_chip_erase(w29c010m());
+}
+
+/* Memory_Datasheets/10/W29C010M.pdf p.8: the 6-byte entry (the only one), DA/C1, Pause 10 uS. */
+void test_w29c010m_six_byte_product_id_entry(void) {
+    ref_software_product_id(w29c010m());
+}
+
+/* Memory_Datasheets/10/W29C010M.pdf p.5: A9 at VHH 12 V. */
+void test_w29c010m_hardware_product_id(void) {
+    ref_hardware_product_id(w29c010m());
+}
+
+/* Memory_Datasheets/10/W29EE011.pdf p.3, p.6, p.11: as the W29C010M. */
+void test_w29ee011_page_write(void) {
+    ref_page_write(w29ee011());
+}
+
+/* Memory_Datasheets/10/W29EE011.pdf p.3. */
+void test_w29ee011_sdp_enable_and_protected_write(void) {
+    ref_sdp_enable_and_protected_write(w29ee011());
+}
+
+/* Memory_Datasheets/10/W29EE011.pdf p.6. */
+void test_w29ee011_sdp_disable(void) {
+    ref_sdp_disable(w29ee011());
+}
+
+/* Memory_Datasheets/10/W29EE011.pdf p.7. */
+void test_w29ee011_chip_erase(void) {
+    ref_chip_erase(w29ee011());
+}
+
+/* Memory_Datasheets/10/W29EE011.pdf p.4, p.8: "a six-byte command sequence", DA/C1. */
+void test_w29ee011_six_byte_product_id_entry(void) {
+    ref_software_product_id(w29ee011());
+}
+
+/* Memory_Datasheets/10/W29EE011.pdf p.5. */
+void test_w29ee011_hardware_product_id(void) {
+    ref_hardware_product_id(w29ee011());
+}
+
+/* -------------------------------------------------------------- W29C040 */
+
+/* Memory_Datasheets/10/W29C040.pdf p.3: 256 bytes of a page (A8-A18), shipped with SDP on. */
+void test_w29c040_page_write(void) {
+    ref_page_write(w29c040());
+}
+
+/* Memory_Datasheets/10/W29C040.pdf p.3. */
+void test_w29c040_sdp_enable_and_protected_write(void) {
+    ref_sdp_enable_and_protected_write(w29c040());
+}
+
+/* Memory_Datasheets/10/W29C040.pdf p.6. */
+void test_w29c040_sdp_disable(void) {
+    ref_sdp_disable(w29c040());
+}
+
+/* Memory_Datasheets/10/W29C040.pdf p.7. */
+void test_w29c040_chip_erase(void) {
+    ref_chip_erase(w29c040());
+}
+
+/* Memory_Datasheets/10/W29C040.pdf p.4: two 16K boot blocks; p.9: the 7th byte of the last 16K is
+ * FF to 3FFFFH. p.20: A4 changed it to 7FFFF. Both lock the upper block. */
+void test_w29c040_boot_block_lockout_of_16k(void) {
+    ref_boot_block_lockout(w29c040(), 0x3FFFF);
+    ref_boot_block_lockout(w29c040(), 0x7FFFF);
+}
+
+/* Memory_Datasheets/10/W29C040.pdf p.8: AA/55/90 or the 6-byte entry, DA/46; FE at 00002 and
+ * 7FFF2 (p.4). */
+void test_w29c040_software_product_id(void) {
+    ref_software_product_id(w29c040());
+    Bench b(w29c040());
+    b.code6(0x60);
+    b.wait(b.s.t_ida_us);
+    TEST_ASSERT_EQUAL_HEX8(0x46, b.read(0x00001));
+    b.id_exit();
+    ASSERT_CLEAN(b.c);
+}
+
+/* Memory_Datasheets/10/W29C040.pdf p.5: A9 at VHH, A1-A18 low. */
+void test_w29c040_hardware_product_id(void) {
+    ref_hardware_product_id(w29c040());
+}
+
+/* ------------------------------------------------------------- W29C512A */
+
+/* Memory_Datasheets/10/W29C512A.pdf p.3: 128 bytes of a page (A7-A15), TBLC 150 us (p.11). */
+void test_w29c512a_page_write(void) {
+    ref_page_write(w29c512a());
+}
+
+/* Memory_Datasheets/10/W29C512A.pdf p.3. */
+void test_w29c512a_sdp_enable_and_protected_write(void) {
+    ref_sdp_enable_and_protected_write(w29c512a());
+}
+
+/* Memory_Datasheets/10/W29C512A.pdf p.6. */
+void test_w29c512a_sdp_disable(void) {
+    ref_sdp_disable(w29c512a());
+}
+
+/* Memory_Datasheets/10/W29C512A.pdf p.7. */
+void test_w29c512a_chip_erase(void) {
+    ref_chip_erase(w29c512a());
+}
+
+/* Memory_Datasheets/10/W29C512A.pdf p.8: either entry, DA/C8. */
+void test_w29c512a_software_product_id(void) {
+    ref_software_product_id(w29c512a());
+}
+
+/* Memory_Datasheets/10/W29C512A.pdf p.5. */
+void test_w29c512a_hardware_product_id(void) {
+    ref_hardware_product_id(w29c512a());
+}
+
 /* ------------------------------------------------------- negative tests */
 
 /* t_wc_write: a byte during the program cycle (AT29C010A.pdf p.2). */
@@ -672,6 +1234,59 @@ void test_page_flash_rule_hv_abs(void) {
     ASSERT_ONLY_RULE(b.c, "hv_abs", "AT29C010A.pdf p.4");
 }
 
+/* hv_abs: /OE at 14 V (Memory_Datasheets/08/AT29C256.pdf p.3: OE 13.5 V). */
+void test_page_flash_rule_hv_abs_on_oe(void) {
+    Bench b(at29c256());
+    b.d.oe_hv(14000);
+    ASSERT_ONLY_RULE(b.c, "hv_abs", "Memory_Datasheets/08/AT29C256.pdf p.3");
+}
+
+/* vh_level: /OE at 11 V for the chip erase (Memory_Datasheets/08/AT29C256.pdf p.4). */
+void test_page_flash_rule_vh_level_on_oe(void) {
+    Bench b(at29c256());
+    b.d.oe_hv(11000);
+    b.byte(0x0000, 0xFF);
+    ASSERT_ONLY_RULE(b.c, "vh_level", "Memory_Datasheets/08/AT29C256.pdf p.4 Operating Modes");
+}
+
+/* vcc_range: a read at VCC 4.0 V (Memory_Datasheets/08/AT29C256.pdf p.4: 5 V +-10 %). */
+void test_page_flash_rule_vcc_range(void) {
+    Bench b(at29c256());
+    b.d.vcc(4000);
+    b.read(0x00000);
+    ASSERT_ONLY_RULE(b.c, "vcc_range", "Memory_Datasheets/08/AT29C256.pdf p.4");
+}
+
+/* vcc_range: the AT29LV256 at 5 V, as the shield supplies it
+ * (Memory_Datasheets/08/AT29LV256.pdf p.4: 3.3 V +-0.3 V). */
+void test_page_flash_rule_vcc_range_at_5v(void) {
+    Bench b(at29lv256());
+    b.d.vcc(5000);
+    b.read(0x00000);
+    ASSERT_ONLY_RULE(b.c, "vcc_range", "Memory_Datasheets/08/AT29LV256.pdf p.4");
+}
+
+/* io_level: a 1 at 5 V on D0..D7 of the AT29LV256 (p.3: I/O lines 0 to
+ * 3.6 V). */
+void test_page_flash_rule_io_level(void) {
+    Bench b(at29lv256());
+    b.c.bus_high_mv = 5000;
+    b.code3(0xA0);
+    ASSERT_ONLY_RULE(b.c, "io_level", "Memory_Datasheets/08/AT29LV256.pdf p.3");
+}
+
+/* id_entry_short: AA/55/90 on the W29EE011 (p.4, p.8: the 6-byte entry).
+ * The three bytes are then data of one load at 5555 and 2AAA, so page_leave
+ * (p.3) is also recorded. */
+void test_page_flash_rule_id_entry_short(void) {
+    Bench b(w29ee011());
+    b.code3(0x90);
+    TEST_ASSERT_FALSE(b.c.in_id_mode());
+    ASSERT_RULE(b.c, "id_entry_short", "Memory_Datasheets/10/W29EE011.pdf p.4, p.8");
+    ASSERT_RULE(b.c, "page_leave", "Memory_Datasheets/10/W29EE011.pdf p.3");
+    TEST_ASSERT_EQUAL_UINT32(2, (uint32_t)b.c.violations.size());
+}
+
 void run_page_flash_tests(void) {
     RUN_TEST(test_at29c010a_read);
     RUN_TEST(test_at29c010a_sector_write_we_controlled);
@@ -716,4 +1331,72 @@ void run_page_flash_tests(void) {
     RUN_TEST(test_page_flash_rule_vh_level);
     RUN_TEST(test_page_flash_rule_hw_id_address);
     RUN_TEST(test_page_flash_rule_hv_abs);
+    RUN_TEST(test_at29c010a_chip_erase);
+    RUN_TEST(test_at29c256_page_write);
+    RUN_TEST(test_at29c256_sdp_enable_and_protected_write);
+    RUN_TEST(test_at29c256_sdp_disable_with_a_page);
+    RUN_TEST(test_at29c256_chip_erase);
+    RUN_TEST(test_at29c256_chip_erase_with_oe_at_vh);
+    RUN_TEST(test_at29c256_software_product_id);
+    RUN_TEST(test_at29c256_hardware_product_id);
+    RUN_TEST(test_at29lv256_sector_write_at_3v3);
+    RUN_TEST(test_at29lv256_write_without_the_code_stores_nothing);
+    RUN_TEST(test_at29lv256_has_no_sdp_disable);
+    RUN_TEST(test_at29lv256_bytes_not_loaded_read_ff);
+    RUN_TEST(test_at29lv256_chip_erase);
+    RUN_TEST(test_at29lv256_software_product_id);
+    RUN_TEST(test_at29lv256_hardware_product_id);
+    RUN_TEST(test_at29c020_sector_write);
+    RUN_TEST(test_at29c020_sdp_enable_and_protected_write);
+    RUN_TEST(test_at29c020_sdp_disable_with_a_sector);
+    RUN_TEST(test_at29c020_chip_erase);
+    RUN_TEST(test_at29c020_boot_block_lockout);
+    RUN_TEST(test_at29c020_software_product_id);
+    RUN_TEST(test_at29c020_hardware_product_id);
+    RUN_TEST(test_at29c040a_sector_write);
+    RUN_TEST(test_at29c040a_bytes_not_loaded_read_ff);
+    RUN_TEST(test_at29c040a_sdp_enable_and_protected_write);
+    RUN_TEST(test_at29c040a_sdp_disable_with_a_sector);
+    RUN_TEST(test_at29c040a_chip_erase);
+    RUN_TEST(test_at29c040a_boot_block_lockout_of_16k);
+    RUN_TEST(test_at29c040a_software_product_id);
+    RUN_TEST(test_at29c040a_hardware_product_id);
+    RUN_TEST(test_at29c512_sector_write);
+    RUN_TEST(test_at29c512_sdp_enable_and_protected_write);
+    RUN_TEST(test_at29c512_sdp_disable_with_a_sector);
+    RUN_TEST(test_at29c512_chip_erase);
+    RUN_TEST(test_at29c512_software_product_id);
+    RUN_TEST(test_at29c512_hardware_product_id);
+    RUN_TEST(test_w29c010m_page_write);
+    RUN_TEST(test_w29c010m_bytes_not_loaded_read_ff);
+    RUN_TEST(test_w29c010m_sdp_enable_and_protected_write);
+    RUN_TEST(test_w29c010m_sdp_disable);
+    RUN_TEST(test_w29c010m_chip_erase);
+    RUN_TEST(test_w29c010m_six_byte_product_id_entry);
+    RUN_TEST(test_w29c010m_hardware_product_id);
+    RUN_TEST(test_w29ee011_page_write);
+    RUN_TEST(test_w29ee011_sdp_enable_and_protected_write);
+    RUN_TEST(test_w29ee011_sdp_disable);
+    RUN_TEST(test_w29ee011_chip_erase);
+    RUN_TEST(test_w29ee011_six_byte_product_id_entry);
+    RUN_TEST(test_w29ee011_hardware_product_id);
+    RUN_TEST(test_w29c040_page_write);
+    RUN_TEST(test_w29c040_sdp_enable_and_protected_write);
+    RUN_TEST(test_w29c040_sdp_disable);
+    RUN_TEST(test_w29c040_chip_erase);
+    RUN_TEST(test_w29c040_boot_block_lockout_of_16k);
+    RUN_TEST(test_w29c040_software_product_id);
+    RUN_TEST(test_w29c040_hardware_product_id);
+    RUN_TEST(test_w29c512a_page_write);
+    RUN_TEST(test_w29c512a_sdp_enable_and_protected_write);
+    RUN_TEST(test_w29c512a_sdp_disable);
+    RUN_TEST(test_w29c512a_chip_erase);
+    RUN_TEST(test_w29c512a_software_product_id);
+    RUN_TEST(test_w29c512a_hardware_product_id);
+    RUN_TEST(test_page_flash_rule_hv_abs_on_oe);
+    RUN_TEST(test_page_flash_rule_vh_level_on_oe);
+    RUN_TEST(test_page_flash_rule_vcc_range);
+    RUN_TEST(test_page_flash_rule_vcc_range_at_5v);
+    RUN_TEST(test_page_flash_rule_io_level);
+    RUN_TEST(test_page_flash_rule_id_entry_short);
 }
