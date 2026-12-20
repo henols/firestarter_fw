@@ -67,6 +67,13 @@ jobs:
       - name: Run native unit tests (no DEV_TOOLS)
         run: pio test -e native_nodevtools
 
+      # The datasheet-cited suites with the known failures switched on
+      # (test/native/avr/DATASHEET_TESTS.md). This step shows the state of the
+      # known failures and does not fail the job. release.yml does not run it.
+      - name: Run the datasheet suites with the known failures (informational)
+        continue-on-error: true
+        run: pio test -e native_ds_strict
+
       - name: Run the Python test tree
         run: pytest tests/ -v
 

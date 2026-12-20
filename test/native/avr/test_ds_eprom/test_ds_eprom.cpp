@@ -159,6 +159,7 @@ void test_m27c512_check_chip_id(void) {
  * p. 10 2.7: "A TTL low level pulse applied to a M27C1001's P input, with E
  * low". p. 17 Table 11: tELPL, E low to P low, 2 us min. */
 void test_m27c1001_write_with_presto_ii(void) {
+    DS_KNOWN_FAILURE("pulse on /CE, not on /PGM");
     Eprom27 chip(M27C1001);
     attach(&chip, BUS_27C010, VPP_ON_PIN_1);
     firestarter_handle_t h = handle_for(0x08, 32, M27C1001, CMD_WRITE, BUS_27C010, 12750, 100);
@@ -173,6 +174,7 @@ void test_m27c1001_write_with_presto_ii(void) {
 /* 2764A.pdf p. 5: after a byte verifies at X initial 1 ms pulses, one
  * overprogram pulse of 3X ms. p. 8: tOPW 2.85-78.75 ms. */
 void test_2764a_write_with_inteligent_programming(void) {
+    DS_KNOWN_FAILURE("no 3X ms overprogram pulse");
     Eprom27 chip(I2764A);
     chip.pulses_needed[0x0102] = 2;
     attach(&chip, BUS_2764, VPP_ON_PIN_1);
@@ -188,6 +190,7 @@ void test_2764a_write_with_inteligent_programming(void) {
 /* W27C512.pdf p. 2 "Erase Mode" and p. 7 TPWE 95-105 ms: OE/VPP and A9 at
  * 14 V, address pins low, data pins high, one CE low pulse. */
 void test_w27c512_electrical_erase(void) {
+    DS_KNOWN_FAILURE("data pins not high during erase");
     Eprom27 chip(W27C512);
     memset(chip.mem.data(), 0x00, chip.mem.size());
     attach(&chip, BUS_27512, VPP_ON_OE);

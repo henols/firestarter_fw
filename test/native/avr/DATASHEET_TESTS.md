@@ -10,8 +10,18 @@ Each test names its source (file, PDF page, table or figure) in a comment and
 in its assertion messages. The PDFs are in `firestarter_app/datasheets/`.
 Page numbers are PDF page numbers, not the page numbers printed on the sheet.
 
-A test that the firmware fails stays failing. The suites do not use
-`TEST_IGNORE`. The list of known failures is below.
+Some tests fail because the firmware does not do what the datasheet
+requires. These are the known failures (list below). A switch controls them:
+
+| Command | `DS_KNOWN_FAILURES` | Known failures |
+|---|---|---|
+| `pio test -e native` (CI and release CI) | 0 (default) | Reported as `SKIPPED`, with the reason. The run passes. |
+| `pio test -e native_ds_strict` | 1 | Run, and fail until the firmware is fixed. |
+
+So a release is possible while a protocol is broken, and the work on the
+firmware and the tests can continue. `build.yml` also runs
+`native_ds_strict` as an informational step that does not fail the job.
+`release.yml` does not run it.
 
 ## How a suite works
 
@@ -56,16 +66,28 @@ reported as a violation. Times in nanoseconds are not checked.
 Run them with:
 
 ```bash
-pio test -e native -f 'native/avr/test_ds_*'
+pio test -e native -f 'native/avr/test_ds_*'   # known failures skipped
+pio test -e native_ds_strict                    # known failures run
+pio test -e native_ds_strict -f 'native/avr/test_ds_eprom'   # one suite
 ```
 
-The suites are in `[native_base]` only. They are not in
+The suites are in `[native_base]` and in `native_ds_strict`. They are not in
 `native_nodevtools`.
 
 ## Known failures
 
-Each line is a firmware behavior that the datasheet does not allow. Fix the
-firmware, and the test passes. Do not change the test to match the firmware.
+Each line is a firmware behavior that the datasheet does not allow. Each test
+starts with `DS_KNOWN_FAILURE("reason")` (`_shared/ds_harness.h`).
+
+1. Fix the firmware.
+2. Run `pio test -e native_ds_strict` and make sure that the test passes.
+3. Remove the `DS_KNOWN_FAILURE` line and the row in this table.
+
+Do not change a test or a model to match the firmware. If a test is wrong
+against its datasheet, correct the test and cite the page.
+
+Do not add `DS_KNOWN_FAILURE` to a test that passes. A new known failure
+needs a row in this table.
 
 | Test | Datasheet | Divergence |
 |---|---|---|

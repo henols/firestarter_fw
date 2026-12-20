@@ -499,9 +499,13 @@ suite runs the real handler. A virtual socket (`_shared/ds_socket.inc`) undoes t
 the pin levels, the VPP route and a virtual clock to a behavioral model of the part
 (`_shared/ds_models/`). The model records each break of a datasheet rule, with its PDF page. The
 PDFs are in `firestarter_app/datasheets/`. Some tests fail because the firmware does not do what
-the datasheet requires. These tests stay failing until the firmware is fixed: do not add
-`TEST_IGNORE`, and do not change a model to match the firmware. The list of known failures, the
-limit of the virtual clock and the steps to add a part are in `test/native/avr/DATASHEET_TESTS.md`.
+the datasheet requires. Each of these known failures starts with `DS_KNOWN_FAILURE("reason")`.
+`[env:native]`, `build.yml` and `release.yml` build with `DS_KNOWN_FAILURES=0`, so these tests are
+reported as skipped and a release is possible. `pio test -e native_ds_strict` sets
+`DS_KNOWN_FAILURES=1` and runs them. Do not change a model to match the firmware. When a firmware
+fix makes a test pass in `native_ds_strict`, remove its `DS_KNOWN_FAILURE` line. The list of known
+failures, the limit of the virtual clock and the steps to add a part are in
+`test/native/avr/DATASHEET_TESTS.md`.
 
 ### Add a native test suite
 

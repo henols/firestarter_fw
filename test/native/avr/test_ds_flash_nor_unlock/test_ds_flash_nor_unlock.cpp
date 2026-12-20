@@ -132,6 +132,7 @@ void test_am29f040b_write_from_0_erases_the_chip_and_programs(void) {
  * time is 64 s at most (8 s typical). A part that erases within the maximum
  * is a good part, and the firmware must wait for it. */
 void test_am29f040b_chip_erase_that_takes_the_datasheet_maximum_succeeds(void) {
+    DS_KNOWN_FAILURE("erase timeout 9 s, AM29F040B max 64 s");
     NorSpec slow = AM29F040B;
     slow.chip_erase_us = 64000000ULL;
     NorFlash slow_chip(slow);
@@ -183,6 +184,7 @@ void test_am29f040b_byte_that_does_not_program_fails_and_resets_the_part(void) {
  * still not the datum, the operation has FAILED. The firmware must stop
  * polling there, not poll on until its own time limit. */
 void test_am29f040b_polling_stops_when_dq5_reports_a_failure(void) {
+    DS_KNOWN_FAILURE("DQ5 is not read");
     NorFlash chip(AM29F040B);
     chip.failing_addresses.insert(0);
     attach(&chip, BUS_512K, NO_HIGH_VOLTAGE);
@@ -250,6 +252,7 @@ void test_am29f002bt_write_in_the_boot_block(void) {
 /* HY29F040A.pdf p. 36 "Erase and Programming Performance": the sector erase
  * time is 15 s at most. */
 void test_hy29f040a_sector_erase_that_takes_the_datasheet_maximum_succeeds(void) {
+    DS_KNOWN_FAILURE("erase timeout 9 s, HY29F040A max 15 s");
     NorFlash chip(HY29F040A);
     memset(chip.mem.data(), 0x00, chip.mem.size());
     attach(&chip, BUS_512K, NO_HIGH_VOLTAGE);

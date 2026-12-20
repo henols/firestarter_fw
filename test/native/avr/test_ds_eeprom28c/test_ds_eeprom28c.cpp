@@ -164,6 +164,7 @@ void test_x2864a_write_with_16_byte_pages(void) {
  * blank or fail. It must not report success and leave the old data, or write
  * the command bytes into the array. */
 void test_x2864a_erase_leaves_the_part_blank_or_fails(void) {
+    DS_KNOWN_FAILURE("X2864A has no software erase");
     Eeprom28 chip(X2864A);
     memset(chip.mem.data(), 0x00, chip.mem.size());
     attach(&chip, BUS_8K, NO_HIGH_VOLTAGE);

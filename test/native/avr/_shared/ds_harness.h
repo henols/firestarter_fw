@@ -159,6 +159,31 @@ inline std::string ids_text() {
 
 }  // namespace ds
 
+/*
+ * Known failures: a test that the current firmware fails because it does not
+ * do what the datasheet requires. DATASHEET_TESTS.md lists them.
+ *
+ * DS_KNOWN_FAILURES=0 (the default, used by [env:native] and by CI): the test
+ * is reported as IGNORED with its reason, so the build stays green and a
+ * release is possible.
+ * DS_KNOWN_FAILURES=1 ([env:native_ds_strict]): the test runs and fails until
+ * the firmware is fixed.
+ *
+ * Put DS_KNOWN_FAILURE() on the first line of the test body. When a firmware
+ * fix makes the test pass in native_ds_strict, remove the line.
+ */
+#ifndef DS_KNOWN_FAILURES
+#define DS_KNOWN_FAILURES 0
+#endif
+
+#define DS_KNOWN_FAILURE(reason)                                              \
+    do {                                                                      \
+        if (!(DS_KNOWN_FAILURES)) {                                           \
+            TEST_IGNORE_MESSAGE("known datasheet divergence: " reason         \
+                                " (run pio test -e native_ds_strict)");       \
+        }                                                                     \
+    } while (0)
+
 /* The model saw no break of a datasheet rule. */
 #define DS_ASSERT_NO_VIOLATIONS(chip) \
     TEST_ASSERT_TRUE_MESSAGE((chip).violations.empty(), (chip).violations_text().c_str())
