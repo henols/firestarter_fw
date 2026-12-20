@@ -492,6 +492,17 @@ The `test_dispatch` suite compares the three operation pointers that `configure_
 the pointers that the expected `configure_<family>()` sets (`_shared/dispatch_expect.h`), and checks
 `handle->response_code`. It never checks register side effects, so no-op stubs are sufficient for it.
 
+### Datasheet-cited suites (`test_ds_*`)
+
+The `test_ds_*` suites test each programming protocol against the datasheet of a real part. A
+suite runs the real handler. A virtual socket (`_shared/ds_socket.inc`) undoes the pin map and gives
+the pin levels, the VPP route and a virtual clock to a behavioral model of the part
+(`_shared/ds_models/`). The model records each break of a datasheet rule, with its PDF page. The
+PDFs are in `firestarter_app/datasheets/`. Some tests fail because the firmware does not do what
+the datasheet requires. These tests stay failing until the firmware is fixed: do not add
+`TEST_IGNORE`, and do not change a model to match the firmware. The list of known failures, the
+limit of the virtual clock and the steps to add a part are in `test/native/avr/DATASHEET_TESTS.md`.
+
 ### Add a native test suite
 
 1. Put the `test_*.cpp` files in `test/native/avr/<dirname>/`.

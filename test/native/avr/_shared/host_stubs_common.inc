@@ -25,6 +25,11 @@
  *   - HOST_STUBS_CUSTOM_READ_DATA_BUFFER — suite provides its own stateful
  *                                      rurp_read_data_buffer that models chip
  *                                      read-back.
+ *   - HOST_STUBS_CUSTOM_REGISTER_IO  — suite provides rurp_write_to_register,
+ *                                      rurp_read_from_register and
+ *                                      rurp_get_regulator_off_ms (the virtual
+ *                                      socket of the test_ds_* suites,
+ *                                      _shared/ds_socket.inc).
  *
  * Scope: only compiled into [env:native] via PIO's automatic discovery of
  * files under test/. Production builds (env:uno, env:leonardo) never see
@@ -183,13 +188,13 @@ extern "C" void rurp_write_data_buffer(uint8_t data) {
     bus_cycle_push(BUS_CYCLE_WRITE, data);
 }
 #endif
-#else
+#elif !defined(HOST_STUBS_CUSTOM_REGISTER_IO)
 extern "C" void rurp_write_to_register(uint8_t reg, rurp_register_t data) {
     (void)reg; (void)data;
 }
 #endif
 
-#ifndef HOST_STUBS_REAL_REGISTER_UTILS
+#if !defined(HOST_STUBS_REAL_REGISTER_UTILS) && !defined(HOST_STUBS_CUSTOM_REGISTER_IO)
 extern "C" rurp_register_t rurp_read_from_register(uint8_t reg) {
     (void)reg;
     return 0;
