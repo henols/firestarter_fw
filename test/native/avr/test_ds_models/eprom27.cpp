@@ -365,6 +365,8 @@ void test_m27c512_presto_iib_fails_after_25_pulses(void) {
     b.c.pulses_needed[0x1001] = 1000;
     TEST_ASSERT_FALSE(presto_iib(b.d, 0x1000, DATA, 2, NO_FINAL_CHECK));
     TEST_ASSERT_EQUAL_UINT32(25, b.c.pulses[0x1001]);
+    /* The flow ends at FAIL: no final check is due. */
+    b.c.finish(b.d.t);
     ASSERT_CLEAN(b.c);
 }
 
@@ -479,6 +481,32 @@ void test_m27c512_margin_e_low_with_vpp(void) {
     ASSERT_RULE(b.c, "tVPHEL", "M27C512.pdf p.14");
 }
 
+/* M27C512.pdf p.15 Figure 8: E falls, then A10 goes to its SET level while
+ * E is low, tA10HEH (1 us) before E rises. MARGIN MODE decodes only A8, A9
+ * and A10, so the A10 change is no address hold break. */
+void test_m27c512_margin_a10_while_e_is_low(void) {
+    Bench b(m27c512());
+    b.d.address(0x0100); /* A8 high, A10 low */
+    b.d.wait(2);
+    b.d.a9(12000);
+    b.d.wait(2); /* tA9HVPH */
+    b.d.vpp(12750);
+    b.d.wait(2); /* tVPHEL */
+    b.d.ce(true);
+    b.d.wait(2);
+    b.d.address(0x0500); /* A10 high while E is low */
+    b.d.wait(1);         /* tA10HEH */
+    b.d.ce(false);
+    b.d.wait(1); /* tEXA10X */
+    b.d.address(0x0100);
+    b.d.wait(1); /* tEXVPX: 2 us after E rose */
+    b.d.vpp(0);
+    b.d.wait(2); /* tVPXA9X */
+    b.d.a9(0);
+    ASSERT_CLEAN(b.c);
+    TEST_ASSERT_TRUE_MESSAGE(b.c.margin, "M27C512.pdf p.15 Figure 8: MARGIN MODE is set");
+}
+
 void test_m27c512_margin_a10_late(void) {
     Bench b(m27c512());
     b.d.address(0x0100);
@@ -491,7 +519,7 @@ void test_m27c512_margin_a10_late(void) {
     b.d.wait(2);
     b.d.address(0x0500); /* A10 high in the same us as E rises */
     b.d.ce(false);
-    ASSERT_RULE(b.c, "tA10HEH", "M27C512.pdf p.14");
+    ASSERT_ONLY_RULE(b.c, "tA10HEH", "M27C512.pdf p.14");
 }
 
 void test_m27c512_margin_a10_changes_after_e(void) {
@@ -1119,8 +1147,9 @@ void test_2732a_identifier(void) {
 const GTimes W512 = {12000, 100, 2, 2, 2};
 
 /* W27C512.pdf p.11 Smart Programming Algorithm 2: per byte, pulse and verify,
- * X up to 25; then compare all bytes at VCC = 5 V. */
-void smart_2(PinDriver& d, uint32_t start, const uint8_t* data, size_t n) {
+ * X up to 25; then compare all bytes at VCC = 5 V. compare = false leaves
+ * the compare out. */
+void smart_2(PinDriver& d, uint32_t start, const uint8_t* data, size_t n, bool compare = true) {
     for (size_t i = 0; i < n; i++) {
         for (int x = 0; x < 25; x++) {
             g_pulse(d, start + (uint32_t)i, data[i], W512);
@@ -1129,7 +1158,7 @@ void smart_2(PinDriver& d, uint32_t start, const uint8_t* data, size_t n) {
             }
         }
     }
-    for (size_t i = 0; i < n; i++) {
+    for (size_t i = 0; compare && i < n; i++) {
         g_read(d, start + (uint32_t)i);
     }
 }
@@ -1170,6 +1199,16 @@ void test_w27c512_smart_programming_2(void) {
     assert_mem(b.c, 0x10, DATA, 8);
 }
 
+/* W27C512.pdf p.11: the verify of each byte after its own pulse is not the
+ * compare. A later pulse can disturb a byte, so the compare of all bytes
+ * comes after the last address. */
+void test_w27c512_smart_programming_without_the_compare(void) {
+    Bench b(w27c512());
+    smart_2(b.d, 0x10, DATA, 8, false);
+    b.c.finish(b.d.t);
+    ASSERT_ONLY_RULE(b.c, "final_check", "W27C512.pdf p.10-11");
+}
+
 void test_w27c512_vpp_with_ce_low(void) {
     Bench b(w27c512());
     b.d.address(0x10);
@@ -1180,16 +1219,19 @@ void test_w27c512_vpp_with_ce_low(void) {
     ASSERT_RULE(b.c, "tVS", "W27C512.pdf p.7");
 }
 
-/* W27C512.pdf p.2 Erase Mode and p.8: OE/VPP and A9 at VPE, A0 low, the
- * other address pins low, data pins high, one CE low pulse of 100 ms; then
- * the erase verify of every byte at VCC 3.75 V. */
+/* W27C512.pdf p.2 Erase Mode and p.12 Smart Erase: OE/VPP and A9 at VPE, A0
+ * low, the other address pins low, data pins high, one CE low pulse of
+ * 100 ms; then the erase verify from the first location at VCC 3.75 V,
+ * which stops at the first byte that fails; when all pass, the compare of
+ * all bytes to FF at VCC 5 V. */
 struct Erase {
     uint64_t width_us = 100000;
     uint8_t data = 0xFF;
     uint32_t address = 0;
     uint16_t verify_vcc = 3750; /* 0: no erase verify */
+    bool compare = true;        /* the compare to FF after a verify that passed */
 };
-const Erase NO_VERIFY = {100000, 0xFF, 0, 0};
+const Erase NO_VERIFY = {100000, 0xFF, 0, 0, false};
 
 /* Up to the fall of CE: the erase pulse has begun. */
 void w512_erase_open(PinDriver& d, const Erase& e = Erase()) {
@@ -1204,8 +1246,34 @@ void w512_erase_open(PinDriver& d, const Erase& e = Erase()) {
     d.ce(true);
 }
 
-void w512_erase(PinDriver& d, const Erase& e = Erase()) {
-    const uint16_t verify_vcc = e.verify_vcc;
+/* Reads every byte from the first location at this VCC. stop_on_fail: the
+ * read stops at the first byte that is not FF. Returns true when all are
+ * FF. */
+bool w512_read_all(PinDriver& d, uint16_t vcc, bool stop_on_fail) {
+    bool pass = true;
+    d.vcc(vcc);
+    d.release();
+    d.oe(true);
+    d.ce(true);
+    for (uint32_t a = 0; a < 0x10000; a++) {
+        d.address(a);
+        d.wait(1);
+        if (d.read() != 0xFF) {
+            pass = false;
+            if (stop_on_fail) {
+                break;
+            }
+        }
+    }
+    d.ce(false);
+    d.oe(false);
+    d.vcc(5000);
+    return pass;
+}
+
+/* One erase pulse, its erase verify and, when the verify passes, the
+ * compare. Returns true when the verify passed. */
+bool w512_erase(PinDriver& d, const Erase& e = Erase()) {
     w512_erase_open(d, e);
     d.wait(e.width_us);
     d.ce(false);
@@ -1213,20 +1281,14 @@ void w512_erase(PinDriver& d, const Erase& e = Erase()) {
     d.vpp(0);
     d.a9(0);
     d.wait(2); /* TVR */
-    if (verify_vcc) {
-        d.vcc(verify_vcc);
-        d.release();
-        d.oe(true);
-        d.ce(true);
-        for (uint32_t a = 0; a < 0x10000; a++) {
-            d.address(a);
-            d.wait(1);
-            d.read();
-        }
-        d.ce(false);
-        d.oe(false);
-        d.vcc(5000);
+    if (!e.verify_vcc) {
+        return false;
     }
+    const bool pass = w512_read_all(d, e.verify_vcc, true);
+    if (pass && e.compare) {
+        w512_read_all(d, 5000, false);
+    }
+    return pass;
 }
 
 void test_w27c512_erase(void) {
@@ -1247,7 +1309,9 @@ void test_w27c512_erase_with_data_not_high(void) {
     e.data = 0x86;
     w512_erase(b.d, e);
     b.c.finish(b.d.t);
-    ASSERT_ONLY_RULE(b.c, "erase_pins", "W27C512.pdf p.2");
+    /* The pulse erases nothing, so the verify fails at the first location
+     * and the algorithm is not complete (erase_verify). */
+    ASSERT_RULE(b.c, "erase_pins", "W27C512.pdf p.2");
     TEST_ASSERT_EQUAL_HEX8(0x00, b.c.mem[0]);
 }
 
@@ -1269,15 +1333,55 @@ void test_w27c512_short_erase_pulse(void) {
     ASSERT_ONLY_RULE(b.c, "tPWE", "W27C512.pdf p.7");
 }
 
+/* W27C512.pdf p.12: a part that needs two pulses. The first verify fails at
+ * the first location, so a second pulse follows; then the verify passes and
+ * the compare follows. */
+void test_w27c512_smart_erase_with_two_pulses(void) {
+    Bench b(w27c512());
+    memset(b.c.mem.data(), 0x00, b.c.mem.size());
+    b.c.erase_pulses_needed = 2;
+    TEST_ASSERT_FALSE(w512_erase(b.d));
+    TEST_ASSERT_TRUE(w512_erase(b.d));
+    b.c.finish(b.d.t);
+    ASSERT_CLEAN(b.c);
+    TEST_ASSERT_EQUAL_UINT32(2, b.c.erases);
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0]);
+}
+
+/* W27C512.pdf p.12: X = 20 is the last pulse. Each pulse follows a verify
+ * that failed, so only the pulse count breaks. */
 void test_w27c512_21_erase_pulses(void) {
     Bench b(w27c512());
+    memset(b.c.mem.data(), 0x00, b.c.mem.size());
+    b.c.erase_pulses_needed = 21;
     for (int i = 0; i < 20; i++) {
-        w512_erase(b.d, NO_VERIFY);
+        w512_erase(b.d);
     }
     TEST_ASSERT_FALSE(b.c.has("max_erase"));
-    w512_erase(b.d);
+    TEST_ASSERT_TRUE(w512_erase(b.d));
     b.c.finish(b.d.t);
     ASSERT_ONLY_RULE(b.c, "max_erase", "W27C512.pdf p.2");
+}
+
+/* W27C512.pdf p.12: a second erase pulse with no failed verify since the
+ * first one. */
+void test_w27c512_erase_pulse_without_a_failed_verify(void) {
+    Bench b(w27c512());
+    w512_erase(b.d, NO_VERIFY);
+    w512_erase(b.d);
+    b.c.finish(b.d.t);
+    ASSERT_ONLY_RULE(b.c, "erase_verify_between", "W27C512.pdf p.2");
+}
+
+/* W27C512.pdf p.12: the verify passes, and no compare to FF at VCC 5 V
+ * follows. */
+void test_w27c512_erase_without_the_compare(void) {
+    Bench b(w27c512());
+    Erase e;
+    e.compare = false;
+    w512_erase(b.d, e);
+    b.c.finish(b.d.t);
+    ASSERT_ONLY_RULE(b.c, "erase_compare", "W27C512.pdf p.2");
 }
 
 void test_w27c512_no_erase_verify(void) {
@@ -1465,6 +1569,7 @@ void run_eprom27_tests(void) {
     RUN_TEST(test_m27c512_margin_mode_not_reset);
     RUN_TEST(test_m27c512_margin_vpp_with_a9);
     RUN_TEST(test_m27c512_margin_e_low_with_vpp);
+    RUN_TEST(test_m27c512_margin_a10_while_e_is_low);
     RUN_TEST(test_m27c512_margin_a10_late);
     RUN_TEST(test_m27c512_margin_a10_changes_after_e);
     RUN_TEST(test_m27c512_margin_vpp_off_with_e);
@@ -1531,12 +1636,16 @@ void run_eprom27_tests(void) {
 
     RUN_TEST(test_w27c512_smart_programming_1);
     RUN_TEST(test_w27c512_smart_programming_2);
+    RUN_TEST(test_w27c512_smart_programming_without_the_compare);
     RUN_TEST(test_w27c512_vpp_with_ce_low);
     RUN_TEST(test_w27c512_erase);
     RUN_TEST(test_w27c512_erase_with_data_not_high);
     RUN_TEST(test_w27c512_erase_with_an_address_line_high);
     RUN_TEST(test_w27c512_short_erase_pulse);
+    RUN_TEST(test_w27c512_smart_erase_with_two_pulses);
     RUN_TEST(test_w27c512_21_erase_pulses);
+    RUN_TEST(test_w27c512_erase_pulse_without_a_failed_verify);
+    RUN_TEST(test_w27c512_erase_without_the_compare);
     RUN_TEST(test_w27c512_no_erase_verify);
     RUN_TEST(test_w27c512_erase_verify_at_5v_is_a_hardware_limit);
     RUN_TEST(test_w27c512_address_change_right_after_erase);

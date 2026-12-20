@@ -103,7 +103,8 @@
  *                              p.2, p.3, p.4, p.7 tPWE erase_pins tAHC tVPH vcc_prog(VCE)
  *                                                            w27c512_erase           w27c512_electrical_erase
  *                                                                                    w27c512_erase_breaks_only_tracked_rules
- *   Smart Erase, erase verify  p.12, p.4         max_erase erase_verify erase_vcc
+ *   Smart Erase, erase verify  p.12, p.4         max_erase erase_verify_between erase_verify
+ *                                                erase_compare erase_vcc
  *                                                            w27c512_erase           w27c512_electrical_erase
  *                                                                                    w27c512_erase_at_the_datasheet_vcc
  *   Erase inhibit (CE H, VPE)  p.3               (no pulse)  w27c512_erase_inhibit   -
@@ -401,6 +402,7 @@ inline const EpromSpec& w27c512() {
         e.max_erase_pulses = 20;         /* p.12: Smart Erase, up to 20 pulses */
         e.t_ahc_us = 2;                  /* p.7: TAHC */
         e.erase_verify_vcc_mv = 3750;    /* p.2 and p.4: erase verify at VCC 3.75 V */
+        e.erase_compare_vcc_mv = 5000;   /* p.12: Vcc = 5V, compare all bytes to FFs */
         e.cite_erase = "W27C512.pdf p.2 Erase Mode, p.12 Smart Erase";
         e.cite_erase_dc = "W27C512.pdf p.4 DC Erase Characteristics";
         return e;

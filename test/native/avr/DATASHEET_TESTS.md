@@ -68,7 +68,8 @@ needs an issue and a row in this table.
 | [#252](https://github.com/henols/firestarter/issues/252) | `test_m27c1001_write_with_presto_ii`, `test_2764a_write_with_inteligent_programming` | M27C1001.pdf p.9, p.10, p.17 Table 11; 2764A.pdf p.5, p.8, p.9 | The pulse must be on /PGM with /CE already low (2 us). The firmware holds /PGM low and pulses /CE, so no byte programs. The verify needs VPP at the program level; the firmware switches VPP off. The 2764A also needs a 3X ms overprogram pulse. |
 | [#253](https://github.com/henols/firestarter/issues/253) | `test_m27c512_check_chip_id`, `test_m27c1001_check_chip_id` | M27C512.pdf p.8 2.9; M27C1001.pdf p.10 2.9 | A9 must be at VID 11.5-12.5 V. No row has `chip_id_mv`, so A9 gets the write VPP of 13 V. |
 | [#254](https://github.com/henols/firestarter/issues/254) | `test_m27c1001_check_chip_id` | M27C1001.pdf p.10 2.9 | The identifier needs VPP = VCC. On Rev 2.x pin 1 is the VPP rail or 0 V, and A9 needs the rail at VID. |
-| [#255](https://github.com/henols/firestarter/issues/255) | `test_w27c512_electrical_erase` | W27C512.pdf p.2, p.12 | The data pins must be high during the erase pulse, and an erase verify reads every byte. The firmware leaves the control-latch byte on the bus and does not verify. |
+| [#255](https://github.com/henols/firestarter/issues/255) | `test_w27c512_electrical_erase` | W27C512.pdf p.2, p.12 | The data pins must be high during the erase pulse, and an erase verify reads every byte. The firmware leaves the control-latch byte on the bus and does not verify. Smart Erase also gives a pulse only after a failed verify, and ends with a compare of all bytes to FF at 5 V. |
+| [#268](https://github.com/henols/firestarter/issues/268) | `test_w27c512_electrical_erase`, `test_w27c512_erase_at_the_datasheet_vcc` | W27C512.pdf p.3, p.4 | The erase needs VPE 14 V on OE/VPP and A9. No row has `erase_mv`, so the host shows the VPP 12 V for the erase, and at 12 V CE low selects no mode. |
 | [#256](https://github.com/henols/firestarter/issues/256) | `test_2716_write_with_one_50_ms_active_high_pulse` | 2716.pdf p.2, p.6 | The program pulse is CE high for 45-55 ms. CE low is "program inhibit". The firmware pulses CE low for 500 us, so the part programs in the short CE-high gaps. |
 | [#257](https://github.com/henols/firestarter/issues/257) | `test_2732a_write_with_one_50_ms_pulse` | 2732A.pdf p.2, p.4, p.6 | VPP 21 V and one 20-55 ms pulse. The row gives VPP 25 V (abs max 22 V) and 500 us. |
 | [#249](https://github.com/henols/firestarter/issues/249) | `test_m27c512_write_at_the_datasheet_vcc`, `test_m27c1001_write_at_the_datasheet_vcc`, `test_2764a_write_at_the_datasheet_vcc`, `test_w27c512_erase_at_the_datasheet_vcc` | see the issue | HARDWARE: program and verify at VCC 6.25 V or 6.0 V, final check at 6 V and 4.2 V, erase verify at 3.75 V. The shield supplies 5 V. |
@@ -195,6 +196,10 @@ so they are not there. The suites are not in `native_nodevtools`.
   p.7 and p.8). RP# low puts the part in deep power-down. `DIP32_28F020` does
   not hold bus line 20 high, so the part does not respond.
   `test_ds_flash_intel` adds the static-high line itself.
+- **W27C512 erase voltage** ([#268](https://github.com/henols/firestarter/issues/268), host
+  database): VPE is 14 V (W27C512.pdf p.4). The row has no `erase_mv`, so the erase gets 12 V.
+  `test_ds_eprom` uses the database rail. A second guard runs the erase at 14 V, so that the
+  erase waveform (#255) stays covered.
 - **X2864A t_BLC** (bench): the maximum is 20 us (X2864A.pdf p.6). A bench
   run measured about 95 us per SDP byte on another part. The virtual clock
   cannot check this.

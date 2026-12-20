@@ -55,7 +55,9 @@
  *     tA9HVPH, tVPHEL, tA10HEH, tA10LEH, tEXA10X, tEXVPX, tVPXA9X
  *                      (M27C512 Table 12) margin set/reset timing
  *     final_check      a programmed byte with no read at the final check
- *                      conditions after its last pulse
+ *                      conditions after the last program pulse of the
+ *                      operation ("compare all bytes" comes after the last
+ *                      address: a later pulse can disturb a byte)
  *     final_vcc        the final check needs VCC levels the shield cannot
  *                      give (HARDWARE)
  *   Read and verify
@@ -79,7 +81,12 @@
  *     erase_pins       address pins not low or data pins not driven high
  *     tAHC             address changed less than TAHC after the erase pulse
  *     max_erase        more erase pulses than the algorithm allows
+ *     erase_verify_between
+ *                      an erase pulse with no failed erase verify read since
+ *                      the previous erase pulse
  *     erase_verify     a byte not read (erase verify) after the last erase
+ *     erase_compare    after a whole erase verify pass, a byte not compared
+ *                      to FF at VCC 5 V
  *     erase_vcc        the erase verify needs VCC 3.75 V (HARDWARE)
  *
  * What a part does with a pulse that breaks tPW, tCES or the pulse
@@ -191,6 +198,7 @@ struct EpromSpec {
     uint8_t max_erase_pulses;
     uint64_t t_ahc_us;
     uint16_t erase_verify_vcc_mv;
+    uint16_t erase_compare_vcc_mv; /* the compare to FF after the erase verify; 0: none */
     const char* cite_erase;
     const char* cite_erase_dc; /* the DC erase table (VPE, VCE) */
 };
@@ -202,6 +210,7 @@ public:
     std::vector<uint8_t> mem;
     std::map<uint32_t, uint32_t> pulses_needed; /* fault: valid pulses this byte needs (default 1) */
     std::map<uint32_t, uint32_t> pulses;        /* initial program pulses per byte */
+    uint32_t erase_pulses_needed = 1;           /* fault: valid erase pulses the part needs */
     uint32_t erases = 0;                        /* valid erase pulses */
     uint32_t erase_pulses = 0;                  /* every erase pulse */
     uint32_t margin_sets = 0;
@@ -375,9 +384,17 @@ public:
             }
         }
         if (erases_pending_verify) {
+            /* p.12 Smart Erase: the compare to FF comes after a verify pass
+             * that read every byte. */
+            if (erase_read.size() == s.size && near(p.vcc_mv, s.erase_compare_vcc_mv)) {
+                erase_compared.insert(address);
+            }
             erase_read.insert(address);
             if (near(p.vcc_mv, s.erase_verify_vcc_mv)) {
                 erase_verified.insert(address);
+            }
+            if (mem[address] != 0xFF) {
+                erase_verify_failed = true;
             }
         }
         return mem[address];
@@ -403,18 +420,22 @@ public:
                 }
             }
         }
-        if (s.final_vcc1_mv) {
+        /* A byte that got the last pulse of the algorithm with no good verify
+         * ends the flow at FAIL: no final check follows. */
+        if (s.final_vcc1_mv && !algorithm_failed()) {
             for (const auto& kv : pulses) {
                 if (kv.second == 0) {
                     continue;
                 }
                 if (final_read.count(kv.first) == 0) {
-                    rule(t, FIRMWARE, "final_check", "%s: byte 0x%05X was not read at the final check after its last "
-                         "pulse [%s]", s.part, (unsigned)kv.first, s.cite_flow);
+                    rule(t, FIRMWARE, "final_check", "%s: byte 0x%05X was not read at the final check after the last "
+                         "program pulse [%s]", s.part, (unsigned)kv.first, s.cite_flow);
                 }
                 /* The HARDWARE rule stands alone: a missing final check must
-                 * not hide it. */
-                if (final_v1.count(kv.first) == 0 || (s.final_vcc2_mv && final_v2.count(kv.first) == 0)) {
+                 * not hide it. It applies only to a level outside the read
+                 * VCC (W27C512: the compare at 5 V is a normal read). */
+                if (final_levels_outside_read() &&
+                    (final_v1.count(kv.first) == 0 || (s.final_vcc2_mv && final_v2.count(kv.first) == 0))) {
                     rule(t, HARDWARE, "final_vcc", "%s: byte 0x%05X was not read at VCC %u mV%s after its last pulse; "
                          "the final check needs these levels [%s]", s.part, (unsigned)kv.first, s.final_vcc1_mv,
                          s.final_vcc2_mv ? " and at the second VCC level" : "", s.cite_flow);
@@ -426,6 +447,12 @@ public:
                 rule(t, FIRMWARE, "erase_verify", "%s: %u of %u bytes read after the last erase pulse; the erase "
                      "verify reads every byte [%s]", s.part, (unsigned)erase_read.size(), (unsigned)s.size,
                      s.cite_erase);
+            } else if (s.erase_compare_vcc_mv && erase_compared.size() < s.size) {
+                /* Only after a whole verify pass: a missing verify is not
+                 * also a missing compare. */
+                rule(t, FIRMWARE, "erase_compare", "%s: %u of %u bytes compared to FF at VCC %u mV after the erase "
+                     "verify; Smart Erase compares all bytes [%s]", s.part, (unsigned)erase_compared.size(),
+                     (unsigned)s.size, s.erase_compare_vcc_mv, s.cite_erase);
             }
             /* The HARDWARE rule stands alone: a missing erase verify must not
              * hide it. */
@@ -475,11 +502,32 @@ private:
     bool erases_pending_verify = false;
     std::set<uint32_t> erase_read;
     std::set<uint32_t> erase_verified;
+    std::set<uint32_t> erase_compared;
+    bool erase_verify_failed = false; /* a read after the last erase pulse was not FF */
 
     static unsigned long long ull(uint64_t v) { return (unsigned long long)v; }
     /* A VCC level of a flowchart, read with the programming VCC tolerance of
      * the same datasheets (+- 0.25 V). */
     static bool near(uint16_t mv, uint16_t want) { return want != 0 && mv + 250 >= want && mv <= want + 250; }
+
+    /* A byte reached max_pulses and never verified: the flow chart ends at
+     * FAIL. */
+    bool algorithm_failed() const {
+        if (s.max_pulses == 0) {
+            return false;
+        }
+        for (const auto& kv : pulses) {
+            if (kv.second >= s.max_pulses && verified_after.count(kv.first) == 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /* The final check needs a VCC level that is not a read VCC. */
+    bool final_levels_outside_read() const {
+        return !s.vcc_read.contains(s.final_vcc1_mv) || (s.final_vcc2_mv && !s.vcc_read.contains(s.final_vcc2_mv));
+    }
 
     bool pending_verify(uint32_t address) const {
         auto it = pulses.find(address);
@@ -505,7 +553,10 @@ private:
                      ull(t - last_end), ull(s.t_exa10x_us), s.cite_margin);
             }
         }
-        if (type != NONE) {
+        /* MARGIN MODE decodes only A8, A9 and A10. A10 changes while E is low,
+         * tA10HEH / tA10LEH before E rises (M27C512.pdf p.15 Figure 8), so no
+         * address hold applies to it. */
+        if (type == PROGRAM || type == ERASE) {
             rule(t, FIRMWARE, type == ERASE ? "tAHC" : "tAH", "%s: the address changed during the %s pulse [%s]",
                  s.part, type == ERASE ? "erase" : "program", type == ERASE ? s.cite_erase : s.cite_ac);
         } else if (after_erase && t < last_end + s.t_ahc_us) {
@@ -645,6 +696,11 @@ private:
             }
         }
         if (ty == ERASE) {
+            if (erase_pulses > 0 && !erase_verify_failed) {
+                rule(t, FIRMWARE, "erase_verify_between", "%s: erase pulse %u with no failed erase verify since pulse "
+                     "%u; Smart Erase gives the next pulse only when a byte fails the verify [%s]", s.part,
+                     (unsigned)(erase_pulses + 1), (unsigned)erase_pulses, s.cite_erase);
+            }
             if (pulse_address != 0 || !p.data_driven || p.data != 0xFF) {
                 rule(t, FIRMWARE, "erase_pins", "%s: erase pulse with the address 0x%05X and the data %02Xh%s; the "
                      "address pins must be low and the data pins high [%s]", s.part, (unsigned)pulse_address, p.data,
@@ -711,8 +767,9 @@ private:
             erases_pending_verify = true;
             erase_read.clear();
             erase_verified.clear();
-            if (valid) {
-                erases++;
+            erase_compared.clear();
+            erase_verify_failed = false;
+            if (valid && ++erases >= erase_pulses_needed) {
                 uv_erase();
             }
             return;
@@ -772,9 +829,10 @@ private:
             }
         }
         read_since_pulse.erase(a);
-        final_read.erase(a);
-        final_v1.erase(a);
-        final_v2.erase(a);
+        /* The final check comes after the last pulse of the operation. */
+        final_read.clear();
+        final_v1.clear();
+        final_v2.clear();
         pulses[a]++;
         target[a] = data;
         if (width < s.tpw_min_us || width > s.tpw_max_us) {

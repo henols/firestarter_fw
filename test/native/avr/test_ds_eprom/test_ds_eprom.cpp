@@ -53,8 +53,10 @@ struct Fixture {
 static const Fixture M27C512 = {m27c512(), PROTO_EPROM_28PIN, 28, BUS_27512, VPP_ON_OE, 13000, 100, 0x1000};
 static const Fixture M27C1001 = {m27c1001(), PROTO_EPROM_32PIN, 32, BUS_27C010, VPP_ON_PIN_1, 13000, 100, 0x1FF00};
 static const Fixture I2764A = {i2764a(), PROTO_EPROM_28PIN, 28, BUS_2764, VPP_ON_PIN_1, 12000, 1000, 0x0100};
-/* The W27C512 rail is its erase voltage (W27C512.pdf p.4: VPE 14 V). */
-static const Fixture W27C512 = {w27c512(), PROTO_EPROM_28PIN, 28, BUS_27512, VPP_ON_OE, 14000, 100, 0};
+/* The W27C512 rail is the database VPP for every command: no row has
+ * erase_mv (firestarter_app database.py operation-voltages), so the host shows
+ * 12 V for the erase too. W27C512.pdf p.4 gives VPE 14 V. */
+static const Fixture W27C512 = {w27c512(), PROTO_EPROM_28PIN, 28, BUS_27512, VPP_ON_OE, 12000, 100, 0};
 
 /* The issues of the known failures, the rule keys that each tracks, and the
  * reasons that more than one test gives. */
@@ -70,6 +72,8 @@ static const Fixture W27C512 = {w27c512(), PROTO_EPROM_28PIN, 28, BUS_27512, VPP
 #define K_IDVPP "id_vpp"
 #define I_ERASE "#255" /* W27C512 erase pins and erase verify */
 #define K_ERASE "erase_pins erase_verify"
+#define I_ERASE_MV "#268" /* W27C512 erase at the database VPP 12 V, VPE is 14 V */
+#define K_ERASE_MV "mode"
 #define I_VCC "#249" /* the shield supplies VCC 5 V only */
 #define R_M27C512 "no SET/RESET MARGIN MODE; tDH and tVR not guaranteed"
 #define R_PGM "pulse on /CE with /PGM low; verify with VPP off; tDH not guaranteed"
@@ -103,10 +107,14 @@ static uint8_t chip_id(Eprom27& chip, const Fixture& fx, uint16_t id) {
     return run(&h, 0, nullptr, 0);
 }
 
-/* The erase of a part that holds 00h in every byte. */
-static uint8_t erase(Eprom27& chip, const Fixture& fx) {
+/* The erase of a part that holds 00h in every byte. rail_mv: another rail
+ * than the fixture's (0: the fixture's). */
+static uint8_t erase(Eprom27& chip, const Fixture& fx, uint16_t rail_mv = 0) {
     memset(chip.mem.data(), 0x00, chip.mem.size());
     firestarter_handle_t h = command(chip, fx, CMD_ERASE);
+    if (rail_mv) {
+        h.vpp_mv = rail_mv;
+    }
     return run(&h, 0, nullptr, 0);
 }
 
@@ -294,7 +302,7 @@ void test_2764a_write_at_the_datasheet_vcc(void) {
  * OE/VPP and A9 at 14 V, address pins low, data pins high, one CE low pulse,
  * then the erase verify of every byte. */
 void test_w27c512_electrical_erase(void) {
-    DS_KNOWN_FAILURE(I_ERASE, "data pins not high during the erase pulse; no erase verify");
+    DS_KNOWN_FAILURE(I_ERASE " " I_ERASE_MV, "erase at 12 V; data pins not high during the erase pulse; no erase verify");
     Eprom27 chip(w27c512());
     uint8_t rc = erase(chip, W27C512);
     DS_ASSERT_NO_VIOLATIONS(chip);
@@ -304,13 +312,25 @@ void test_w27c512_electrical_erase(void) {
     TEST_ASSERT_EQUAL_HEX8(0xFF, chip.mem[0xFFFF]);
 }
 
-/* Guard (every CI): the same erase. Only the tracked rules break, the
- * firmware gives one erase pulse, and the regulator and every route are off
- * at the end. The pulse breaks erase_pins, so the model erases nothing
- * (eprom27.h): the strict test checks the blank part. */
+/* Guard (every CI): the same erase at the database rail. Only the tracked
+ * rule breaks (at 12 V, CE low selects no mode, p.3), and the regulator and
+ * every route are off at the end. */
 void test_w27c512_erase_breaks_only_tracked_rules(void) {
     Eprom27 chip(w27c512());
     uint8_t rc = erase(chip, W27C512);
+    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_ERASE_MV, K_ERASE_MV);
+    DS_ASSERT_OK(rc);
+    TEST_ASSERT_FALSE_MESSAGE(hv_on_at_end(), "the erase switches the regulator and every route off");
+}
+
+/* Guard (every CI): the erase at VPE 14 V, the rail that #268 asks for, so
+ * that the erase waveform stays covered. Only the rules of #255 break, the
+ * firmware gives one erase pulse, and the regulator and every route are off
+ * at the end. The pulse breaks erase_pins, so the model erases nothing
+ * (eprom27.h): the strict test checks the blank part. */
+void test_w27c512_erase_at_vpe_breaks_only_tracked_rules(void) {
+    Eprom27 chip(w27c512());
+    uint8_t rc = erase(chip, W27C512, 14000);
     DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_ERASE, K_ERASE);
     DS_ASSERT_OK(rc);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(1, chip.erase_pulses, "W27C512.pdf p.2: one erase pulse");
@@ -319,9 +339,10 @@ void test_w27c512_erase_breaks_only_tracked_rules(void) {
 
 /* W27C512.pdf p.4: the erase verify at VCC 3.75 V. HARDWARE. */
 void test_w27c512_erase_at_the_datasheet_vcc(void) {
-    DS_KNOWN_FAILURE(I_VCC, R_VCC);
+    DS_KNOWN_FAILURE(I_VCC " " I_ERASE_MV, R_VCC "; erase at 12 V");
     Eprom27 chip(w27c512());
     erase(chip, W27C512);
+    TEST_ASSERT_TRUE_MESSAGE(chip.erase_pulses > 0, "W27C512.pdf p.12: the erase pulse comes before its verify");
     DS_ASSERT_NO_HARDWARE_LIMITS(chip);
 }
 
@@ -347,6 +368,7 @@ int main(int argc, char** argv) {
     RUN_TEST(test_2764a_write_at_the_datasheet_vcc);
     RUN_TEST(test_w27c512_electrical_erase);
     RUN_TEST(test_w27c512_erase_breaks_only_tracked_rules);
+    RUN_TEST(test_w27c512_erase_at_vpe_breaks_only_tracked_rules);
     RUN_TEST(test_w27c512_erase_at_the_datasheet_vcc);
     return UNITY_END();
 }
