@@ -83,7 +83,57 @@
  *   Boot block, OE# at VHH     p.10             vh_level            wsm_boot_block_with_oe_at_vhh           test_cat28f001p_b_write_in_the_boot_block
  *   Identifier command (90H)   p.7-8            -                   wsm_identifier_command                  test_cat28f001p_t_check_chip_id
  *
- * Each key has a negative self-test (intel28f.cpp, wsm_rule_* and qp_rule_*).
+ * Am28F010A and Am28F020A (Memory_Datasheets/34, Auto28F in auto28f.h; the
+ * pages are in amd28fa()). Self-tests in auto28f.cpp, test_auto_*.
+ *   Function                   Pages            Keys                Self-tests                              Firmware tests
+ *   Read only, VPP low         p.11             -                   auto_amd_read_only_with_vpp_low         -
+ *   Embedded program (10H/50H) p.13-16          -                   auto_amd_embedded_program               test_am28f010a_write
+ *   Embedded erase (30H 30H)   p.12, p.14       -                   auto_amd_embedded_erase                 test_am28f010a_erase
+ *   Reset after 10H, abort     p.17             -                   auto_amd_reset_after_program_setup      -
+ *                                                                   auto_amd_reset_aborts_the_erase
+ *   Auto select (80H, 90H)     p.11, p.18       -                   auto_amd_auto_select_command            test_am28f010a_check_chip_id
+ *   Identifier, A9 at VID      p.9-10           vh_level id_vpp     auto_amd_identifier_with_a9_at_vid      -
+ *                                               hw_id_address
+ *   DQ5 time limit             p.17, p.31       -                   auto_amd_dq5_reports_a_failure          -
+ *   Codes not in Table 3       p.11             -                   auto_amd_codes_not_in_the_table         test_am28f010a_write
+ *   Absolute maximum           p.19             hv_abs              -                                       -
+ *   Am28F020A                  (its own file)   -                   auto_am28f020a_algorithms               test_am28f020a_*
+ *
+ * MX28F1000P, MX28F2000P, MX28F2000T (Memory_Datasheets/37, Auto28F; the
+ * pages are in mx28f()).
+ *   Function                   Pages            Keys                Self-tests                              Firmware tests
+ *   Auto program (40H)         p.9-10, p.16-17  -                   auto_mx_auto_program                    test_mx28f1000p_write
+ *   Auto chip erase (30H 30H)  p.8, p.19        -                   auto_mx_auto_chip_erase                 -
+ *   Auto block erase (20H D0H) p.2, p.9, p.14,  t_bal               auto_mx_auto_block_erase                test_mx28f1000p_erase
+ *                              p.20-21                              auto_mx_block_load_window_ends
+ *                                                                   auto_mx28f2000p_blocks
+ *                                                                   auto_mx28f2000t_blocks
+ *   Block erase (60H 60H)      p.23-25          compat_erase_wait   auto_mx_compat_block_erase              -
+ *                                               erase_not_zeroed
+ *                                               erase_pulses
+ *   Chip erase (20H 20H), A0H  p.6, p.14, p.22  t_cesv              auto_mx_compat_chip_erase               -
+ *   Reset (FFH, FFH)           p.10             -                   auto_mx_reset_aborts_the_setup          -
+ *   Identifier command (90H)   p.7-8            -                   auto_mx_identifier_command              test_mx28f1000p_check_chip_id
+ *   Identifier, A9 at VID      p.7              vh_level id_vpp     auto_mx_identifier_with_a9_at_vid       -
+ *   VPP switch, /CE and /OE    p.13-14          vpp_switch          -                                       -
+ *   Absolute maximum           p.11, p.13       hv_abs              -                                       -
+ *
+ * SST28SF040A (Memory_Datasheets/36/SST28SF040A.pdf, Sst28SF in sst28sf.h).
+ *   Function                   Pages            Keys                Self-tests                              Firmware tests
+ *   SDP after power-up, the    p.2-3, p.15      sdp_locked          sst_sdp_sequences                       test_sst28sf040a_write
+ *   seven reads (A12-A0)                                            sst_sdp_decodes_a12_to_a0
+ *   Byte program (10H)         p.2-3, p.11      write_while_busy    sst_byte_program                        test_sst28sf040a_write
+ *   Sector erase (20H D0H)     p.2, p.6         -                   sst_sector_erase                        test_sst28sf040a_erase
+ *   Chip erase (30H 30H)       p.2, p.11        -                   sst_chip_erase                          test_sst28sf040a_erase
+ *   Reset (FFH)                p.2, p.11        t_rst               sst_reset_aborts_the_setup              test_sst28sf040a_check_chip_id
+ *                                                                   sst_reset_ends_the_erase
+ *   Read-ID (90H)              p.3-4, p.6       -                   sst_read_id_command                     test_sst28sf040a_check_chip_id
+ *   Identifier, A9 at VH       p.6, p.8         vh_level            sst_identifier_with_a9_at_vh            -
+ *                                               hw_id_address
+ *   Absolute maximum (A9)      p.7              hv_abs              -                                       -
+ *
+ * Each key has a negative self-test (intel28f.cpp, wsm_rule_* and qp_rule_*;
+ * auto28f.cpp, auto_rule_* and sst_rule_*).
  *
  * Not in the datasheet, so not a rule:
  *   28F001BX: the suspend latency (the model uses 20 us), B0H or D0H with no
@@ -107,7 +157,12 @@
 
 #pragma once
 
+#include <deque>
+#include <string>
+
+#include "auto28f.h"
 #include "intel28f.h"
+#include "sst28sf.h"
 
 namespace ds {
 
@@ -571,6 +626,193 @@ inline const Wsm28FSpec& cat28f001p_b() {
         e.part = "CAT28F001P-B";
         e.top_boot = false;
         e.device_id = 0x95;            /* p.7, p.8 */
+        return e;
+    }();
+    return s;
+}
+
+/* ------------------------------------------------------------------------
+ * The parts that the database gives protocol 0x10 but that have another
+ * algorithm: the AMD embedded algorithm and the Macronix auto algorithm
+ * (Auto28F, auto28f.h), and the SST SuperFlash (Sst28SF, sst28sf.h).
+ * ------------------------------------------------------------------------ */
+
+/* Memory_Datasheets/34/AM28F010A.pdf (AMD 16778 Rev D+2). Pin 30 is NC
+ * (p.4). The model uses the typical times: one program pass of 14 us (p.25
+ * tWHWH3, p.31) and 5 s for the erase with its pre-program (p.25 tWHWH4).
+ * DQ5 goes to 1 after 96 ms on one byte (p.31 note 3). The erase limit of
+ * DQ5 is not given (p.31 gives 10 s without the pre-program). */
+inline Auto28FSpec amd28fa(const char* part, uint32_t size, uint8_t dev, const char* file /* the path below datasheets/ */) {
+    static std::deque<std::string> keep; /* the cite strings; a deque does not move them */
+    auto c = [&](const char* pages) {
+        keep.push_back(std::string(file) + " " + pages);
+        return keep.back().c_str();
+    };
+    Auto28FSpec e{};
+    e.part = part;
+    e.size = size;
+    e.manufacturer_id = 0x01;      /* p.10 Table 2 */
+    e.device_id = dev;             /* p.10 Table 2 */
+    e.amd = true;
+    e.program_us = 14;             /* p.25 tWHWH3, p.31 */
+    e.chip_erase_us = 5000000ULL;  /* p.25 tWHWH4 typical */
+    e.dq5_program_us = 96000;      /* p.31 note 3 */
+    e.vid = {11500, 13000};        /* p.10, p.21 */
+    e.vpph = {11400, 12600};       /* p.21 */
+    e.a9_abs_max_mv = 14000;       /* p.19 */
+    e.vpp_abs_max_mv = 14000;      /* p.19 */
+    e.a9_id_vpp = {0, 7000};       /* p.10: VPP at most VCC + 2.0 V */
+    e.id_others_low = true;        /* p.9 Table 1 note 7 */
+    e.cite_cmd = c("p.11 Table 3");
+    e.cite_program = c("p.13, p.17");
+    e.cite_erase = c("p.12");
+    e.cite_status = c("p.14, p.16, p.17");
+    e.cite_block = "";
+    e.cite_compat = "";
+    e.cite_verify = "";
+    e.cite_dc = c("p.10, p.21");
+    e.cite_abs = c("p.19");
+    e.cite_id = c("p.9 Table 1 note 7, p.10 Table 2");
+    e.cite_id_vpp = c("p.10");
+    e.cite_vpp_switch = "";
+    return e;
+}
+
+inline const Auto28FSpec& am28f010a() {
+    static Auto28FSpec s = amd28fa("Am28F010A", 0x20000, 0xA2, "Memory_Datasheets/34/AM28F010A.pdf");
+    return s;
+}
+
+/* Memory_Datasheets/34/AM28F020A.pdf (AMD 17502 Rev D+1): the AM28F010A
+ * text on the same pages, device code 29H (p.10, p.11), A17 on pin 30. */
+inline const Auto28FSpec& am28f020a() {
+    static Auto28FSpec s = amd28fa("Am28F020A", 0x40000, 0x29, "Memory_Datasheets/34/AM28F020A.pdf");
+    return s;
+}
+
+/* The Macronix parts: 90H only, 40H program, FFH FFH reset, the 20H D0H
+ * auto block erase, and the compatible erases (20H 20H, 60H 60H, A0H).
+ * tBALC is 30 us (p.14). The 60H flowchart (p.23) fails when N = 1024 after
+ * N = 0, so it runs at most 1025 block erases. The typical times: 15 us
+ * per byte (p.1), 5 s per auto erase (p.14 tAETC, tAETB). VPP is rated
+ * 13.5 V (p.11) and "must not exceed 14V including overshoot" (p.13 note
+ * 2): the model takes 14.0 V. A9 is rated 13.5 V (p.11). */
+inline Auto28FSpec mx28f(const char* part, uint32_t size, uint8_t dev, const char* file, const char* status_pages,
+                         uint64_t t_bal_us) {
+    static std::deque<std::string> keep; /* the cite strings; a deque does not move them */
+    auto c = [&](const char* pages) {
+        keep.push_back(std::string(file) + " " + pages);
+        return keep.back().c_str();
+    };
+    Auto28FSpec e{};
+    e.part = part;
+    e.size = size;
+    e.manufacturer_id = 0xC2;      /* p.7 Table 2, p.8 */
+    e.device_id = dev;             /* p.7 Table 2, p.8 */
+    e.amd = false;
+    e.compat_block = 0x4000;       /* p.25: the block address is A14 and up */
+    e.t_balc_max_us = 30;          /* p.14 tBALC */
+    e.t_bal_us = t_bal_us;         /* p.14 tBAL */
+    e.compat_wait_us = 10000;      /* p.23 "WAIT 10 ms" */
+    e.max_compat_erases = 1025;    /* p.23 N = 0 to 1024 */
+    e.t_cesv_us = 6;               /* p.14 tCESV, p.24 */
+    e.program_us = 15;             /* p.1 */
+    e.chip_erase_us = 5000000ULL;  /* p.14 tAETC typical */
+    e.block_erase_us = 5000000ULL; /* p.14 tAETB typical */
+    e.vid = {11500, 13000};        /* p.7 note 3 */
+    e.vpph = {11400, 12600};       /* p.1: 12.0 V +- 5% */
+    e.a9_abs_max_mv = 13500;       /* p.11 */
+    e.vpp_abs_max_mv = 14000;      /* p.13 note 2 */
+    e.a9_id_vpp = {0, 7000};       /* p.7 Table 2 note 1: VPPL is at most VCC + 2.0 V */
+    e.id_others_low = false;       /* p.7 note 2: the other addresses are don't care */
+    e.vpp_switch_high = VPP_SWITCH_CE | VPP_SWITCH_OE; /* p.13 note 4, p.14 note 1 */
+    e.cite_cmd = c("p.6 Table 1");
+    e.cite_program = c("p.9, p.17");
+    e.cite_erase = c("p.8, p.19");
+    e.cite_status = c(status_pages);
+    e.cite_block = c("p.9, p.14 tBAL, p.21");
+    e.cite_compat = c("p.23");
+    e.cite_verify = c("p.14 tCESV, p.24");
+    e.cite_dc = c("p.7");
+    e.cite_abs = c("p.11, p.13 note 2");
+    e.cite_id = c("p.7 Table 2");
+    e.cite_id_vpp = c("p.7 Table 2 note 1");
+    e.cite_vpp_switch = c("p.13 note 4, p.14 note 1");
+    return e;
+}
+
+/* Memory_Datasheets/37/MX28F1000P.pdf (Macronix PM0340 Rev 1.6). Pin 30 is
+ * NC (p.3). Blocks (p.2): seven 16 KB, then four 4 KB at the top. The text
+ * (p.9) gives the load window as "30ms", the table (p.14) as 30 us. The
+ * MX28F2000P and MX28F2000T text gives 30us: the model takes 30 us. */
+inline const Auto28FSpec& mx28f1000p() {
+    static const uint32_t blocks[] = {0x00000, 0x04000, 0x08000, 0x0C000, 0x10000, 0x14000,
+                                      0x18000, 0x1C000, 0x1D000, 0x1E000, 0x1F000};
+    static Auto28FSpec s = [] {
+        Auto28FSpec e = mx28f("MX28F1000P", 0x20000, 0x1A, "Memory_Datasheets/37/MX28F1000P.pdf", "p.10, p.16", 200);
+        e.blocks = blocks;
+        e.nblocks = sizeof(blocks) / sizeof(blocks[0]);
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/37/MX28F2000P.pdf (Macronix PM0380 Rev 1.5). Blocks
+ * (p.2): four 4 KB, fourteen 16 KB, four 4 KB. tBAL is 100 us (p.14), the
+ * flowchart waits 200 us (p.21): the rule takes 100 us. */
+inline const Auto28FSpec& mx28f2000p() {
+    static const uint32_t blocks[] = {0x00000, 0x01000, 0x02000, 0x03000, 0x04000, 0x08000, 0x0C000, 0x10000,
+                                      0x14000, 0x18000, 0x1C000, 0x20000, 0x24000, 0x28000, 0x2C000, 0x30000,
+                                      0x34000, 0x38000, 0x3C000, 0x3D000, 0x3E000, 0x3F000};
+    static Auto28FSpec s = [] {
+        Auto28FSpec e = mx28f("MX28F2000P", 0x40000, 0x2A, "Memory_Datasheets/37/MX28F2000P.pdf", "p.9-10, p.16", 100);
+        e.blocks = blocks;
+        e.nblocks = sizeof(blocks) / sizeof(blocks[0]);
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/37/MX28F2000T.pdf: the MX28F2000P text, device code
+ * 3CH (p.7, p.8). Blocks (p.2): fourteen 16 KB, then eight 4 KB at the
+ * top. */
+inline const Auto28FSpec& mx28f2000t() {
+    static const uint32_t blocks[] = {0x00000, 0x04000, 0x08000, 0x0C000, 0x10000, 0x14000, 0x18000, 0x1C000,
+                                      0x20000, 0x24000, 0x28000, 0x2C000, 0x30000, 0x34000, 0x38000, 0x39000,
+                                      0x3A000, 0x3B000, 0x3C000, 0x3D000, 0x3E000, 0x3F000};
+    static Auto28FSpec s = [] {
+        Auto28FSpec e = mx28f("MX28F2000T", 0x40000, 0x3C, "Memory_Datasheets/37/MX28F2000T.pdf", "p.9-10, p.16", 100);
+        e.blocks = blocks;
+        e.nblocks = sizeof(blocks) / sizeof(blocks[0]);
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/36/SST28SF040A.pdf (SST S71077-04-000). The typical
+ * times of p.1: 35 us per byte, 2 ms per sector. The chip erase has no
+ * typical time: the model uses the maximum, 20 ms (p.11 TSCE). */
+inline const Sst28SFSpec& sst28sf040a() {
+    static Sst28SFSpec s = [] {
+        Sst28SFSpec e{};
+        e.part = "SST28SF040A";
+        e.size = 0x80000;
+        e.manufacturer_id = 0xBF;     /* p.4 Table 1 */
+        e.device_id = 0x04;           /* p.4 Table 1 */
+        e.sector = 256;               /* p.6 Table 4 note 2 */
+        e.program_us = 35;            /* p.1 */
+        e.sector_erase_us = 2000;     /* p.1 */
+        e.chip_erase_us = 20000;      /* p.11 TSCE */
+        e.t_rst_us = 4;               /* p.11 TRST */
+        e.vh = {11600, 12400};        /* p.8 Table 6 */
+        e.a9_abs_max_mv = 14000;      /* p.7 */
+        e.cite_cmd = "Memory_Datasheets/36/SST28SF040A.pdf p.6 Table 4";
+        e.cite_sdp = "Memory_Datasheets/36/SST28SF040A.pdf p.2, p.3, p.6 Table 4";
+        e.cite_status = "Memory_Datasheets/36/SST28SF040A.pdf p.3";
+        e.cite_ac = "Memory_Datasheets/36/SST28SF040A.pdf p.11 Table 13";
+        e.cite_dc = "Memory_Datasheets/36/SST28SF040A.pdf p.8 Table 6";
+        e.cite_abs = "Memory_Datasheets/36/SST28SF040A.pdf p.7";
+        e.cite_id = "Memory_Datasheets/36/SST28SF040A.pdf p.4 Table 1, p.6 Table 3";
         return e;
     }();
     return s;
