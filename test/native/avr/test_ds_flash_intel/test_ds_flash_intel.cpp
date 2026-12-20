@@ -55,7 +55,7 @@ void tearDown(void) {}
 template <class Part>
 static firestarter_handle_t command(Part& chip, const bus_config_t& bus, uint8_t cmd) {
     attach(&chip, bus, VPP_ON_PIN_1);
-    firestarter_handle_t h = make_handle(PROTO_FLASH_INTEL, cmd, 32, (uint32_t)chip.mem.size(), bus);
+    firestarter_handle_t h = make_handle(PROTO_FLASH_INTEL, cmd, 32, (uint32_t)chip.mem.size(), bus, DB_FLAGS_ERASABLE);
     h.vpp_mv = 12000;
     return h;
 }
@@ -146,7 +146,10 @@ void test_28f001bx_vpp_low_status_fails_the_write(void) {
     uint8_t rc = write_pattern(&h, 0, 4);
     TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, "28F001BX.pdf p.16 Table 4: SR.3 = VPP low");
     TEST_ASSERT_TRUE_MESSAGE(sent(MSG_ERR_INTEL_VPP), ids_text().c_str());
-    TEST_ASSERT_EQUAL_UINT32_MESSAGE(1, chip.programs, "no program after the failure");
+    /* The host sets FLAG_CAN_ERASE for the 28F001BX (DB_FLAGS_ERASABLE), so the
+     * write starts with the erase (src/proms/flash_intel.cpp write_init). The
+     * first WSM operation fails with SR.3. No other operation may follow it. */
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(1, chip.programs + chip.erases, "no WSM operation after the failure");
     TEST_ASSERT_TRUE_MESSAGE(chip.in_read_array_mode(), "end in read array mode");
     /* No end-state check: the 28F001BX datasheet gives no rule for VPP when
      * the command ends, and command_done() switches the regulator off. */

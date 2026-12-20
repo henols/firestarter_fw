@@ -33,7 +33,7 @@ void tearDown(void) {}
 /* Attaches the part and gives the command as the host sends it. */
 static firestarter_handle_t command(Sram& chip, uint8_t cmd) {
     attach(&chip, BUS_6264, NO_VPP);
-    return make_handle(PROTO_SRAM_28PIN, cmd, 28, (uint32_t)chip.cells.size(), BUS_6264);
+    return make_handle(PROTO_SRAM_28PIN, cmd, 28, (uint32_t)chip.cells.size(), BUS_6264, DB_FLAGS_NONE);
 }
 
 /* HM6264A.pdf p. 3 Truth Table: WE L, CS1 L, CS2 H writes; WE H, CS1 L,
@@ -48,7 +48,7 @@ void test_hm6264a_write_then_read(void) {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(pattern(i), chip.at(i), "HM6264A.pdf p.3: the write must store the byte");
     }
     uint32_t writes = chip.writes;
-    firestarter_handle_t r = make_handle(PROTO_SRAM_28PIN, CMD_READ, 28, 0x2000, BUS_6264);
+    firestarter_handle_t r = make_handle(PROTO_SRAM_28PIN, CMD_READ, 28, 0x2000, BUS_6264, DB_FLAGS_NONE);
     run(&r, 0, nullptr, 0);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(writes, chip.writes, "HM6264A.pdf p.3: a read must keep WE high");
 }

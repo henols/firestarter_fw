@@ -26,6 +26,7 @@
 #include "pin_map.h"
 #include "messages.h"
 #include "operation_utils.h"
+#include "eprom_operations.h"
 #include "proto_constants.h"
 
 namespace ds {
@@ -68,8 +69,17 @@ struct DsClock : FunctionFake {
     void yield() override { m().yield(); }
 };
 
-/* Call from setUp(): resets ArduinoFake, captures Serial, and puts delay(),
- * delayMicroseconds(), millis() and micros() on the socket clock. */
+/* The host side of the serial line: an "OK" (the ACK of the host) each time
+ * that the firmware waits for one (operation_utils.cpp op_wait_for_ack and
+ * op_get_message). */
+inline size_t& host_ack_pos() {
+    static size_t pos = 0;
+    return pos;
+}
+
+/* Call from setUp(): resets ArduinoFake, captures Serial, puts delay(),
+ * delayMicroseconds(), millis() and micros() on the socket clock, and lets
+ * the host answer "OK". */
 inline void install_fakes() {
     using namespace fakeit;
     static DsClock clock;
@@ -79,11 +89,24 @@ inline void install_fakes() {
     captured_frames.clear();
     capture_serial_writes();
     When(Method(ArduinoFake(Serial), flush)).AlwaysReturn();
+    host_ack_pos() = 0;
+    When(Method(ArduinoFake(Serial), available)).AlwaysReturn(2);
+    When(Method(ArduinoFake(Serial), peek)).AlwaysDo([]() { return (int)"OK"[host_ack_pos() % 2]; });
+    When(Method(ArduinoFake(Serial), read)).AlwaysDo([]() { return (int)"OK"[host_ack_pos()++ % 2]; });
 }
 
-/* A handle as the host sends it. */
+/* The flags that the host database sends for a part (firestarter_app
+ * database.py convert_to_programmer and erase_support.py erase_accepted):
+ * FLAG_CAN_ERASE for an EEPROM or Flash/EEPROM row, except algorithm 5
+ * (page flash) and the DIP24_2816 pin map. */
+static const uint16_t DB_FLAGS_NONE = 0;              /* UV EPROM, SRAM, algorithm 5 */
+static const uint16_t DB_FLAGS_ERASABLE = FLAG_CAN_ERASE; /* EEPROM, Flash/EEPROM */
+
+/* A handle as the host sends it. db_flags: the flags of the part's database
+ * row (DB_FLAGS_NONE or DB_FLAGS_ERASABLE). A test adds the flags of an
+ * option (for example FLAG_SKIP_SDP_UNLOCK) to ctrl_flags. */
 inline firestarter_handle_t make_handle(uint8_t protocol, uint8_t cmd, uint8_t pins, uint32_t mem_size,
-                                        const bus_config_t& bus) {
+                                        const bus_config_t& bus, uint16_t db_flags) {
     firestarter_handle_t h;
     memset(&h, 0, sizeof(h));
     h.protocol = protocol;
@@ -91,6 +114,7 @@ inline firestarter_handle_t make_handle(uint8_t protocol, uint8_t cmd, uint8_t p
     h.pins = pins;
     h.mem_size = mem_size;
     h.bus_config = bus;
+    h.ctrl_flags = db_flags;
     h.response_code = RESPONSE_CODE_OK;
     return h;
 }
@@ -104,34 +128,61 @@ inline void command_done(firestarter_handle_t* h) {
     h->cmd = CMD_IDLE;
 }
 
-/* Runs one command like firestarter.cpp: configure, the INIT step once, the
- * MAIN step once for each block of `data` (or once when there is no data),
- * the END step, and command_done(). An ERROR stops it; END then does not run.
- * repeat_main: with no data, the MAIN step runs again while the firmware says
- * that the operation is in progress, as the host does for CMD_RAM_TEST.
+/* One pass of the command switch of firestarter.cpp loop() for a command
+ * without data frames. Returns true when the command is finished. */
+inline bool dispatch(firestarter_handle_t* h) {
+    h->response_code = RESPONSE_CODE_OK;
+    switch (h->cmd) {
+        case CMD_READ:
+            return eprom_read(h);
+        case CMD_ERASE:
+            return eprom_erase(h);
+        case CMD_CHECK_CHIP_ID:
+            return eprom_check_chip_id(h);
+        default: /* CMD_SDP_UNLOCK, CMD_SDP_LOCK, CMD_LOCK_STATUS, CMD_RAM_TEST */
+            return op_execute_simple_operation(h);
+    }
+}
+
+/* Runs one command like firestarter.cpp, then command_done().
+ *   A command without data (no `data`): the real entry point with its gates
+ *   (eprom_erase, eprom_check_chip_id, eprom_read, or
+ *   op_execute_simple_operation), called again until it is finished, as
+ *   loop() does. The host answers "OK" to each ACK wait.
+ *   CMD_WRITE: configure, the INIT step, the MAIN step for each block of
+ *   `data`, the END step. An ERROR stops it; END then does not run. The data
+ *   frames of the host are not simulated, so the write steps are called
+ *   directly; eprom_write() has no gate of its own.
  * The rail is the handle's vpp_mv (when not 0). After the handler, the
  * attached model checks the end of the algorithm (Chip::finish).
  * Returns the last response code. */
 inline uint8_t run(firestarter_handle_t* h, uint32_t start, const uint8_t* data, uint32_t len,
-                   uint32_t block = DATA_BUFFER_SIZE, bool repeat_main = false) {
+                   uint32_t block = DATA_BUFFER_SIZE) {
     if (h->vpp_mv != 0) {
         set_rail_mv(h->vpp_mv);
     }
     configure_memory(h);
     bool failed = h->response_code == RESPONSE_CODE_ERROR;
+    if (!failed && (data == nullptr || len == 0)) {
+        h->address = start;
+        bool finished = false;
+        for (uint32_t calls = 0; !finished && calls < 1000000; calls++) {
+            finished = dispatch(h);
+        }
+        TEST_ASSERT_TRUE_MESSAGE(finished, "the command did not finish in 1000000 loop() passes");
+        uint8_t rc = h->response_code;
+        record_end_state();
+        if (attached()) {
+            attached()->finish(now_us());
+        }
+        command_done(h);
+        return rc;
+    }
     if (!failed && h->firestarter_operation_init) {
         h->firestarter_operation_init(h);
         failed = h->response_code == RESPONSE_CODE_ERROR;
     }
     if (!failed && h->firestarter_operation_main) {
-        if (data == nullptr || len == 0) {
-            h->address = start;
-            uint32_t steps = 0;
-            do {
-                h->firestarter_operation_main(h);
-                failed = h->response_code == RESPONSE_CODE_ERROR;
-            } while (repeat_main && !failed && is_operation_in_progress(h) && ++steps < 100000);
-        }
         for (uint32_t off = 0; data != nullptr && off < len && !failed; off += block) {
             uint32_t n = len - off < block ? len - off : block;
             h->address = start + off;
@@ -153,9 +204,10 @@ inline uint8_t run(firestarter_handle_t* h, uint32_t start, const uint8_t* data,
     return rc;
 }
 
-/* run() with repeat_main, for a command without data (CMD_RAM_TEST). */
+/* run() for a command without data (CMD_RAM_TEST): the real runner calls
+ * MAIN again while the operation is in progress. */
 inline uint8_t run_until_done(firestarter_handle_t* h) {
-    return run(h, 0, nullptr, 0, DATA_BUFFER_SIZE, true);
+    return run(h, 0, nullptr, 0);
 }
 
 /* The test data: the byte at offset i of a write. */

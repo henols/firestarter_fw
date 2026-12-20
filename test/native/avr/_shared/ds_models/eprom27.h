@@ -400,6 +400,12 @@ public:
         return mem[address];
     }
 
+    /* The read and verify rows of the mode table: /CE low and G at VIL (the
+     * OE/VPP pin of a G/VPP part). /PGM is not in this test on purpose: a read
+     * with /PGM low must reach read(), which records "read_pgm" (2764A.pdf
+     * Table 1: Read and Verify need /PGM at VIH). */
+    bool outputs_enabled(const Pins& p) const override { return p.ce_low && g_low(p); }
+
     /* The datasheet allows VID on A9 for the identifier and MARGIN MODE, and
      * VPE on A9 for the erase. */
     uint8_t high_voltage_pins() const override { return (s.vid.has() || s.vpe.has()) ? HV_A9 : 0; }
