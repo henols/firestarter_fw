@@ -8,19 +8,41 @@
  * the real handlers drive back into the pin levels of the part in the socket,
  * and gives them to a datasheet model of that part (_shared/ds_models/).
  *
- * The suite's host_stubs.cpp includes ds_socket.inc, which owns the register
- * I/O, the data bus and the CE/OE pins. The test file includes ds_harness.h.
+ * The suite's host_stubs.cpp includes ds_socket.inc. The socket owns the data
+ * bus, the latch-enable pins and the CE/OE pins. The firmware's REAL register
+ * code runs on top of it (include/rurp_register_utils.h: the register cache,
+ * the latch strobe, the P1 settle delay and
+ * rurp_map_ctrl_reg_for_hardware_revision()). The test file includes
+ * ds_harness.h.
  *
- * What the socket models:
- *   - The address the part sees: the LSB and MSB latches and the address bits
- *     of the control register give the shield bus lines, and the handle's
- *     bus_config gives the part's A0..An on those lines.
- *   - /WE (or /PGM): the bus line bus_config.rw_line.
+ * The shield is a Rev 2.2 board (PINOUTS.md "Control register"). The socket
+ * models:
+ *   - The data bus D0..D7: the last byte that the shield drove (a latch byte
+ *     or a data byte), and whether the shield drives it.
+ *     rurp_write_data_buffer() starts the drive, rurp_set_data_input() stops
+ *     it (src/boards/uno_rurp_shield.cpp).
+ *   - The three 74HC573 latches: a latch copies the data bus while its
+ *     latch-enable pin is high. The control latch holds the PHYSICAL byte.
+ *   - The bus lines 0..23: the LSB latch (0-7), the MSB latch (8-15), and the
+ *     address bits of the physical control byte: line 16 = bit 5, line 20 =
+ *     bit 4, line 21 = bit 3 (also the pin-1 VPP switch), line 22 = bit 6.
+ *   - The part's A0..An: the bus lines through the handle's bus_config.
+ *   - /WE or /PGM: the bus line bus_config.rw_line.
  *   - /CE and /OE: rurp_set_control_pin(CHIP_ENABLE / OUTPUT_ENABLE).
- *   - The programming voltage on the part's VPP pin: the route bit that the
- *     shield wiring of the fixture names, together with the regulator bit.
- *     The control register values are the LOGICAL ones, before
- *     rurp_map_ctrl_reg_for_hardware_revision().
+ *   - Voltages, in mV:
+ *       VCC is always 5000. The shield has no VCC control.
+ *       VPE (the regulated rail) is the value of set_rail_mv() while the
+ *       regulator bit is on. When the regulator goes off, VPE falls to the
+ *       4800 mV idle level with tau 27 ms (rurp_pinout.h at
+ *       RURP_VPE_DISCHARGE_MS: measured on a Rev 2.0 board). The drop
+ *       resistor bit does not change the value: the repository gives no value
+ *       for the drop, so set_rail_mv() is the level on every routed pin.
+ *       The OE/VPP pin of a part with VPP on /OE: VPE when bit 2 is on, else
+ *       the /OE logic level (0 or 5000).
+ *       The pin-1 VPP pin of a part wired to P1: VPE when bit 3 is on, else
+ *       the logic level of bus_config.vpp_line when it is a latch line (0-15,
+ *       through a Schottky diode), else 0 (the shield does not drive it).
+ *       A9: VPE when bit 1 is on, else the logic level of the part's A9.
  *   - Time: one virtual clock. delay(), delayMicroseconds(), millis() and
  *     micros() all use it, and each data-bus read adds 1 us.
  *
@@ -46,26 +68,72 @@
 
 namespace ds {
 
-/* One break of a datasheet rule, with the time and the citation. */
+/* Who can correct a broken rule.
+ *   FIRMWARE: the firmware or the data that the host sends (the chip
+ *             database). A change in software makes the rule pass.
+ *   HARDWARE: the shield cannot do what the datasheet requires (for example
+ *             VCC 6.25 V: the shield supplies 5 V). Only a new shield can make
+ *             the rule pass. Each one is a known failure with its own issue. */
+enum Category { FIRMWARE, HARDWARE };
+
+/* One break of a datasheet rule: the time, a short key that names the rule,
+ * the text with the citation, and the category. */
 struct Violation {
     uint64_t t_us;
+    std::string key;
     std::string rule;
+    Category category;
 };
+
+/* The pin levels of the part, as the socket sees them. A model gets the full
+ * set each time one of them changes (Chip::pins). */
+struct Pins {
+    uint32_t address;  /* A0..An, logic levels from the bus lines */
+    uint8_t data;      /* the byte that the shield drives on D0..D7 */
+    bool data_driven;  /* the shield drives D0..D7 */
+    bool ce_low;       /* /CE */
+    bool oe_low;       /* the /OE logic signal of the shield */
+    bool we_low;       /* /WE or /PGM (bus_config.rw_line); false if none */
+    uint16_t vcc_mv;
+    uint16_t vpp_mv;   /* the part's VPP pin; for VPP on /OE, the OE/VPP pin */
+    uint16_t a9_mv;    /* the part's A9 pin */
+};
+
+inline bool operator==(const Pins& a, const Pins& b) {
+    return a.address == b.address && a.data == b.data && a.data_driven == b.data_driven && a.ce_low == b.ce_low &&
+           a.oe_low == b.oe_low && a.we_low == b.we_low && a.vcc_mv == b.vcc_mv && a.vpp_mv == b.vpp_mv &&
+           a.a9_mv == b.a9_mv;
+}
+inline bool operator!=(const Pins& a, const Pins& b) {
+    return !(a == b);
+}
 
 /* A behavioral model of one part, written from its datasheet. */
 class Chip {
 public:
     virtual ~Chip() {}
 
+    /* All pin levels, each time one of them changes. A model that implements
+     * this hook gets every edge and every voltage change in order. */
+    virtual void pins(const Pins& p, uint64_t t_us) {
+        (void)p;
+        (void)t_us;
+    }
+
     /* /CE went low and then high again while /OE was high. `we_low` is the
      * level of the part's /WE or /PGM line during the pulse. The address is
      * the one on the pins at the falling edge of /CE, the data the one at the
      * rising edge. */
-    virtual void strobe(uint32_t address, uint8_t data, bool we_low, uint64_t start_us, uint64_t end_us) = 0;
+    virtual void strobe(uint32_t address, uint8_t data, bool we_low, uint64_t start_us, uint64_t end_us) {
+        (void)address;
+        (void)data;
+        (void)we_low;
+        (void)start_us;
+        (void)end_us;
+    }
 
     /* Every /CE edge, before strobe() on a rising edge. `address` and `data`
-     * are on the pins at the edge; `oe_low` is the logic level of /OE. For a
-     * part whose program pulse is /CE high (the 2716). */
+     * are on the pins at the edge; `oe_low` is the logic level of /OE. */
     virtual void ce_edge(bool ce_low, uint32_t address, uint8_t data, bool oe_low, uint64_t t_us) {
         (void)ce_low;
         (void)address;
@@ -89,27 +157,77 @@ public:
         (void)t_us;
     }
 
+    /* Records a FIRMWARE violation without a key. */
     void violate(uint64_t t_us, const char* fmt, ...) {
-        char buf[240];
+        char buf[320];
         va_list ap;
         va_start(ap, fmt);
         vsnprintf(buf, sizeof(buf), fmt, ap);
         va_end(ap);
-        violations.push_back(Violation{t_us, buf});
+        violations.push_back(Violation{t_us, "", buf, FIRMWARE});
     }
 
-    /* All violations, one per line, for an assertion message. */
-    std::string violations_text() const {
-        std::string out;
-        for (size_t i = 0; i < violations.size() && i < 4; i++) {
-            char head[32];
-            snprintf(head, sizeof(head), "[t=%llu us] ", (unsigned long long)violations[i].t_us);
-            out += head;
-            out += violations[i].rule;
-            out += "; ";
+    /* Records a violation with a key and a category. */
+    void record(uint64_t t_us, Category category, const char* key, const char* text) {
+        violations.push_back(Violation{t_us, key, text, category});
+    }
+
+    size_t count(Category category) const {
+        size_t n = 0;
+        for (const Violation& v : violations) {
+            n += v.category == category ? 1 : 0;
         }
-        if (violations.size() > 4) {
-            out += "...";
+        return n;
+    }
+
+    /* True when a violation with this key was recorded. */
+    bool has(const char* key) const {
+        for (const Violation& v : violations) {
+            if (v.key == key) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /* The text of the first violation with this key, or "". */
+    std::string text_of(const char* key) const {
+        for (const Violation& v : violations) {
+            if (v.key == key) {
+                return v.rule;
+            }
+        }
+        return "";
+    }
+
+    /* The violations of one category, for an assertion message. */
+    std::string violations_text(Category category = FIRMWARE) const {
+        std::string out;
+        size_t shown = 0;
+        for (const Violation& v : violations) {
+            if (v.category != category) {
+                continue;
+            }
+            if (shown == 6) {
+                out += "...";
+                break;
+            }
+            char head[48];
+            snprintf(head, sizeof(head), "[t=%llu us] ", (unsigned long long)v.t_us);
+            out += head;
+            out += v.rule;
+            out += "; ";
+            shown++;
+        }
+        return out;
+    }
+
+    /* Every key, for a message: "rules broken: k1 k2 ...". */
+    std::string keys_text() const {
+        std::string out = "rules broken:";
+        for (const Violation& v : violations) {
+            out += " ";
+            out += v.key.empty() ? "?" : v.key;
         }
         return out;
     }
@@ -132,15 +250,37 @@ struct Wiring {
     rurp_register_t oe_high_voltage_route = 0;
 };
 
+/* The shield supplies VCC from the Arduino 5 V rail. */
+static const uint16_t kVccMv = 5000;
+/* VPE with the regulator off: +5 V through L1 and D1 (rurp_pinout.h). */
+static const uint16_t kVpeIdleMv = 4800;
+/* A logic high on a socket pin. */
+static const uint16_t kLogicHighMv = 5000;
+/* A pin above this level carries a high voltage (VCC + 0.5 V). */
+static const uint16_t kHighVoltageMv = 5500;
+
 /* Connects a model and the handle's pin map to the socket, and resets the
- * clock and every pin. Call it before configure_memory(). */
+ * clock, the register cache and every pin. Call it before configure_memory(). */
 void attach(Chip* chip, const bus_config_t& bus, Wiring wiring);
 
-/* The rail voltage that rurp_read_voltage_mv() reports. */
+/* The rail voltage: the VPE level while the regulator is on, and the value
+ * that rurp_read_voltage_mv() reports. */
 void set_rail_mv(uint16_t mv);
 
 uint64_t now_us();
 void elapse_us(uint64_t us);
+
+/* The VPE level now, in mV. */
+uint16_t vpe_mv();
+
+/* The pin levels now. */
+Pins pins_now();
+
+/* The physical control byte in the latch now. */
+uint8_t physical_control();
+
+/* The bus lines 0..23 now. */
+uint32_t bus_lines_now();
 
 /* True when the socket saw a high voltage reach a pin that the fixture does
  * not route it to. The text names the control value. */
@@ -150,10 +290,19 @@ bool stray_high_voltage(std::string* text);
 uint32_t read_count();
 uint32_t strobe_count();
 
-/* True when the programming voltage is on the part's VPP pin now. */
+/* True when the programming voltage is on the part's VPP pin now: the route
+ * bit and the regulator bit are on (physical byte). */
 bool vpp_on();
 
-/* The regulated rail is on the /OE line (CTRL_VPE_ENABLE). */
+/* The regulated rail is on the /OE line (physical bit 2 and the regulator). */
 bool oe_high_voltage_on();
+
+/* Called by ds::run() just before command_done(): stores whether the
+ * regulator or a high-voltage route was still on when the handler returned. */
+void record_end_state();
+
+/* The regulator bit or a route bit (VPE, P1, A9) was on when the handler
+ * returned, before command_done() cleared the register. */
+bool hv_on_at_end();
 
 }  // namespace ds

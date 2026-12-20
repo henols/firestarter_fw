@@ -196,7 +196,7 @@ void test_w29c020c_chip_erase_with_a_locked_boot_block_fails(void) {
  * programmed. AT29C010A.pdf p. 4 gives the same codes. A locked block must
  * be reported as locked (decode 0x01). */
 void test_w29c020c_lock_status_reports_a_locked_boot_block(void) {
-    DS_KNOWN_FAILURE("boot block lock decode is inverted");
+    DS_KNOWN_FAILURE("#259", "boot block lock decode is inverted");
     PageFlash chip(W29C020C);
     chip.lower_boot_block_locked = true;
     attach(&chip, BUS_256K, NO_HIGH_VOLTAGE);
@@ -212,7 +212,7 @@ void test_w29c020c_lock_status_reports_a_locked_boot_block(void) {
  * then PAUSE 10 mS before the ID read; the exit AA/55/F0 is followed by
  * PAUSE 10 mS. Codes 1F/D5 (note 5). */
 void test_at29c010a_chip_id_waits_after_entry_and_exit(void) {
-    DS_KNOWN_FAILURE("no 10 ms t_IDA wait");
+    DS_KNOWN_FAILURE("#260", "no 10 ms t_IDA wait");
     PageFlash chip(AT29C010A);
     attach(&chip, BUS_128K, NO_HIGH_VOLTAGE);
     firestarter_handle_t h = handle_for(AT29C010A, CMD_CHECK_CHIP_ID, BUS_128K);
@@ -227,7 +227,7 @@ void test_at29c010a_chip_id_waits_after_entry_and_exit(void) {
 /* W29C020C.pdf p. 8: Pause 10 uS after product ID entry, before the read of
  * DA/45 at 00000/00001, and after the exit. */
 void test_w29c020c_chip_id_waits_after_entry(void) {
-    DS_KNOWN_FAILURE("no 10 us t_IDA wait");
+    DS_KNOWN_FAILURE("#260", "no 10 us t_IDA wait");
     PageFlash chip(W29C020C);
     attach(&chip, BUS_256K, NO_HIGH_VOLTAGE);
     firestarter_handle_t h = handle_for(W29C020C, CMD_CHECK_CHIP_ID, BUS_256K);

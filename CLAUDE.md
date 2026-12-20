@@ -495,17 +495,23 @@ the pointers that the expected `configure_<family>()` sets (`_shared/dispatch_ex
 ### Datasheet-cited suites (`test_ds_*`)
 
 The `test_ds_*` suites test each programming protocol against the datasheet of a real part. A
-suite runs the real handler. A virtual socket (`_shared/ds_socket.inc`) undoes the pin map and gives
-the pin levels, the VPP route and a virtual clock to a behavioral model of the part
-(`_shared/ds_models/`). The model records each break of a datasheet rule, with its PDF page. The
-PDFs are in `firestarter_app/datasheets/`. Some tests fail because the firmware does not do what
-the datasheet requires. Each of these known failures starts with `DS_KNOWN_FAILURE("reason")`.
+suite runs the real handler. A virtual socket (`_shared/ds_socket.inc`, with the real register code
+and the Rev 2.2 map) gives the pin levels and voltages to a behavioral model of the part
+(`_shared/ds_models/`). The model records each break of a datasheet rule, with its rule key, its
+PDF page and its category (FIRMWARE or HARDWARE). The PDFs are in `firestarter_app/datasheets/`.
+
+**A datasheet rule is a hard rule, and a model is complete.** Never change a model or a test to
+match the firmware. A model implements every function of its part, also the ones that the firmware
+does not use. A test that the system fails is a known failure: it keeps its strict assertions, it
+starts with `DS_KNOWN_FAILURE("#NNN", "reason")`, and issue #NNN in `henols/firestarter` tracks it.
 `[env:native]`, `build.yml` and `release.yml` build with `DS_KNOWN_FAILURES=0`, so these tests are
-reported as skipped and a release is possible. `pio test -e native_ds_strict` sets
-`DS_KNOWN_FAILURES=1` and runs them. Do not change a model to match the firmware. When a firmware
-fix makes a test pass in `native_ds_strict`, remove its `DS_KNOWN_FAILURE` line. The list of known
-failures, the limit of the virtual clock and the steps to add a part are in
-`test/native/avr/DATASHEET_TESTS.md`.
+reported as ignored and a release is possible. `pio test -e native_ds_strict` sets
+`DS_KNOWN_FAILURES=1` and runs them. A guard test (`..._breaks_only_tracked_rules`) runs the same
+scenario in every CI and fails on a violation that the issue does not track. `test_ds_models` tests
+the socket and the models with a pin-level driver (`_shared/ds_pins.h`), without the firmware. When
+a fix makes a test pass in `native_ds_strict`, remove its `DS_KNOWN_FAILURE` line and close the
+issue. The known-failure table, the rule categories, the limit of the virtual clock and the steps
+to add a part are in `test/native/avr/DATASHEET_TESTS.md`.
 
 ### Add a native test suite
 

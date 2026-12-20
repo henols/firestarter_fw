@@ -73,10 +73,15 @@
  * AFTER this file — so neither may be defined here, and neither may the
  * four HARDWARE_REVISION stubs that rurp_hw_rev_utils.h (pulled in by that
  * header under the inherited -D HARDWARE_REVISION) already defines. */
+#define HOST_STUBS_CUSTOM_HW_REVISION_BLOCK
+#ifndef HOST_STUBS_REAL_REGISTER_UTILS_OWN_PINS
+/* HOST_STUBS_REAL_REGISTER_UTILS_OWN_PINS: the suite supplies
+ * rurp_write_data_buffer and rurp_set_control_pin itself (the virtual socket
+ * of the test_ds_* suites, _shared/ds_socket.inc), so the strobe recorder
+ * below is left out. */
 #define HOST_STUBS_MAX_STROBES 512
 #define HOST_STUBS_CUSTOM_CONTROL_PIN
 #define HOST_STUBS_CUSTOM_DATA_BUFFER
-#define HOST_STUBS_CUSTOM_HW_REVISION_BLOCK
 
 enum { STROBE_KIND_DATA = 1, STROBE_KIND_PIN = 2 };
 struct strobe_entry_t {
@@ -112,6 +117,7 @@ extern "C" void rurp_write_data_buffer(uint8_t data) {
 extern "C" void rurp_set_control_pin(uint8_t pin, uint8_t state) {
     strobe_push(STROBE_KIND_PIN, pin, state);
 }
+#endif /* HOST_STUBS_REAL_REGISTER_UTILS_OWN_PINS */
 #elif defined(HOST_STUBS_RECORD_BUS)
 #include "bus_recording.h"
 #ifndef HOST_STUBS_MAX_RECORDING
@@ -214,8 +220,12 @@ extern "C" void rurp_set_control_pin(uint8_t pin, uint8_t state) {
 }
 #endif
 
+/* HOST_STUBS_CUSTOM_DATA_DIRECTION: the suite models the direction of the
+ * data bus (the virtual socket of the test_ds_* suites). */
+#ifndef HOST_STUBS_CUSTOM_DATA_DIRECTION
 extern "C" void rurp_set_data_output() {}
 extern "C" void rurp_set_data_input() {}
+#endif
 
 #ifndef HOST_STUBS_CUSTOM_DATA_BUFFER
 extern "C" void rurp_write_data_buffer(uint8_t data) {

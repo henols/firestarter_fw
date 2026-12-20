@@ -119,6 +119,7 @@ inline uint8_t run(firestarter_handle_t* h, uint32_t start, const uint8_t* data,
         h->firestarter_operation_end(h);
     }
     uint8_t rc = h->response_code;
+    record_end_state();
     command_done(h);
     return rc;
 }
@@ -147,6 +148,19 @@ inline bool sent_params(uint8_t id, std::vector<uint8_t>* out) {
     return false;
 }
 
+/* The FIRMWARE violations of chip whose key is not in tracked (keys separated
+ * by spaces). An empty string when there is none. */
+inline std::string untracked_violations(const Chip& chip, const char* tracked) {
+    const std::string list = std::string(" ") + tracked + " ";
+    std::string out;
+    for (const Violation& v : chip.violations) {
+        if (v.category == FIRMWARE && list.find(" " + v.key + " ") == std::string::npos) {
+            out += "[" + v.key + "] " + v.rule + "; ";
+        }
+    }
+    return out;
+}
+
 inline std::string ids_text() {
     std::string out = "messages sent:";
     for (uint8_t id : sent_ids()) {
@@ -160,33 +174,58 @@ inline std::string ids_text() {
 }  // namespace ds
 
 /*
- * Known failures: a test that the current firmware fails because it does not
- * do what the datasheet requires. DATASHEET_TESTS.md lists them.
+ * Known failures: a test that the current system fails because it does not do
+ * what the datasheet requires. A datasheet rule is a hard rule: the test keeps
+ * its strict assertion until the firmware (or the shield) is fixed. Each known
+ * failure has a GitHub issue in henols/firestarter, and DATASHEET_TESTS.md
+ * lists them.
  *
- * DS_KNOWN_FAILURES=0 (the default, used by [env:native] and by CI): the test
- * is reported as IGNORED with its reason, so the build stays green and a
+ * DS_KNOWN_FAILURES=0 (the default, used by [env:native] and by the release
+ * CI): the test is reported as IGNORED with its issue and reason, so a
  * release is possible.
  * DS_KNOWN_FAILURES=1 ([env:native_ds_strict]): the test runs and fails until
- * the firmware is fixed.
+ * the fix.
  *
- * Put DS_KNOWN_FAILURE() on the first line of the test body. When a firmware
- * fix makes the test pass in native_ds_strict, remove the line.
+ * Put DS_KNOWN_FAILURE("#NNN", "reason") on the first line of the test body.
+ * Name every issue whose rule the test breaks: "#NNN #MMM".
+ * When a fix makes the test pass in native_ds_strict, remove the line and
+ * close the issue.
  */
 #ifndef DS_KNOWN_FAILURES
 #define DS_KNOWN_FAILURES 0
 #endif
 
-#define DS_KNOWN_FAILURE(reason)                                              \
-    do {                                                                      \
-        if (!(DS_KNOWN_FAILURES)) {                                           \
-            TEST_IGNORE_MESSAGE("known datasheet divergence: " reason         \
-                                " (run pio test -e native_ds_strict)");       \
-        }                                                                     \
+#define DS_KNOWN_FAILURE(issues, reason)                                                           \
+    do {                                                                                           \
+        if (!(DS_KNOWN_FAILURES)) {                                                                \
+            TEST_IGNORE_MESSAGE("known datasheet divergence (henols/firestarter " issues "): " reason \
+                                " (run pio test -e native_ds_strict)");                            \
+        }                                                                                          \
     } while (0)
 
-/* The model saw no break of a datasheet rule. */
+/* A guard test for a known failure. It runs in every CI. It asserts the
+ * parts of the scenario that the firmware does correctly, and that each
+ * FIRMWARE violation is one that the issue tracks. A new violation fails the
+ * guard, so a known failure cannot hide a regression. The guard does not
+ * replace the strict test: that test keeps DS_ASSERT_NO_VIOLATIONS.
+ * issues: "#NNN #MMM". tracked: the rule keys of those issues, separated by
+ * spaces. */
+#define DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, issues, tracked)                                      \
+    do {                                                                                          \
+        const std::string _u = ds::untracked_violations((chip), (tracked));                       \
+        TEST_ASSERT_TRUE_MESSAGE(_u.empty(), (std::string("violations that ") + issues +           \
+                                              " do not track: " + _u).c_str());                   \
+    } while (0)
+
+/* The model saw no break of a datasheet rule that software can correct. */
 #define DS_ASSERT_NO_VIOLATIONS(chip) \
-    TEST_ASSERT_TRUE_MESSAGE((chip).violations.empty(), (chip).violations_text().c_str())
+    TEST_ASSERT_TRUE_MESSAGE((chip).count(ds::FIRMWARE) == 0, (chip).violations_text(ds::FIRMWARE).c_str())
+
+/* The model saw no datasheet rule that the shield cannot meet. A test that
+ * asserts this is a known failure with its own issue: only a new shield can
+ * make it pass. */
+#define DS_ASSERT_NO_HARDWARE_LIMITS(chip) \
+    TEST_ASSERT_TRUE_MESSAGE((chip).count(ds::HARDWARE) == 0, (chip).violations_text(ds::HARDWARE).c_str())
 
 /* No high voltage reached a pin that the fixture does not route it to. */
 #define DS_ASSERT_NO_STRAY_HIGH_VOLTAGE()                                     \
