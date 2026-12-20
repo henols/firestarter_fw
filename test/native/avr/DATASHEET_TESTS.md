@@ -8,6 +8,8 @@ AC tables.
 
 Each test names its source (file, PDF page, table or figure) in a comment and
 in its assertion messages. The PDFs are in `firestarter_app/datasheets/`.
+A citation with a file name only is a file in that folder. A citation such as
+`Memory_Datasheets/27/TMS2516.pdf` is a path below that folder.
 Page numbers are PDF page numbers, not the page numbers printed on the sheet.
 
 ## Two rules
@@ -64,15 +66,18 @@ needs an issue and a row in this table.
 | Issue | Tests | Datasheet | Divergence |
 |---|---|---|---|
 | [#250](https://github.com/henols/firestarter/issues/250) | `test_m27c512_write_with_presto_iib`, `test_m27c512_byte_that_needs_three_pulses_programs`, `test_m27c512_byte_that_never_programs_fails_after_25_pulses` | M27C512.pdf p.7 Figure 4, p.14 Table 12 | PRESTO IIB sets MARGIN MODE before the first pulse and resets it before the final check. The firmware never sets it. |
-| [#251](https://github.com/henols/firestarter/issues/251) | the M27C512 writes, `test_m27c1001_write_with_presto_ii`, `test_2764a_write_with_inteligent_programming` | M27C512.pdf p.16 Table 13, M27C1001.pdf p.17 Table 11, 2764A.pdf p.8 | tDH and tVR are 2 us. The next latch write changes the data pins 1 us after the pulse, and no delay guarantees 2 us. |
+| [#251](https://github.com/henols/firestarter/issues/251) | the M27C512 writes, `test_m27c1001_write_with_presto_ii`, `test_2764a_write_with_inteligent_programming`, `test_m2732a_write`, `test_nmc27c32b_write`, `test_am2732b_write` | M27C512.pdf p.16 Table 13, M27C1001.pdf p.17 Table 11, 2764A.pdf p.8, `Memory_Datasheets/30/M2732A.pdf` p.6, `Memory_Datasheets/30/NMC27C32B.pdf` p.5, `Memory_Datasheets/29/AM2716B-AM2732B.pdf` p.12 | tDH and tVR are 2 us. The next latch write changes the data pins 1 us after the pulse, and no delay guarantees 2 us. |
 | [#252](https://github.com/henols/firestarter/issues/252) | `test_m27c1001_write_with_presto_ii`, `test_2764a_write_with_inteligent_programming` | M27C1001.pdf p.9, p.10, p.17 Table 11; 2764A.pdf p.5, p.8, p.9 | The pulse must be on /PGM with /CE already low (2 us). The firmware holds /PGM low and pulses /CE, so no byte programs. The verify needs VPP at the program level; the firmware switches VPP off. The 2764A also needs a 3X ms overprogram pulse. |
 | [#253](https://github.com/henols/firestarter/issues/253) | `test_m27c512_check_chip_id`, `test_m27c1001_check_chip_id` | M27C512.pdf p.8 2.9; M27C1001.pdf p.10 2.9 | A9 must be at VID 11.5-12.5 V. No row has `chip_id_mv`, so A9 gets the write VPP of 13 V. |
 | [#254](https://github.com/henols/firestarter/issues/254) | `test_m27c1001_check_chip_id` | M27C1001.pdf p.10 2.9 | The identifier needs VPP = VCC. On Rev 2.x pin 1 is the VPP rail or 0 V, and A9 needs the rail at VID. |
 | [#255](https://github.com/henols/firestarter/issues/255) | `test_w27c512_electrical_erase` | W27C512.pdf p.2, p.12 | The data pins must be high during the erase pulse, and an erase verify reads every byte. The firmware leaves the control-latch byte on the bus and does not verify. Smart Erase also gives a pulse only after a failed verify, and ends with a compare of all bytes to FF at 5 V. |
 | [#268](https://github.com/henols/firestarter/issues/268) | `test_w27c512_electrical_erase`, `test_w27c512_erase_at_the_datasheet_vcc` | W27C512.pdf p.3, p.4 | The erase needs VPE 14 V on OE/VPP and A9. No row has `erase_mv`, so the host shows the VPP 12 V for the erase, and at 12 V CE low selects no mode. |
-| [#256](https://github.com/henols/firestarter/issues/256) | `test_2716_write_with_one_50_ms_active_high_pulse` | 2716.pdf p.2, p.6 | The program pulse is CE high for 45-55 ms. CE low is "program inhibit". The firmware pulses CE low for 500 us, so the part programs in the short CE-high gaps. |
-| [#257](https://github.com/henols/firestarter/issues/257) | `test_2732a_write_with_one_50_ms_pulse` | 2732A.pdf p.2, p.4, p.6 | VPP 21 V and one 20-55 ms pulse. The row gives VPP 25 V (abs max 22 V) and 500 us. |
-| [#249](https://github.com/henols/firestarter/issues/249) | `test_m27c512_write_at_the_datasheet_vcc`, `test_m27c1001_write_at_the_datasheet_vcc`, `test_2764a_write_at_the_datasheet_vcc`, `test_w27c512_erase_at_the_datasheet_vcc` | see the issue | HARDWARE: program and verify at VCC 6.25 V or 6.0 V, final check at 6 V and 4.2 V, erase verify at 3.75 V. The shield supplies 5 V. |
+| [#256](https://github.com/henols/firestarter/issues/256) | `test_2716_write_with_one_50_ms_active_high_pulse`, `test_tms2516_write`, `test_am2716_write`, `test_mbm2716_write`, `test_nmc27c16_write`, `test_nmc27c16b_write`, `test_am2716b_write` | 2716.pdf p.2, p.6, and the parts in `Memory_Datasheets/27` and `29` | The program pulse is CE high (PD/PGM high on the TMS2516). CE low is "program inhibit". The firmware pulses CE low for 500 us, so the part programs in the short CE-high gaps. |
+| [#257](https://github.com/henols/firestarter/issues/257) | `test_2732a_write_with_one_50_ms_pulse`, `test_m2732a_write` | 2732A.pdf p.2, p.4, p.6, and `Memory_Datasheets/30/M2732A.pdf` p.6 | VPP 21 V and one 20-55 ms pulse (M2732A: 45-55 ms). The Intel row gives VPP 25 V (abs max 22 V) and 500 us. The ST row gives 21 V and 500 us. |
+| [#270](https://github.com/henols/firestarter/issues/270) | `test_am2716_write`, `test_mbm2716_write`, `test_nmc27c16_write`, `test_etc2732_write`, `test_mbm2732_write`, `test_tms2732a_write`, `test_nmc27c32b_nsc_write`, `test_nmc27c32b_write`, `test_am2732b_write`, and the pulse of `test_nmc27c16b_write`, `test_am2716b_write` | the parts in `Memory_Datasheets/29` and `30` | The row VPP or pulse width is not the datasheet value. At 18 V or 12 V the pulse pins select no mode, and the part programs nothing. |
+| [#271](https://github.com/henols/firestarter/issues/271) | `test_nmc27c16b_write`, `test_am2716b_write`, `test_nmc27c32b_write`, `test_nmc27c32b_nsc_write`, `test_am2732b_write` | `Memory_Datasheets/29/NMC27C16B.pdf` p.6-7, `Memory_Datasheets/29/AM2716B-AM2732B.pdf` p.5, p.11, `Memory_Datasheets/30/NMC27C32B.pdf` p.6-7 | A fast algorithm: at most 25 (National) or 15 (AMD) pulses, the AMD overprogram pulse, and a verify of all bytes at VCC 5 V. Protocol 0x0B has no pulse limit for these parts, no overprogram pulse and no final check. |
+| [#272](https://github.com/henols/firestarter/issues/272) | `test_tms2716_write` | `Memory_Datasheets/28/TMS2716.pdf` p.1-3 | The TMS2716 has three supplies: VBB -5 V on pin 21 and VDD +12 V on pin 19. The row uses the 2716 pin map, so the rail goes to VBB. The supplies and the program levels are HARDWARE limits. |
+| [#249](https://github.com/henols/firestarter/issues/249) | `test_m27c512_write_at_the_datasheet_vcc`, `test_m27c1001_write_at_the_datasheet_vcc`, `test_2764a_write_at_the_datasheet_vcc`, `test_w27c512_erase_at_the_datasheet_vcc`, `test_nmc27c16b_write_at_the_datasheet_vcc`, `test_nmc27c32b_write_at_the_datasheet_vcc` | see the issue | HARDWARE: program and verify at VCC 6.25 V or 6.0 V, final check at 6 V and 4.2 V, erase verify at 3.75 V. The shield supplies 5 V. |
 | [#265](https://github.com/henols/firestarter/issues/265) | `test_am29f040b_chip_erase_that_takes_the_datasheet_maximum_succeeds`, `test_hy29f040a_sector_erase_that_takes_the_datasheet_maximum_succeeds` (guards: `test_am29f040b_slow_chip_erase_breaks_only_tracked_rules`, `test_hy29f040a_slow_sector_erase_breaks_only_tracked_rules`, key `command_during_erase`) | AM29F040B.pdf p.25; HY29F040A.pdf p.9-10, p.36 | Erase max is 64 s and 15 s. The firmware stops at 9 s (`FLASH_ERASE_TIMEOUT_MS`). After the timeout the firmware sends AA/55/F0. The HY29F040A takes a command in a running sector erase as a reset, and the data of the sectors is then not defined. |
 | [#266](https://github.com/henols/firestarter/issues/266) | `test_am29f040b_polling_stops_when_dq5_reports_a_failure` (guard: `test_am29f040b_dq5_failure_breaks_only_tracked_rules`, no key) | AM29F040B.pdf p.13 Figure 3 | After DQ5 = 1 the algorithm reads DQ7 once more and fails. The firmware does not read DQ5 and polls until its own timeout. |
 | [#259](https://github.com/henols/firestarter/issues/259) | `test_w29c020c_lock_status_reports_a_locked_boot_block` (guard: `test_w29c020c_lock_status_breaks_only_tracked_rules`, key `id_pause` of #260) | W29C020C.pdf p.4 and p.8 note (4), AT29C010A.pdf p.4 | FF means "locked" and FE means "can be programmed". The firmware decodes them the other way. |
@@ -197,6 +202,13 @@ firmware tests that cover it, or "not used by the firmware".
   result) and a negative test for each rule (that rule fires, with its page).
   A negative test changes one value of a reference waveform (`GTimes`,
   `MarginTimes`, `Erase`, `PrestoSteps`), so it breaks only one rule.
+- `eprom24.cpp` does the same for the 24-pin parts in `Memory_Datasheets/`
+  folders 27-30. It covers the PD/PGM pulses of the TMS2516 and TMS2532,
+  A11 on pin 18 of the TMS2532, the VPP switch rules of the AM2716, MBM2716
+  and MBM2732, the fast algorithms of the NMC27C16B, NMC27C32B, AM2716B and
+  AM2732B (pulse limit, overprogram pulse, final check), a pulse at a VPP
+  that selects no mode, and the three supplies of the TMS2716
+  (`_shared/ds_models/tms2716.h`).
 - `eeprom28c.cpp` does the same for the 28C model (`Eeprom28`): reads, /WE-
   and /CE-controlled writes, page loads, DATA polling, the toggle bit, every
   SDP sequence with and without data, the software chip erase, the
@@ -245,7 +257,7 @@ make sure that a self-test fails.
 | 0x10 | `test_ds_flash_intel` | 28F001BX-T, 28F010 (specs in `intel28f_parts.h`) | 28F001BX: write state machine, commands while it is busy, the status register and its latch, block erase, boot block. 28F010: Quick Pulse Programming and Quick Erase, commands with VPP low |
 | 0x0D | `test_ds_eeprom28c` | AT28C256, AT28C64B, CAT28C64B, X2864A, Atmel "Software Chip Erase" note | SDP disable and enable sequences with and without data, the page of each load (the CAT28C64B takes the page of the last byte), t_WC, t_BLC (from the /WE fall on the X2864A), t_BLC min and tPLW, DATA polling and the toggle bit, software chip erase and t_EC, the identification bytes and the chip erase with /OE at VH |
 | 0x07, 0x08 | `test_ds_eprom` | M27C512, M27C1001, 2764A, W27C512 | Every mode of the part, the program pulse on its pin, the AC programming times, a verify between pulses in the verify mode of the part, the pulse limit, margin mode, the overprogram pulse, the final check, the electronic signature, the electrical erase and erase verify, the voltage ranges |
-| 0x0B | `test_ds_eprom_24pin` | 2716, 2732A | The same model: one 50 ms program pulse per byte, its polarity, VPP on the correct pin and its level |
+| 0x0B | `test_ds_eprom_24pin` | 2716, 2732A, and from `Memory_Datasheets/` 27-30: TMS2516, AM2716, MBM2716, NMC27C16, NMC27C16B, AM2716B, TMS2716, 2732, ETC2732, M2732A, MBM2732, TMS2732A, NMC27C32B, AM2732B | The same model: the program pulse per byte, its polarity and width, VPP on the correct pin and its level. For the fast parts: the pulse limit, the overprogram pulse and the final check |
 | 0x0E, 0x27, 0x28, 0x29 | `test_ds_sram` | HM6264A, FM16W08 (specs in `sram_parts.h`) | Write and read cycles: the write is the overlap of /CE, CS2 and /WE for any /OE. The FM16W08 latches the address at the fall of /CE. A read must send the written data to the host. The March C- RAM test against a good part, a stuck bit and an open address line. |
 
 Run them with:
@@ -270,6 +282,26 @@ so they are not there. The suites are not in `native_nodevtools`.
   database): VPE is 14 V (W27C512.pdf p.4). The row has no `erase_mv`, so the erase gets 12 V.
   `test_ds_eprom` uses the database rail. A second guard runs the erase at 14 V, so that the
   erase waveform (#255) stays covered.
+- **24-pin rows** ([#270](https://github.com/henols/firestarter/issues/270), host database):
+  the VPP or pulse width of nine 24-pin rows is not the datasheet value
+  (see the known failures). `tools/DECODE-NOTES.md` §10 explains the 18 V
+  rows.
+- **TMS2716** ([#272](https://github.com/henols/firestarter/issues/272), host database): a
+  three-supply part on the 2716 pin map. The shield cannot supply VBB -5 V or
+  VDD +12 V.
+- **TMS2532** (host): the `2532` row has A11 on pin 18 and PD/PGM on pin 20
+  (`Memory_Datasheets/27/TMS2532.pdf` p.2). The shield drives these pins as
+  /CE and /OE, and the host refuses the row. The model has self-tests only.
+- **Datasheet conflicts** (a rule takes the less strict value):
+  - NMC27C16B: p.7 allows 25 pulses, Figure 1 on p.6 stops at 5. The model
+    allows 25.
+  - Am2716B: p.5 and p.13 give an active-high program pulse, p.6 Table 1
+    gives low. The model takes the active-high pulse. VCC to program is
+    6.0 V (p.5, p.12) or 5.0 V (p.11). The model accepts 4.75-6.25 V. tAH is
+    2 us (p.12) or 0 (p.13). The model takes 0.
+  - Intel 2732 (`Memory_Datasheets/30/2732.pdf`): the file gives VPP 25 V
+    with no tolerance, no minimum pulse width and no VPP absolute maximum.
+    The model has no rule for a value that the file does not give.
 - **X2864A t_BLC** (bench): the maximum is 20 us (X2864A.pdf p.6). A bench
   run measured about 95 us per SDP byte on another part. The virtual clock
   cannot check this.

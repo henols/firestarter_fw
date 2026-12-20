@@ -17,15 +17,20 @@
  *
  *   Electrical (each pin change)
  *     vpp_abs, a9_abs  a pin above its absolute maximum rating
+ *     vpp_switch       (AM2716, MBM2716) VPP switched between +5 V and the
+ *                      program level with /OE and CE/PGM high; (MBM2732)
+ *                      with /CE low
  *     vcc_seq          VPP above VIH max while VCC is below the read range
  *                      ("VCC must be applied simultaneously with or before
  *                      VPP")
  *     vpp_standby      (2716) VPP at the program level in a mode where it
  *                      must be +5 V (standby or output disable)
  *     mode             /CE low with a high voltage on the pins that selects
- *                      no mode of the mode table
+ *                      no mode of the mode table; or the pins of the program
+ *                      pulse with VPP high but not at the program level
  *   Program pulse (the pulse kind of the part: /CE low with VPP on G, /PGM
- *   low with /CE low, or /CE high with /OE high)
+ *   low with /CE low, /CE high with /OE high, or PD/PGM low with VPP at the
+ *   program level)
  *     tPW              width outside tPW min..max; the pulse programs nothing
  *     tVPS             VPP in its program range less than tVPS before the
  *                      pulse
@@ -49,7 +54,8 @@
  *     max_pulses       a pulse past the initial pulses the algorithm allows
  *     after_verify     a pulse on a byte that verified (no overprogram)
  *     overprogram      a verified byte without its X-times pulse (2764A)
- *     tOPW             an overprogram pulse outside X * 3 * tPW
+ *     tOPW             an overprogram pulse outside X * 3 * tPW (2764A) or
+ *                      outside the fixed tOPW range (Am2716B, Am2732B)
  *     margin           (M27C512) a program pulse with MARGIN MODE not set
  *     margin_reset     (M27C512) margin mode still set at the end
  *     tA9HVPH, tVPHEL, tA10HEH, tA10LEH, tEXA10X, tEXVPX, tVPXA9X
@@ -61,6 +67,9 @@
  *     final_vcc        the final check needs VCC levels the shield cannot
  *                      give (HARDWARE)
  *   Read and verify
+ *     verify_vpp       (TMS2532) a read with PD/PGM low and VPP at the program
+ *                      level: that is a program pulse, and the outputs are
+ *                      inputs. The verify is a read at VPP +5 V
  *     tACC             data sampled less than the access time after /CE,
  *                      G or the address changed
  *     verify_g         (G/VPP parts) a read with G not at VIL: outputs Hi-Z
@@ -112,7 +121,13 @@
 
 namespace ds {
 
-enum PulseKind { CE_LOW, PGM_LOW, CE_HIGH };
+/* CE_LOW: /CE low with VPP on G. PGM_LOW: /PGM low with /CE low. CE_HIGH:
+ * /CE high with /OE high (2716). PD_LOW: PD/PGM (the /OE line, pin 20) low
+ * with VPP at the program level (TMS2532: no chip select pin). */
+enum PulseKind { CE_LOW, PGM_LOW, CE_HIGH, PD_LOW };
+
+/* EpromSpec::vpp_switch */
+enum { VPP_SWITCH_FREE = 0, VPP_SWITCH_OE_CE_HIGH = 1, VPP_SWITCH_CE_LOW = 2 };
 
 /* TTL input levels (every datasheet of the family): VIL max 0.8 V, VIH min
  * 2.0 V. */
@@ -124,6 +139,9 @@ struct EpromSpec {
     uint32_t size;
     PulseKind kind;
     bool vpp_on_oe; /* the VPP pin is G (OE/VPP) */
+    /* TMS2532: pin 18 is A11, and the shield drives pin 18 as /CE. The
+     * model takes A11 from that line (low: A11 = 0). */
+    bool a11_on_ce_line;
 
     /* Pages. */
     const char* cite_modes;   /* the operating-mode table */
@@ -158,12 +176,23 @@ struct EpromSpec {
     uint64_t t_vr_us;   /* G/VPP parts: VPP low before /CE low for a read */
     uint64_t t_vs_us;   /* /CE high before VPP rises (W27C512 TVS) */
     uint64_t t_acc_us;  /* read access time, rounded up to 1 us */
+    /* MBM2732 p.7: tAH when VPP stays at the program level from one pulse to
+     * the next (programming waveforms No. 2). 0: t_ah_us only. */
+    uint64_t t_ah_vpp_held_us;
 
     /* The programming algorithm. */
     uint8_t max_pulses;          /* initial pulses per byte; 0: no algorithm (one pulse per location) */
     bool verify_with_vpp;        /* the verify needs VPP at the program level */
     bool read_needs_pgm_high;    /* 2764A Table 1: Read with PGM at VIH */
     uint8_t overprogram_factor;  /* 0: none */
+    /* A fixed overprogram pulse per byte (Am2716B: tOPW 1.9-55 ms). 0: the
+     * overprogram pulse is overprogram_factor * pulses * tPW, or none. */
+    uint64_t topw_min_us, topw_max_us;
+    /* VPP must not switch between +5 V (or VIL) and the program level:
+     * VPP_SWITCH_OE_CE_HIGH with /OE and CE/PGM high (AM2716 p.4 note 2),
+     * VPP_SWITCH_CE_LOW with /CE low (MBM2732 p.6 note 2). */
+    uint8_t vpp_switch;
+    const char* cite_vpp_switch;
     bool margin_mode;            /* M27C512 PRESTO IIB */
     const char* cite_margin;     /* M27C512 Table 12 / Figure 8 */
     /* MARGIN MODE (margin_mode): the address bits and the times in us. */
@@ -212,7 +241,8 @@ public:
     /* UV erase: every bit to 1. */
     void uv_erase() { memset(mem.data(), 0xFF, mem.size()); }
 
-    void pins(const Pins& p, uint64_t t) override {
+    void pins(const Pins& in, uint64_t t) override {
+        const Pins p = adapt(in);
         if (!have) {
             cur = p;
             have = true;
@@ -254,6 +284,12 @@ public:
         const bool vpp_up_now = vpp_at_level(p);
         if (vpp_up_now != vpp_up) {
             vpp_up = vpp_up_now;
+            const bool both_high = !p.ce_low && !p.oe_low;
+            if ((s.vpp_switch == VPP_SWITCH_OE_CE_HIGH && both_high) || (s.vpp_switch == VPP_SWITCH_CE_LOW && p.ce_low)) {
+                rule(t, FIRMWARE, "vpp_switch", "%s: VPP switched to %u mV with %s; VPP must not switch between its "
+                     "read level and the program level then [%s]", s.part, p.vpp_mv,
+                     both_high ? "/OE and CE/PGM high" : "/CE low", s.cite_vpp_switch);
+            }
             if (vpp_up_now) {
                 t_vpp_up = t;
                 if (s.t_vs_us && (p.ce_low || t < t_ce_rise + s.t_vs_us)) {
@@ -289,7 +325,7 @@ public:
     }
 
     uint8_t read(uint32_t address, uint64_t t) override {
-        address %= s.size;
+        address = adapt_address(address, cur.ce_low) % s.size;
         const Pins& p = cur;
         if (!have) {
             return 0xFF;
@@ -389,6 +425,10 @@ public:
     /* G/VPP parts: a read with /CE and the /OE signal low but G/VPP not at
      * VIL. The outputs are off, so the verify reads a floating bus. */
     void floating_read(const Pins& p, uint64_t t) override {
+        if (s.kind == PD_LOW && p.oe_low && s.vpp.contains(p.vpp_mv)) {
+            rule(t, FIRMWARE, "verify_vpp", "%s: read with PD/PGM low and VPP at %u mV; that is a program pulse and "
+                 "the outputs are inputs. The verify is the read at VPP +5 V [%s]", s.part, p.vpp_mv, s.cite_verify);
+        }
         if (s.vpp_on_oe && p.ce_low && p.oe_low && !g_low(p)) {
             rule(t, FIRMWARE, "verify_g", "%s: read with G/VPP at %u mV; the outputs are off. The verify needs G at VIL "
                  "[%s]", s.part, p.vpp_mv, s.cite_verify);
@@ -399,7 +439,13 @@ public:
      * OE/VPP pin of a G/VPP part). /PGM is not in this test on purpose: a read
      * with /PGM low must reach read(), which records "read_pgm" (2764A.pdf
      * Table 1: Read and Verify need /PGM at VIH). */
-    bool outputs_enabled(const Pins& p) const override { return p.ce_low && g_low(p); }
+    bool outputs_enabled(const Pins& p) const override {
+        if (s.kind == PD_LOW) {
+            /* TMS2532 p.2: PD/PGM low reads; with VPP at 25 V it programs. */
+            return p.oe_low && !s.vpp.contains(p.vpp_mv);
+        }
+        return p.ce_low && g_low(p);
+    }
 
     /* The datasheet allows VID on A9 for the identifier and MARGIN MODE, and
      * VPE on A9 for the erase. */
@@ -411,12 +457,11 @@ public:
             rule(t, FIRMWARE, "margin_reset", "%s: MARGIN MODE still set at the end; RESET MARGIN MODE comes before "
                  "CHECK ALL BYTES [%s]", s.part, s.cite_flow);
         }
-        if (s.overprogram_factor) {
+        if (has_overprogram()) {
             for (const auto& kv : verified_after) {
                 if (overprogrammed.count(kv.first) == 0) {
-                    rule(t, FIRMWARE, "overprogram", "%s: byte 0x%05X verified after %u pulses and got no %u x %u ms "
-                         "overprogram pulse [%s]", s.part, (unsigned)kv.first, (unsigned)kv.second,
-                         (unsigned)s.overprogram_factor, (unsigned)kv.second, s.cite_flow);
+                    rule(t, FIRMWARE, "overprogram", "%s: byte 0x%05X verified after %u pulses and got no "
+                         "overprogram pulse [%s]", s.part, (unsigned)kv.first, (unsigned)kv.second, s.cite_flow);
                     break;
                 }
             }
@@ -507,6 +552,19 @@ private:
     bool erase_verify_failed = false; /* a read after the last erase pulse was not FF */
 
     static unsigned long long ull(uint64_t v) { return (unsigned long long)v; }
+
+    /* TMS2532: A11 is the level of pin 18, the /CE line of the shield. */
+    uint32_t adapt_address(uint32_t address, bool ce_low) const {
+        if (!s.a11_on_ce_line) {
+            return address;
+        }
+        return (address & 0x7FFu) | (ce_low ? 0u : 0x800u);
+    }
+    Pins adapt(const Pins& in) const {
+        Pins p = in;
+        p.address = adapt_address(in.address, in.ce_low);
+        return p;
+    }
     /* A VCC level of a flowchart, read with the programming VCC tolerance of
      * the same datasheets (+- 0.25 V). */
     static bool near(uint16_t mv, uint16_t want) { return want != 0 && mv + 250 >= want && mv <= want + 250; }
@@ -529,6 +587,8 @@ private:
     bool final_levels_outside_read() const {
         return !s.vcc_read.contains(s.final_vcc1_mv) || (s.final_vcc2_mv && !s.vcc_read.contains(s.final_vcc2_mv));
     }
+
+    bool has_overprogram() const { return s.overprogram_factor != 0 || s.topw_max_us != 0; }
 
     bool pending_verify(uint32_t address) const {
         auto it = pulses.find(address);
@@ -566,6 +626,9 @@ private:
         } else if (after_pulse && t < last_end + s.t_ah_us) {
             rule(t, FIRMWARE, "tAH", "%s: the address changed %llu us after the program pulse; tAH is %llu us [%s]",
                  s.part, ull(t - last_end), ull(s.t_ah_us), s.cite_ac);
+        } else if (after_pulse && vpp_up && s.t_ah_vpp_held_us && t <= last_end + s.t_ah_vpp_held_us) {
+            rule(t, FIRMWARE, "tAH", "%s: the address changed %llu us after the program pulse with VPP held; tAH is "
+                 "more than %llu us then [%s]", s.part, ull(t - last_end), ull(s.t_ah_vpp_held_us), s.cite_ac);
         }
     }
 
@@ -606,12 +669,25 @@ private:
     /* Which pulse the pins select now. */
     PulseType selected(const Pins& p, uint64_t t) {
         const bool a9_logic = p.a9_mv <= s.vih_max_mv;
-        if (s.kind == CE_HIGH) {
-            return (!p.ce_low && !p.oe_low && s.vpp.contains(p.vpp_mv)) ? PROGRAM : NONE;
-        }
-        if (s.kind == PGM_LOW) {
-            if (p.ce_low && p.we_low && g_high(p) && s.vpp.contains(p.vpp_mv)) {
+        if (s.kind != CE_LOW) {
+            /* The control pins of the program pulse. The mode table gives
+             * the pulse only with VPP at the program level: with VPP at
+             * another high level the pins select no mode. */
+            bool pulse_pins = p.ce_low && p.we_low && g_high(p); /* PGM_LOW */
+            if (s.kind == CE_HIGH) {
+                pulse_pins = !p.ce_low && !p.oe_low;
+            } else if (s.kind == PD_LOW) {
+                pulse_pins = p.oe_low;
+            }
+            if (pulse_pins && s.vpp.contains(p.vpp_mv)) {
                 return PROGRAM;
+            }
+            if (!pulse_pins || p.vpp_mv <= s.vih_max_mv) {
+                mode_reported_for_ce = false;
+            } else if (!mode_reported_for_ce) {
+                mode_reported_for_ce = true;
+                rule(t, FIRMWARE, "mode", "%s: the program pulse pins with VPP at %u mV select no mode; program needs "
+                     "VPP at %u-%u mV [%s]", s.part, p.vpp_mv, s.vpp.min_mv, s.vpp.max_mv, s.cite_modes);
             }
             return NONE;
         }
@@ -779,8 +855,14 @@ private:
         /* A program pulse. How did it end? */
         after_pulse = true;
         const char* cite = s.cite_ac;
-        const bool by_control = s.kind == CE_HIGH ? p.ce_low || p.oe_low
-                                                   : (s.kind == PGM_LOW ? !p.we_low || !p.ce_low : !p.ce_low);
+        bool by_control = !p.ce_low; /* CE_LOW */
+        if (s.kind == CE_HIGH) {
+            by_control = p.ce_low || p.oe_low;
+        } else if (s.kind == PGM_LOW) {
+            by_control = !p.we_low || !p.ce_low;
+        } else if (s.kind == PD_LOW) {
+            by_control = !p.oe_low;
+        }
         if (!by_control) {
             rule(t, FIRMWARE, s.vpp_on_oe ? "tVPH" : "vpp_drop", "%s: VPP left the program level during the pulse. "
                  "The pulse programs nothing [%s]", s.part, cite);
@@ -798,21 +880,22 @@ private:
 
         /* The overprogram pulse of a byte that verified (2764A). */
         auto v = verified_after.find(a);
-        if (s.overprogram_factor && v != verified_after.end() && overprogrammed.count(a) == 0) {
-            const uint64_t lo = (uint64_t)s.overprogram_factor * v->second * s.tpw_min_us;
-            const uint64_t hi = (uint64_t)s.overprogram_factor * v->second * s.tpw_max_us;
+        if (has_overprogram() && v != verified_after.end() && overprogrammed.count(a) == 0) {
+            const bool fixed = s.topw_max_us != 0;
+            const uint64_t lo = fixed ? s.topw_min_us : (uint64_t)s.overprogram_factor * v->second * s.tpw_min_us;
+            const uint64_t hi = fixed ? s.topw_max_us : (uint64_t)s.overprogram_factor * v->second * s.tpw_max_us;
             if (width < lo || width > hi) {
-                rule(t, FIRMWARE, "tOPW", "%s: overprogram pulse of %llu us at 0x%05X; it must be %u x %u x tPW = "
-                     "%llu-%llu us [%s]", s.part, ull(width), (unsigned)a, (unsigned)s.overprogram_factor,
-                     (unsigned)v->second, ull(lo), ull(hi), s.cite_flow);
+                rule(t, FIRMWARE, "tOPW", "%s: overprogram pulse of %llu us at 0x%05X after %u pulses; tOPW is "
+                     "%llu-%llu us [%s]", s.part, ull(width), (unsigned)a, (unsigned)v->second, ull(lo), ull(hi),
+                     fixed ? s.cite_ac : s.cite_flow);
             }
             overprogrammed.insert(a);
             return;
         }
         if (s.max_pulses > 0) {
-            if (verified_after.count(a) && (s.overprogram_factor == 0 || overprogrammed.count(a))) {
+            if (verified_after.count(a) && (!has_overprogram() || overprogrammed.count(a))) {
                 rule(t, FIRMWARE, "after_verify", "%s: a pulse on 0x%05X after it verified; the algorithm gives %s "
-                     "[%s]", s.part, (unsigned)a, s.overprogram_factor ? "one overprogram pulse only"
+                     "[%s]", s.part, (unsigned)a, has_overprogram() ? "one overprogram pulse only"
                                                                           : "no more pulses (no overprogram pulse)",
                      s.cite_flow);
             }
