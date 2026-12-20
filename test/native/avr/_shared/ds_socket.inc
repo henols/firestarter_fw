@@ -15,7 +15,6 @@
  */
 
 #define HOST_STUBS_REAL_REGISTER_UTILS
-#define HOST_STUBS_REAL_REGISTER_UTILS_OWN_PINS
 #define HOST_STUBS_CUSTOM_CONTROL_PIN
 #define HOST_STUBS_CUSTOM_DATA_BUFFER
 #define HOST_STUBS_CUSTOM_READ_DATA_BUFFER
@@ -32,9 +31,11 @@ namespace ds {
 
 static Chip* g_chip = nullptr;
 static bus_config_t g_bus;
-static Wiring g_wiring;
-static uint8_t g_route_phys = 0;     /* the fixture's VPP route, physical bit */
-static uint8_t g_oe_route_phys = 0;  /* the fixture's /OE high-voltage route */
+static uint8_t g_route_phys = 0;    /* the VPP route of the part, physical bit */
+static uint8_t g_allowed_phys = 0;  /* the routes that may carry a high voltage */
+
+/* The physical route bits: VPE on A9, on the OE/VPP line, and on pin 1. */
+static const uint8_t kRouteBits = CTRL_VPP_A9_ENABLE_REV2 | CTRL_VPE_ENABLE_REV2 | CTRL_VPP_P1_ENABLE_REV2;
 
 /* The data bus and the three latches. g_phys is the physical control byte. */
 static uint8_t g_data_bus = 0;
@@ -48,7 +49,7 @@ static bool g_ce_low = false;
 static bool g_oe_low = false;
 
 static uint64_t g_now_us = 0;
-static uint16_t g_rail_mv = 12000;
+static uint16_t g_rail_mv = kVpeIdleMv;
 static bool g_regulator_on = false;
 static uint64_t g_regulator_off_us = 0;
 static uint16_t g_regulator_off_mv = kVpeIdleMv;
@@ -60,13 +61,7 @@ static bool g_ce_we_low = false;
 static bool g_ce_oe_low_at_fall = false;
 
 static bool g_vpp_on = false;
-static bool g_a9_on = false;
-static bool g_stray_hv = false;
-static std::string g_stray_text;
 static bool g_end_hv = false;
-
-static uint32_t g_reads = 0;
-static uint32_t g_strobes = 0;
 
 static Pins g_last_pins;
 static bool g_have_last_pins = false;
@@ -170,36 +165,22 @@ static void update() {
     g_regulator_on = regulator;
     const uint16_t vpe = vpe_mv();
 
-    /* A route bit other than the fixture's own puts VPE on a pin that is not
-     * the part's VPP pin. It is a fault when VPE is above VCC + 0.5 V. */
-    if (!g_stray_hv && vpe > kHighVoltageMv) {
-        const uint8_t routes = (uint8_t)(g_phys & (CTRL_VPP_A9_ENABLE_REV2 | CTRL_VPE_ENABLE_REV2 |
-                                                   CTRL_VPP_P1_ENABLE_REV2));
-        const uint8_t allowed = (uint8_t)(g_route_phys | g_oe_route_phys |
-                                          (g_wiring.a9_high_voltage_allowed ? CTRL_VPP_A9_ENABLE_REV2 : 0));
-        const uint8_t stray = (uint8_t)(routes & ~allowed);
-        if (stray) {
-            char buf[160];
-            snprintf(buf, sizeof(buf), "physical control 0x%02X puts VPE (%u mV) on a pin that is not %s",
+    /* VPE above VCC + 0.5 V on a route that the part's datasheet does not
+     * allow (Chip::high_voltage_pins). */
+    const uint8_t stray = (uint8_t)(g_phys & kRouteBits & ~g_allowed_phys);
+    if (stray && vpe > kHighVoltageMv && g_chip) {
+        g_chip->rule(g_now_us, FIRMWARE, "stray_hv",
+                     "physical control 0x%02X puts VPE (%u mV) on %s, which the datasheet does not allow a "
+                     "high voltage",
                      (unsigned)g_phys, (unsigned)vpe,
-                     (stray & CTRL_VPP_A9_ENABLE_REV2) ? "allowed a high voltage (A9)" : "the part's VPP pin");
-            g_stray_hv = true;
-            g_stray_text = buf;
-        }
+                     (stray & CTRL_VPP_A9_ENABLE_REV2) ? "A9" : "a pin that is not the part's VPP pin");
     }
 
     const bool vpp = regulator && g_route_phys != 0 && (g_phys & g_route_phys) != 0;
-    const bool a9 = regulator && (g_phys & CTRL_VPP_A9_ENABLE_REV2) != 0;
     if (vpp != g_vpp_on) {
         g_vpp_on = vpp;
         if (g_chip) {
             g_chip->vpp(vpp, g_now_us);
-        }
-    }
-    if (a9 != g_a9_on) {
-        g_a9_on = a9;
-        if (g_chip) {
-            g_chip->a9_high_voltage(a9, g_now_us);
         }
     }
 
@@ -226,13 +207,15 @@ static void follow_bus() {
     }
 }
 
-void attach(Chip* chip, const bus_config_t& bus, Wiring wiring) {
+void attach(Chip* chip, const bus_config_t& bus, rurp_register_t vpp_route) {
     g_chip = chip;
     g_bus = bus;
-    g_wiring = wiring;
     rurp_get_config()->hardware_revision = REVISION_2_2;
-    g_route_phys = rurp_map_ctrl_reg_for_hardware_revision(wiring.vpp_route);
-    g_oe_route_phys = rurp_map_ctrl_reg_for_hardware_revision(wiring.oe_high_voltage_route);
+    g_route_phys = rurp_map_ctrl_reg_for_hardware_revision(vpp_route);
+    const uint8_t hv = chip ? chip->high_voltage_pins() : 0;
+    g_allowed_phys = (uint8_t)(g_route_phys | ((hv & HV_A9) ? CTRL_VPP_A9_ENABLE_REV2 : 0) |
+                               ((hv & HV_OE) ? CTRL_VPE_ENABLE_REV2 : 0));
+    g_rail_mv = kVpeIdleMv;
     reset_register_cache(0, 0, 0);
     regulator_off_ms = 0;
     g_data_bus = 0;
@@ -248,12 +231,7 @@ void attach(Chip* chip, const bus_config_t& bus, Wiring wiring) {
     g_regulator_off_us = 0;
     g_regulator_off_mv = kVpeIdleMv;
     g_vpp_on = false;
-    g_a9_on = false;
-    g_stray_hv = false;
-    g_stray_text.clear();
     g_end_hv = false;
-    g_reads = 0;
-    g_strobes = 0;
     g_have_last_pins = false;
     update();
 }
@@ -262,28 +240,20 @@ void set_rail_mv(uint16_t mv) {
     g_rail_mv = mv;
     update();
 }
+Chip* attached() { return g_chip; }
 uint64_t now_us() { return g_now_us; }
 void elapse_us(uint64_t us) { g_now_us += us; }
-uint32_t read_count() { return g_reads; }
-uint32_t strobe_count() { return g_strobes; }
 bool vpp_on() { return g_vpp_on; }
 bool oe_high_voltage_on() {
     return (g_phys & CTRL_VPP_REGULATOR_ENABLE_REV2) != 0 && (g_phys & CTRL_VPE_ENABLE_REV2) != 0;
 }
 
 void record_end_state() {
-    const bool routed = (g_phys & (CTRL_VPP_A9_ENABLE_REV2 | CTRL_VPE_ENABLE_REV2 | CTRL_VPP_P1_ENABLE_REV2)) != 0;
+    const bool routed = (g_phys & kRouteBits) != 0;
     g_end_hv = g_regulator_on || (routed && vpe_mv() > kHighVoltageMv);
 }
 
 bool hv_on_at_end() { return g_end_hv; }
-
-bool stray_high_voltage(std::string* text) {
-    if (text) {
-        *text = g_stray_text;
-    }
-    return g_stray_hv;
-}
 
 }  // namespace ds
 
@@ -306,7 +276,6 @@ extern "C" void rurp_set_data_input() {
 
 extern "C" uint8_t rurp_read_data_buffer() {
     ds::g_now_us += 1;
-    ds::g_reads++;
     if (ds::g_chip && ds::g_ce_low && ds::g_oe_low) {
         return ds::g_chip->read(ds::pins_now().address, ds::g_now_us);
     }
@@ -340,18 +309,11 @@ extern "C" void rurp_set_control_pin(uint8_t pin, uint8_t state) {
         ds::g_ce_address = p.address;
         ds::g_ce_we_low = p.we_low;
         ds::g_ce_oe_low_at_fall = ds::g_oe_low;
-        if (ds::g_chip) {
-            ds::g_chip->ce_edge(true, p.address, p.data, ds::g_oe_low, ds::g_now_us);
-        }
     } else if (state != 0 && ds::g_ce_low) {
         ds::g_ce_low = false;
         ds::update();
         const ds::Pins p = ds::pins_now();
-        if (ds::g_chip) {
-            ds::g_chip->ce_edge(false, p.address, p.data, ds::g_oe_low, ds::g_now_us);
-        }
         if (!ds::g_ce_oe_low_at_fall && !ds::g_oe_low) {
-            ds::g_strobes++;
             if (ds::g_chip) {
                 ds::g_chip->strobe(ds::g_ce_address, p.data, ds::g_ce_we_low, ds::g_ce_fall_us, ds::g_now_us);
             }

@@ -18,14 +18,8 @@
  * failure with its GitHub issue, and its assertions stay strict.
  */
 
-#include <Arduino.h>
-#include <ArduinoFake.h>
-#include <unity.h>
-
 #include "../_shared/ds_harness.h"
 #include "../_shared/ds_models/eprom27_parts.h"
-#include "firestarter.h"
-#include "messages.h"
 
 using namespace ds;
 
@@ -37,9 +31,6 @@ static const bus_config_t BUS_2716 = pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10},
  * high. 2732A.pdf p. 4: OE/VPP is pin 20. */
 static const bus_config_t BUS_2732 = pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11}, 0xFF, 0xFF, (uint32_t)1 << 13);
 
-static const Wiring VPP_ON_PIN_21 = {CTRL_VPP_P1_ENABLE, false};
-static const Wiring VPP_ON_OE = {CTRL_VPE_ENABLE, false};
-
 /* The database VPP of both parts (chip_database.json "vpp_mv"). */
 static const uint16_t DB_VPP = 25000;
 
@@ -49,44 +40,21 @@ void setUp(void) {
 
 void tearDown(void) {}
 
-static uint8_t pattern(uint32_t i) {
-    return (uint8_t)(i * 17u + 2u);
-}
-
-static uint8_t write_pattern(firestarter_handle_t* h, uint32_t start, uint32_t len) {
-    std::vector<uint8_t> data(len);
-    for (uint32_t i = 0; i < len; i++) {
-        data[i] = pattern(i);
-    }
-    return run(h, start, data.data(), len);
-}
-
 /* The issues of the known failures, and the rule keys that each tracks. */
 #define I_2716 "#256"   /* 2716: 500 us /CE-low pulses, not one 50 ms CE high pulse */
 #define K_2716 "vpp_standby tOES tDH tAH tPW vpp_drop"
 #define I_2732A "#257" /* 2732A row: VPP 25 V and 500 us pulses */
 #define K_2732A "vpp_abs mode tPW"
 
-static uint8_t i2716_write(Eprom27& chip) {
-    attach(&chip, BUS_2716, VPP_ON_PIN_21);
-    set_rail_mv(DB_VPP);
-    firestarter_handle_t h = make_handle(0x0B, CMD_WRITE, 24, i2716().size, BUS_2716);
+/* A write of 4 bytes of pattern() at start, as the host sends it for the
+ * INTEL rows: the database VPP and 500 us pulses. VPP_ON_PIN_1 is pin 21 of
+ * the 2716 through JP4. */
+static uint8_t write(Eprom27& chip, const bus_config_t& bus, rurp_register_t vpp_route, uint32_t start) {
+    attach(&chip, bus, vpp_route);
+    firestarter_handle_t h = make_handle(PROTO_EPROM_24PIN, CMD_WRITE, 24, (uint32_t)chip.mem.size(), bus);
     h.vpp_mv = DB_VPP;
     h.pulse_delay = 500;
-    uint8_t rc = write_pattern(&h, 0x100, 4);
-    chip.finish(now_us());
-    return rc;
-}
-
-static uint8_t i2732a_write(Eprom27& chip) {
-    attach(&chip, BUS_2732, VPP_ON_OE);
-    set_rail_mv(DB_VPP);
-    firestarter_handle_t h = make_handle(0x0B, CMD_WRITE, 24, i2732a().size, BUS_2732);
-    h.vpp_mv = DB_VPP;
-    h.pulse_delay = 500;
-    uint8_t rc = write_pattern(&h, 0x200, 4);
-    chip.finish(now_us());
-    return rc;
+    return write_pattern(&h, start, 4);
 }
 
 /* 2716.pdf p.2: one 45-55 ms active-high pulse on CE/PGM per byte. CE/PGM
@@ -95,22 +63,18 @@ static uint8_t i2732a_write(Eprom27& chip) {
 void test_2716_write_with_one_50_ms_active_high_pulse(void) {
     DS_KNOWN_FAILURE(I_2716, "500 us CE-low pulses, 2716 needs one 50 ms CE-high pulse");
     Eprom27 chip(i2716());
-    uint8_t rc = i2716_write(chip);
+    uint8_t rc = write(chip, BUS_2716, VPP_ON_PIN_1, 0x100);
     DS_ASSERT_NO_VIOLATIONS(chip);
-    DS_ASSERT_NO_STRAY_HIGH_VOLTAGE();
-    TEST_ASSERT_NOT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, ids_text().c_str());
-    for (uint32_t i = 0; i < 4; i++) {
-        TEST_ASSERT_EQUAL_HEX8_MESSAGE(pattern(i), chip.mem[0x100 + i], "the part must hold the written byte");
-    }
+    DS_ASSERT_OK(rc);
+    assert_holds(chip.mem, 0x100, 4);
 }
 
 /* Guard (every CI): the same write. Only the tracked rules break, and no
  * high voltage reaches a pin other than VPP. */
 void test_2716_write_breaks_only_tracked_rules(void) {
     Eprom27 chip(i2716());
-    i2716_write(chip);
+    write(chip, BUS_2716, VPP_ON_PIN_1, 0x100);
     DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_2716, K_2716);
-    DS_ASSERT_NO_STRAY_HIGH_VOLTAGE();
 }
 
 /* 2732A.pdf p.4 and p.6: one CE low pulse of 20-55 ms (50 typical) per byte
@@ -120,21 +84,17 @@ void test_2716_write_breaks_only_tracked_rules(void) {
 void test_2732a_write_with_one_50_ms_pulse(void) {
     DS_KNOWN_FAILURE(I_2732A, "database VPP 25 V and 500 us pulses, 2732A needs 21 V and one 50 ms pulse");
     Eprom27 chip(i2732a());
-    uint8_t rc = i2732a_write(chip);
+    uint8_t rc = write(chip, BUS_2732, VPP_ON_OE, 0x200);
     DS_ASSERT_NO_VIOLATIONS(chip);
-    DS_ASSERT_NO_STRAY_HIGH_VOLTAGE();
-    TEST_ASSERT_NOT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, ids_text().c_str());
-    for (uint32_t i = 0; i < 4; i++) {
-        TEST_ASSERT_EQUAL_HEX8_MESSAGE(pattern(i), chip.mem[0x200 + i], "the part must hold the written byte");
-    }
+    DS_ASSERT_OK(rc);
+    assert_holds(chip.mem, 0x200, 4);
 }
 
 /* Guard (every CI): the same write. Only the tracked rules break. */
 void test_2732a_write_breaks_only_tracked_rules(void) {
     Eprom27 chip(i2732a());
-    i2732a_write(chip);
+    write(chip, BUS_2732, VPP_ON_OE, 0x200);
     DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_2732A, K_2732A);
-    DS_ASSERT_NO_STRAY_HIGH_VOLTAGE();
 }
 
 int main(int argc, char** argv) {

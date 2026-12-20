@@ -155,6 +155,14 @@ inline const EpromSpec& m27c512() {
         e.max_pulses = 25;               /* Figure 4: ++n = 25 -> FAIL */
         e.margin_mode = true;            /* Figure 4: SET / RESET MARGIN MODE */
         e.cite_margin = "M27C512.pdf p.14 Table 12, p.15 Figure 8";
+        e.margin_select_bit = 8;         /* Figure 8: A8 high (note 1: 5 V) */
+        e.margin_set_bit = 10;           /* Figure 8: A10 high SET, low RESET */
+        e.t_a9h_vph_us = 2;              /* Table 12: tA9HVPH */
+        e.t_vph_el_us = 2;               /* tVPHEL */
+        e.t_a10_eh_us = 1;               /* tA10HEH, tA10LEH */
+        e.t_exa10x_us = 1;               /* tEXA10X */
+        e.t_exvpx_us = 2;                /* tEXVPX */
+        e.t_vpxa9x_us = 2;               /* tVPXA9X */
         e.final_vcc1_mv = 6000;          /* Figure 4: CHECK ALL BYTES at VCC 6 V */
         e.final_vcc2_mv = 4200;          /* and at VCC 4.2 V */
         e.id_other_lines_low = true;     /* 2.9: all other address lines at VIL */

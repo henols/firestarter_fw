@@ -54,7 +54,6 @@ namespace ds {
 
 struct NorSpec {
     const char* part;
-    const char* cite_cmd;     /* the command table */
     const char* cite_status;  /* the Data# Polling section */
     uint32_t size;
     uint32_t cmd_mask;        /* address bits decoded in unlock and command cycles */

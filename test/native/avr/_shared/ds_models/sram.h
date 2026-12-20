@@ -30,9 +30,8 @@ namespace ds {
 
 class Sram : public Chip {
 public:
-    Sram(const char* part, uint32_t size) : name(part), cells(size, 0x00) {}
+    explicit Sram(uint32_t size) : cells(size, 0x00) {}
 
-    const char* name;
     std::vector<uint8_t> cells;
     uint32_t stuck_address = 0xFFFFFFFF;
     uint8_t stuck_mask = 0;     /* the bits that are stuck */

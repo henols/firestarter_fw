@@ -59,6 +59,7 @@
 #include <stdint.h>
 #include <stdio.h>
 
+#include <set>
 #include <string>
 #include <vector>
 
@@ -132,16 +133,6 @@ public:
         (void)end_us;
     }
 
-    /* Every /CE edge, before strobe() on a rising edge. `address` and `data`
-     * are on the pins at the edge; `oe_low` is the logic level of /OE. */
-    virtual void ce_edge(bool ce_low, uint32_t address, uint8_t data, bool oe_low, uint64_t t_us) {
-        (void)ce_low;
-        (void)address;
-        (void)data;
-        (void)oe_low;
-        (void)t_us;
-    }
-
     /* A read with /CE and /OE low. */
     virtual uint8_t read(uint32_t address, uint64_t t_us) = 0;
 
@@ -151,10 +142,27 @@ public:
         (void)t_us;
     }
 
-    /* The high voltage on A9 (the identifier mode) went on or off. */
-    virtual void a9_high_voltage(bool on, uint64_t t_us) {
-        (void)on;
-        (void)t_us;
+    /* The command ended: ds::run() calls this after the handler returned.
+     * A model checks here the rules of the end of an algorithm. */
+    virtual void finish(uint64_t t_us) { (void)t_us; }
+
+    /* The pins other than the VPP pin on which the datasheet allows a high
+     * voltage (HV_A9, HV_OE). The socket records a "stray_hv" violation for
+     * a high voltage on any other pin. */
+    virtual uint8_t high_voltage_pins() const { return 0; }
+
+    /* Records a violation with a key and a category, once for each key: a
+     * rule that breaks again adds nothing new. */
+    void rule(uint64_t t_us, Category category, const char* key, const char* fmt, ...) {
+        if (!reported.insert(key).second) {
+            return;
+        }
+        char buf[360];
+        va_list ap;
+        va_start(ap, fmt);
+        vsnprintf(buf, sizeof(buf), fmt, ap);
+        va_end(ap);
+        record(t_us, category, key, buf);
     }
 
     /* Records a FIRMWARE violation without a key. */
@@ -233,22 +241,21 @@ public:
     }
 
     std::vector<Violation> violations;
+
+private:
+    std::set<std::string> reported;
 };
 
-/* How the shield reaches the part's high-voltage pins, for one fixture. */
-struct Wiring {
-    /* The LOGICAL control-register bit that puts the programming voltage on the
-     * part's VPP pin: CTRL_VPE_ENABLE (the OE/VPP line), CTRL_VPP_P1_ENABLE
-     * (socket pin 1, or pin 21 of a 24-pin part through JP4), or 0 for a part
-     * without a VPP pin. */
-    rurp_register_t vpp_route;
-    /* True when the datasheet allows a high voltage on A9 (identifier mode). */
-    bool a9_high_voltage_allowed;
-    /* CTRL_VPE_ENABLE when the datasheet allows a high voltage on /OE as well
-     * as on VPP (28F001BX.pdf p. 12 note 8: /OE at VHH for the boot block),
-     * else 0. */
-    rurp_register_t oe_high_voltage_route = 0;
-};
+/* Chip::high_voltage_pins(). */
+static const uint8_t HV_A9 = 0x01; /* A9 at VID (identifier, margin mode, erase) */
+static const uint8_t HV_OE = 0x02; /* /OE at VHH, on a part whose VPP is not on /OE */
+
+/* The LOGICAL control-register bit that puts the programming voltage on the
+ * part's VPP pin. */
+static const rurp_register_t NO_VPP = 0;                      /* no VPP pin */
+static const rurp_register_t VPP_ON_OE = CTRL_VPE_ENABLE;     /* the OE/VPP line */
+static const rurp_register_t VPP_ON_PIN_1 = CTRL_VPP_P1_ENABLE; /* socket pin 1, or pin 21 of a
+                                                                 * 24-pin part through JP4 */
 
 /* The shield supplies VCC from the Arduino 5 V rail. */
 static const uint16_t kVccMv = 5000;
@@ -260,12 +267,17 @@ static const uint16_t kLogicHighMv = 5000;
 static const uint16_t kHighVoltageMv = 5500;
 
 /* Connects a model and the handle's pin map to the socket, and resets the
- * clock, the register cache and every pin. Call it before configure_memory(). */
-void attach(Chip* chip, const bus_config_t& bus, Wiring wiring);
+ * clock, the register cache, every pin and the rail (to kVpeIdleMv). Call it
+ * before ds::run(). */
+void attach(Chip* chip, const bus_config_t& bus, rurp_register_t vpp_route);
 
 /* The rail voltage: the VPE level while the regulator is on, and the value
- * that rurp_read_voltage_mv() reports. */
+ * that rurp_read_voltage_mv() reports. ds::run() sets it to the handle's
+ * vpp_mv: the operator sets the regulator to the database VPP. */
 void set_rail_mv(uint16_t mv);
+
+/* The model that attach() connected, or nullptr. */
+Chip* attached();
 
 uint64_t now_us();
 void elapse_us(uint64_t us);
@@ -281,14 +293,6 @@ uint8_t physical_control();
 
 /* The bus lines 0..23 now. */
 uint32_t bus_lines_now();
-
-/* True when the socket saw a high voltage reach a pin that the fixture does
- * not route it to. The text names the control value. */
-bool stray_high_voltage(std::string* text);
-
-/* The number of data-bus reads and of /CE strobes with /OE high. */
-uint32_t read_count();
-uint32_t strobe_count();
 
 /* True when the programming voltage is on the part's VPP pin now: the route
  * bit and the regulator bit are on (physical byte). */

@@ -16,7 +16,6 @@
 #include <string.h>
 #include <unity.h>
 
-#include <initializer_list>
 #include <string>
 #include <vector>
 
@@ -24,45 +23,62 @@
 #include "firestarter.h"
 #include "frame_capture.h"
 #include "memory.h"
+#include "pin_map.h"
 #include "messages.h"
+#include "operation_utils.h"
+#include "proto_constants.h"
 
 namespace ds {
+
+/* The Arduino functions of the suites. delay(), delayMicroseconds(), millis()
+ * and micros() use the socket clock directly. A fakeit stub would record each
+ * call, and the polling loops of an erase make millions of calls. The other
+ * functions go to the ArduinoFake mock as before. */
+struct DsClock : FunctionFake {
+    static FunctionFake& m() { return getArduinoFakeContext()->Mocks->Function.get(); }
+
+    unsigned long millis(void) override { return (unsigned long)(now_us() / 1000ULL); }
+    unsigned long micros(void) override { return (unsigned long)now_us(); }
+    void delay(unsigned long ms) override { elapse_us((uint64_t)ms * 1000ULL); }
+    void delayMicroseconds(unsigned int us) override { elapse_us(us); }
+
+    void init(void) override { m().init(); }
+    void loop(void) override { m().loop(); }
+    void setup(void) override { m().setup(); }
+    void pinMode(uint8_t p, uint8_t v) override { m().pinMode(p, v); }
+    void digitalWrite(uint8_t p, uint8_t v) override { m().digitalWrite(p, v); }
+    int digitalRead(uint8_t p) override { return m().digitalRead(p); }
+    int analogRead(uint8_t p) override { return m().analogRead(p); }
+    void analogReference(uint8_t v) override { m().analogReference(v); }
+    void analogWrite(uint8_t p, int v) override { m().analogWrite(p, v); }
+    unsigned long pulseIn(uint8_t p, uint8_t s, unsigned long t) override { return m().pulseIn(p, s, t); }
+    unsigned long pulseInLong(uint8_t p, uint8_t s, unsigned long t) override { return m().pulseInLong(p, s, t); }
+    void shiftOut(uint8_t d, uint8_t c, uint8_t o, uint8_t v) override { m().shiftOut(d, c, o, v); }
+    uint8_t shiftIn(uint8_t d, uint8_t c, uint8_t o) override { return m().shiftIn(d, c, o); }
+    void detachInterrupt(uint8_t i) override { m().detachInterrupt(i); }
+    void attachInterrupt(uint8_t i, void (*f)(void), int mode) override { m().attachInterrupt(i, f, mode); }
+    void cli() override { m().cli(); }
+    void sei() override { m().sei(); }
+    void tone(uint8_t p, unsigned int f, unsigned long d) override { m().tone(p, f, d); }
+    void noTone(uint8_t p) override { m().noTone(p); }
+    long random(long a) override { return m().random(a); }
+    long random(long a, long b) override { return m().random(a, b); }
+    void randomSeed(unsigned long s) override { m().randomSeed(s); }
+    long map(long x, long a, long b, long c, long d) override { return m().map(x, a, b, c, d); }
+    void yield() override { m().yield(); }
+};
 
 /* Call from setUp(): resets ArduinoFake, captures Serial, and puts delay(),
  * delayMicroseconds(), millis() and micros() on the socket clock. */
 inline void install_fakes() {
     using namespace fakeit;
+    static DsClock clock;
     ArduinoFakeReset();
+    /* After the reset: ArduinoFakeReset() makes a new Instances table. */
+    getArduinoFakeContext()->Instances->Function = &clock;
     captured_frames.clear();
     capture_serial_writes();
     When(Method(ArduinoFake(Serial), flush)).AlwaysReturn();
-    When(Method(ArduinoFake(), delayMicroseconds)).AlwaysDo([](unsigned int us) { elapse_us(us); });
-    When(Method(ArduinoFake(), delay)).AlwaysDo([](unsigned long ms) { elapse_us((uint64_t)ms * 1000ULL); });
-    When(Method(ArduinoFake(), millis)).AlwaysDo([]() -> unsigned long { return (unsigned long)(now_us() / 1000ULL); });
-    When(Method(ArduinoFake(), micros)).AlwaysDo([]() -> unsigned long { return (unsigned long)now_us(); });
-}
-
-/* A pin map as the host sends it (firestarter_app database.get_bus_config),
- * with address_mask and matching_lines derived as command_decoder.c derives
- * them. `lines` lists the bus line of A0, A1, ... */
-inline bus_config_t pin_map(std::initializer_list<uint8_t> lines, uint8_t rw_line = 0xFF, uint8_t vpp_line = 0xFF,
-                            uint32_t static_high_mask = 0) {
-    bus_config_t bus;
-    memset(&bus, 0, sizeof(bus));
-    memset(bus.address_lines, 0xFF, sizeof(bus.address_lines));
-    uint8_t count = 0;
-    for (uint8_t line : lines) {
-        bus.address_lines[count] = line;
-        bus.address_mask |= (uint32_t)1 << line;
-        if (bus.matching_lines == count && line == count) {
-            bus.matching_lines = count + 1;
-        }
-        count++;
-    }
-    bus.rw_line = rw_line;
-    bus.vpp_line = vpp_line;
-    bus.static_high_mask = static_high_mask;
-    return bus;
 }
 
 /* A handle as the host sends it. */
@@ -81,7 +97,7 @@ inline firestarter_handle_t make_handle(uint8_t protocol, uint8_t cmd, uint8_t p
 
 /* What command_done() in firestarter.cpp does to the shield. */
 inline void command_done(firestarter_handle_t* h) {
-    rurp_set_control_pin(CHIP_ENABLE, 1);
+    rurp_chip_disable();
     rurp_write_to_register(CONTROL_REGISTER, 0x00);
     rurp_write_to_register(LEAST_SIGNIFICANT_BYTE, 0x00);
     rurp_write_to_register(MOST_SIGNIFICANT_BYTE, 0x00);
@@ -91,9 +107,16 @@ inline void command_done(firestarter_handle_t* h) {
 /* Runs one command like firestarter.cpp: configure, the INIT step once, the
  * MAIN step once for each block of `data` (or once when there is no data),
  * the END step, and command_done(). An ERROR stops it; END then does not run.
+ * repeat_main: with no data, the MAIN step runs again while the firmware says
+ * that the operation is in progress, as the host does for CMD_RAM_TEST.
+ * The rail is the handle's vpp_mv (when not 0). After the handler, the
+ * attached model checks the end of the algorithm (Chip::finish).
  * Returns the last response code. */
 inline uint8_t run(firestarter_handle_t* h, uint32_t start, const uint8_t* data, uint32_t len,
-                   uint32_t block = DATA_BUFFER_SIZE) {
+                   uint32_t block = DATA_BUFFER_SIZE, bool repeat_main = false) {
+    if (h->vpp_mv != 0) {
+        set_rail_mv(h->vpp_mv);
+    }
     configure_memory(h);
     bool failed = h->response_code == RESPONSE_CODE_ERROR;
     if (!failed && h->firestarter_operation_init) {
@@ -103,8 +126,11 @@ inline uint8_t run(firestarter_handle_t* h, uint32_t start, const uint8_t* data,
     if (!failed && h->firestarter_operation_main) {
         if (data == nullptr || len == 0) {
             h->address = start;
-            h->firestarter_operation_main(h);
-            failed = h->response_code == RESPONSE_CODE_ERROR;
+            uint32_t steps = 0;
+            do {
+                h->firestarter_operation_main(h);
+                failed = h->response_code == RESPONSE_CODE_ERROR;
+            } while (repeat_main && !failed && is_operation_in_progress(h) && ++steps < 100000);
         }
         for (uint32_t off = 0; data != nullptr && off < len && !failed; off += block) {
             uint32_t n = len - off < block ? len - off : block;
@@ -120,8 +146,43 @@ inline uint8_t run(firestarter_handle_t* h, uint32_t start, const uint8_t* data,
     }
     uint8_t rc = h->response_code;
     record_end_state();
+    if (attached()) {
+        attached()->finish(now_us());
+    }
     command_done(h);
     return rc;
+}
+
+/* run() with repeat_main, for a command without data (CMD_RAM_TEST). */
+inline uint8_t run_until_done(firestarter_handle_t* h) {
+    return run(h, 0, nullptr, 0, DATA_BUFFER_SIZE, true);
+}
+
+/* The test data: the byte at offset i of a write. */
+inline uint8_t pattern(uint32_t i) {
+    return (uint8_t)(i * 97u + 1u);
+}
+
+inline std::vector<uint8_t> pattern_bytes(uint32_t len) {
+    std::vector<uint8_t> data(len);
+    for (uint32_t i = 0; i < len; i++) {
+        data[i] = pattern(i);
+    }
+    return data;
+}
+
+/* Runs the command with len bytes of pattern() from start. */
+inline uint8_t write_pattern(firestarter_handle_t* h, uint32_t start, uint32_t len) {
+    const std::vector<uint8_t> data = pattern_bytes(len);
+    return run(h, start, data.data(), len);
+}
+
+/* The part holds len bytes of pattern() from start. */
+inline void assert_holds(const std::vector<uint8_t>& mem, uint32_t start, uint32_t len,
+                         const char* message = "the part must hold the written byte") {
+    for (uint32_t i = 0; i < len; i++) {
+        TEST_ASSERT_EQUAL_HEX8_MESSAGE(pattern(i), mem[start + i], message);
+    }
 }
 
 inline std::vector<uint8_t> sent_ids() {
@@ -217,6 +278,9 @@ inline std::string ids_text() {
                                               " do not track: " + _u).c_str());                   \
     } while (0)
 
+/* The firmware did not report an error. The message lists the messages sent. */
+#define DS_ASSERT_OK(rc) TEST_ASSERT_NOT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, (rc), ds::ids_text().c_str())
+
 /* The model saw no break of a datasheet rule that software can correct. */
 #define DS_ASSERT_NO_VIOLATIONS(chip) \
     TEST_ASSERT_TRUE_MESSAGE((chip).count(ds::FIRMWARE) == 0, (chip).violations_text(ds::FIRMWARE).c_str())
@@ -226,10 +290,3 @@ inline std::string ids_text() {
  * make it pass. */
 #define DS_ASSERT_NO_HARDWARE_LIMITS(chip) \
     TEST_ASSERT_TRUE_MESSAGE((chip).count(ds::HARDWARE) == 0, (chip).violations_text(ds::HARDWARE).c_str())
-
-/* No high voltage reached a pin that the fixture does not route it to. */
-#define DS_ASSERT_NO_STRAY_HIGH_VOLTAGE()                                     \
-    do {                                                                      \
-        std::string _t;                                                       \
-        TEST_ASSERT_FALSE_MESSAGE(ds::stray_high_voltage(&_t), _t.c_str());   \
-    } while (0)

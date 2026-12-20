@@ -167,6 +167,15 @@ struct EpromSpec {
     uint8_t overprogram_factor;  /* 0: none */
     bool margin_mode;            /* M27C512 PRESTO IIB */
     const char* cite_margin;     /* M27C512 Table 12 / Figure 8 */
+    /* MARGIN MODE (margin_mode): the address bits and the times in us. */
+    uint8_t margin_select_bit;   /* this address bit high selects MARGIN MODE */
+    uint8_t margin_set_bit;      /* high: SET, low: RESET */
+    uint64_t t_a9h_vph_us;       /* tA9HVPH: A9 at VID before VPP rises */
+    uint64_t t_vph_el_us;        /* tVPHEL: VPP high before E falls */
+    uint64_t t_a10_eh_us;        /* tA10HEH, tA10LEH: the set bit before E rises */
+    uint64_t t_exa10x_us;        /* tEXA10X: the set bit held after E rises */
+    uint64_t t_exvpx_us;         /* tEXVPX: VPP held after E rises */
+    uint64_t t_vpxa9x_us;        /* tVPXA9X: VPP low before A9 leaves VID */
     uint16_t final_vcc1_mv;      /* the final check; 0: no final check */
     uint16_t final_vcc2_mv;      /* the second final check; 0: none */
     bool vpp_5v_outside_program; /* 2716: VPP at +5 V in read, output disable, standby */
@@ -207,10 +216,10 @@ public:
             cur = p;
             have = true;
             t_addr = t_data = t_ce = t_g = t_pgm = t_a10 = t;
-            vpp_up = s.vpp.contains(p.vpp_mv) || (s.vpe.has() && s.vpe.contains(p.vpp_mv));
+            vpp_up = vpp_at_level(p);
             t_vpp_up = t_vpp_down = t;
             a9_hv = p.a9_mv > s.vih_max_mv;
-            t_a9_up = t_a9_down = t;
+            t_a9_up = t;
             check_levels(p, t);
             return;
         }
@@ -241,7 +250,7 @@ public:
         if (p.we_low != old.we_low) {
             t_pgm = t;
         }
-        const bool vpp_up_now = s.vpp.contains(p.vpp_mv) || (s.vpe.has() && s.vpe.contains(p.vpp_mv));
+        const bool vpp_up_now = vpp_at_level(p);
         if (vpp_up_now != vpp_up) {
             vpp_up = vpp_up_now;
             if (vpp_up_now) {
@@ -252,10 +261,11 @@ public:
                 }
             } else {
                 t_vpp_down = t;
-                if (s.vpp_on_oe && t < last_end + s.t_vph_us && (after_pulse || after_margin)) {
+                const uint64_t hold = after_margin ? s.t_exvpx_us : s.t_vph_us;
+                if (s.vpp_on_oe && t < last_end + hold && (after_pulse || after_margin)) {
                     rule(t, FIRMWARE, after_margin ? "tEXVPX" : "tVPH",
                          "%s: VPP left G/VPP %llu us after /CE high; it must stay %llu us [%s]", s.part,
-                         ull(t - last_end), ull(s.t_vph_us), after_margin ? s.cite_margin : s.cite_ac);
+                         ull(t - last_end), ull(hold), after_margin ? s.cite_margin : s.cite_ac);
                 }
             }
         }
@@ -265,10 +275,9 @@ public:
             if (a9_hv_now) {
                 t_a9_up = t;
             } else {
-                t_a9_down = t;
-                if (margin_pending_a9 && (vpp_up || t < t_vpp_down + 2)) {
-                    rule(t, FIRMWARE, "tVPXA9X", "%s: A9 left VID %s VPP fell; tVPXA9X is 2 us [%s]", s.part,
-                         vpp_up ? "before" : "less than 2 us after", s.cite_margin);
+                if (margin_pending_a9 && (vpp_up || t < t_vpp_down + s.t_vpxa9x_us)) {
+                    rule(t, FIRMWARE, "tVPXA9X", "%s: A9 left VID %s VPP fell; tVPXA9X is %llu us [%s]", s.part,
+                         vpp_up ? "before" : "too soon after", ull(s.t_vpxa9x_us), s.cite_margin);
                 }
                 margin_pending_a9 = false;
             }
@@ -374,8 +383,12 @@ public:
         return mem[address];
     }
 
+    /* The datasheet allows VID on A9 for the identifier and MARGIN MODE, and
+     * VPE on A9 for the erase. */
+    uint8_t high_voltage_pins() const override { return (s.vid.has() || s.vpe.has()) ? HV_A9 : 0; }
+
     /* The rules that can be judged only at the end of the operation. */
-    void finish(uint64_t t) {
+    void finish(uint64_t t) override {
         if (s.margin_mode && margin) {
             rule(t, FIRMWARE, "margin_reset", "%s: MARGIN MODE still set at the end; RESET MARGIN MODE comes before "
                  "CHECK ALL BYTES [%s]", s.part, s.cite_flow);
@@ -435,7 +448,7 @@ private:
     bool vpp_up = false;
     uint64_t t_vpp_up = 0, t_vpp_down = 0;
     bool a9_hv = false;
-    uint64_t t_a9_up = 0, t_a9_down = 0;
+    uint64_t t_a9_up = 0;
 
     /* The pulse in progress. */
     PulseType type = NONE;
@@ -462,29 +475,19 @@ private:
     bool erases_pending_verify = false;
     std::set<uint32_t> erase_read;
     std::set<uint32_t> erase_verified;
-    std::set<std::string> reported;
 
     static unsigned long long ull(uint64_t v) { return (unsigned long long)v; }
     /* A VCC level of a flowchart, read with the programming VCC tolerance of
      * the same datasheets (+- 0.25 V). */
     static bool near(uint16_t mv, uint16_t want) { return want != 0 && mv + 250 >= want && mv <= want + 250; }
 
-    void rule(uint64_t t, Category c, const char* key, const char* fmt, ...) {
-        if (!reported.insert(key).second) {
-            return;
-        }
-        char buf[360];
-        va_list ap;
-        va_start(ap, fmt);
-        vsnprintf(buf, sizeof(buf), fmt, ap);
-        va_end(ap);
-        record(t, c, key, buf);
-    }
-
     bool pending_verify(uint32_t address) const {
         auto it = pulses.find(address);
         return it != pulses.end() && it->second > 0 && read_since_pulse.count(address) == 0;
     }
+
+    /* VPP at the program or the erase level. */
+    bool vpp_at_level(const Pins& p) const { return s.vpp.contains(p.vpp_mv) || s.vpe.contains(p.vpp_mv); }
 
     /* G at VIL: for a G/VPP part the OE/VPP pin voltage, else /OE. */
     bool g_low(const Pins& p) const { return s.vpp_on_oe ? p.vpp_mv <= kVilMaxMv : p.oe_low; }
@@ -495,11 +498,11 @@ private:
 
     void on_address_change(uint32_t from, uint32_t to, uint64_t t) {
         t_addr = t;
-        if (((from ^ to) >> 10) & 1) {
+        if (s.margin_mode && ((from ^ to) >> s.margin_set_bit) & 1) {
             t_a10 = t;
-            if (after_margin && t < last_end + 1) {
-                rule(t, FIRMWARE, "tEXA10X", "%s: A10 changed %llu us after /CE high; tEXA10X is 1 us [%s]", s.part,
-                     ull(t - last_end), s.cite_margin);
+            if (after_margin && t < last_end + s.t_exa10x_us) {
+                rule(t, FIRMWARE, "tEXA10X", "%s: A10 changed %llu us after /CE high; tEXA10X is %llu us [%s]", s.part,
+                     ull(t - last_end), ull(s.t_exa10x_us), s.cite_margin);
             }
         }
         if (type != NONE) {
@@ -537,7 +540,7 @@ private:
             rule(t, FIRMWARE, "vcc_seq", "%s: VPP at %u mV with VCC at %u mV; VCC must be applied simultaneously with "
                  "or before VPP [%s]", s.part, p.vpp_mv, p.vcc_mv, s.cite_vcc_seq);
         }
-        if (p.a9_mv > s.vih_max_mv && !s.vid.contains(p.a9_mv) && !(s.vpe.has() && s.vpe.contains(p.a9_mv)) &&
+        if (p.a9_mv > s.vih_max_mv && !s.vid.contains(p.a9_mv) && !s.vpe.contains(p.a9_mv) &&
             s.vid.has()) {
             rule(t, FIRMWARE, "a9_level", "%s: A9 at %u mV; it must be a TTL level or VID %u-%u mV [%s]", s.part,
                  p.a9_mv, s.vid.min_mv, s.vid.max_mv, s.cite_id);
@@ -568,11 +571,11 @@ private:
         if (s.vpp.contains(p.vpp_mv) && a9_logic) {
             return PROGRAM;
         }
-        const bool a8_high = (p.address >> 8) & 1;
+        const bool a8_high = (p.address >> s.margin_select_bit) & 1;
         if (s.margin_mode && s.vpp.contains(p.vpp_mv) && s.vid.contains(p.a9_mv) && a8_high) {
             return MARGIN;
         }
-        if (s.vpe.has() && s.vpe.contains(p.vpp_mv) && s.vpe.contains(p.a9_mv)) {
+        if (s.vpe.contains(p.vpp_mv) && s.vpe.contains(p.a9_mv)) {
             return ERASE;
         }
         if (!mode_reported_for_ce) {
@@ -606,13 +609,13 @@ private:
         const char* cite = ty == ERASE ? s.cite_erase : (ty == MARGIN ? s.cite_margin : s.cite_ac);
 
         if (ty == MARGIN) {
-            if (t_vpp_up < t_a9_up + 2) {
-                rule(t, FIRMWARE, "tA9HVPH", "%s: VPP rose %lld us after A9 reached VID; tA9HVPH is 2 us [%s]", s.part,
-                     (long long)(t_vpp_up - t_a9_up), s.cite_margin);
+            if (t_vpp_up < t_a9_up + s.t_a9h_vph_us) {
+                rule(t, FIRMWARE, "tA9HVPH", "%s: VPP rose %lld us after A9 reached VID; tA9HVPH is %llu us [%s]",
+                     s.part, (long long)(t_vpp_up - t_a9_up), ull(s.t_a9h_vph_us), s.cite_margin);
             }
-            if (t < t_vpp_up + 2) {
-                rule(t, FIRMWARE, "tVPHEL", "%s: E fell %llu us after VPP rose; tVPHEL is 2 us [%s]", s.part,
-                     ull(t - t_vpp_up), s.cite_margin);
+            if (t < t_vpp_up + s.t_vph_el_us) {
+                rule(t, FIRMWARE, "tVPHEL", "%s: E fell %llu us after VPP rose; tVPHEL is %llu us [%s]", s.part,
+                     ull(t - t_vpp_up), ull(s.t_vph_el_us), s.cite_margin);
             }
             return;
         }
@@ -667,10 +670,10 @@ private:
         const uint64_t width = t - start;
 
         if (ty == MARGIN) {
-            const bool set = (p.address >> 10) & 1;
-            if (t < t_a10 + 1) {
-                rule(t, FIRMWARE, set ? "tA10HEH" : "tA10LEH", "%s: A10 %s %llu us before E rose; it must be 1 us "
-                     "[%s]", s.part, set ? "high" : "low", ull(t - t_a10), s.cite_margin);
+            const bool set = (p.address >> s.margin_set_bit) & 1;
+            if (t < t_a10 + s.t_a10_eh_us) {
+                rule(t, FIRMWARE, set ? "tA10HEH" : "tA10LEH", "%s: A10 %s %llu us before E rose; it must be %llu us "
+                     "[%s]", s.part, set ? "high" : "low", ull(t - t_a10), ull(s.t_a10_eh_us), s.cite_margin);
             }
             if (p.ce_low) {
                 rule(t, FIRMWARE, "tEXVPX", "%s: VPP or A9 left the margin levels before E rose [%s]", s.part,

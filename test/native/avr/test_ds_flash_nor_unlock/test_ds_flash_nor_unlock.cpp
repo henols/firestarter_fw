@@ -14,14 +14,8 @@
  * minimum times (_shared/ds_socket.h).
  */
 
-#include <Arduino.h>
-#include <ArduinoFake.h>
-#include <unity.h>
-
 #include "../_shared/ds_harness.h"
 #include "../_shared/ds_models/nor_flash.h"
-#include "firestarter.h"
-#include "messages.h"
 
 using namespace ds;
 
@@ -32,8 +26,6 @@ static const bus_config_t BUS_512K = pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 
 /* The same pin map for a 256 KB part: no A18. */
 static const bus_config_t BUS_256K = pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20}, 22);
 
-static const Wiring NO_HIGH_VOLTAGE = {0, false};
-
 /* AM29F040B.pdf p. 7 Table 2: eight uniform 64 KB sectors, selected by A18-A16. */
 static const uint32_t SECTORS_8X64K[] = {0x00000, 0x10000, 0x20000, 0x30000,
                                          0x40000, 0x50000, 0x60000, 0x70000};
@@ -43,20 +35,26 @@ static const uint32_t SECTORS_8X64K[] = {0x00000, 0x10000, 0x20000, 0x30000,
 static const uint32_t SECTORS_002BT[] = {0x00000, 0x10000, 0x20000, 0x30000, 0x38000, 0x3A000, 0x3C000};
 
 /* SST39SF0x0A.pdf p. 4 Table 2-1: AMS-A12 select a 4 KB sector. */
-static uint32_t SECTORS_SST_4K[128];
+static const std::vector<uint32_t> SECTORS_SST_4K = [] {
+    std::vector<uint32_t> starts(128);
+    for (uint32_t i = 0; i < starts.size(); i++) {
+        starts[i] = i * 0x1000;
+    }
+    return starts;
+}();
 
 /* AM29F040B.pdf p. 12 Table 4: unlock cycles at 555/2AA, and note 4: A18-A11
  * are don't care, so the part decodes A10-A0. p. 25: byte program 300 us max,
  * sector erase 8 s max, chip erase 64 s max (typical 8 s). */
 static NorSpec AM29F040B = {
-    "Am29F040B", "AM29F040B.pdf p.12 Table 4", "AM29F040B.pdf p.13 Figure 3", 0x80000, 0x7FF, 0x555, 0x2AA,
+    "Am29F040B", "AM29F040B.pdf p.13 Figure 3", 0x80000, 0x7FF, 0x555, 0x2AA,
     SECTORS_8X64K, 8, 0x01, 0xA4, true,
     300, 300, 8000000ULL, 8000000ULL, 50, 0};
 
 /* AM29F002B.pdf p. 17 Table 5 note 4: A17-A11 are don't care. p. 35: byte
  * program 300 us max, sector erase 8 s max, chip erase typical 7 s. */
 static NorSpec AM29F002BT = {
-    "Am29F002BT", "AM29F002B.pdf p.17 Table 5", "AM29F002B.pdf p.18 Figure 4", 0x40000, 0x7FF, 0x555, 0x2AA,
+    "Am29F002BT", "AM29F002B.pdf p.18 Figure 4", 0x40000, 0x7FF, 0x555, 0x2AA,
     SECTORS_002BT, 7, 0x01, 0xB0, true,
     300, 300, 8000000ULL, 7000000ULL, 50, 0};
 
@@ -64,7 +62,7 @@ static NorSpec AM29F002BT = {
  * don't care, so the part decodes A10-A0. p. 36: sector erase 15 s max, chip
  * erase 120 s max. */
 static NorSpec HY29F040A = {
-    "HY29F040A", "HY29F040A.pdf p.7 Table 4", "HY29F040A.pdf p.16 Data Polling", 0x80000, 0x7FF, 0x555, 0x2AA,
+    "HY29F040A", "HY29F040A.pdf p.16 Data Polling", 0x80000, 0x7FF, 0x555, 0x2AA,
     SECTORS_8X64K, 8, 0xAD, 0xA4, true,
     300, 300, 15000000ULL, 8000000ULL, 50, 0};
 
@@ -72,47 +70,33 @@ static NorSpec HY29F040A = {
  * format A14-A0. p. 11 Table 7-2: TBP 10 us, TSE 25 ms, TSCE 100 ms. SST parts
  * have no DQ5 (p. 6 lists DQ7 and DQ6 only). */
 static NorSpec SST39SF040 = {
-    "SST39SF040", "SST39SF0x0A.pdf p.8 Table 4-2", "SST39SF0x0A.pdf p.6 3.6", 0x80000, 0x7FFF, 0x5555, 0x2AAA,
-    SECTORS_SST_4K, 128, 0xBF, 0xB7, false,
+    "SST39SF040", "SST39SF0x0A.pdf p.6 3.6", 0x80000, 0x7FFF, 0x5555, 0x2AAA,
+    SECTORS_SST_4K.data(), 128, 0xBF, 0xB7, false,
     10, 10, 25000ULL, 100000ULL, 0, 1};
-
-static uint8_t pattern(uint32_t i) {
-    return (uint8_t)(i * 37u + 5u);
-}
 
 void setUp(void) {
     install_fakes();
-    for (int i = 0; i < 128; i++) {
-        SECTORS_SST_4K[i] = (uint32_t)i * 0x1000;
-    }
 }
 
 void tearDown(void) {}
 
-static firestarter_handle_t handle_for(const NorSpec& spec, uint8_t cmd, const bus_config_t& bus) {
-    return make_handle(0x06, cmd, 32, spec.size, bus);
+/* Attaches the part (no VPP pin) and gives the command as the host sends it. */
+static firestarter_handle_t command(NorFlash& chip, const bus_config_t& bus, uint8_t cmd) {
+    attach(&chip, bus, NO_VPP);
+    return make_handle(PROTO_FLASH_NOR_UNLOCK, cmd, 32, (uint32_t)chip.mem.size(), bus);
 }
 
 /* Programs `len` bytes of pattern() at `start` and asserts the part holds
  * them, with no datasheet rule broken. */
-static void assert_write(NorSpec& spec, const bus_config_t& bus, uint32_t start, uint32_t len, uint16_t flags,
-                         NorFlash& chip) {
-    attach(&chip, bus, NO_HIGH_VOLTAGE);
-    std::vector<uint8_t> data(len);
-    for (uint32_t i = 0; i < len; i++) {
-        data[i] = pattern(i);
-    }
-    firestarter_handle_t h = handle_for(spec, CMD_WRITE, bus);
+static void assert_write(NorFlash& chip, const bus_config_t& bus, uint32_t start, uint32_t len, uint16_t flags) {
+    firestarter_handle_t h = command(chip, bus, CMD_WRITE);
     h.ctrl_flags = flags;
-    uint8_t rc = run(&h, start, data.data(), len);
+    uint8_t rc = write_pattern(&h, start, len);
 
-    TEST_ASSERT_NOT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, ids_text().c_str());
+    DS_ASSERT_OK(rc);
     DS_ASSERT_NO_VIOLATIONS(chip);
-    DS_ASSERT_NO_STRAY_HIGH_VOLTAGE();
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(len, chip.programs_started, "one Program command per byte");
-    for (uint32_t i = 0; i < len; i++) {
-        TEST_ASSERT_EQUAL_HEX8_MESSAGE(pattern(i), chip.mem[start + i], "the part must hold the written byte");
-    }
+    assert_holds(chip.mem, start, len);
     TEST_ASSERT_TRUE_MESSAGE(chip.in_read_mode(), "the part must be back in read mode");
 }
 
@@ -123,7 +107,7 @@ void test_am29f040b_write_from_0_erases_the_chip_and_programs(void) {
     NorFlash chip(AM29F040B);
     memset(chip.mem.data(), 0x00, 0x100);  /* old data, so the erase must happen */
     memset(chip.mem.data() + 0x70000, 0x12, 0x10);
-    assert_write(AM29F040B, BUS_512K, 0, 128, FLAG_CAN_ERASE, chip);
+    assert_write(chip, BUS_512K, 0, 128, FLAG_CAN_ERASE);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(1, chip.chip_erases, "AM29F040B.pdf p.12 Table 4: one Chip Erase (AA/55/80/AA/55/10)");
     TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xFF, chip.mem[0x70000], "the chip erase must reach the last sector");
 }
@@ -137,8 +121,7 @@ void test_am29f040b_chip_erase_that_takes_the_datasheet_maximum_succeeds(void) {
     slow.chip_erase_us = 64000000ULL;
     NorFlash slow_chip(slow);
     slow_chip.mem[0x1234] = 0x00;
-    attach(&slow_chip, BUS_512K, NO_HIGH_VOLTAGE);
-    firestarter_handle_t h = handle_for(slow, CMD_ERASE, BUS_512K);
+    firestarter_handle_t h = command(slow_chip, BUS_512K, CMD_ERASE);
     uint8_t rc = run(&h, 0, nullptr, 0);
     std::string msg = "AM29F040B.pdf p.25: chip erase max 64 s; the firmware gave up first. " + ids_text();
     TEST_ASSERT_NOT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, msg.c_str());
@@ -151,10 +134,9 @@ void test_am29f040b_chip_erase_that_takes_the_datasheet_maximum_succeeds(void) {
 void test_am29f040b_sector_erase_erases_only_that_sector(void) {
     NorFlash chip(AM29F040B);
     memset(chip.mem.data(), 0x00, chip.mem.size());
-    attach(&chip, BUS_512K, NO_HIGH_VOLTAGE);
-    firestarter_handle_t h = handle_for(AM29F040B, CMD_ERASE, BUS_512K);
+    firestarter_handle_t h = command(chip, BUS_512K, CMD_ERASE);
     uint8_t rc = run(&h, 0x20000, nullptr, 0);
-    TEST_ASSERT_NOT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, ids_text().c_str());
+    DS_ASSERT_OK(rc);
     DS_ASSERT_NO_VIOLATIONS(chip);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(1, chip.sector_erases, "AM29F040B.pdf p.12 Table 4: one Sector Erase");
     TEST_ASSERT_EQUAL_HEX8(0xFF, chip.mem[0x20000]);
@@ -169,9 +151,8 @@ void test_am29f040b_sector_erase_erases_only_that_sector(void) {
 void test_am29f040b_byte_that_does_not_program_fails_and_resets_the_part(void) {
     NorFlash chip(AM29F040B);
     chip.failing_addresses.insert(3);
-    attach(&chip, BUS_512K, NO_HIGH_VOLTAGE);
     uint8_t data[8] = {0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x08};
-    firestarter_handle_t h = handle_for(AM29F040B, CMD_WRITE, BUS_512K);
+    firestarter_handle_t h = command(chip, BUS_512K, CMD_WRITE);
     uint8_t rc = run(&h, 0, data, sizeof(data));
     TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, "a byte that never programs must fail the write");
     TEST_ASSERT_TRUE_MESSAGE(sent(MSG_ERR_OP_TIMEOUT), ids_text().c_str());
@@ -187,9 +168,8 @@ void test_am29f040b_polling_stops_when_dq5_reports_a_failure(void) {
     DS_KNOWN_FAILURE("#266", "DQ5 is not read");
     NorFlash chip(AM29F040B);
     chip.failing_addresses.insert(0);
-    attach(&chip, BUS_512K, NO_HIGH_VOLTAGE);
     uint8_t data[1] = {0x5A};
-    firestarter_handle_t h = handle_for(AM29F040B, CMD_WRITE, BUS_512K);
+    firestarter_handle_t h = command(chip, BUS_512K, CMD_WRITE);
     run(&h, 0, data, sizeof(data));
     char msg[160];
     snprintf(msg, sizeof(msg),
@@ -206,22 +186,13 @@ void test_am29f040b_polling_stops_when_dq5_reports_a_failure(void) {
 void test_am29f040b_lock_status_reads_sector_protect_verify(void) {
     NorFlash chip(AM29F040B);
     chip.protected_sectors.insert(0);
-    attach(&chip, BUS_512K, NO_HIGH_VOLTAGE);
-    firestarter_handle_t h = handle_for(AM29F040B, CMD_LOCK_STATUS, BUS_512K);
+    firestarter_handle_t h = command(chip, BUS_512K, CMD_LOCK_STATUS);
     run(&h, 0, nullptr, 0);
-    std::vector<uint8_t> ids;
-    captured_frame_ids(&ids);
-    std::vector<std::vector<uint8_t>> params;
-    captured_frame_params(&params);
-    bool found = false;
-    for (size_t i = 0; i < ids.size() && i < params.size(); i++) {
-        if (ids[i] == MSG_DATA_PROTECTION_STATUS && params[i].size() >= 2) {
-            found = true;
-            TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x01, params[i][0], "AM29F040B.pdf p.12 Table 4 note 8: 01h = protected");
-            TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x01, params[i][1], "the decode must say protected");
-        }
-    }
-    TEST_ASSERT_TRUE_MESSAGE(found, ids_text().c_str());
+    std::vector<uint8_t> status;
+    TEST_ASSERT_TRUE_MESSAGE(sent_params(MSG_DATA_PROTECTION_STATUS, &status) && status.size() >= 2,
+                             ids_text().c_str());
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x01, status[0], "AM29F040B.pdf p.12 Table 4 note 8: 01h = protected");
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x01, status[1], "the decode must say protected");
     DS_ASSERT_NO_VIOLATIONS(chip);
     TEST_ASSERT_TRUE_MESSAGE(chip.in_read_mode(), "AM29F040B.pdf p.9: the reset must exit autoselect mode");
 }
@@ -231,10 +202,9 @@ void test_am29f040b_lock_status_reads_sector_protect_verify(void) {
 void test_am29f002bt_sector_erase_of_an_8k_boot_sector(void) {
     NorFlash chip(AM29F002BT);
     memset(chip.mem.data(), 0x00, chip.mem.size());
-    attach(&chip, BUS_256K, NO_HIGH_VOLTAGE);
-    firestarter_handle_t h = handle_for(AM29F002BT, CMD_ERASE, BUS_256K);
+    firestarter_handle_t h = command(chip, BUS_256K, CMD_ERASE);
     uint8_t rc = run(&h, 0x38000, nullptr, 0);
-    TEST_ASSERT_NOT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, ids_text().c_str());
+    DS_ASSERT_OK(rc);
     DS_ASSERT_NO_VIOLATIONS(chip);
     TEST_ASSERT_EQUAL_HEX8(0xFF, chip.mem[0x38000]);
     TEST_ASSERT_EQUAL_HEX8(0xFF, chip.mem[0x39FFF]);
@@ -246,7 +216,7 @@ void test_am29f002bt_sector_erase_of_an_8k_boot_sector(void) {
  * cycles, so a write at the top of the 256 KB part still decodes. */
 void test_am29f002bt_write_in_the_boot_block(void) {
     NorFlash chip(AM29F002BT);
-    assert_write(AM29F002BT, BUS_256K, 0x3C000, 64, 0, chip);
+    assert_write(chip, BUS_256K, 0x3C000, 64, 0);
 }
 
 /* HY29F040A.pdf p. 36 "Erase and Programming Performance": the sector erase
@@ -255,8 +225,7 @@ void test_hy29f040a_sector_erase_that_takes_the_datasheet_maximum_succeeds(void)
     DS_KNOWN_FAILURE("#265", "erase timeout 9 s, HY29F040A max 15 s");
     NorFlash chip(HY29F040A);
     memset(chip.mem.data(), 0x00, chip.mem.size());
-    attach(&chip, BUS_512K, NO_HIGH_VOLTAGE);
-    firestarter_handle_t h = handle_for(HY29F040A, CMD_ERASE, BUS_512K);
+    firestarter_handle_t h = command(chip, BUS_512K, CMD_ERASE);
     uint8_t rc = run(&h, 0x10000, nullptr, 0);
     std::string msg = "HY29F040A.pdf p.36: sector erase max 15 s; the firmware gave up first. " + ids_text();
     TEST_ASSERT_NOT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, msg.c_str());
@@ -267,7 +236,7 @@ void test_hy29f040a_sector_erase_that_takes_the_datasheet_maximum_succeeds(void)
  * cycle. */
 void test_hy29f040a_write(void) {
     NorFlash chip(HY29F040A);
-    assert_write(HY29F040A, BUS_512K, 0x40000, 64, 0, chip);
+    assert_write(chip, BUS_512K, 0x40000, 64, 0);
 }
 
 /* SST39SF0x0A.pdf p. 8 Table 4-2 (Byte Program, Chip Erase; note 1: A14-A0)
@@ -275,7 +244,7 @@ void test_hy29f040a_write(void) {
 void test_sst39sf040_write_from_0_erases_the_chip_and_programs(void) {
     NorFlash chip(SST39SF040);
     memset(chip.mem.data(), 0x00, 0x100);
-    assert_write(SST39SF040, BUS_512K, 0, 128, FLAG_CAN_ERASE, chip);
+    assert_write(chip, BUS_512K, 0, 128, FLAG_CAN_ERASE);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(1, chip.chip_erases, "SST39SF0x0A.pdf p.8 Table 4-2: one Chip Erase");
 }
 
@@ -284,10 +253,9 @@ void test_sst39sf040_write_from_0_erases_the_chip_and_programs(void) {
 void test_sst39sf040_sector_erase_erases_one_4k_sector(void) {
     NorFlash chip(SST39SF040);
     memset(chip.mem.data(), 0x00, chip.mem.size());
-    attach(&chip, BUS_512K, NO_HIGH_VOLTAGE);
-    firestarter_handle_t h = handle_for(SST39SF040, CMD_ERASE, BUS_512K);
+    firestarter_handle_t h = command(chip, BUS_512K, CMD_ERASE);
     uint8_t rc = run(&h, 0x7F000, nullptr, 0);
-    TEST_ASSERT_NOT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, ids_text().c_str());
+    DS_ASSERT_OK(rc);
     DS_ASSERT_NO_VIOLATIONS(chip);
     TEST_ASSERT_EQUAL_HEX8(0xFF, chip.mem[0x7F000]);
     TEST_ASSERT_EQUAL_HEX8(0xFF, chip.mem[0x7FFFF]);
@@ -299,7 +267,7 @@ void test_sst39sf040_sector_erase_erases_one_4k_sector(void) {
  * A15-A18 of the command cycles do not change the decode. */
 void test_sst39sf040_write_at_the_top_of_the_part(void) {
     NorFlash chip(SST39SF040);
-    assert_write(SST39SF040, BUS_512K, 0x7FF00, 64, 0, chip);
+    assert_write(chip, BUS_512K, 0x7FF00, 64, 0);
 }
 
 int main(int argc, char** argv) {

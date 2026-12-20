@@ -42,6 +42,7 @@ using namespace fakeit;
 
 #include "../_shared/bus_recording.h"
 #include "../_shared/dispatch_expect.h"
+#include "../_shared/pin_map.h"
 
 /* Debug session w27c512-write-slow-3x -- read-back model + saturation
  * reporter, compiled because host_stubs.cpp defines
@@ -128,21 +129,16 @@ void test_p1_vpp_remap_only_drives_logic_outputs_high_during_safe_reads(void) {
  * across the points where the cached bits change, and across a new command. */
 
 /* Set the address lines as the command decoder does: address_mask and the
- * count of leading straight-through lines. */
+ * count of leading straight-through lines (_shared/pin_map.h). */
 static void set_address_lines(firestarter_handle_t* h, const uint8_t* lines, uint8_t count) {
     bus_config_t* bus = &h->bus_config;
     memset(bus->address_lines, 0xFF, sizeof(bus->address_lines));
-    bus->address_mask = 0;
-    bus->matching_lines = 0;
     for (uint8_t n = 0; n < count; n++) {
         bus->address_lines[n] = lines[n];
-        bus->address_mask |= 1UL << lines[n];
-        if (bus->matching_lines == n && lines[n] == n) {
-            bus->matching_lines = n + 1;
-        }
     }
     bus->rw_line = 0xFF;
     bus->vpp_line = 0xFF;
+    derive_address_fields(bus);
 }
 
 /* Address bit n drives bus line lines[n]; static-high lines are always high. */
@@ -207,8 +203,7 @@ void test_remap_keeps_a_static_high_line_high_where_an_address_line_lands_on_it(
 void test_remap_passes_16_bits_through_without_address_lines(void) {
     firestarter_handle_t h = {};
     h.pins = 28;
-    set_address_lines(&h, NULL, 0);
-    h.bus_config.address_mask = 0xFFFF;  // the decoder's value for a frame with no lines
+    set_address_lines(&h, NULL, 0);  // the decoder's mask for a frame with no lines: 0xFFFF
     mem_util_set_read_high_mask(&h);
     TEST_ASSERT_EQUAL_HEX32(0x1234, mem_util_remap_address_bus(&h, 0x1234, WRITE_FLAG));
     TEST_ASSERT_EQUAL_HEX32(0xFFFF, mem_util_remap_address_bus(&h, 0x3FFFF, WRITE_FLAG));

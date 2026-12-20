@@ -91,20 +91,32 @@ needs an issue and a row in this table.
    included. The socket undoes the pin map and gives the model the pin levels
    of the part (`ds::Pins`): address, data, /CE, /OE, /WE or /PGM, and VCC,
    VPP and A9 in millivolts.
-2. VPE is the rail while the regulator is on. After switch-off it falls to
+2. `ds::attach(chip, bus, vpp_route)` puts a model in the socket. The VPP
+   route is `NO_VPP`, `VPP_ON_OE` or `VPP_ON_PIN_1` (`_shared/ds_socket.h`).
+   `attach()` also resets the clock, the latches, every pin and the rail.
+3. VPE is the rail while the regulator is on. After switch-off it falls to
    4.8 V with tau 27 ms (`RURP_VPE_DISCHARGE_MS`). VCC is always 5 V.
-3. `_shared/ds_models/*.h` holds one model per family. A model records each
+4. The part, not the test, gives the pins that can have a high voltage
+   (`Chip::high_voltage_pins()`: `HV_A9`, `HV_OE`). For example, the M27C512
+   allows A9 at VID for its identifier and for margin mode. When the rail is
+   above 5.5 V on a route that is not the VPP route and that the part does not
+   allow, the socket records the FIRMWARE violation `stray_hv`. So
+   `DS_ASSERT_NO_VIOLATIONS` also checks for a stray high voltage.
+5. `_shared/ds_models/*.h` holds one model per family. A model records each
    break of a datasheet rule as a violation with a rule key, a citation and a
-   category.
-4. `_shared/ds_harness.h` puts `delay()`, `delayMicroseconds()`, `millis()`
-   and `micros()` on one virtual clock. It runs one command the way
-   `firestarter.cpp` does: configure, INIT, MAIN for each block, END, and
-   `command_done()`. It records the regulator state just before
-   `command_done()` (`ds::hv_on_at_end()`).
-5. A test asserts that the part holds the data, that the model saw no
-   violation, that no high voltage went to a pin that the datasheet does not
-   allow, and that the firmware reported the result that the datasheet
-   requires.
+   category (`Chip::rule()`, one record for each key).
+6. `_shared/ds_harness.h` puts `delay()`, `delayMicroseconds()`, `millis()`
+   and `micros()` on one virtual clock (`DsClock`). The clock calls do not
+   go through fakeit, so a long poll loop does not record millions of calls.
+7. `ds::run()` runs one command the way `firestarter.cpp` does: configure,
+   INIT, MAIN for each block, END, and `command_done()`. Before INIT it sets
+   the rail to the `vpp_mv` of the command. Just before `command_done()` it
+   records the regulator state (`ds::hv_on_at_end()`) and calls the
+   `finish()` of the model, which checks the end of the algorithm.
+8. A test asserts that the part holds the data, that the model saw no
+   violation, and that the firmware reported the result that the datasheet
+   requires. The helpers are `DS_ASSERT_OK(rc)`, `ds::write_pattern()` and
+   `ds::assert_holds()`.
 
 The rail of a test is the database VPP of the part, because the operator sets
 the regulator to the value that the host shows.
@@ -138,12 +150,15 @@ firmware tests that cover it, or "not used by the firmware".
 `test_ds_models` tests the testers. It does not use the firmware:
 
 - `socket.cpp` drives the virtual socket and checks the latches, the Rev 2.2
-  map, the VPP routes, the VPE discharge, the stray-voltage check and the
-  read gating.
+  map, the VPP routes, the VPE discharge, the stray-voltage check, the
+  high-voltage pins of each part, the read gating, and that `ds::run()` sets
+  the rail and calls `finish()`.
 - `eprom27.cpp` drives the model with `_shared/ds_pins.h`, a pin-level driver
   with its own clock. Each matrix row has a reference test that does the
   function exactly as the datasheet shows (no violation, the documented
   result) and a negative test for each rule (that rule fires, with its page).
+  A negative test changes one value of a reference waveform (`GTimes`,
+  `MarginTimes`, `Erase`, `PrestoSteps`), so it breaks only one rule.
 
 So a correct firmware can pass every known failure. To check that the
 self-tests are not empty, switch off one `rule(...)` call in the model and
@@ -170,8 +185,9 @@ pio test -e native_ds_strict                             # known failures run
 pio test -e native_ds_strict -f native/avr/test_ds_eprom
 ```
 
-The suites are in `[native_base]` and in `native_ds_strict`. They are not in
-`native_nodevtools`.
+The suites are in `[native_base]`. The suites that have a `DS_KNOWN_FAILURE`
+are also in `native_ds_strict`. `test_ds_sram` and `test_ds_models` have none,
+so they are not there. The suites are not in `native_nodevtools`.
 
 ## Findings outside the firmware
 
@@ -194,13 +210,15 @@ The suites are in `[native_base]` and in `native_ds_strict`. They are not in
 2. Write the feature matrix of the part in the model header: every function,
    with its pages and rule keys.
 3. Write or extend the model in `_shared/ds_models/`. Cite the PDF page of
-   each rule.
+   each rule. Give the pins that can have a high voltage in
+   `high_voltage_pins()`.
 4. Add self-tests to `test_ds_models`: one reference test per matrix row and
    one negative test per rule.
 5. Add a spec for the part, with the pin map that the host sends
    (`firestarter_app` `EpromDatabase.get_bus_config`) and the database VPP.
 6. Copy `host_stubs.cpp` from an existing `test_ds_*` suite.
 7. Add the suite to `test_filter` and to `shared_build_flags` (`-I`) in
-   `[native_base]`, and to `[env:native_ds_strict]`, in `platformio.ini`.
+   `[native_base]` in `platformio.ini`. When the suite has a
+   `DS_KNOWN_FAILURE`, also add it to `[env:native_ds_strict]`.
 8. Break the handler on purpose in one place and make sure that a test
    fails. Then undo the change.

@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "../_shared/ds_harness.h"
+#include "../_shared/ds_models/eprom27_parts.h"
 
 using namespace ds;
 
@@ -25,7 +26,8 @@ struct Spy : public Chip {
     std::vector<Pins> seen;
     int reads = 0;
     int strobes = 0;
-    int ce_edges = 0;
+    int finishes = 0;
+    uint8_t hv_pins = 0;
     uint8_t read(uint32_t address, uint64_t t_us) override {
         (void)address;
         (void)t_us;
@@ -37,7 +39,8 @@ struct Spy : public Chip {
         seen.push_back(p);
     }
     void strobe(uint32_t, uint8_t, bool, uint64_t, uint64_t) override { strobes++; }
-    void ce_edge(bool, uint32_t, uint8_t, bool, uint64_t) override { ce_edges++; }
+    void finish(uint64_t) override { finishes++; }
+    uint8_t high_voltage_pins() const override { return hv_pins; }
 };
 
 /* A0..A18 on the bus lines that DIP32 uses: 0..15, 16, 20, 21. /WE on line
@@ -48,16 +51,13 @@ const bus_config_t BUS28 = pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13
 /* A0..A12, /PGM on line 14, VPP (pin 1) on latch line 15. */
 const bus_config_t BUS2764 = pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}, 14, 15);
 
-const Wiring ON_OE = {CTRL_VPE_ENABLE, false};
-const Wiring ON_P1 = {CTRL_VPP_P1_ENABLE, true};
-
 }  // namespace
 
 /* PINOUTS.md: Rev 2.x physical bit 5 is A16, bit 4 A17, bit 3 A18 and the
  * pin-1 VPP switch, bit 6 read/write. The firmware writes LOGICAL bits. */
 void test_socket_address_lines_from_the_rev_2_2_control_byte(void) {
     Spy chip;
-    attach(&chip, BUS32, ON_P1);
+    attach(&chip, BUS32, VPP_ON_PIN_1);
     rurp_write_to_register(LEAST_SIGNIFICANT_BYTE, 0x34);
     rurp_write_to_register(MOST_SIGNIFICANT_BYTE, 0x12);
     rurp_write_to_register(CONTROL_REGISTER, CTRL_ADDRESS_LINE_16 | CTRL_ADDRESS_LINE_17);
@@ -70,7 +70,7 @@ void test_socket_address_lines_from_the_rev_2_2_control_byte(void) {
 
 void test_socket_a18_closes_the_pin_1_vpp_switch(void) {
     Spy chip;
-    attach(&chip, BUS32, ON_P1);
+    attach(&chip, BUS32, VPP_ON_PIN_1);
     set_rail_mv(12750);
     rurp_write_to_register(CONTROL_REGISTER, CTRL_ADDRESS_LINE_18);
     TEST_ASSERT_EQUAL_UINT16(kVpeIdleMv, pins_now().vpp_mv);
@@ -81,7 +81,7 @@ void test_socket_a18_closes_the_pin_1_vpp_switch(void) {
 
 void test_socket_vpe_on_the_oe_pin(void) {
     Spy chip;
-    attach(&chip, BUS28, ON_OE);
+    attach(&chip, BUS28, VPP_ON_OE);
     set_rail_mv(13000);
     TEST_ASSERT_EQUAL_UINT16(kLogicHighMv, pins_now().vpp_mv);
     rurp_set_control_pin(OUTPUT_ENABLE, 0);
@@ -89,14 +89,14 @@ void test_socket_vpe_on_the_oe_pin(void) {
     rurp_write_to_register(CONTROL_REGISTER, CTRL_VPE_ENABLE | CTRL_VPP_REGULATOR_ENABLE);
     TEST_ASSERT_EQUAL_UINT16(13000, pins_now().vpp_mv);
     TEST_ASSERT_TRUE(oe_high_voltage_on());
-    TEST_ASSERT_FALSE(stray_high_voltage(nullptr));
+    TEST_ASSERT_FALSE(chip.has("stray_hv"));
 }
 
 /* rurp_pinout.h: from 14.0 V, 6.1 V at 50 ms after the regulator switched
  * off (tau about 27 ms), and the idle level of 4.8 V. */
 void test_socket_vpe_discharge(void) {
     Spy chip;
-    attach(&chip, BUS28, ON_OE);
+    attach(&chip, BUS28, VPP_ON_OE);
     set_rail_mv(14000);
     rurp_write_to_register(CONTROL_REGISTER, CTRL_VPE_ENABLE | CTRL_VPP_REGULATOR_ENABLE);
     rurp_write_to_register(CONTROL_REGISTER, CTRL_VPE_ENABLE);
@@ -108,44 +108,91 @@ void test_socket_vpe_discharge(void) {
 
 void test_socket_pin_1_follows_the_vpp_latch_line_when_the_switch_is_open(void) {
     Spy chip;
-    attach(&chip, BUS2764, ON_P1);
+    attach(&chip, BUS2764, VPP_ON_PIN_1);
     rurp_write_to_register(MOST_SIGNIFICANT_BYTE, 0x80); /* line 15 high */
     TEST_ASSERT_EQUAL_UINT16(kLogicHighMv, pins_now().vpp_mv);
     rurp_write_to_register(MOST_SIGNIFICANT_BYTE, 0x00);
     TEST_ASSERT_EQUAL_UINT16(0, pins_now().vpp_mv);
 }
 
+/* A part that allows VID on A9 (Chip::high_voltage_pins). */
 void test_socket_a9_route(void) {
     Spy chip;
-    attach(&chip, BUS28, Wiring{CTRL_VPE_ENABLE, true});
+    chip.hv_pins = HV_A9;
+    attach(&chip, BUS28, VPP_ON_OE);
     set_rail_mv(12000);
     rurp_write_to_register(MOST_SIGNIFICANT_BYTE, 0x02); /* A9 logic high */
     TEST_ASSERT_EQUAL_UINT16(kLogicHighMv, pins_now().a9_mv);
     rurp_write_to_register(CONTROL_REGISTER, CTRL_VPP_A9_ENABLE | CTRL_VPP_REGULATOR_ENABLE);
     TEST_ASSERT_EQUAL_UINT16(12000, pins_now().a9_mv);
-    TEST_ASSERT_FALSE(stray_high_voltage(nullptr));
+    TEST_ASSERT_FALSE(chip.has("stray_hv"));
 }
 
+/* VPE on pin 1 of a part whose VPP pin is /OE: a FIRMWARE violation. */
 void test_socket_stray_high_voltage(void) {
     Spy chip;
-    attach(&chip, BUS28, ON_OE);
+    attach(&chip, BUS28, VPP_ON_OE);
     set_rail_mv(12750);
     rurp_write_to_register(CONTROL_REGISTER, CTRL_VPP_P1_ENABLE | CTRL_VPP_REGULATOR_ENABLE);
-    TEST_ASSERT_TRUE(stray_high_voltage(nullptr));
+    TEST_ASSERT_TRUE(chip.has("stray_hv"));
+    TEST_ASSERT_EQUAL(1, (int)chip.count(FIRMWARE));
 }
 
 void test_socket_a9_not_allowed_is_stray(void) {
     Spy chip;
-    attach(&chip, BUS28, ON_OE);
+    attach(&chip, BUS28, VPP_ON_OE);
+    set_rail_mv(12000);
     rurp_write_to_register(CONTROL_REGISTER, CTRL_VPP_A9_ENABLE | CTRL_VPP_REGULATOR_ENABLE);
-    TEST_ASSERT_TRUE(stray_high_voltage(nullptr));
+    TEST_ASSERT_TRUE(chip.has("stray_hv"));
+}
+
+/* A route bit with the rail at its idle level puts no high voltage on a pin. */
+void test_socket_route_at_the_idle_rail_is_not_stray(void) {
+    Spy chip;
+    attach(&chip, BUS28, VPP_ON_OE);
+    rurp_write_to_register(CONTROL_REGISTER, CTRL_VPP_A9_ENABLE | CTRL_VPP_REGULATOR_ENABLE);
+    TEST_ASSERT_FALSE(chip.has("stray_hv"));
+}
+
+/* /OE at VHH for a part with VPP on pin 1 (28F001BX.pdf p.12 note 8). */
+void test_socket_oe_route_allowed_by_the_part(void) {
+    Spy chip;
+    chip.hv_pins = HV_OE;
+    attach(&chip, BUS32, VPP_ON_PIN_1);
+    set_rail_mv(12000);
+    rurp_write_to_register(CONTROL_REGISTER, CTRL_VPE_ENABLE | CTRL_VPP_REGULATOR_ENABLE);
+    TEST_ASSERT_FALSE(chip.has("stray_hv"));
+    rurp_write_to_register(CONTROL_REGISTER, CTRL_VPP_A9_ENABLE | CTRL_VPP_REGULATOR_ENABLE);
+    TEST_ASSERT_TRUE(chip.has("stray_hv"));
+}
+
+/* The M27C512 model allows VID on A9: its MARGIN MODE needs it (M27C512.pdf
+ * p.15 Figure 8). The 2716 has no identifier, so it does not. */
+void test_socket_eprom_parts_allow_a9_from_the_datasheet(void) {
+    Eprom27 m512(m27c512());
+    TEST_ASSERT_EQUAL_HEX8(HV_A9, m512.high_voltage_pins());
+    Eprom27 w512(w27c512());
+    TEST_ASSERT_EQUAL_HEX8(HV_A9, w512.high_voltage_pins());
+    Eprom27 p2716(i2716());
+    TEST_ASSERT_EQUAL_HEX8(0, p2716.high_voltage_pins());
+}
+
+/* attach() sets the rail to the idle level: a rail of an earlier test does
+ * not leak. */
+void test_socket_attach_resets_the_rail(void) {
+    Spy chip;
+    attach(&chip, BUS28, VPP_ON_OE);
+    set_rail_mv(14000);
+    attach(&chip, BUS28, VPP_ON_OE);
+    rurp_write_to_register(CONTROL_REGISTER, CTRL_VPP_REGULATOR_ENABLE);
+    TEST_ASSERT_EQUAL_UINT16(kVpeIdleMv, vpe_mv());
 }
 
 /* Output disable and standby: no read reaches the part unless /CE and /OE
  * are both low. */
 void test_socket_read_gating(void) {
     Spy chip;
-    attach(&chip, BUS28, ON_OE);
+    attach(&chip, BUS28, VPP_ON_OE);
     TEST_ASSERT_EQUAL_HEX8(0xFF, rurp_read_data_buffer());
     rurp_set_control_pin(CHIP_ENABLE, 0);
     TEST_ASSERT_EQUAL_HEX8(0xFF, rurp_read_data_buffer());
@@ -160,7 +207,7 @@ void test_socket_read_gating(void) {
 /* The data bus holds the last byte the shield drove: a latch byte too. */
 void test_socket_data_bus_holds_the_latch_byte(void) {
     Spy chip;
-    attach(&chip, BUS28, ON_OE);
+    attach(&chip, BUS28, VPP_ON_OE);
     rurp_write_to_register(CONTROL_REGISTER, CTRL_VPP_A9_ENABLE | CTRL_VPE_ENABLE | CTRL_VPP_REGULATOR_ENABLE);
     TEST_ASSERT_EQUAL_HEX8(0x86, pins_now().data);
     TEST_ASSERT_TRUE(pins_now().data_driven);
@@ -173,7 +220,7 @@ void test_socket_data_bus_holds_the_latch_byte(void) {
 /* The real register cache writes a latch only when its value changes. */
 void test_socket_register_cache_elides_a_repeated_write(void) {
     Spy chip;
-    attach(&chip, BUS28, ON_OE);
+    attach(&chip, BUS28, VPP_ON_OE);
     rurp_write_to_register(LEAST_SIGNIFICANT_BYTE, 0x12);
     const size_t n = chip.seen.size();
     rurp_write_to_register(LEAST_SIGNIFICANT_BYTE, 0x12);
@@ -182,18 +229,18 @@ void test_socket_register_cache_elides_a_repeated_write(void) {
 
 void test_socket_we_low_from_the_rw_line(void) {
     Spy chip;
-    attach(&chip, BUS2764, ON_P1);
+    attach(&chip, BUS2764, VPP_ON_PIN_1);
     TEST_ASSERT_TRUE(pins_now().we_low);
     rurp_write_to_register(MOST_SIGNIFICANT_BYTE, 0x40); /* line 14 */
     TEST_ASSERT_FALSE(pins_now().we_low);
 }
 
-void test_socket_strobe_and_ce_edges(void) {
+/* A /CE pulse with /OE high is a strobe; one with /OE low is a read cycle. */
+void test_socket_strobe(void) {
     Spy chip;
-    attach(&chip, BUS28, ON_OE);
+    attach(&chip, BUS28, VPP_ON_OE);
     rurp_set_control_pin(CHIP_ENABLE, 0);
     rurp_set_control_pin(CHIP_ENABLE, 1);
-    TEST_ASSERT_EQUAL(2, chip.ce_edges);
     TEST_ASSERT_EQUAL(1, chip.strobes);
     rurp_set_control_pin(OUTPUT_ENABLE, 0);
     rurp_set_control_pin(CHIP_ENABLE, 0);
@@ -203,13 +250,13 @@ void test_socket_strobe_and_ce_edges(void) {
 
 void test_socket_vcc_is_5v(void) {
     Spy chip;
-    attach(&chip, BUS28, ON_OE);
+    attach(&chip, BUS28, VPP_ON_OE);
     TEST_ASSERT_EQUAL_UINT16(5000, pins_now().vcc_mv);
 }
 
 void test_socket_hv_at_end(void) {
     Spy chip;
-    attach(&chip, BUS28, ON_OE);
+    attach(&chip, BUS28, VPP_ON_OE);
     rurp_write_to_register(CONTROL_REGISTER, CTRL_VPP_REGULATOR_ENABLE);
     record_end_state();
     TEST_ASSERT_TRUE(hv_on_at_end());
@@ -217,6 +264,27 @@ void test_socket_hv_at_end(void) {
     elapse_us(500000);
     record_end_state();
     TEST_ASSERT_FALSE(hv_on_at_end());
+}
+
+/* ds::run() sets the rail from the handle and calls Chip::finish() once. */
+void test_run_sets_the_rail_and_calls_finish(void) {
+    Spy chip;
+    attach(&chip, BUS28, VPP_ON_OE);
+    firestarter_handle_t h = make_handle(PROTO_EPROM_28PIN, CMD_READ, 28, 0x10000, BUS28);
+    h.vpp_mv = 13000;
+    run(&h, 0, nullptr, 0);
+    TEST_ASSERT_EQUAL(1, chip.finishes);
+    rurp_write_to_register(CONTROL_REGISTER, CTRL_VPP_REGULATOR_ENABLE);
+    TEST_ASSERT_EQUAL_UINT16(13000, vpe_mv());
+}
+
+/* Chip::rule() records each key once. */
+void test_socket_rule_records_a_key_once(void) {
+    Spy chip;
+    chip.rule(1, FIRMWARE, "k", "rule k at %d [x.pdf p.%d]", 1, 3);
+    chip.rule(2, FIRMWARE, "k", "rule k at %d [x.pdf p.%d]", 2, 3);
+    TEST_ASSERT_EQUAL(1, (int)chip.violations.size());
+    TEST_ASSERT_EQUAL_STRING("rule k at 1 [x.pdf p.3]", chip.text_of("k").c_str());
 }
 
 void test_socket_violation_categories(void) {
@@ -240,12 +308,18 @@ void run_socket_tests(void) {
     RUN_TEST(test_socket_a9_route);
     RUN_TEST(test_socket_stray_high_voltage);
     RUN_TEST(test_socket_a9_not_allowed_is_stray);
+    RUN_TEST(test_socket_route_at_the_idle_rail_is_not_stray);
+    RUN_TEST(test_socket_oe_route_allowed_by_the_part);
+    RUN_TEST(test_socket_eprom_parts_allow_a9_from_the_datasheet);
+    RUN_TEST(test_socket_attach_resets_the_rail);
     RUN_TEST(test_socket_read_gating);
     RUN_TEST(test_socket_data_bus_holds_the_latch_byte);
     RUN_TEST(test_socket_register_cache_elides_a_repeated_write);
     RUN_TEST(test_socket_we_low_from_the_rw_line);
-    RUN_TEST(test_socket_strobe_and_ce_edges);
+    RUN_TEST(test_socket_strobe);
     RUN_TEST(test_socket_vcc_is_5v);
     RUN_TEST(test_socket_hv_at_end);
+    RUN_TEST(test_run_sets_the_rail_and_calls_finish);
+    RUN_TEST(test_socket_rule_records_a_key_once);
     RUN_TEST(test_socket_violation_categories);
 }

@@ -67,7 +67,9 @@ public:
     std::set<uint32_t> failing_addresses;  /* fault: the program of these bytes fails (SR.4) */
     bool vpp_pin_open = false;             /* fault: VPP does not reach the part (SR.3) */
     uint32_t programs = 0;
-    uint32_t block_erases = 0;
+
+    /* p. 12 Table 2 note 8: the boot block also unlocks with /OE at VHH. */
+    uint8_t high_voltage_pins() const override { return HV_OE; }
 
     bool in_read_array_mode() const { return mode == READ_ARRAY; }
 
@@ -191,7 +193,6 @@ private:
             sr |= 0x20;
             return;
         }
-        block_erases++;
         memset(mem.data() + first, 0xFF, last - first + 1);
     }
 };
@@ -210,8 +211,9 @@ public:
     explicit QuickPulse28F(const QuickPulse28FSpec& spec) : s(spec), mem(spec.size, 0xFF) {}
 
     std::vector<uint8_t> mem;
-    uint32_t program_pulses = 0;
-    uint32_t erase_pulses = 0;
+
+    /* p. 7 Table 2: the intelligent identifier with A9 at VID. */
+    uint8_t high_voltage_pins() const override { return HV_A9; }
 
     void vpp(bool on, uint64_t t_us) override {
         vpp_high = on;
@@ -325,7 +327,6 @@ private:
      * shorter operation changes nothing. */
     void end_operation(uint64_t t) {
         if (mode == PROGRAMMING) {
-            program_pulses++;
             if (t - op_start >= 10) {
                 mem[program_address] &= program_data;
             } else {
@@ -333,7 +334,6 @@ private:
                         (unsigned long long)(t - op_start));
             }
         } else if (mode == ERASING) {
-            erase_pulses++;
             if (t - op_start >= 9500) {
                 memset(mem.data(), 0xFF, mem.size());
             } else {

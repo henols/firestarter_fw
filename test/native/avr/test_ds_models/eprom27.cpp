@@ -74,8 +74,9 @@ struct GTimes {
 };
 
 /* One program pulse: address, data, G/VPP to VPP, /CE low pulse, VPP off
- * (M27C512.pdf p.16 Figure 9, 2732A.pdf p.7, W27C512.pdf p.9). */
-void g_pulse(PinDriver& d, uint32_t a, uint8_t v, const GTimes& g) {
+ * (M27C512.pdf p.16 Figure 9, 2732A.pdf p.7, W27C512.pdf p.9). open: up to
+ * the fall of /CE. close: the rest. */
+void g_pulse_open(PinDriver& d, uint32_t a, uint8_t v, const GTimes& g) {
     d.oe(false);
     d.address(a);
     d.data(v);
@@ -83,10 +84,18 @@ void g_pulse(PinDriver& d, uint32_t a, uint8_t v, const GTimes& g) {
     d.vpp(g.vpp_mv);
     d.wait(g.vps_us);
     d.ce(true);
+}
+
+void g_pulse_close(PinDriver& d, const GTimes& g) {
     d.wait(g.width_us);
     d.ce(false);
     d.wait(g.vph_us);
     d.vpp(0);
+}
+
+void g_pulse(PinDriver& d, uint32_t a, uint8_t v, const GTimes& g) {
+    g_pulse_open(d, a, v, g);
+    g_pulse_close(d, g);
 }
 
 /* A verify: G at VIL tVR after VPP left it, then /CE low. */
@@ -118,32 +127,50 @@ uint8_t g_read(PinDriver& d, uint32_t a) {
 
 const GTimes M512 = {12750, 100, 2, 2, 2};
 
+/* The times of a MARGIN MODE cycle, in us (M27C512.pdf p.14 Table 12). A
+ * self-test sets one of them below its minimum. */
+struct MarginTimes {
+    uint64_t a9_to_vpp = 2;     /* tA9HVPH */
+    uint64_t vpp_to_e = 2;      /* tVPHEL */
+    uint64_t e_to_vpp_off = 2;  /* tEXVPX, tEXA10X */
+    uint64_t vpp_to_a9_off = 2; /* tVPXA9X */
+};
+
 /* M27C512.pdf p.15 Figure 8: SET (A10 high) or RESET (A10 low) MARGIN MODE. */
-void m512_margin(PinDriver& d, bool set) {
+void m512_margin(PinDriver& d, bool set, const MarginTimes& m = MarginTimes()) {
     d.ce(false);
     d.oe(false);
     d.address(0x0100u | (set ? 0x0400u : 0u)); /* A8 high */
     d.wait(2);
     d.a9(12000); /* A9 at VID */
-    d.wait(2);   /* tA9HVPH */
+    d.wait(m.a9_to_vpp);
     d.vpp(12750);
-    d.wait(2);   /* tVPHEL */
+    d.wait(m.vpp_to_e);
     d.ce(true);
     d.wait(2);
     d.ce(false); /* A10 stable for tA10HEH / tA10LEH */
-    d.wait(2);   /* tEXVPX, tEXA10X */
+    d.wait(m.e_to_vpp_off);
     d.vpp(0);
-    d.wait(2);   /* tVPXA9X */
+    d.wait(m.vpp_to_a9_off);
     d.a9(0);
     d.wait(2);
 }
 
+/* The steps of PRESTO IIB. A self-test leaves one out. */
+struct PrestoSteps {
+    bool set_margin = true;
+    bool reset_margin = true;
+    bool final_check = true;
+};
+const PrestoSteps NO_FINAL_CHECK = {true, true, false};
+const PrestoSteps NO_MARGIN_MODE = {false, false, true};
+const PrestoSteps NO_MARGIN_RESET = {true, false, false};
+
 /* M27C512.pdf p.7 Figure 4, PRESTO IIB. Returns false at FAIL. */
-bool presto_iib(PinDriver& d, uint32_t start, const uint8_t* data, size_t n, bool set_margin = true,
-                bool reset_margin = true, bool final_check = true) {
+bool presto_iib(PinDriver& d, uint32_t start, const uint8_t* data, size_t n, const PrestoSteps& steps = PrestoSteps()) {
     d.vcc(6250);
     d.wait(2);
-    if (set_margin) {
+    if (steps.set_margin) {
         m512_margin(d, true);
     }
     bool ok = true;
@@ -159,10 +186,10 @@ bool presto_iib(PinDriver& d, uint32_t start, const uint8_t* data, size_t n, boo
             }
         }
     }
-    if (reset_margin) {
+    if (steps.reset_margin) {
         m512_margin(d, false);
     }
-    if (final_check) {
+    if (steps.final_check) {
         const uint16_t levels[2] = {6000, 4200};
         for (uint16_t vcc : levels) {
             d.vcc(vcc);
@@ -174,6 +201,14 @@ bool presto_iib(PinDriver& d, uint32_t start, const uint8_t* data, size_t n, boo
     d.oe(false);
     d.vcc(5000);
     return ok;
+}
+
+/* MARGIN MODE set, VCC 6.25 V, and a program pulse at 0x40 that has begun
+ * (E low). */
+void m512_pulse_open(Bench& b) {
+    m512_margin(b.d, true);
+    b.d.vcc(6250);
+    g_pulse_open(b.d, 0x40, 0x00, M512);
 }
 
 void assert_mem(const Eprom27& c, uint32_t start, const uint8_t* data, size_t n) {
@@ -328,7 +363,7 @@ void test_m27c512_presto_iib(void) {
 void test_m27c512_presto_iib_fails_after_25_pulses(void) {
     Bench b(m27c512());
     b.c.pulses_needed[0x1001] = 1000;
-    TEST_ASSERT_FALSE(presto_iib(b.d, 0x1000, DATA, 2, true, true, false));
+    TEST_ASSERT_FALSE(presto_iib(b.d, 0x1000, DATA, 2, NO_FINAL_CHECK));
     TEST_ASSERT_EQUAL_UINT32(25, b.c.pulses[0x1001]);
     ASSERT_CLEAN(b.c);
 }
@@ -416,41 +451,31 @@ void test_m27c512_vpp_before_vcc(void) {
 
 void test_m27c512_program_without_margin_mode(void) {
     Bench b(m27c512());
-    presto_iib(b.d, 0x1000, DATA, 2, false, false);
+    presto_iib(b.d, 0x1000, DATA, 2, NO_MARGIN_MODE);
     b.c.finish(b.d.t);
     ASSERT_ONLY_RULE(b.c, "margin", "M27C512.pdf p.7");
 }
 
 void test_m27c512_margin_mode_not_reset(void) {
     Bench b(m27c512());
-    presto_iib(b.d, 0x1000, DATA, 2, true, false, false);
+    presto_iib(b.d, 0x1000, DATA, 2, NO_MARGIN_RESET);
     b.c.finish(b.d.t);
     ASSERT_RULE(b.c, "margin_reset", "M27C512.pdf p.7");
 }
 
 void test_m27c512_margin_vpp_with_a9(void) {
     Bench b(m27c512());
-    b.d.address(0x0500);
-    b.d.wait(2);
-    b.d.a9(12000);
-    b.d.vpp(12750); /* VPP with A9, no tA9HVPH */
-    b.d.wait(2);
-    b.d.ce(true);
-    b.d.wait(2);
-    b.d.ce(false);
+    MarginTimes m;
+    m.a9_to_vpp = 0;
+    m512_margin(b.d, true, m);
     ASSERT_RULE(b.c, "tA9HVPH", "M27C512.pdf p.14");
 }
 
 void test_m27c512_margin_e_low_with_vpp(void) {
     Bench b(m27c512());
-    b.d.address(0x0500);
-    b.d.wait(2);
-    b.d.a9(12000);
-    b.d.wait(2);
-    b.d.vpp(12750);
-    b.d.ce(true); /* no tVPHEL */
-    b.d.wait(2);
-    b.d.ce(false);
+    MarginTimes m;
+    m.vpp_to_e = 0;
+    m512_margin(b.d, true, m);
     ASSERT_RULE(b.c, "tVPHEL", "M27C512.pdf p.14");
 }
 
@@ -486,33 +511,17 @@ void test_m27c512_margin_a10_changes_after_e(void) {
 
 void test_m27c512_margin_vpp_off_with_e(void) {
     Bench b(m27c512());
-    b.d.address(0x0500);
-    b.d.wait(2);
-    b.d.a9(12000);
-    b.d.wait(2);
-    b.d.vpp(12750);
-    b.d.wait(2);
-    b.d.ce(true);
-    b.d.wait(2);
-    b.d.ce(false);
-    b.d.vpp(0); /* no tEXVPX */
+    MarginTimes m;
+    m.e_to_vpp_off = 0;
+    m512_margin(b.d, true, m);
     ASSERT_RULE(b.c, "tEXVPX", "M27C512.pdf p.14");
 }
 
 void test_m27c512_margin_a9_off_with_vpp(void) {
     Bench b(m27c512());
-    b.d.address(0x0500);
-    b.d.wait(2);
-    b.d.a9(12000);
-    b.d.wait(2);
-    b.d.vpp(12750);
-    b.d.wait(2);
-    b.d.ce(true);
-    b.d.wait(2);
-    b.d.ce(false);
-    b.d.wait(2);
-    b.d.vpp(0);
-    b.d.a9(0); /* no tVPXA9X */
+    MarginTimes m;
+    m.vpp_to_a9_off = 0;
+    m512_margin(b.d, true, m);
     ASSERT_RULE(b.c, "tVPXA9X", "M27C512.pdf p.14");
 }
 
@@ -602,14 +611,7 @@ void test_m27c512_data_not_driven(void) {
 
 void test_m27c512_data_changes_after_the_pulse(void) {
     Bench b(m27c512());
-    m512_margin(b.d, true);
-    b.d.vcc(6250);
-    b.d.address(0x40);
-    b.d.data(0x00);
-    b.d.wait(2);
-    b.d.vpp(12750);
-    b.d.wait(2);
-    b.d.ce(true);
+    m512_pulse_open(b);
     b.d.wait(100);
     b.d.ce(false);
     b.d.wait(1);
@@ -619,14 +621,7 @@ void test_m27c512_data_changes_after_the_pulse(void) {
 
 void test_m27c512_address_changes_during_the_pulse(void) {
     Bench b(m27c512());
-    m512_margin(b.d, true);
-    b.d.vcc(6250);
-    b.d.address(0x40);
-    b.d.data(0x00);
-    b.d.wait(2);
-    b.d.vpp(12750);
-    b.d.wait(2);
-    b.d.ce(true);
+    m512_pulse_open(b);
     b.d.wait(50);
     b.d.address(0x41);
     b.d.wait(50);
@@ -644,14 +639,7 @@ void test_m27c512_vpp_off_too_soon_after_the_pulse(void) {
 
 void test_m27c512_vpp_off_during_the_pulse(void) {
     Bench b(m27c512());
-    m512_margin(b.d, true);
-    b.d.vcc(6250);
-    b.d.address(0x40);
-    b.d.data(0x00);
-    b.d.wait(2);
-    b.d.vpp(12750);
-    b.d.wait(2);
-    b.d.ce(true);
+    m512_pulse_open(b);
     b.d.wait(100);
     b.d.vpp(0);
     ASSERT_RULE(b.c, "tVPH", "M27C512.pdf p.16");
@@ -671,14 +659,7 @@ void test_m27c512_verify_too_soon_after_vpp(void) {
 
 void test_m27c512_verify_with_vpp_on_g(void) {
     Bench b(m27c512());
-    m512_margin(b.d, true);
-    b.d.vcc(6250);
-    b.d.address(0x40);
-    b.d.data(0x00);
-    b.d.wait(2);
-    b.d.vpp(12750);
-    b.d.wait(2);
-    b.d.ce(true);
+    m512_pulse_open(b);
     b.d.wait(100);
     b.d.ce(false);
     b.d.wait(2);
@@ -723,7 +704,7 @@ void test_m27c512_pulse_after_a_good_verify(void) {
 
 void test_m27c512_no_final_check(void) {
     Bench b(m27c512());
-    presto_iib(b.d, 0x1000, DATA, 2, true, true, false);
+    presto_iib(b.d, 0x1000, DATA, 2, NO_FINAL_CHECK);
     b.c.finish(b.d.t);
     /* The missing read also breaks the HARDWARE level rule: it stands alone. */
     ASSERT_RULE(b.c, "final_check", "M27C512.pdf p.7");
@@ -734,7 +715,7 @@ void test_m27c512_no_final_check(void) {
 
 void test_m27c512_final_check_at_5v_is_a_hardware_limit(void) {
     Bench b(m27c512());
-    presto_iib(b.d, 0x1000, DATA, 2, true, true, false);
+    presto_iib(b.d, 0x1000, DATA, 2, NO_FINAL_CHECK);
     for (uint32_t i = 0; i < 2; i++) {
         g_read(b.d, 0x1000 + i); /* at VCC 5 V */
     }
@@ -972,6 +953,17 @@ void i2716_program(PinDriver& d, uint32_t start, const uint8_t* data, size_t n, 
     d.vpp(5000);
 }
 
+/* Program inhibit with Vpp at 25 V, then a program pulse at 0x10 that has
+ * begun (CE/PGM high). */
+void i2716_pulse_open(PinDriver& d) {
+    d.ce(true);
+    d.vpp(25000);
+    d.address(0x10);
+    d.data(0x00);
+    d.wait(2);
+    d.ce(false);
+}
+
 void test_2716_program(void) {
     Bench b(i2716());
     i2716_program(b.d, 0x100, DATA, 4);
@@ -1020,12 +1012,7 @@ void test_2716_read_with_vpp_off(void) {
 
 void test_2716_oe_low_right_after_the_pulse(void) {
     Bench b(i2716());
-    b.d.ce(true);
-    b.d.vpp(25000);
-    b.d.address(0x10);
-    b.d.data(0x00);
-    b.d.wait(2);
-    b.d.ce(false);
+    i2716_pulse_open(b.d);
     b.d.wait(50000);
     b.d.ce(true);
     b.d.wait(1);
@@ -1035,12 +1022,7 @@ void test_2716_oe_low_right_after_the_pulse(void) {
 
 void test_2716_address_change_right_after_the_pulse(void) {
     Bench b(i2716());
-    b.d.ce(true);
-    b.d.vpp(25000);
-    b.d.address(0x10);
-    b.d.data(0x00);
-    b.d.wait(2);
-    b.d.ce(false);
+    i2716_pulse_open(b.d);
     b.d.wait(50000);
     b.d.ce(true);
     b.d.wait(1);
@@ -1050,12 +1032,7 @@ void test_2716_address_change_right_after_the_pulse(void) {
 
 void test_2716_vpp_off_during_the_pulse(void) {
     Bench b(i2716());
-    b.d.ce(true);
-    b.d.vpp(25000);
-    b.d.address(0x10);
-    b.d.data(0x00);
-    b.d.wait(2);
-    b.d.ce(false);
+    i2716_pulse_open(b.d);
     b.d.wait(50000);
     b.d.vpp(5000);
     ASSERT_RULE(b.c, "vpp_drop", "2716.pdf p.6");
@@ -1206,18 +1183,31 @@ void test_w27c512_vpp_with_ce_low(void) {
 /* W27C512.pdf p.2 Erase Mode and p.8: OE/VPP and A9 at VPE, A0 low, the
  * other address pins low, data pins high, one CE low pulse of 100 ms; then
  * the erase verify of every byte at VCC 3.75 V. */
-void w512_erase(PinDriver& d, uint64_t width = 100000, uint8_t data = 0xFF, uint32_t address = 0,
-                uint16_t verify_vcc = 3750) {
+struct Erase {
+    uint64_t width_us = 100000;
+    uint8_t data = 0xFF;
+    uint32_t address = 0;
+    uint16_t verify_vcc = 3750; /* 0: no erase verify */
+};
+const Erase NO_VERIFY = {100000, 0xFF, 0, 0};
+
+/* Up to the fall of CE: the erase pulse has begun. */
+void w512_erase_open(PinDriver& d, const Erase& e = Erase()) {
     d.ce(false);
     d.oe(false);
-    d.address(address);
-    d.data(data);
+    d.address(e.address);
+    d.data(e.data);
     d.wait(2);
     d.a9(14000);
     d.vpp(14000);
     d.wait(2); /* TOES */
     d.ce(true);
-    d.wait(width);
+}
+
+void w512_erase(PinDriver& d, const Erase& e = Erase()) {
+    const uint16_t verify_vcc = e.verify_vcc;
+    w512_erase_open(d, e);
+    d.wait(e.width_us);
     d.ce(false);
     d.wait(2); /* TOEH, TAHC */
     d.vpp(0);
@@ -1253,7 +1243,9 @@ void test_w27c512_erase(void) {
 void test_w27c512_erase_with_data_not_high(void) {
     Bench b(w27c512());
     memset(b.c.mem.data(), 0x00, b.c.mem.size());
-    w512_erase(b.d, 100000, 0x86);
+    Erase e;
+    e.data = 0x86;
+    w512_erase(b.d, e);
     b.c.finish(b.d.t);
     ASSERT_ONLY_RULE(b.c, "erase_pins", "W27C512.pdf p.2");
     TEST_ASSERT_EQUAL_HEX8(0x00, b.c.mem[0]);
@@ -1261,14 +1253,18 @@ void test_w27c512_erase_with_data_not_high(void) {
 
 void test_w27c512_erase_with_an_address_line_high(void) {
     Bench b(w27c512());
-    w512_erase(b.d, 100000, 0xFF, 0x0001);
+    Erase e;
+    e.address = 0x0001;
+    w512_erase(b.d, e);
     b.c.finish(b.d.t);
     ASSERT_ONLY_RULE(b.c, "erase_pins", "W27C512.pdf p.2");
 }
 
 void test_w27c512_short_erase_pulse(void) {
     Bench b(w27c512());
-    w512_erase(b.d, 50000);
+    Erase e;
+    e.width_us = 50000;
+    w512_erase(b.d, e);
     b.c.finish(b.d.t);
     ASSERT_ONLY_RULE(b.c, "tPWE", "W27C512.pdf p.7");
 }
@@ -1276,7 +1272,7 @@ void test_w27c512_short_erase_pulse(void) {
 void test_w27c512_21_erase_pulses(void) {
     Bench b(w27c512());
     for (int i = 0; i < 20; i++) {
-        w512_erase(b.d, 100000, 0xFF, 0, 0);
+        w512_erase(b.d, NO_VERIFY);
     }
     TEST_ASSERT_FALSE(b.c.has("max_erase"));
     w512_erase(b.d);
@@ -1286,7 +1282,7 @@ void test_w27c512_21_erase_pulses(void) {
 
 void test_w27c512_no_erase_verify(void) {
     Bench b(w27c512());
-    w512_erase(b.d, 100000, 0xFF, 0, 0);
+    w512_erase(b.d, NO_VERIFY);
     b.c.finish(b.d.t);
     /* The missing read also breaks the HARDWARE level rule: it stands alone. */
     ASSERT_RULE(b.c, "erase_verify", "W27C512.pdf p.2");
@@ -1297,7 +1293,9 @@ void test_w27c512_no_erase_verify(void) {
 
 void test_w27c512_erase_verify_at_5v_is_a_hardware_limit(void) {
     Bench b(w27c512());
-    w512_erase(b.d, 100000, 0xFF, 0, 5000);
+    Erase e;
+    e.verify_vcc = 5000;
+    w512_erase(b.d, e);
     b.c.finish(b.d.t);
     ASSERT_ONLY_RULE(b.c, "erase_vcc", "W27C512.pdf p.2");
     TEST_ASSERT_EQUAL(0, (int)b.c.count(FIRMWARE));
@@ -1305,13 +1303,7 @@ void test_w27c512_erase_verify_at_5v_is_a_hardware_limit(void) {
 
 void test_w27c512_address_change_right_after_erase(void) {
     Bench b(w27c512());
-    b.d.address(0);
-    b.d.data(0xFF);
-    b.d.wait(2);
-    b.d.a9(14000);
-    b.d.vpp(14000);
-    b.d.wait(2);
-    b.d.ce(true);
+    w512_erase_open(b.d);
     b.d.wait(100000);
     b.d.ce(false);
     b.d.wait(1);
@@ -1369,14 +1361,7 @@ void test_w27c512_identifier(void) {
 /* M27C512.pdf p.16 Table 13: the data must be stable during the pulse. */
 void test_m27c512_data_changes_during_the_pulse(void) {
     Bench b(m27c512());
-    m512_margin(b.d, true);
-    b.d.vcc(6250);
-    b.d.address(0x40);
-    b.d.data(0x00);
-    b.d.wait(2);
-    b.d.vpp(12750);
-    b.d.wait(2);
-    b.d.ce(true);
+    m512_pulse_open(b);
     b.d.wait(50);
     b.d.data(0x55);
     b.d.wait(50);
@@ -1430,12 +1415,7 @@ void test_m27c1001_e_rises_before_p(void) {
  * for tOEH after it. Here OE falls during the pulse. */
 void test_2716_oe_low_during_the_pulse(void) {
     Bench b(i2716());
-    b.d.ce(true);
-    b.d.vpp(25000);
-    b.d.address(0x10);
-    b.d.data(0x00);
-    b.d.wait(2);
-    b.d.ce(false);
+    i2716_pulse_open(b.d);
     b.d.wait(50000);
     b.d.oe(true); /* CE/PGM still high */
     ASSERT_RULE(b.c, "tOEH", "2716.pdf p.6");
@@ -1448,15 +1428,7 @@ void test_2716_oe_low_during_the_pulse(void) {
 void test_w27c512_vpe_off_during_the_erase_pulse(void) {
     Bench b(w27c512());
     memset(b.c.mem.data(), 0x00, b.c.mem.size());
-    b.d.ce(false);
-    b.d.oe(false);
-    b.d.address(0);
-    b.d.data(0xFF);
-    b.d.wait(2);
-    b.d.a9(14000);
-    b.d.vpp(14000);
-    b.d.wait(2);
-    b.d.ce(true);
+    w512_erase_open(b.d);
     b.d.wait(100000);
     b.d.vpp(0); /* CE still low */
     b.d.a9(0);
@@ -1471,7 +1443,7 @@ void test_w27c512_vpe_off_during_the_erase_pulse(void) {
 void test_w27c512_erase_at_vcc_6v(void) {
     Bench b(w27c512());
     b.d.vcc(6000);
-    w512_erase(b.d, 100000, 0xFF, 0, 0);
+    w512_erase(b.d, NO_VERIFY);
     ASSERT_RULE(b.c, "vcc_prog", "W27C512.pdf p.4");
     TEST_ASSERT_EQUAL_UINT32(1, b.c.count(ds::HARDWARE));
 }

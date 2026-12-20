@@ -26,7 +26,7 @@ namespace ds {
 
 class PinDriver {
 public:
-    PinDriver(Chip& chip, bool vpp_on_oe) : c(chip), g_is_vpp(vpp_on_oe) {
+    PinDriver(Chip& chip, bool vpp_on_oe) : c(chip), vpp_on_oe_(vpp_on_oe) {
         p.address = 0;
         p.data = 0xFF;
         p.data_driven = false;
@@ -34,7 +34,7 @@ public:
         p.oe_low = false;
         p.we_low = false;
         p.vcc_mv = kVccMv;
-        p.vpp_mv = vpp_on_oe ? kLogicHighMv : kLogicHighMv;
+        p.vpp_mv = kLogicHighMv;
         p.a9_mv = 0;
         push();
     }
@@ -67,7 +67,7 @@ public:
     }
     void oe(bool low) {
         p.oe_low = low;
-        if (g_is_vpp && !vpp_hv) {
+        if (vpp_on_oe_ && !vpp_hv) {
             p.vpp_mv = low ? 0 : kLogicHighMv;
         }
         push();
@@ -78,7 +78,7 @@ public:
     }
     /* A voltage on the VPP pin. For G/VPP: mv 0 gives back the /OE logic. */
     void vpp(uint16_t mv) {
-        if (g_is_vpp) {
+        if (vpp_on_oe_) {
             vpp_hv = mv > kLogicHighMv;
             p.vpp_mv = vpp_hv ? mv : (p.oe_low ? 0 : kLogicHighMv);
         } else {
@@ -104,10 +104,10 @@ public:
         }
         return 0xFF;
     }
-    /* A full read cycle: address, /CE and /OE low, wait, sample, /CE high. */
+
 private:
     Chip& c;
-    bool g_is_vpp;
+    bool vpp_on_oe_;
     bool vpp_hv = false;
     bool a9_hv = false;
 

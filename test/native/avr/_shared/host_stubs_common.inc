@@ -25,11 +25,6 @@
  *   - HOST_STUBS_CUSTOM_READ_DATA_BUFFER — suite provides its own stateful
  *                                      rurp_read_data_buffer that models chip
  *                                      read-back.
- *   - HOST_STUBS_CUSTOM_REGISTER_IO  — suite provides rurp_write_to_register,
- *                                      rurp_read_from_register and
- *                                      rurp_get_regulator_off_ms (the virtual
- *                                      socket of the test_ds_* suites,
- *                                      _shared/ds_socket.inc).
  *
  * Scope: only compiled into [env:native] via PIO's automatic discovery of
  * files under test/. Production builds (env:uno, env:leonardo) never see
@@ -74,11 +69,11 @@
  * four HARDWARE_REVISION stubs that rurp_hw_rev_utils.h (pulled in by that
  * header under the inherited -D HARDWARE_REVISION) already defines. */
 #define HOST_STUBS_CUSTOM_HW_REVISION_BLOCK
-#ifndef HOST_STUBS_REAL_REGISTER_UTILS_OWN_PINS
-/* HOST_STUBS_REAL_REGISTER_UTILS_OWN_PINS: the suite supplies
- * rurp_write_data_buffer and rurp_set_control_pin itself (the virtual socket
- * of the test_ds_* suites, _shared/ds_socket.inc), so the strobe recorder
- * below is left out. */
+#ifndef HOST_STUBS_CUSTOM_CONTROL_PIN
+/* A suite that supplies rurp_set_control_pin and rurp_write_data_buffer
+ * itself (HOST_STUBS_CUSTOM_CONTROL_PIN and HOST_STUBS_CUSTOM_DATA_BUFFER: the
+ * virtual socket of the test_ds_* suites, _shared/ds_socket.inc) does not get
+ * the strobe recorder. */
 #define HOST_STUBS_MAX_STROBES 512
 #define HOST_STUBS_CUSTOM_CONTROL_PIN
 #define HOST_STUBS_CUSTOM_DATA_BUFFER
@@ -117,7 +112,7 @@ extern "C" void rurp_write_data_buffer(uint8_t data) {
 extern "C" void rurp_set_control_pin(uint8_t pin, uint8_t state) {
     strobe_push(STROBE_KIND_PIN, pin, state);
 }
-#endif /* HOST_STUBS_REAL_REGISTER_UTILS_OWN_PINS */
+#endif /* HOST_STUBS_CUSTOM_CONTROL_PIN */
 #elif defined(HOST_STUBS_RECORD_BUS)
 #include "bus_recording.h"
 #ifndef HOST_STUBS_MAX_RECORDING
@@ -194,13 +189,13 @@ extern "C" void rurp_write_data_buffer(uint8_t data) {
     bus_cycle_push(BUS_CYCLE_WRITE, data);
 }
 #endif
-#elif !defined(HOST_STUBS_CUSTOM_REGISTER_IO)
+#else
 extern "C" void rurp_write_to_register(uint8_t reg, rurp_register_t data) {
     (void)reg; (void)data;
 }
 #endif
 
-#if !defined(HOST_STUBS_REAL_REGISTER_UTILS) && !defined(HOST_STUBS_CUSTOM_REGISTER_IO)
+#ifndef HOST_STUBS_REAL_REGISTER_UTILS
 extern "C" rurp_register_t rurp_read_from_register(uint8_t reg) {
     (void)reg;
     return 0;
