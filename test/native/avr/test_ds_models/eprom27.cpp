@@ -23,6 +23,7 @@
 
 #include "../_shared/ds_models/eprom27_parts.h"
 #include "../_shared/ds_pins.h"
+#include "selftest.h"
 
 using namespace ds;
 
@@ -35,29 +36,6 @@ struct Bench {
     PinDriver d;
 };
 
-std::string all_text(const Eprom27& c) {
-    return c.keys_text() + " | " + c.violations_text(FIRMWARE) + " | " + c.violations_text(HARDWARE);
-}
-
-#define ASSERT_CLEAN(c) TEST_ASSERT_TRUE_MESSAGE((c).violations.empty(), all_text(c).c_str())
-
-/* The rule fired, and its text cites the page. */
-#define ASSERT_RULE(c, K, page)                                                                       \
-    do {                                                                                              \
-        TEST_ASSERT_TRUE_MESSAGE((c).has(K), (std::string("rule " K " did not fire; ") +              \
-                                              all_text(c)).c_str());                                  \
-        TEST_ASSERT_TRUE_MESSAGE((c).text_of(K).find(page) != std::string::npos,                      \
-                                 ((c).text_of(K) + " does not cite " page).c_str());                  \
-    } while (0)
-
-/* The rule fired, and no other rule did. */
-#define ASSERT_ONLY_RULE(c, K, page)                                                                  \
-    do {                                                                                              \
-        ASSERT_RULE(c, K, page);                                                                      \
-        for (const Violation& _v : (c).violations) {                                                  \
-            TEST_ASSERT_EQUAL_STRING_MESSAGE(K, _v.key.c_str(), all_text(c).c_str());                 \
-        }                                                                                             \
-    } while (0)
 
 const uint8_t DATA[8] = {0x12, 0x34, 0x00, 0xA5, 0x5A, 0x80, 0x01, 0xFE};
 

@@ -139,8 +139,9 @@ Pins pins_now() {
     p.oe_low = g_oe_low;
     p.we_low = g_bus.rw_line != 0xFF && !line_high(lines, g_bus.rw_line);
     p.vcc_mv = kVccMv;
+    p.oe_mv = (g_phys & CTRL_VPE_ENABLE_REV2) ? vpe : (g_oe_low ? 0 : kLogicHighMv);
     if (g_route_phys == CTRL_VPE_ENABLE_REV2) {
-        p.vpp_mv = (g_phys & CTRL_VPE_ENABLE_REV2) ? vpe : (g_oe_low ? 0 : kLogicHighMv);
+        p.vpp_mv = p.oe_mv;
     } else if (g_route_phys == CTRL_VPP_P1_ENABLE_REV2) {
         if (g_phys & CTRL_VPP_P1_ENABLE_REV2) {
             p.vpp_mv = vpe;

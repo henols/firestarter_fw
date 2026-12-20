@@ -18,10 +18,12 @@
  * No chip-ID test: AT28C256.pdf p. 11 "Device Identification" describes 64
  * user bytes at 7FC0H-7FFFH with A9 at 12 V, not a manufacturer code, and no
  * 0x0D row in the chip database enables chip_id_check.
+ *
+ * The specs and the feature matrix are in _shared/ds_models/eeprom28c_parts.h.
  */
 
 #include "../_shared/ds_harness.h"
-#include "../_shared/ds_models/eeprom28c.h"
+#include "../_shared/ds_models/eeprom28c_parts.h"
 
 using namespace ds;
 
@@ -32,26 +34,16 @@ static const bus_config_t BUS_32K = pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 1
  * X2864A.pdf p. 1: pin 1 is not an address (RDY/BUSY or NC). */
 static const bus_config_t BUS_8K = pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}, 14);
 
-/* AT28C256.pdf p. 6: 64-byte page. p. 14 Table 6-4: t_WC 10 ms max, t_BLC
- * 150 us max. AT28C_Software_Chip_Erase.pdf p. 1: t_EC 20 ms max. */
-static const Eeprom28Spec AT28C256 = {"AT28C256", "AT28C256.pdf p.10 Device Operation", 0x8000, 64, 10000, 150, 0,
-                                      true, true, 20000};
+static const Eeprom28Spec& AT28C256 = at28c256();
+static const Eeprom28Spec& AT28C64B = at28c64b();
+static const Eeprom28Spec& CAT28C64B = cat28c64b();
+static const Eeprom28Spec& X2864A = x2864a();
 
-/* AT28C64B.pdf p. 3: 64-byte page (A6-A12). p. 9: t_WC 10 ms, t_BLC 150 us.
- * p. 10: SDP at 1555H/0AAAH, the 13 address bits of the part. */
-static const Eeprom28Spec AT28C64B = {"AT28C64B", "AT28C64B.pdf p.3 Page Write", 0x2000, 64, 10000, 150, 0,
-                                      true, false, 0};
-
-/* CAT28C64B.pdf p. 8: 32-byte page (A5-A12). p. 6: t_WC 5 ms, t_BLC 100 us
- * max. p. 10-11 Figures 9 and 10: SDP at 1555/0AAA. */
-static const Eeprom28Spec CAT28C64B = {"CAT28C64B", "CAT28C64B.pdf p.8 Page Write", 0x2000, 32, 5000, 100, 0,
-                                       true, false, 0};
-
-/* X2864A.pdf p. 6: t_WC 10 ms max, t_BLC 3 us min and 20 us max. p. 7: a
- * 16-byte page (A4-A12); write protection is noise protection, VCC sense and
- * write inhibit only. The part has no SDP and no software chip erase. */
-static const Eeprom28Spec X2864A = {"X2864A", "X2864A.pdf p.7 Page Write Operation", 0x2000, 16, 10000, 20, 3,
-                                    false, false, 0};
+/* Known failures (DATASHEET_TESTS.md). */
+#define I_X2864A_ERASE "#258"
+#define K_X2864A_ERASE "page_leave" /* the code bytes are data in two pages */
+#define I_LOCK_TWC "#269"
+#define K_LOCK_TWC ""               /* the defect is the end time, not a rule of the load */
 
 void setUp(void) {
     install_fakes();
@@ -82,16 +74,28 @@ static void assert_write(const Eeprom28Spec& spec, const bus_config_t& bus, uint
     TEST_ASSERT_TRUE_MESSAGE(chip.idle(now_us()), "the last write cycle must be over when the command ends");
 }
 
+/* p. 10 of each datasheet: each page load is one write cycle. The SDP
+ * disable code (AT28C256.pdf p.17 6.12, CAT28C64B.pdf p.11) is either its own
+ * cycle (no data after it) or the start of the first page load (note 4: 1 to
+ * 64 bytes of data). So a write of `pages` page loads is `pages` cycles, or
+ * one more when the firmware sends the code in its own load. */
+static void assert_cycles(const Eeprom28& chip, uint32_t pages, bool sdp_code) {
+    char msg[120];
+    snprintf(msg, sizeof(msg), "one write cycle per page load (%u)%s; got %u", (unsigned)pages,
+             sdp_code ? ", plus one for an SDP code in its own load" : "", (unsigned)chip.write_cycles);
+    const bool ok = chip.write_cycles == pages || (sdp_code && chip.write_cycles == pages + 1);
+    TEST_ASSERT_TRUE_MESSAGE(ok, msg);
+}
+
 /* AT28C256.pdf p. 10 "Software Data Protection" and p. 17 6.12: with SDP
  * enabled, the part stores nothing until the six-byte disable sequence runs.
- * p. 10: each page load is one write cycle. A 128-byte write is one disable
- * cycle and two page cycles. */
+ * Note 4: the data after the code in the same load is written. */
 void test_at28c256_write_disables_sdp_and_writes_two_pages(void) {
     Eeprom28 chip(AT28C256);
     chip.sdp_enabled = true;
     assert_write(AT28C256, BUS_32K, 0, 128, 0, chip);
     TEST_ASSERT_FALSE_MESSAGE(chip.sdp_enabled, "AT28C256.pdf p.17 6.12: the disable sequence must leave SDP off");
-    TEST_ASSERT_EQUAL_UINT32_MESSAGE(3, chip.write_cycles, "AT28C256.pdf p.10: one disable cycle and one cycle per page");
+    assert_cycles(chip, 2, true);
 }
 
 /* AT28C256.pdf p. 10 "Page Write": all bytes of one load must have the same
@@ -100,7 +104,7 @@ void test_at28c256_write_disables_sdp_and_writes_two_pages(void) {
 void test_at28c256_unaligned_write_keeps_each_load_in_one_page(void) {
     Eeprom28 chip(AT28C256);
     assert_write(AT28C256, BUS_32K, 0x30, 100, 0, chip);
-    TEST_ASSERT_EQUAL_UINT32_MESSAGE(1 + 3, chip.write_cycles, "AT28C256.pdf p.10: 0x30-0x3F, 0x40-0x7F, 0x80-0x93");
+    assert_cycles(chip, 3, true); /* AT28C256.pdf p.10: 0x30-0x3F, 0x40-0x7F, 0x80-0x93 */
 }
 
 /* AT28C256.pdf p. 4: pin 1 is A14 (bus line 15 in DIP28_28C256). A write of
@@ -128,7 +132,7 @@ void test_cat28c64b_write_with_32_byte_pages(void) {
     Eeprom28 chip(CAT28C64B);
     chip.sdp_enabled = true;
     assert_write(CAT28C64B, BUS_8K, 0x1F00, 256, 0, chip);
-    TEST_ASSERT_EQUAL_UINT32_MESSAGE(1 + 8, chip.write_cycles, "CAT28C64B.pdf p.8: one disable cycle and 8 pages of 32");
+    assert_cycles(chip, 8, true); /* CAT28C64B.pdf p.8: 8 pages of 32 */
 }
 
 /* X2864A.pdf p. 7: no SDP; "two to sixteen bytes" per page, A4-A12 must not
@@ -137,7 +141,7 @@ void test_cat28c64b_write_with_32_byte_pages(void) {
 void test_x2864a_write_with_16_byte_pages(void) {
     Eeprom28 chip(X2864A);
     assert_write(X2864A, BUS_8K, 0x0000, 96, FLAG_SKIP_SDP_UNLOCK, chip);
-    TEST_ASSERT_EQUAL_UINT32_MESSAGE(6, chip.write_cycles, "X2864A.pdf p.7: 96 bytes are 6 pages of 16");
+    assert_cycles(chip, 6, false); /* X2864A.pdf p.7: 96 bytes are 6 pages of 16 */
 }
 
 /* X2864A.pdf p. 7: the part has no software command decoder and no software
@@ -146,7 +150,7 @@ void test_x2864a_write_with_16_byte_pages(void) {
  * blank or fail. It must not report success and leave the old data, or write
  * the command bytes into the array. */
 void test_x2864a_erase_leaves_the_part_blank_or_fails(void) {
-    DS_KNOWN_FAILURE("#258", "X2864A has no software erase");
+    DS_KNOWN_FAILURE(I_X2864A_ERASE, "X2864A has no software erase");
     Eeprom28 chip(X2864A);
     memset(chip.mem.data(), 0x00, chip.mem.size());
     firestarter_handle_t h = command(chip, X2864A, BUS_8K, CMD_ERASE);
@@ -165,6 +169,16 @@ void test_x2864a_erase_leaves_the_part_blank_or_fails(void) {
             TEST_FAIL_MESSAGE(msg);
         }
     }
+}
+
+/* Guard of #258: the erase of the X2864A breaks no datasheet rule other than
+ * the result (the part has no command decoder, so the code bytes are data). */
+void test_x2864a_erase_breaks_only_tracked_rules(void) {
+    Eeprom28 chip(X2864A);
+    memset(chip.mem.data(), 0x00, chip.mem.size());
+    firestarter_handle_t h = command(chip, X2864A, BUS_8K, CMD_ERASE);
+    run(&h, 0, nullptr, 0);
+    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_X2864A_ERASE, K_X2864A_ERASE);
 }
 
 /* AT28C_Software_Chip_Erase.pdf p. 1: the six-byte code AA/55/80/AA/55/10 at
@@ -191,14 +205,31 @@ void test_at28c256_software_chip_erase(void) {
  * at the end of the write cycle, even with no data loaded. The lock must not
  * write data. */
 void test_at28c256_sdp_lock_enables_protection(void) {
+    DS_KNOWN_FAILURE(I_LOCK_TWC, "the lock waits t_WC from the last byte, not from the end of t_BLC");
     Eeprom28 chip(AT28C256);
     memset(chip.mem.data(), 0x5A, chip.mem.size());
     firestarter_handle_t h = command(chip, AT28C256, BUS_32K, CMD_SDP_LOCK);
     uint8_t rc = run(&h, 0, nullptr, 0);
     DS_ASSERT_OK(rc);
     DS_ASSERT_NO_VIOLATIONS(chip);
-    elapse_us(20000);
-    TEST_ASSERT_TRUE_MESSAGE(chip.idle(now_us()), "the enable write cycle must end");
+    TEST_ASSERT_TRUE_MESSAGE(chip.idle(now_us()), "AT28C256.pdf p.10: the enable write cycle must be over when the "
+                                                  "command ends");
+    TEST_ASSERT_TRUE_MESSAGE(chip.sdp_enabled, "AT28C256.pdf p.16 6.11 note 2: SDP must be on");
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x5A, chip.mem[0x5555], "AT28C256.pdf p.10: command data is not written");
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x5A, chip.mem[0x2AAA], "AT28C256.pdf p.10: command data is not written");
+}
+
+/* Guard of #269: the lock breaks no rule, turns SDP on and writes no command
+ * byte. Only the end of the write cycle comes after the end of the command. */
+void test_at28c256_sdp_lock_breaks_only_tracked_rules(void) {
+    Eeprom28 chip(AT28C256);
+    memset(chip.mem.data(), 0x5A, chip.mem.size());
+    firestarter_handle_t h = command(chip, AT28C256, BUS_32K, CMD_SDP_LOCK);
+    uint8_t rc = run(&h, 0, nullptr, 0);
+    DS_ASSERT_OK(rc);
+    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_LOCK_TWC, K_LOCK_TWC);
+    elapse_us(AT28C256.t_blc_us);
+    TEST_ASSERT_TRUE_MESSAGE(chip.idle(now_us()), "AT28C256.pdf p.10: the cycle ends at most t_BLC later");
     TEST_ASSERT_TRUE_MESSAGE(chip.sdp_enabled, "AT28C256.pdf p.16 6.11 note 2: SDP must be on");
     TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x5A, chip.mem[0x5555], "AT28C256.pdf p.10: command data is not written");
     TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x5A, chip.mem[0x2AAA], "AT28C256.pdf p.10: command data is not written");
@@ -256,8 +287,10 @@ int main(int argc, char** argv) {
     RUN_TEST(test_cat28c64b_write_with_32_byte_pages);
     RUN_TEST(test_x2864a_write_with_16_byte_pages);
     RUN_TEST(test_x2864a_erase_leaves_the_part_blank_or_fails);
+    RUN_TEST(test_x2864a_erase_breaks_only_tracked_rules);
     RUN_TEST(test_at28c256_software_chip_erase);
     RUN_TEST(test_at28c256_sdp_lock_enables_protection);
+    RUN_TEST(test_at28c256_sdp_lock_breaks_only_tracked_rules);
     RUN_TEST(test_at28c256_sdp_unlock_disables_protection);
     RUN_TEST(test_at28c256_byte_that_does_not_store_fails_the_write);
     RUN_TEST(test_at28c256_write_cycle_that_never_ends_fails_the_write);

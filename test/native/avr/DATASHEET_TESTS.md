@@ -81,7 +81,8 @@ needs an issue and a row in this table.
 | [#262](https://github.com/henols/firestarter/issues/262) | `test_28f001bx_main_block_erase_that_takes_the_datasheet_maximum_succeeds` | 28F001BX.pdf p.32 | Main block erase max is 20.9 s. The firmware stops at 15 s. |
 | [#263](https://github.com/henols/firestarter/issues/263) | `test_28f001bx_write_in_the_boot_block` | 28F001BX.pdf p.12 note 8 | The boot block needs RP# or /OE at VHH. The firmware never raises /OE (the shield can, with `CTRL_VPE_ENABLE`). |
 | [#264](https://github.com/henols/firestarter/issues/264) | `test_28f010_write_with_quick_pulse_programming`, `test_28f010_erase_with_quick_erase`, `test_28f010_check_chip_id` | 28F010.pdf p.8 Table 3, p.11 Figure 5, p.12 Figure 6 | The 28F010 has no status register. The firmware uses the 28F001BX algorithm, sends 20H D0H for erase, and sends 90H with VPP off. |
-| [#258](https://github.com/henols/firestarter/issues/258) | `test_x2864a_erase_leaves_the_part_blank_or_fails` | X2864A.pdf p.7 | The part has no software erase. The firmware writes the command bytes as data and reports success. |
+| [#258](https://github.com/henols/firestarter/issues/258) | `test_x2864a_erase_leaves_the_part_blank_or_fails` (guard: `test_x2864a_erase_breaks_only_tracked_rules`, key `page_leave`) | X2864A.pdf p.6-7 | The part has no software erase. The firmware writes the command bytes as data and reports success. The code bytes at 1555H and 0AAAH are one load in two pages. |
+| [#269](https://github.com/henols/firestarter/issues/269) | `test_at28c256_sdp_lock_enables_protection` (guard: `test_at28c256_sdp_lock_breaks_only_tracked_rules`) | AT28C256.pdf p.10, p.14 Table 6-4 | The write cycle starts when t_BLC (150 us max) passes with no byte, and lasts t_WC (10 ms). The SDP lock waits 10 ms from the last byte, so the command can end in the write cycle. |
 
 ## How a suite works
 
@@ -172,8 +173,9 @@ violation. Times in nanoseconds are not checked.
 
 ## Complete models and self-tests
 
-Each model header starts with a feature matrix
-(`_shared/ds_models/eprom27_parts.h` for the EPROMs). Each row gives a
+Each model has a feature matrix in its parts file
+(`_shared/ds_models/eprom27_parts.h` for the EPROMs,
+`_shared/ds_models/eeprom28c_parts.h` for the 28C EEPROMs). Each row gives a
 function of the part, its pages, the rule keys, the self-tests and the
 firmware tests that cover it, or "not used by the firmware".
 
@@ -191,6 +193,14 @@ firmware tests that cover it, or "not used by the firmware".
   result) and a negative test for each rule (that rule fires, with its page).
   A negative test changes one value of a reference waveform (`GTimes`,
   `MarginTimes`, `Erase`, `PrestoSteps`), so it breaks only one rule.
+- `eeprom28c.cpp` does the same for the 28C model (`Eeprom28`): reads, /WE-
+  and /CE-controlled writes, page loads, DATA polling, the toggle bit, every
+  SDP sequence with and without data, the software chip erase, the
+  identification bytes and the chip erase with /OE at VH. It has a negative
+  test for each `rule(...)` call.
+- `selftest.h` has the assertions (`ASSERT_CLEAN`, `ASSERT_RULE`,
+  `ASSERT_ONLY_RULE`). `_shared/ds_pins.h` gives write cycles to the model as
+  the socket does.
 
 So a correct firmware can pass every known failure. To check that the
 self-tests are not empty, switch off one `rule(...)` call in the model and
@@ -204,7 +214,7 @@ make sure that a self-test fails.
 | 0x06 | `test_ds_flash_nor_unlock` | Am29F040B, Am29F002BT, HY29F040A, SST39SF040 | Unlock and command decode on the address bits that the part decodes, program, chip erase, sector erase, Data# polling, DQ5, the reset, sector protect verify, boot sectors |
 | 0x05 | `test_ds_flash_5v_page` | AT29C010A, W29C020C, SST29EE010 | AA/55/A0 before each page, one page per load, t_WC, SDP on and off, software chip erase, boot block lockout, product ID entry and exit |
 | 0x10 | `test_ds_flash_intel` | 28F001BX-T, 28F010 | 28F001BX: write state machine, status register bits, block erase, boot block. 28F010: Quick Pulse Programming and Quick Erase, commands with VPP low |
-| 0x0D | `test_ds_eeprom28c` | AT28C256, AT28C64B, CAT28C64B, X2864A, Atmel "Software Chip Erase" note | SDP disable and enable sequences, page size, t_WC, t_BLC min, Data# polling, software chip erase and t_EC |
+| 0x0D | `test_ds_eeprom28c` | AT28C256, AT28C64B, CAT28C64B, X2864A, Atmel "Software Chip Erase" note | SDP disable and enable sequences with and without data, the page of each load (the CAT28C64B takes the page of the last byte), t_WC, t_BLC (from the /WE fall on the X2864A), t_BLC min and tPLW, DATA polling and the toggle bit, software chip erase and t_EC, the identification bytes and the chip erase with /OE at VH |
 | 0x07, 0x08 | `test_ds_eprom` | M27C512, M27C1001, 2764A, W27C512 | Every mode of the part, the program pulse on its pin, the AC programming times, a verify between pulses in the verify mode of the part, the pulse limit, margin mode, the overprogram pulse, the final check, the electronic signature, the electrical erase and erase verify, the voltage ranges |
 | 0x0B | `test_ds_eprom_24pin` | 2716, 2732A | The same model: one 50 ms program pulse per byte, its polarity, VPP on the correct pin and its level |
 | 0x0E, 0x27, 0x28, 0x29 | `test_ds_sram` | HM6264A, FM16W08 | Write and read cycles, the March C- RAM test against a good part, a stuck bit and an open address line |
@@ -243,15 +253,17 @@ so they are not there. The suites are not in `native_nodevtools`.
 
 1. Read the datasheet. Find the mode table, the command table, the program
    flow chart, and the DC and AC tables.
-2. Write the feature matrix of the part in the model header: every function,
-   with its pages and rule keys.
+2. Write the feature matrix of the part in the parts file of the model
+   (`_shared/ds_models/<model>_parts.h`): every function, with its pages and
+   rule keys.
 3. Write or extend the model in `_shared/ds_models/`. Cite the PDF page of
    each rule. Give the pins that can have a high voltage in
    `high_voltage_pins()`.
 4. Add self-tests to `test_ds_models`: one reference test per matrix row and
    one negative test per rule.
-5. Add a spec for the part, with the pin map that the host sends
-   (`firestarter_app` `EpromDatabase.get_bus_config`) and the database VPP.
+5. Add a spec for the part to the parts file. In the suite, use the pin map
+   that the host sends (`firestarter_app` `EpromDatabase.get_bus_config`),
+   the database VPP and the database flags (`DB_FLAGS_*`).
 6. Copy `host_stubs.cpp` from an existing `test_ds_*` suite.
 7. Add the suite to `test_filter` and to `shared_build_flags` (`-I`) in
    `[native_base]` in `platformio.ini`. When the suite has a

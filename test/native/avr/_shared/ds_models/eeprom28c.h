@@ -4,39 +4,52 @@
  *
  * Permission is hereby granted under MIT license.
  *
- * A 5 V parallel page-write EEPROM (protocol 0x0D). The behavior comes from
- * these datasheets in firestarter_app/datasheets/:
+ * A 5 V parallel page-write EEPROM (protocol 0x0D). The specs of the parts
+ * (AT28C256, AT28C64B, CAT28C64B, X2864A), their pages and the feature matrix
+ * are in eeprom28c_parts.h.
  *
- *   AT28C256.pdf  Microchip AT28C256, DS20006386B (2020-2022)
- *     p. 10 "Device Operation": byte and page write, t_BLC, A6-A14 page,
- *           DATA Polling, Toggle Bit, Software Data Protection
- *     p. 11 SDP-protected writes start the write timers and store nothing;
- *           "Optional Chip Erase Mode" (the 6-byte software code)
- *     p. 14 Table 6-4 "Page Mode Characteristics" (t_WC, t_BLC)
- *     p. 16-17 6.11/6.12 SDP enable and disable algorithms
- *   AT28C64B.pdf  Atmel AT28C64B: p. 3 page write (A6-A12), p. 9 t_WC 10 ms,
- *           t_BLC 150 us
- *   CAT28C64B.pdf  Catalyst CAT28C64B, Doc. No. 1011 Rev. F: p. 8 32-byte page
- *           (A5-A12), p. 6 t_WC 5 ms, t_BLC 100 us
- *   X2864A.pdf  Xicor X2864A: p. 6 t_WC 10 ms, t_BLC 20 us, 16-byte page
- *           (A4-A12); p. 7 write protection is noise, VCC sense and write
- *           inhibit only: the part has no software data protection and no
- *           software command decoder
- *
- * Model rules:
- *   - A write is /CE and /WE low with /OE high. The first data byte opens a
- *     page load; each next byte must come within t_BLC, in the same page.
- *     When t_BLC passes with no byte, the internal write cycle runs for t_WC.
- *   - A write during t_WC is not accepted (recorded). The next byte of a load
- *     must not start before t_BLC min (X2864A.pdf p. 6: 3 us).
- *   - The software chip erase cycle t_EC starts at the sixth byte: no byte
- *     load is allowed after it until the erase ends (AT28C_Software_Chip_Erase
- *     .pdf p. 1 note 2).
- *   - A read during the cycle is a polling read: DQ7 is the complement of the
- *     last byte written, DQ6 toggles.
- *   - With SDP, the command sequences at 5555/2AAA are decoded and their data
- *     is not stored. With SDP enabled, data without the AA/55/A0 prefix is
- *     not stored. A part without SDP stores every byte.
+ * Model rules (each key has a negative self-test in
+ * test_ds_models/eeprom28c.cpp):
+ *   - A write cycle is /CE and /WE low with /OE high (the socket gives it
+ *     with Chip::strobe). The first byte opens a page load. Each next byte
+ *     must come within t_BLC max. When t_BLC passes with no byte, the
+ *     internal write cycle runs for t_WC. t_BLC starts at the end of a byte
+ *     (the rise of /WE); on the X2864A it starts at the fall of /WE.
+ *     t_wc_write    a byte during the internal write or erase cycle: the part
+ *                   does not take it
+ *     t_blc_min     (X2864A) the next byte starts before t_BLC min
+ *     t_plw         (X2864A) the page load is longer than tPLW
+ *     page_leave    (parts with a fixed page address) a byte of a load is in
+ *                   another page. The CAT28C64B latches the page address at
+ *                   the last /WE fall: all bytes go to that page.
+ *   - DATA polling: during the load and the cycle, a read of the last byte
+ *     written gives the complement of its bit 7. Toggle bit (parts that have
+ *     it): each new output enable (a fall of /OE or /CE) toggles I/O6.
+ *   - SDP (parts that have it): the command bytes at 5555/2AAA (on the
+ *     address bits of the part) are not data.
+ *       AA/55/A0 then 1 to 64 data bytes: the data is written and SDP is on
+ *       at the end of the cycle.
+ *       AA/55/80/AA/55/20 then 1 to 64 data bytes: SDP is off and the data is
+ *       written (AT28C256.pdf p.17 note 4).
+ *       With SDP on, a load without AA/55/A0 starts t_WC and stores nothing.
+ *       With SDP off, an unfinished prefix is a normal write.
+ *       AA/55/80/AA/55/10 (parts with the software chip erase): every byte
+ *       goes to FFh in t_EC. SDP does not change.
+ *   - Device identification (AT28C256, AT28C64B): with A9 at VH the 64 bytes
+ *     at the top of the address range are an extra array. They are read and
+ *     written as the main array.
+ *     id_address    A9 at VH and an address outside the identification bytes
+ *   - Chip erase with /OE at VH (AT28C256, AT28C64B): /CE low, /OE at VH,
+ *     then /WE low for tW: every byte goes to FFh.
+ *     erase_ts      /WE fell less than tS after /OE reached VH
+ *     erase_tw      /WE was low less than tW (no erase)
+ *     erase_th      /OE left VH less than tH after /WE rose
+ *   - High voltages:
+ *     vh_level      A9 or /OE at a high voltage outside VH when the part uses
+ *                   it (an identification access, a chip erase)
+ *     hv_abs        A9 or /OE above the absolute maximum
+ *   The socket records stray_hv for a high voltage on a part that allows
+ *   none (CAT28C64B, X2864A).
  */
 
 #pragma once
@@ -53,24 +66,44 @@ namespace ds {
 struct Eeprom28Spec {
     const char* part;
     const char* cite;          /* the page write section */
+    const char* cite_poll;     /* DATA polling and the toggle bit */
+    const char* cite_sdp;      /* the SDP algorithms */
     uint32_t size;
     uint32_t page_size;
     uint64_t t_wc_us;          /* this model's write cycle: the datasheet maximum */
-    uint64_t t_blc_us;         /* datasheet maximum byte load cycle */
-    uint64_t t_blc_min_us;     /* datasheet minimum byte load cycle, CE or WE fall to fall (0: none) */
+    uint64_t t_blc_us;         /* byte load cycle max */
+    uint64_t t_blc_min_us;     /* byte load cycle min, /WE fall to fall (0: none in us) */
+    bool blc_from_fall;        /* t_BLC counts from the previous /WE fall, not the rise */
+    uint64_t t_plw_us;         /* page load width max (0: none) */
+    bool page_from_last_byte;  /* the page address is latched at the last /WE fall */
+    bool has_toggle_bit;
     bool has_sdp;              /* the AA/55 command decoder exists */
     bool has_software_erase;   /* the 6-byte chip erase exists */
     uint64_t t_ec_us;          /* software chip erase time */
+    const char* cite_erase;    /* the software chip erase */
+    uint32_t id_base;          /* the first of the 64 identification bytes (0: none) */
+    const char* cite_id;
+    uint64_t hv_erase_ts_us;   /* chip erase with /OE at VH: tS, tH and tW min (tW 0: none) */
+    uint64_t hv_erase_th_us;
+    uint64_t hv_erase_tw_us;
+    const char* cite_hv_erase;
+    Band vh;                   /* VH on A9 and /OE */
+    uint16_t hv_abs_max_mv;    /* A9 and /OE absolute maximum */
+    const char* cite_abs;
 };
 
 class Eeprom28 : public Chip {
 public:
-    explicit Eeprom28(const Eeprom28Spec& spec) : s(spec), mem(spec.size, 0xFF) {}
+    static const uint32_t kIdBytes = 64;
+
+    explicit Eeprom28(const Eeprom28Spec& spec) : mem(spec.size, 0xFF), id_mem(kIdBytes, 0xFF), s(spec) {}
 
     std::vector<uint8_t> mem;
+    std::vector<uint8_t> id_mem;         /* the identification bytes (A9 at VH) */
     bool sdp_enabled = false;
-    uint32_t write_cycles = 0;
-    uint32_t chip_erases = 0;
+    uint32_t write_cycles = 0;           /* internal write and erase cycles */
+    uint32_t chip_erases = 0;            /* software chip erases */
+    uint32_t hv_erases = 0;              /* chip erases with /OE at VH */
     std::set<uint32_t> stuck_addresses;  /* fault: these bytes keep their old value */
     bool cycle_never_ends = false;       /* fault: the internal write cycle does not end */
 
@@ -79,86 +112,160 @@ public:
         return phase == IDLE;
     }
 
+    /* Read: /CE and /OE low and /WE high. /OE at a high voltage is not low. */
+    bool outputs_enabled(const Pins& p) const override {
+        return p.ce_low && p.oe_low && p.oe_mv <= kLogicLowMaxMv && !p.we_low;
+    }
+
+    uint8_t high_voltage_pins() const override {
+        return (uint8_t)((s.id_base ? HV_A9 : 0) | (s.hv_erase_tw_us ? HV_OE : 0));
+    }
+
+    void pins(const Pins& p, uint64_t t) override {
+        const bool a9_hv = p.a9_mv > kHighVoltageMv;
+        const bool oe_hv = p.oe_mv > kHighVoltageMv;
+        if (s.hv_abs_max_mv && (p.a9_mv > s.hv_abs_max_mv || p.oe_mv > s.hv_abs_max_mv)) {
+            rule(t, FIRMWARE, "hv_abs", "%s: A9 at %u mV, /OE at %u mV; the absolute maximum is %u mV [%s]", s.part,
+                 p.a9_mv, p.oe_mv, s.hv_abs_max_mv, s.cite_abs);
+        }
+        cur_a9_mv = p.a9_mv;
+
+        /* The toggle bit: a fall of /OE or /CE into a read. */
+        const bool en = outputs_enabled(p);
+        if (en && !was_enabled) {
+            toggle = !toggle;
+        }
+        was_enabled = en;
+
+        if (oe_hv && !was_oe_hv) {
+            t_oe_vh = t;
+        }
+        /* The levels at the start of a write cycle (as the socket finds it). */
+        const bool w = p.ce_low && p.we_low && !p.oe_low;
+        if (w && !was_writing) {
+            write_a9_hv = a9_hv;
+            write_oe_hv = oe_hv;
+        }
+        was_writing = w;
+
+        if (s.hv_erase_tw_us) {
+            hv_erase_pins(p, oe_hv, t);
+        }
+        was_oe_hv = oe_hv;
+    }
+
     void strobe(uint32_t address, uint8_t data, bool we_low, uint64_t start_us, uint64_t end_us) override {
         if (!we_low) {
             return;
         }
+        if (write_oe_hv) {
+            return; /* the chip erase with /OE at VH (pins) */
+        }
         address %= s.size;
+        bool id = false;
+        if (write_a9_hv && s.id_base) {
+            address |= 1u << 9; /* A9 at VH is a logic high */
+            id = check_id_access(address, end_us);
+            if (!id) {
+                return;
+            }
+        }
         settle(end_us);
         if (phase == CYCLE) {
-            violate(end_us, "%s: write to 0x%04X during the write cycle t_WC; the part does not accept it [%s]",
-                    s.part, (unsigned)address, s.cite);
+            rule(end_us, FIRMWARE, "t_wc_write",
+                 "%s: write to 0x%04X during the internal write or erase cycle; the part does not take it [%s]",
+                 s.part, (unsigned)address, erase_cycle ? s.cite_erase : s.cite);
             return;
         }
         if (phase == LOAD && s.t_blc_min_us > 0 && start_us < last_strobe_start + s.t_blc_min_us) {
-            violate(start_us, "%s: byte at 0x%04X starts %llu us after the previous byte; t_BLC min is %llu us [%s]",
-                    s.part, (unsigned)address, (unsigned long long)(start_us - last_strobe_start),
-                    (unsigned long long)s.t_blc_min_us, s.cite);
+            rule(start_us, FIRMWARE, "t_blc_min",
+                 "%s: byte at 0x%04X starts %llu us after the previous byte; t_BLC min is %llu us [%s]", s.part,
+                 (unsigned)address, ull(start_us - last_strobe_start), ull(s.t_blc_min_us), s.cite);
         }
         if (phase == IDLE) {
             phase = LOAD;
             buffer.clear();
             seq.clear();
-            unlocked_for_data = false;
-            command_only = true;
+            unlocked = false;
+            commands = s.has_sdp;
+            load_start = start_us;
+        }
+        if (s.t_plw_us && end_us > load_start + s.t_plw_us) {
+            rule(end_us, FIRMWARE, "t_plw", "%s: the page load is %llu us long; tPLW max is %llu us [%s]", s.part,
+                 ull(end_us - load_start), ull(s.t_plw_us), s.cite);
         }
         last_strobe_end = end_us;
         last_strobe_start = start_us;
         last_address = address;
+        last_id = id;
         last_data = data;
 
-        if (s.has_sdp && command_only) {
-            seq.push_back(Cycle{address, data});
-            int decoded = decode_sequence();
-            if (decoded == SEQ_PREFIX) {
-                return; /* a valid partial command: not data */
-            }
-            if (decoded == SEQ_WRITE_PREFIX) {
-                unlocked_for_data = true;
-                command_only = false;
-                pending_enable = true;
-                return;
-            }
-            if (decoded == SEQ_DISABLE) {
-                pending_disable = true;
-                return;
-            }
-            if (decoded == SEQ_ERASE) {
-                pending_erase = true;
-                begin_cycle(end_us);
-                return;
-            }
-            /* Not a command: the bytes in seq are data. */
-            command_only = false;
-            for (const Cycle& c : seq) {
-                load_data(c, end_us);
-            }
-            seq.clear();
+        const Cycle c{address, data, id};
+        if (!commands) {
+            load_data(c, end_us);
             return;
         }
-        load_data(Cycle{address, data}, end_us);
+        seq.push_back(c);
+        switch (decode_sequence()) {
+            case SEQ_PREFIX:
+                return; /* a valid partial command: not data */
+            case SEQ_WRITE_PREFIX:
+                pending_enable = true;
+                break;
+            case SEQ_DISABLE:
+                pending_disable = true;
+                break;
+            case SEQ_ERASE:
+                pending_erase = true;
+                seq.clear();
+                begin_cycle(end_us);
+                return;
+            default:
+                /* Not a command: the bytes in seq are data. */
+                commands = false;
+                for (const Cycle& b : seq) {
+                    load_data(b, end_us);
+                }
+                seq.clear();
+                return;
+        }
+        /* After AA/55/A0 or the disable code, the next bytes are data that
+         * the part writes (p.16 and p.17 note 4). */
+        unlocked = true;
+        commands = false;
+        seq.clear();
     }
 
     uint8_t read(uint32_t address, uint64_t t_us) override {
         address %= s.size;
         settle(t_us);
+        bool id = false;
+        if (cur_a9_mv > kHighVoltageMv && s.id_base) {
+            address |= 1u << 9;
+            id = check_id_access(address, t_us);
+        }
+        uint8_t v = id ? id_mem[address - s.id_base] : mem[address];
         if (phase == LOAD || phase == CYCLE) {
-            /* p. 10: once a write is initiated and for t_WC a read is a
-             * polling read. */
-            toggle = !toggle;
-            uint8_t v = mem[address];
-            if (address == last_address) {
+            /* A polling read: I/O7 of the last byte written is complemented,
+             * I/O6 toggles (parts with the toggle bit). */
+            if (address == last_address && id == last_id) {
                 v = (uint8_t)((v & 0x7F) | (~last_data & 0x80));
             }
-            return (uint8_t)((v & ~0x40) | (toggle ? 0x40 : 0x00));
+            if (s.has_toggle_bit) {
+                v = (uint8_t)((v & ~0x40) | (toggle ? 0x40 : 0x00));
+            }
         }
-        return mem[address];
+        return v;
     }
 
 private:
+    /* A level at or below this is a logic low on /OE. */
+    static const uint16_t kLogicLowMaxMv = 800;
+
     struct Cycle {
         uint32_t address;
         uint8_t data;
+        bool id;
     };
     enum Phase { IDLE, LOAD, CYCLE };
     enum { SEQ_NONE, SEQ_PREFIX, SEQ_WRITE_PREFIX, SEQ_DISABLE, SEQ_ERASE };
@@ -166,27 +273,102 @@ private:
     const Eeprom28Spec& s;
     Phase phase = IDLE;
     uint32_t load_page = 0;
+    uint64_t load_start = 0;
     uint64_t last_strobe_end = 0;
     uint64_t last_strobe_start = 0;
     uint64_t cycle_end = 0;
+    bool erase_cycle = false;  /* the cycle is a software chip erase */
     uint32_t last_address = 0xFFFFFFFF;
+    bool last_id = false;
     uint8_t last_data = 0;
     bool toggle = false;
+    bool was_enabled = false;
     std::vector<Cycle> buffer;
     std::vector<Cycle> seq;
-    bool unlocked_for_data = false;
-    bool command_only = true;
+    bool unlocked = false;  /* the load follows AA/55/A0 or the disable code */
+    bool commands = true;   /* the bytes of the load can still be a command */
     bool pending_enable = false;
     bool pending_disable = false;
     bool pending_erase = false;
 
-    /* The sequences of AT28C256.pdf p. 16-17 and the software chip erase,
+    uint16_t cur_a9_mv = 0;
+    bool was_writing = false;
+    bool write_a9_hv = false;
+    bool write_oe_hv = false;
+    bool was_oe_hv = false;
+    uint64_t t_oe_vh = 0;
+    bool in_hv_pulse = false;
+    uint64_t hv_pulse_start = 0;
+    uint64_t hv_pulse_end = 0;
+    bool wait_th = false;
+
+    static unsigned long long ull(uint64_t v) { return (unsigned long long)v; }
+
+    /* A9 at VH: the address must be one of the identification bytes, and A9
+     * must be at VH. */
+    bool check_id_access(uint32_t address, uint64_t t) {
+        if (!s.vh.contains(cur_a9_mv)) {
+            rule(t, FIRMWARE, "vh_level", "%s: A9 at %u mV; the identification bytes need VH %u-%u mV [%s]", s.part,
+                 cur_a9_mv, s.vh.min_mv, s.vh.max_mv, s.cite_id);
+        }
+        if (address < s.id_base || address >= s.id_base + kIdBytes) {
+            rule(t, FIRMWARE, "id_address",
+                 "%s: A9 at VH with address 0x%04X; the identification bytes are 0x%04X-0x%04X [%s]", s.part,
+                 (unsigned)address, (unsigned)s.id_base, (unsigned)(s.id_base + kIdBytes - 1), s.cite_id);
+            return false;
+        }
+        return true;
+    }
+
+    /* The chip erase with /OE at VH: /CE low and /OE at VH, then /WE low for
+     * tW. */
+    void hv_erase_pins(const Pins& p, bool oe_hv, uint64_t t) {
+        if (wait_th && !oe_hv) {
+            wait_th = false;
+            if (t < hv_pulse_end + s.hv_erase_th_us) {
+                rule(t, FIRMWARE, "erase_th", "%s: /OE left VH %llu us after /WE rose; tH min is %llu us [%s]", s.part,
+                     ull(t - hv_pulse_end), ull(s.hv_erase_th_us), s.cite_hv_erase);
+            }
+        }
+        const bool pulse = oe_hv && p.ce_low && p.we_low;
+        if (pulse && !in_hv_pulse) {
+            in_hv_pulse = true;
+            hv_pulse_start = t;
+            write_oe_hv = true; /* the socket's write cycle of this pulse is not a byte write */
+            if (!s.vh.contains(p.oe_mv)) {
+                rule(t, FIRMWARE, "vh_level", "%s: /OE at %u mV for the chip erase; VH is %u-%u mV [%s]", s.part,
+                     p.oe_mv, s.vh.min_mv, s.vh.max_mv, s.cite_hv_erase);
+            }
+            if (t < t_oe_vh + s.hv_erase_ts_us) {
+                rule(t, FIRMWARE, "erase_ts", "%s: /WE fell %llu us after /OE reached VH; tS min is %llu us [%s]",
+                     s.part, ull(t - t_oe_vh), ull(s.hv_erase_ts_us), s.cite_hv_erase);
+            }
+        } else if (!pulse && in_hv_pulse) {
+            in_hv_pulse = false;
+            hv_pulse_end = t;
+            if (t - hv_pulse_start < s.hv_erase_tw_us) {
+                rule(t, FIRMWARE, "erase_tw", "%s: /WE low for %llu us with /OE at VH; tW min is %llu us [%s]", s.part,
+                     ull(t - hv_pulse_start), ull(s.hv_erase_tw_us), s.cite_hv_erase);
+            } else {
+                hv_erases++;
+                memset(mem.data(), 0xFF, mem.size());
+            }
+            if (!oe_hv) {
+                rule(t, FIRMWARE, "erase_th", "%s: /OE left VH before /WE rose; tH min is %llu us [%s]", s.part,
+                     ull(s.hv_erase_th_us), s.cite_hv_erase);
+            } else {
+                wait_th = true;
+            }
+        }
+    }
+
+    /* The sequences of the SDP algorithms and the software chip erase,
      * compared on the address bits the part has. */
     int decode_sequence() const {
-        static const Cycle disable[6] = {{0x5555, 0xAA}, {0x2AAA, 0x55}, {0x5555, 0x80},
-                                         {0x5555, 0xAA}, {0x2AAA, 0x55}, {0x5555, 0x20}};
-        static const Cycle erase[6] = {{0x5555, 0xAA}, {0x2AAA, 0x55}, {0x5555, 0x80},
-                                       {0x5555, 0xAA}, {0x2AAA, 0x55}, {0x5555, 0x10}};
+        static const Cycle disable[6] = {{0x5555, 0xAA, false}, {0x2AAA, 0x55, false}, {0x5555, 0x80, false},
+                                         {0x5555, 0xAA, false}, {0x2AAA, 0x55, false}, {0x5555, 0x20, false}};
+        static const Cycle erase[6] = {{0x5555, 0xAA, false}, {0x2AAA, 0x55, false}, {0x5555, 0x80, false},
+                                       {0x5555, 0xAA, false}, {0x2AAA, 0x55, false}, {0x5555, 0x10, false}};
         const uint32_t mask = s.size - 1;
         size_t n = seq.size();
         /* The first `count` cycles of seq equal the first `count` of ref. */
@@ -218,21 +400,24 @@ private:
         return SEQ_NONE;
     }
 
-    /* A data byte of the page load. Command bytes are exempt: their addresses
-     * are in different pages by design. */
+    /* A data byte of the page load. */
     void load_data(const Cycle& c, uint64_t t) {
+        const uint32_t page = c.address / s.page_size;
         if (buffer.empty()) {
-            load_page = c.address / s.page_size;
-        } else if (c.address / s.page_size != load_page) {
-            violate(t, "%s: byte at 0x%04X leaves page 0x%04X during a page load [%s]", s.part, (unsigned)c.address,
-                    (unsigned)(load_page * s.page_size), s.cite);
+            load_page = page;
+        } else if (!s.page_from_last_byte && page != load_page) {
+            rule(t, FIRMWARE, "page_leave", "%s: byte at 0x%04X leaves page 0x%04X during a page load [%s]", s.part,
+                 (unsigned)c.address, (unsigned)(load_page * s.page_size), s.cite);
         }
         buffer.push_back(c);
     }
 
     void settle(uint64_t t) {
-        if (phase == LOAD && t >= last_strobe_end + s.t_blc_us) {
-            begin_cycle(last_strobe_end + s.t_blc_us);
+        if (phase == LOAD) {
+            const uint64_t ref = s.blc_from_fall ? last_strobe_start : last_strobe_end;
+            if (t >= ref + s.t_blc_us) {
+                begin_cycle(ref + s.t_blc_us);
+            }
         }
         if (phase == CYCLE && !cycle_never_ends && t >= cycle_end) {
             phase = IDLE;
@@ -243,30 +428,38 @@ private:
         phase = CYCLE;
         write_cycles++;
         uint64_t length = s.t_wc_us;
+        erase_cycle = pending_erase;
         if (pending_erase) {
             chip_erases++;
             memset(mem.data(), 0xFF, mem.size());
             length = s.t_ec_us;
-        } else if (pending_disable) {
-            sdp_enabled = false;
         } else {
-            bool store = !s.has_sdp || !sdp_enabled || unlocked_for_data;
-            if (store) {
+            /* An unfinished command prefix is a normal write (AT28C256.pdf
+             * p.10: the addresses of a sequence can be written with data). */
+            for (const Cycle& c : seq) {
+                load_data(c, t);
+            }
+            const bool store = !s.has_sdp || !sdp_enabled || unlocked;
+            if (store && !buffer.empty()) {
+                /* CAT28C64B: the page of the last byte. */
+                const uint32_t last_page = buffer.back().address / s.page_size;
                 for (const Cycle& c : buffer) {
-                    if (stuck_addresses.count(c.address) == 0) {
-                        mem[c.address] = c.data;
+                    uint32_t a = c.address;
+                    if (s.page_from_last_byte) {
+                        a = last_page * s.page_size + c.address % s.page_size;
+                    }
+                    if (c.id) {
+                        id_mem[a - s.id_base] = c.data;
+                    } else if (stuck_addresses.count(a) == 0) {
+                        mem[a] = c.data;
                     }
                 }
             }
+            if (pending_disable) {
+                sdp_enabled = false;
+            }
             if (pending_enable) {
                 sdp_enabled = true; /* p. 10: active at the end of t_WC */
-            }
-        }
-        /* An unfinished command sequence: its bytes are data on a part without
-         * SDP, and nothing on a part with SDP. */
-        if (!s.has_sdp) {
-            for (const Cycle& c : seq) {
-                mem[c.address] = c.data;
             }
         }
         pending_enable = pending_disable = pending_erase = false;
