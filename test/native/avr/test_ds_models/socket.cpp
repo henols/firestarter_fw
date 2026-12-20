@@ -371,6 +371,22 @@ void test_socket_eprom_outputs_follow_the_mode_table(void) {
     TEST_ASSERT_FALSE(chip.outputs_enabled(p));
 }
 
+/* M27C512.pdf p.8 2.8: the verify needs G at VIL. A read with the /OE signal
+ * low while VPE is on G/VPP gets a floating bus, and the model records
+ * verify_g through Chip::floating_read. */
+void test_socket_floating_read_reaches_the_model(void) {
+    Eprom27 chip(m27c512());
+    attach(&chip, BUS28, VPP_ON_OE);
+    set_rail_mv(12750);
+    rurp_write_to_register(CONTROL_REGISTER, CTRL_VPE_ENABLE | CTRL_VPP_REGULATOR_ENABLE);
+    rurp_set_data_input();
+    rurp_set_control_pin(OUTPUT_ENABLE, 0);
+    rurp_set_control_pin(CHIP_ENABLE, 0);
+    TEST_ASSERT_FALSE(chip.has("verify_g"));
+    TEST_ASSERT_EQUAL_HEX8(0xFF, rurp_read_data_buffer());
+    TEST_ASSERT_TRUE(chip.has("verify_g"));
+}
+
 /* Pins::lines holds every bus line, also one that is no address pin of the
  * part. A change of such a line alone is a new set of pin levels. */
 void test_socket_lines_in_the_pins(void) {
@@ -493,6 +509,7 @@ void run_socket_tests(void) {
     RUN_TEST(test_socket_read_with_the_bus_driven);
     RUN_TEST(test_socket_eprom_outputs_follow_the_mode_table);
     RUN_TEST(test_socket_lines_in_the_pins);
+    RUN_TEST(test_socket_floating_read_reaches_the_model);
     RUN_TEST(test_run_erase_without_the_flag_is_refused);
     RUN_TEST(test_run_erase_with_the_flag_passes_the_gate);
     RUN_TEST(test_run_check_chip_id_without_an_id_is_refused);

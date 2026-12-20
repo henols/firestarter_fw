@@ -10,9 +10,9 @@
  * waveform exactly as a datasheet draws it, or break one rule of it.
  *
  * Each call changes one pin and gives the model the full pin set
- * (Chip::pins), as the socket does. read() calls Chip::read only with /CE
- * and /OE low, as the socket does, and returns 0xFF (a floating bus)
- * otherwise.
+ * (Chip::pins), as the socket does. read() calls Chip::read only when
+ * Chip::outputs_enabled() is true, as the socket does. Otherwise it calls
+ * Chip::floating_read and returns 0xFF (a floating bus).
  *
  * For a part with VPP on /OE (G/VPP), oe() also sets the OE/VPP pin voltage
  * (0 or 5000 mV), and vpp() puts a high voltage on it.
@@ -99,9 +99,10 @@ public:
     /* A read: 1 us after the call, like rurp_read_data_buffer(). */
     uint8_t read() {
         t += 1;
-        if (p.ce_low && p.oe_low) {
+        if (c.outputs_enabled(p)) {
             return c.read(p.address, t);
         }
+        c.floating_read(p, t);
         return 0xFF;
     }
 

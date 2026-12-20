@@ -102,7 +102,8 @@ needs an issue and a row in this table.
      with no write. A /CE pulse with /WE high is `strobe(..., false, ...)`.
    - **Reads.** The part drives D0..D7 only at the read levels of its mode
      table (`Chip::outputs_enabled()`). The default is /CE and /OE low and /WE
-     high. Else the bus reads FFh. While the shield drives D0..D7 the read
+     high. Else the bus reads FFh, and the model gets `Chip::floating_read()`
+     (for example, the EPROM model records `verify_g` there). While the shield drives D0..D7 the read
      gives the shield's own byte (PIND on the Uno). When the shield and the
      part drive D0..D7 at the same time, the socket records the FIRMWARE rule
      `bus_contention`.

@@ -303,12 +303,6 @@ public:
             return 0xFF;
         }
 
-        /* G/VPP parts: the outputs are on only with G at VIL. */
-        if (s.vpp_on_oe && !g_low(p)) {
-            rule(t, FIRMWARE, "verify_g", "%s: read with G/VPP at %u mV; the outputs are off. The verify needs G at VIL "
-                 "[%s]", s.part, p.vpp_mv, s.cite_verify);
-            return 0xFF;
-        }
         if (s.kind == PGM_LOW && p.we_low && (s.read_needs_pgm_high || pending_verify(address))) {
             rule(t, FIRMWARE, "read_pgm", "%s: read with /PGM low; %s needs /PGM at VIH [%s]", s.part,
                  pending_verify(address) ? "the verify" : "the read", s.cite_modes);
@@ -398,6 +392,15 @@ public:
             }
         }
         return mem[address];
+    }
+
+    /* G/VPP parts: a read with /CE and the /OE signal low but G/VPP not at
+     * VIL. The outputs are off, so the verify reads a floating bus. */
+    void floating_read(const Pins& p, uint64_t t) override {
+        if (s.vpp_on_oe && p.ce_low && p.oe_low && !g_low(p)) {
+            rule(t, FIRMWARE, "verify_g", "%s: read with G/VPP at %u mV; the outputs are off. The verify needs G at VIL "
+                 "[%s]", s.part, p.vpp_mv, s.cite_verify);
+        }
     }
 
     /* The read and verify rows of the mode table: /CE low and G at VIL (the

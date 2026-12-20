@@ -321,6 +321,9 @@ extern "C" uint8_t rurp_read_data_buffer() {
     if (ds::g_chip && ds::g_chip->outputs_enabled(p)) {
         return ds::g_chip->read(p.address, ds::g_now_us);
     }
+    if (ds::g_chip) {
+        ds::g_chip->floating_read(p, ds::g_now_us);
+    }
     return 0xFF; /* a floating bus reads high through the pull-ups */
 }
 

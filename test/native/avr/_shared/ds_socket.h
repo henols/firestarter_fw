@@ -150,6 +150,14 @@ public:
     /* A read of D0..D7 while outputs_enabled() is true. */
     virtual uint8_t read(uint32_t address, uint64_t t_us) = 0;
 
+    /* A read of D0..D7 while outputs_enabled() is false: the bus floats and
+     * the shield reads FFh. A model records here a rule for a read at the
+     * wrong levels (for example a verify with G/VPP still at VPP). */
+    virtual void floating_read(const Pins& p, uint64_t t_us) {
+        (void)p;
+        (void)t_us;
+    }
+
     /* The programming voltage on the part's VPP pin went on or off. */
     virtual void vpp(bool on, uint64_t t_us) {
         (void)on;
