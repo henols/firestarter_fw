@@ -21,6 +21,7 @@ void run_eprom27_tests(void);
 void run_eeprom28c_tests(void);
 void run_page_flash_tests(void);
 void run_nor_flash_tests(void);
+void run_intel28f_tests(void);
 
 void setUp(void) {
     ds::install_fakes();
@@ -37,5 +38,6 @@ int main(int argc, char** argv) {
     run_eeprom28c_tests();
     run_page_flash_tests();
     run_nor_flash_tests();
+    run_intel28f_tests();
     return UNITY_END();
 }
