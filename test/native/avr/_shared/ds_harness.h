@@ -1,0 +1,196 @@
+/*
+ * Project Name: Firestarter
+ * Copyright (c) 2024 Henrik Olsson
+ *
+ * Permission is hereby granted under MIT license.
+ *
+ * Test-side helpers of the test_ds_* suites: the clock and Serial fakes, a
+ * runner that drives one command the way firestarter.cpp does, and the
+ * message ids that the firmware sent.
+ */
+
+#pragma once
+
+#include <Arduino.h>
+#include <ArduinoFake.h>
+#include <string.h>
+#include <unity.h>
+
+#include <initializer_list>
+#include <string>
+#include <vector>
+
+#include "ds_socket.h"
+#include "firestarter.h"
+#include "frame_capture.h"
+#include "memory.h"
+#include "messages.h"
+
+namespace ds {
+
+/* Call from setUp(): resets ArduinoFake, captures Serial, and puts delay(),
+ * delayMicroseconds(), millis() and micros() on the socket clock. */
+inline void install_fakes() {
+    using namespace fakeit;
+    ArduinoFakeReset();
+    captured_frames.clear();
+    capture_serial_writes();
+    When(Method(ArduinoFake(Serial), flush)).AlwaysReturn();
+    When(Method(ArduinoFake(), delayMicroseconds)).AlwaysDo([](unsigned int us) { elapse_us(us); });
+    When(Method(ArduinoFake(), delay)).AlwaysDo([](unsigned long ms) { elapse_us((uint64_t)ms * 1000ULL); });
+    When(Method(ArduinoFake(), millis)).AlwaysDo([]() -> unsigned long { return (unsigned long)(now_us() / 1000ULL); });
+    When(Method(ArduinoFake(), micros)).AlwaysDo([]() -> unsigned long { return (unsigned long)now_us(); });
+}
+
+/* A pin map as the host sends it (firestarter_app database.get_bus_config),
+ * with address_mask and matching_lines derived as command_decoder.c derives
+ * them. `lines` lists the bus line of A0, A1, ... */
+inline bus_config_t pin_map(std::initializer_list<uint8_t> lines, uint8_t rw_line = 0xFF, uint8_t vpp_line = 0xFF,
+                            uint32_t static_high_mask = 0) {
+    bus_config_t bus;
+    memset(&bus, 0, sizeof(bus));
+    memset(bus.address_lines, 0xFF, sizeof(bus.address_lines));
+    uint8_t count = 0;
+    for (uint8_t line : lines) {
+        bus.address_lines[count] = line;
+        bus.address_mask |= (uint32_t)1 << line;
+        if (bus.matching_lines == count && line == count) {
+            bus.matching_lines = count + 1;
+        }
+        count++;
+    }
+    bus.rw_line = rw_line;
+    bus.vpp_line = vpp_line;
+    bus.static_high_mask = static_high_mask;
+    return bus;
+}
+
+/* A handle as the host sends it. */
+inline firestarter_handle_t make_handle(uint8_t protocol, uint8_t cmd, uint8_t pins, uint32_t mem_size,
+                                        const bus_config_t& bus) {
+    firestarter_handle_t h;
+    memset(&h, 0, sizeof(h));
+    h.protocol = protocol;
+    h.cmd = cmd;
+    h.pins = pins;
+    h.mem_size = mem_size;
+    h.bus_config = bus;
+    h.response_code = RESPONSE_CODE_OK;
+    return h;
+}
+
+/* What command_done() in firestarter.cpp does to the shield. */
+inline void command_done(firestarter_handle_t* h) {
+    rurp_set_control_pin(CHIP_ENABLE, 1);
+    rurp_write_to_register(CONTROL_REGISTER, 0x00);
+    rurp_write_to_register(LEAST_SIGNIFICANT_BYTE, 0x00);
+    rurp_write_to_register(MOST_SIGNIFICANT_BYTE, 0x00);
+    h->cmd = CMD_IDLE;
+}
+
+/* Runs one command like firestarter.cpp: configure, the INIT step once, the
+ * MAIN step once for each block of `data` (or once when there is no data),
+ * the END step, and command_done(). An ERROR stops it; END then does not run.
+ * Returns the last response code. */
+inline uint8_t run(firestarter_handle_t* h, uint32_t start, const uint8_t* data, uint32_t len,
+                   uint32_t block = DATA_BUFFER_SIZE) {
+    configure_memory(h);
+    bool failed = h->response_code == RESPONSE_CODE_ERROR;
+    if (!failed && h->firestarter_operation_init) {
+        h->firestarter_operation_init(h);
+        failed = h->response_code == RESPONSE_CODE_ERROR;
+    }
+    if (!failed && h->firestarter_operation_main) {
+        if (data == nullptr || len == 0) {
+            h->address = start;
+            h->firestarter_operation_main(h);
+            failed = h->response_code == RESPONSE_CODE_ERROR;
+        }
+        for (uint32_t off = 0; data != nullptr && off < len && !failed; off += block) {
+            uint32_t n = len - off < block ? len - off : block;
+            h->address = start + off;
+            h->data_size = n;
+            memcpy(h->data_buffer, data + off, n);
+            h->firestarter_operation_main(h);
+            failed = h->response_code == RESPONSE_CODE_ERROR;
+        }
+    }
+    if (!failed && h->firestarter_operation_end) {
+        h->firestarter_operation_end(h);
+    }
+    uint8_t rc = h->response_code;
+    command_done(h);
+    return rc;
+}
+
+inline std::vector<uint8_t> sent_ids() {
+    std::vector<uint8_t> ids;
+    captured_frame_ids(&ids);
+    return ids;
+}
+
+inline bool sent(uint8_t id) {
+    return ids_contains(sent_ids(), id);
+}
+
+/* The params of the first frame with `id`. False when no such frame was sent. */
+inline bool sent_params(uint8_t id, std::vector<uint8_t>* out) {
+    std::vector<uint8_t> ids = sent_ids();
+    std::vector<std::vector<uint8_t>> params;
+    captured_frame_params(&params);
+    for (size_t i = 0; i < ids.size() && i < params.size(); i++) {
+        if (ids[i] == id) {
+            *out = params[i];
+            return true;
+        }
+    }
+    return false;
+}
+
+inline std::string ids_text() {
+    std::string out = "messages sent:";
+    for (uint8_t id : sent_ids()) {
+        char b[8];
+        snprintf(b, sizeof(b), " 0x%02X", id);
+        out += b;
+    }
+    return out;
+}
+
+}  // namespace ds
+
+/*
+ * Known failures: a test that the current firmware fails because it does not
+ * do what the datasheet requires. DATASHEET_TESTS.md lists them.
+ *
+ * DS_KNOWN_FAILURES=0 (the default, used by [env:native] and by CI): the test
+ * is reported as IGNORED with its reason, so the build stays green and a
+ * release is possible.
+ * DS_KNOWN_FAILURES=1 ([env:native_ds_strict]): the test runs and fails until
+ * the firmware is fixed.
+ *
+ * Put DS_KNOWN_FAILURE() on the first line of the test body. When a firmware
+ * fix makes the test pass in native_ds_strict, remove the line.
+ */
+#ifndef DS_KNOWN_FAILURES
+#define DS_KNOWN_FAILURES 0
+#endif
+
+#define DS_KNOWN_FAILURE(reason)                                              \
+    do {                                                                      \
+        if (!(DS_KNOWN_FAILURES)) {                                           \
+            TEST_IGNORE_MESSAGE("known datasheet divergence: " reason         \
+                                " (run pio test -e native_ds_strict)");       \
+        }                                                                     \
+    } while (0)
+
+/* The model saw no break of a datasheet rule. */
+#define DS_ASSERT_NO_VIOLATIONS(chip) \
+    TEST_ASSERT_TRUE_MESSAGE((chip).violations.empty(), (chip).violations_text().c_str())
+
+/* No high voltage reached a pin that the fixture does not route it to. */
+#define DS_ASSERT_NO_STRAY_HIGH_VOLTAGE()                                     \
+    do {                                                                      \
+        std::string _t;                                                       \
+        TEST_ASSERT_FALSE_MESSAGE(ds::stray_high_voltage(&_t), _t.c_str());   \
+    } while (0)
