@@ -108,16 +108,25 @@ struct Pins {
     uint16_t vcc_mv;
     uint16_t vpp_mv;   /* the part's VPP pin; for VPP on /OE, the OE/VPP pin */
     uint16_t a9_mv;    /* the part's A9 pin */
+    uint16_t oe_mv;    /* the part's /OE pin: VPE while the VPE bit is on, else the /OE logic level */
 };
 
 inline bool operator==(const Pins& a, const Pins& b) {
     return a.address == b.address && a.lines == b.lines && a.data == b.data && a.data_driven == b.data_driven && a.ce_low == b.ce_low &&
            a.oe_low == b.oe_low && a.we_low == b.we_low && a.vcc_mv == b.vcc_mv && a.vpp_mv == b.vpp_mv &&
-           a.a9_mv == b.a9_mv;
+           a.a9_mv == b.a9_mv && a.oe_mv == b.oe_mv;
 }
 inline bool operator!=(const Pins& a, const Pins& b) {
     return !(a == b);
 }
+
+/* A voltage range in mV. max_mv == 0: the part has no such range. */
+struct Band {
+    uint16_t min_mv;
+    uint16_t max_mv;
+    bool has() const { return max_mv != 0; }
+    bool contains(uint16_t mv) const { return max_mv != 0 && mv >= min_mv && mv <= max_mv; }
+};
 
 /* A behavioral model of one part, written from its datasheet. */
 class Chip {

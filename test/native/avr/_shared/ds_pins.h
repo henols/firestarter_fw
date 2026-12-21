@@ -15,7 +15,14 @@
  * Chip::floating_read and returns 0xFF (a floating bus).
  *
  * For a part with VPP on /OE (G/VPP), oe() also sets the OE/VPP pin voltage
- * (0 or 5000 mV), and vpp() puts a high voltage on it.
+ * (0 or 5000 mV), and vpp() puts a high voltage on it. oe_hv() puts a high
+ * voltage on /OE of a part whose VPP is not on /OE.
+ *
+ * Writes are as in the socket: a write cycle is /CE and /WE low with /OE
+ * high. The later fall latches the address, the first rise latches the data
+ * (Chip::strobe with we_low true). /OE low stops the cycle with no write. A
+ * /CE pulse with /WE high all the time is Chip::strobe with we_low false.
+ * we() is pgm() under the name of a /WE pin.
  */
 
 #pragma once
@@ -36,6 +43,8 @@ public:
         p.vcc_mv = kVccMv;
         p.vpp_mv = kLogicHighMv;
         p.a9_mv = 0;
+        p.oe_mv = kLogicHighMv;
+        p.lines = 0;
         push();
     }
 
@@ -67,14 +76,41 @@ public:
     }
     void oe(bool low) {
         p.oe_low = low;
+        if (!oe_hv_on) {
+            p.oe_mv = low ? 0 : kLogicHighMv;
+        }
         if (vpp_on_oe_ && !vpp_hv) {
             p.vpp_mv = low ? 0 : kLogicHighMv;
         }
         push();
     }
+    /* A high voltage on /OE (mv); 0 gives back the /OE logic level. */
+    void oe_hv(uint16_t mv) {
+        oe_hv_on = mv > kLogicHighMv;
+        p.oe_mv = oe_hv_on ? mv : (p.oe_low ? 0 : kLogicHighMv);
+        push();
+    }
     void pgm(bool low) {
         p.we_low = low;
         push();
+    }
+    void we(bool low) { pgm(low); }
+    /* Bus lines that are not address pins of the part (Pins::lines). */
+    void lines(uint32_t l) {
+        p.lines = l;
+        push();
+    }
+    /* One write cycle as the datasheet draws it (/CE-controlled: /WE low
+     * first, a /CE pulse of 1 us): address, data, /CE low, /CE high. /OE
+     * stays high. */
+    void write(uint32_t a, uint8_t d) {
+        address(a);
+        data(d);
+        we(true);
+        ce(true);
+        wait(1);
+        ce(false);
+        we(false);
     }
     /* A voltage on the VPP pin. For G/VPP: mv 0 gives back the /OE logic. */
     void vpp(uint16_t mv) {
@@ -111,8 +147,42 @@ private:
     bool vpp_on_oe_;
     bool vpp_hv = false;
     bool a9_hv = false;
+    bool oe_hv_on = false;
+    /* The write cycle and the /CE pulse in progress (as in ds_socket.inc). */
+    bool writing = false;
+    uint64_t write_start = 0;
+    uint32_t write_address = 0;
+    bool ce_was_low = false;
+    bool ce_had_write = false;
+    bool ce_oe_low_at_fall = false;
+    uint64_t ce_fall = 0;
+    uint32_t ce_address = 0;
 
-    void push() { c.pins(p, t); }
+    void push() {
+        if (p.ce_low && !ce_was_low) {
+            ce_had_write = false;
+            ce_fall = t;
+            ce_address = p.address;
+            ce_oe_low_at_fall = p.oe_low;
+        }
+        c.pins(p, t);
+        const bool w = p.ce_low && p.we_low && !p.oe_low;
+        if (w && !writing) {
+            writing = true;
+            write_start = t;
+            write_address = p.address;
+            ce_had_write = true;
+        } else if (!w && writing) {
+            writing = false;
+            if (!p.oe_low) {
+                c.strobe(write_address, p.data, true, write_start, t);
+            }
+        }
+        if (!p.ce_low && ce_was_low && !ce_had_write && !ce_oe_low_at_fall && !p.oe_low) {
+            c.strobe(ce_address, p.data, false, ce_fall, t);
+        }
+        ce_was_low = p.ce_low;
+    }
 };
 
 }  // namespace ds

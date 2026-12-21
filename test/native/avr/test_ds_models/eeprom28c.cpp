@@ -1,0 +1,735 @@
+/*
+ * Project Name: Firestarter
+ * Copyright (c) 2024 Henrik Olsson
+ *
+ * Permission is hereby granted under MIT license.
+ *
+ * Self-tests of the 28C EEPROM model (_shared/ds_models/eeprom28c.h) with the
+ * specs of eeprom28c_parts.h. A pin driver (_shared/ds_pins.h) plays each
+ * waveform as the datasheet draws it.
+ *
+ * For each row of the feature matrix, a reference test does the function as
+ * the datasheet shows: the model records no violation and gives the
+ * documented result. For each rule(...) call of the model, a negative test
+ * breaks that one rule: it fires, with its page.
+ */
+
+#include <unity.h>
+
+#include <string.h>
+
+#include "../_shared/ds_models/eeprom28c_parts.h"
+#include "../_shared/ds_pins.h"
+#include "selftest.h"
+
+using namespace ds;
+
+namespace {
+
+struct Bench {
+    explicit Bench(const Eeprom28Spec& spec) : s(spec), c(spec), d(c, false) {}
+    const Eeprom28Spec& s;
+    Eeprom28 c;
+    PinDriver d;
+
+    /* A /CE-controlled byte (/WE low first, a 1 us /CE pulse), then 1 us. */
+    void byte(uint32_t a, uint8_t v) {
+        d.write(a, v);
+        d.wait(1);
+    }
+    /* A /WE-controlled byte: /CE low, a /WE pulse of `pulse` us, /CE high,
+     * then 1 us. */
+    void we_byte(uint32_t a, uint8_t v, uint64_t pulse = 1) {
+        d.address(a);
+        d.data(v);
+        d.ce(true);
+        d.we(true);
+        d.wait(pulse);
+        d.we(false);
+        d.ce(false);
+        d.wait(1);
+    }
+    /* The load ends after t_BLC, then the cycle runs for t_WC. The model
+     * moves to that time (idle()). */
+    void wait_cycle() {
+        d.wait(s.t_blc_us + s.t_wc_us);
+        c.idle(d.t);
+    }
+    /* A read: /CE and /OE low, then high. */
+    uint8_t read(uint32_t a) {
+        d.release();
+        d.address(a);
+        d.ce(true);
+        d.oe(true);
+        const uint8_t v = d.read();
+        d.oe(false);
+        d.ce(false);
+        return v;
+    }
+    void sdp_enable_code() {
+        byte(0x5555, 0xAA);
+        byte(0x2AAA, 0x55);
+        byte(0x5555, 0xA0);
+    }
+    void sdp_disable_code() {
+        byte(0x5555, 0xAA);
+        byte(0x2AAA, 0x55);
+        byte(0x5555, 0x80);
+        byte(0x5555, 0xAA);
+        byte(0x2AAA, 0x55);
+        byte(0x5555, 0x20);
+    }
+    void erase_code() {
+        byte(0x5555, 0xAA);
+        byte(0x2AAA, 0x55);
+        byte(0x5555, 0x80);
+        byte(0x5555, 0xAA);
+        byte(0x2AAA, 0x55);
+        byte(0x5555, 0x10);
+    }
+    /* The chip erase with /OE at VH: /CE low, /OE to `vh`, tS, /WE low for
+     * tW, /WE high, tH, /OE back. */
+    void hv_erase(uint16_t vh, uint64_t ts, uint64_t tw, uint64_t th) {
+        d.ce(true);
+        d.oe_hv(vh);
+        d.wait(ts);
+        d.we(true);
+        d.wait(tw);
+        d.we(false);
+        d.wait(th);
+        d.oe_hv(0);
+        d.ce(false);
+    }
+};
+
+}  // namespace
+
+/* ------------------------------------------------------------- AT28C256 */
+
+/* AT28C256.pdf p.10 READ and p.11 Table 6-1: data out with /CE and /OE low and
+ * /WE high, high impedance otherwise. */
+void test_at28c256_read(void) {
+    Bench b(at28c256());
+    b.c.mem[0x1234] = 0xA5;
+    TEST_ASSERT_EQUAL_HEX8(0xA5, b.read(0x1234));
+    b.d.ce(true);
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xFF, b.d.read(), "/OE high: outputs off");
+    b.d.oe(true);
+    b.d.we(true);
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xFF, b.d.read(), "/WE low: outputs off");
+    ASSERT_CLEAN(b.c);
+}
+
+/* AT28C256.pdf p.10 BYTE WRITE and p.13 6.7.1: a /WE pulse with /CE low. The
+ * write times itself to completion. */
+void test_at28c256_byte_write_we_controlled(void) {
+    Bench b(at28c256());
+    b.we_byte(0x0100, 0x3C);
+    TEST_ASSERT_FALSE(b.c.idle(b.d.t));
+    b.wait_cycle();
+    TEST_ASSERT_TRUE(b.c.idle(b.d.t));
+    TEST_ASSERT_EQUAL_HEX8(0x3C, b.c.mem[0x0100]);
+    TEST_ASSERT_EQUAL_UINT32(1, b.c.write_cycles);
+    ASSERT_CLEAN(b.c);
+}
+
+/* AT28C256.pdf p.14 6.7.2: a /CE pulse with /WE low. */
+void test_at28c256_byte_write_ce_controlled(void) {
+    Bench b(at28c256());
+    b.byte(0x0100, 0x3C);
+    b.wait_cycle();
+    TEST_ASSERT_EQUAL_HEX8(0x3C, b.c.mem[0x0100]);
+    ASSERT_CLEAN(b.c);
+}
+
+/* AT28C256.pdf p.10 PAGE WRITE: 1 to 64 bytes with the same A6-A14, in any
+ * order, and a byte "may be altered within the same load period". One
+ * internal programming period. */
+void test_at28c256_page_write(void) {
+    Bench b(at28c256());
+    for (int i = 63; i >= 0; i--) {
+        b.byte(0x0040 + (uint32_t)i, (uint8_t)(0x80 + i));
+    }
+    b.byte(0x0045, 0x22);
+    b.wait_cycle();
+    for (int i = 0; i < 64; i++) {
+        TEST_ASSERT_EQUAL_HEX8(i == 5 ? 0x22 : 0x80 + i, b.c.mem[0x0040 + (uint32_t)i]);
+    }
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x003F]);
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x0080]);
+    TEST_ASSERT_EQUAL_UINT32(1, b.c.write_cycles);
+    ASSERT_CLEAN(b.c);
+}
+
+/* AT28C256.pdf p.10 HARDWARE PROTECTION: /OE low inhibits a write. */
+void test_at28c256_write_inhibit_with_oe_low(void) {
+    Bench b(at28c256());
+    b.d.address(0x0100);
+    b.d.data(0x3C);
+    b.d.oe(true);
+    b.d.ce(true);
+    b.d.we(true);
+    b.d.wait(1);
+    b.d.we(false);
+    b.d.ce(false);
+    b.d.oe(false);
+    b.wait_cycle();
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x0100]);
+    TEST_ASSERT_EQUAL_UINT32(0, b.c.write_cycles);
+    ASSERT_CLEAN(b.c);
+}
+
+/* AT28C256.pdf p.10 DATA POLLING: during the write a read of the last byte
+ * gives the complement on I/O7; "DATA Polling may begin at any time". After
+ * the cycle, true data. */
+void test_at28c256_data_polling(void) {
+    Bench b(at28c256());
+    b.byte(0x0200, 0x80);
+    TEST_ASSERT_EQUAL_HEX8(0x00, b.read(0x0200) & 0x80);
+    b.d.wait(b.s.t_blc_us + 10);
+    TEST_ASSERT_EQUAL_HEX8(0x00, b.read(0x0200) & 0x80);
+    b.wait_cycle();
+    TEST_ASSERT_EQUAL_HEX8(0x80, b.read(0x0200));
+    ASSERT_CLEAN(b.c);
+}
+
+/* AT28C256.pdf p.10 TOGGLE BIT and p.20 note 1: each read that toggles /OE or
+ * /CE toggles I/O6 during the write. A read that holds /OE and /CE low sees
+ * no new value. After the write, valid data. */
+void test_at28c256_toggle_bit(void) {
+    Bench b(at28c256());
+    b.byte(0x0300, 0x00);
+    b.d.wait(b.s.t_blc_us + 10);
+    const uint8_t r1 = b.read(0x5555) & 0x40;
+    const uint8_t r2 = b.read(0x5555) & 0x40;
+    TEST_ASSERT_NOT_EQUAL(r1, r2);
+    b.d.ce(true);
+    b.d.oe(true);
+    const uint8_t h1 = b.d.read() & 0x40;
+    const uint8_t h2 = b.d.read() & 0x40;
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(h1, h2, "no /OE or /CE edge: no toggle");
+    b.d.oe(false);
+    b.d.ce(false);
+    b.wait_cycle();
+    TEST_ASSERT_EQUAL_HEX8(b.read(0x5555), b.read(0x5555));
+    ASSERT_CLEAN(b.c);
+}
+
+/* AT28C256.pdf p.16 6.11: AA/55/A0, then 1 to 64 data bytes (note 4). The data
+ * is written. SDP is on at the end of the write. The command data is not
+ * written (p.10). */
+void test_at28c256_sdp_enable_with_data(void) {
+    Bench b(at28c256());
+    b.sdp_enable_code();
+    b.byte(0x0100, 0x10);
+    b.byte(0x0101, 0x11);
+    b.wait_cycle();
+    TEST_ASSERT_TRUE(b.c.sdp_enabled);
+    TEST_ASSERT_EQUAL_HEX8(0x10, b.c.mem[0x0100]);
+    TEST_ASSERT_EQUAL_HEX8(0x11, b.c.mem[0x0101]);
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x5555]);
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x2AAA]);
+    TEST_ASSERT_EQUAL_UINT32(1, b.c.write_cycles);
+    ASSERT_CLEAN(b.c);
+}
+
+/* AT28C256.pdf p.16 note 2: "activated at end of write even if no other data
+ * is loaded". */
+void test_at28c256_sdp_enable_without_data(void) {
+    Bench b(at28c256());
+    b.sdp_enable_code();
+    b.wait_cycle();
+    TEST_ASSERT_TRUE(b.c.sdp_enabled);
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x5555]);
+    TEST_ASSERT_EQUAL_UINT32(1, b.c.write_cycles);
+    ASSERT_CLEAN(b.c);
+}
+
+/* AT28C256.pdf p.11: with SDP on, a write without the 3-byte code starts the
+ * write timers and writes no data. For t_WC a read is a polling read. */
+void test_at28c256_protected_write_stores_nothing(void) {
+    Bench b(at28c256());
+    b.c.sdp_enabled = true;
+    b.byte(0x0100, 0x55);
+    b.d.wait(b.s.t_blc_us + 10);
+    TEST_ASSERT_FALSE(b.c.idle(b.d.t));
+    TEST_ASSERT_EQUAL_HEX8(0x80, b.read(0x0100) & 0x80); /* ~55h on I/O7 */
+    b.wait_cycle();
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x0100]);
+    TEST_ASSERT_EQUAL_UINT32(1, b.c.write_cycles);
+    ASSERT_CLEAN(b.c);
+}
+
+/* AT28C256.pdf p.10 and p.18 6.13: with SDP on, the 3-byte code before the
+ * data writes the data. SDP stays on. */
+void test_at28c256_protected_write_with_the_prefix(void) {
+    Bench b(at28c256());
+    b.c.sdp_enabled = true;
+    b.sdp_enable_code();
+    for (uint32_t i = 0; i < 64; i++) {
+        b.byte(0x7FC0 + i, (uint8_t)i);
+    }
+    b.wait_cycle();
+    TEST_ASSERT_TRUE(b.c.sdp_enabled);
+    TEST_ASSERT_EQUAL_HEX8(0x00, b.c.mem[0x7FC0]);
+    TEST_ASSERT_EQUAL_HEX8(0x3F, b.c.mem[0x7FFF]);
+    ASSERT_CLEAN(b.c);
+}
+
+/* AT28C256.pdf p.17 6.12: the disable code, then 1 to 64 data bytes (note 4).
+ * The data is written and SDP is off at the end of the write. */
+void test_at28c256_sdp_disable_with_data(void) {
+    Bench b(at28c256());
+    b.c.sdp_enabled = true;
+    b.sdp_disable_code();
+    for (uint32_t i = 0; i < 64; i++) {
+        b.byte(i, (uint8_t)(0x40 + i));
+    }
+    b.wait_cycle();
+    TEST_ASSERT_FALSE(b.c.sdp_enabled);
+    for (uint32_t i = 0; i < 64; i++) {
+        TEST_ASSERT_EQUAL_HEX8((uint8_t)(0x40 + i), b.c.mem[i]);
+    }
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x5555]);
+    TEST_ASSERT_EQUAL_UINT32(1, b.c.write_cycles);
+    ASSERT_CLEAN(b.c);
+}
+
+/* AT28C256.pdf p.17 note 2: off "at end of write period even if no other data
+ * is loaded". */
+void test_at28c256_sdp_disable_without_data(void) {
+    Bench b(at28c256());
+    b.c.sdp_enabled = true;
+    b.sdp_disable_code();
+    b.wait_cycle();
+    TEST_ASSERT_FALSE(b.c.sdp_enabled);
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x5555]);
+    ASSERT_CLEAN(b.c);
+}
+
+/* AT28C256.pdf p.10: "the memory addresses used in the sequence may be
+ * written with data in either a byte or page write operation". With SDP off,
+ * AA at 5555H alone is a byte write. With SDP on, it writes nothing (p.11). */
+void test_at28c256_unfinished_prefix_is_a_write(void) {
+    Bench b(at28c256());
+    b.byte(0x5555, 0xAA);
+    b.wait_cycle();
+    TEST_ASSERT_EQUAL_HEX8(0xAA, b.c.mem[0x5555]);
+    ASSERT_CLEAN(b.c);
+    Bench p(at28c256());
+    p.c.sdp_enabled = true;
+    p.byte(0x5555, 0xAA);
+    p.wait_cycle();
+    TEST_ASSERT_EQUAL_HEX8(0xFF, p.c.mem[0x5555]);
+    ASSERT_CLEAN(p.c);
+}
+
+/* AT28C_Software_Chip_Erase.pdf p.1: AA/55/80/AA/55/10 sets each byte to FFh
+ * in t_EC (20 ms max). "The software data protection is still enabled even
+ * after the software chip erase is performed." */
+void test_at28c256_software_chip_erase(void) {
+    Bench b(at28c256());
+    memset(b.c.mem.data(), 0x00, b.c.mem.size());
+    b.c.sdp_enabled = true;
+    b.erase_code();
+    TEST_ASSERT_FALSE(b.c.idle(b.d.t));
+    b.d.wait(b.s.t_ec_us);
+    TEST_ASSERT_TRUE(b.c.idle(b.d.t));
+    TEST_ASSERT_EQUAL_UINT32(1, b.c.chip_erases);
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x0000]);
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x7FFF]);
+    TEST_ASSERT_TRUE(b.c.sdp_enabled);
+    ASSERT_CLEAN(b.c);
+}
+
+/* AT28C256.pdf p.11 DEVICE IDENTIFICATION: with A9 at 12 V +- 0.5 V, the 64
+ * bytes at 7FC0H-7FFFH are an extra array, written and read as the main
+ * array. */
+void test_at28c256_identification_bytes(void) {
+    Bench b(at28c256());
+    b.d.a9(12000);
+    b.byte(0x7FC0, 0x42);
+    b.byte(0x7FFF, 0x43);
+    b.wait_cycle();
+    TEST_ASSERT_EQUAL_HEX8(0x42, b.read(0x7FC0));
+    TEST_ASSERT_EQUAL_HEX8(0x43, b.read(0x7FFF));
+    b.d.a9(0);
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.read(0x7FC0));
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x7FC0]);
+    TEST_ASSERT_EQUAL_HEX8(0x42, b.c.id_mem[0]);
+    ASSERT_CLEAN(b.c);
+}
+
+/* AT28C256.pdf p.11 Table 6-1 "Chip Erase" and p.15 6.10: /CE low, /OE at VH,
+ * tS 5 us, /WE low for tW 10 ms, tH 5 us. */
+void test_at28c256_chip_erase_with_oe_at_vh(void) {
+    Bench b(at28c256());
+    memset(b.c.mem.data(), 0x00, b.c.mem.size());
+    b.hv_erase(12000, 5, 10000, 5);
+    TEST_ASSERT_EQUAL_UINT32(1, b.c.hv_erases);
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x0000]);
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x7FFF]);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(0, b.c.write_cycles, "the erase pulse is not a byte write");
+    ASSERT_CLEAN(b.c);
+}
+
+/* ------------------------------------------------------------- AT28C64B */
+
+/* AT28C64B.pdf p.3 4.1-4.2: read and byte write. */
+void test_at28c64b_read_and_byte_write(void) {
+    Bench b(at28c64b());
+    b.we_byte(0x1FFF, 0x5A);
+    b.wait_cycle();
+    TEST_ASSERT_EQUAL_HEX8(0x5A, b.read(0x1FFF));
+    ASSERT_CLEAN(b.c);
+}
+
+/* AT28C64B.pdf p.3 4.3: 1 to 64 bytes with the same A6-A12, one cycle. p.4
+ * 4.4: DATA polling. */
+void test_at28c64b_page_write(void) {
+    Bench b(at28c64b());
+    for (uint32_t i = 0; i < 64; i++) {
+        b.byte(0x1FC0 + i, (uint8_t)i);
+    }
+    TEST_ASSERT_EQUAL_HEX8(0x80, b.read(0x1FFF) & 0x80); /* ~3Fh on I/O7 */
+    b.wait_cycle();
+    TEST_ASSERT_EQUAL_HEX8(0x3F, b.read(0x1FFF));
+    TEST_ASSERT_EQUAL_UINT32(1, b.c.write_cycles);
+    ASSERT_CLEAN(b.c);
+}
+
+/* AT28C64B.pdf p.10: the SDP codes at 1555H/0AAAH (A12-A0). The part decodes
+ * only A12-A0, so 5555H/2AAAH are the same addresses. */
+void test_at28c64b_sdp_on_13_address_bits(void) {
+    Bench b(at28c64b());
+    b.c.sdp_enabled = true;
+    b.byte(0x1555, 0xAA);
+    b.byte(0x0AAA, 0x55);
+    b.byte(0x1555, 0x80);
+    b.byte(0x1555, 0xAA);
+    b.byte(0x0AAA, 0x55);
+    b.byte(0x1555, 0x20);
+    b.byte(0x0000, 0x77);
+    b.wait_cycle();
+    TEST_ASSERT_FALSE(b.c.sdp_enabled);
+    TEST_ASSERT_EQUAL_HEX8(0x77, b.c.mem[0x0000]);
+    b.sdp_enable_code();
+    b.wait_cycle();
+    TEST_ASSERT_TRUE(b.c.sdp_enabled);
+    ASSERT_CLEAN(b.c);
+}
+
+/* AT28C64B.pdf p.4 4.7: A9 at 12 V +- 0.5 V, 1FC0H-1FFFH. */
+void test_at28c64b_identification_bytes(void) {
+    Bench b(at28c64b());
+    b.d.a9(12000);
+    b.byte(0x1FC5, 0x99);
+    b.wait_cycle();
+    TEST_ASSERT_EQUAL_HEX8(0x99, b.read(0x1FC5));
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x1FC5]);
+    ASSERT_CLEAN(b.c);
+}
+
+/* AT28C64B.pdf p.5 6 "Chip Erase" and p.9 18: tS = tH = 1 us, tW 10 ms. */
+void test_at28c64b_chip_erase_with_oe_at_vh(void) {
+    Bench b(at28c64b());
+    memset(b.c.mem.data(), 0x00, b.c.mem.size());
+    b.hv_erase(12000, 1, 10000, 1);
+    TEST_ASSERT_EQUAL_UINT32(1, b.c.hv_erases);
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x1234]);
+    ASSERT_CLEAN(b.c);
+}
+
+/* The AT28C64B datasheet gives no software chip erase: the 6-byte erase code
+ * erases nothing. */
+void test_at28c64b_has_no_software_chip_erase(void) {
+    Bench b(at28c64b());
+    memset(b.c.mem.data(), 0x00, b.c.mem.size());
+    b.erase_code();
+    b.wait_cycle();
+    TEST_ASSERT_EQUAL_UINT32(0, b.c.chip_erases);
+    TEST_ASSERT_EQUAL_HEX8(0x00, b.c.mem[0x0100]);
+}
+
+/* ------------------------------------------------------------ CAT28C64B */
+
+/* CAT28C64B.pdf p.7 Byte Write: WE- or CE-controlled; p.9 DATA polling. */
+void test_cat28c64b_byte_write(void) {
+    Bench b(cat28c64b());
+    b.we_byte(0x0123, 0x01);
+    TEST_ASSERT_EQUAL_HEX8(0x80, b.read(0x0123) & 0x80);
+    b.wait_cycle();
+    TEST_ASSERT_EQUAL_HEX8(0x01, b.read(0x0123));
+    ASSERT_CLEAN(b.c);
+}
+
+/* CAT28C64B.pdf p.8: "The page address where data is to be written,
+ * specified by bits A5 to A12, is latched on the last falling edge of WE."
+ * A0-A4 of each byte select the byte. */
+void test_cat28c64b_page_address_from_the_last_byte(void) {
+    Bench b(cat28c64b());
+    b.byte(0x0001, 0x11);
+    b.byte(0x0042, 0x22);
+    b.wait_cycle();
+    TEST_ASSERT_EQUAL_HEX8(0x11, b.c.mem[0x0041]);
+    TEST_ASSERT_EQUAL_HEX8(0x22, b.c.mem[0x0042]);
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x0001]);
+    TEST_ASSERT_EQUAL_UINT32(1, b.c.write_cycles);
+    ASSERT_CLEAN(b.c);
+}
+
+/* CAT28C64B.pdf p.6 note 3: the t_BLC timer "begins with every LOW to HIGH
+ * transition of WE". A long /WE pulse does not end the load. */
+void test_cat28c64b_t_blc_from_the_rise(void) {
+    Bench b(cat28c64b());
+    b.we_byte(0x0000, 0x01, 90);
+    b.d.wait(60); /* 150 us after the fall, 61 us after the rise */
+    b.we_byte(0x0001, 0x02);
+    b.wait_cycle();
+    TEST_ASSERT_EQUAL_UINT32(1, b.c.write_cycles);
+    TEST_ASSERT_EQUAL_HEX8(0x02, b.c.mem[0x0001]);
+    ASSERT_CLEAN(b.c);
+}
+
+/* CAT28C64B.pdf p.11: "After the sixth byte of this reset sequence has been
+ * issued, standard byte or page writing can commence." */
+void test_cat28c64b_sdp_disable_with_data(void) {
+    Bench b(cat28c64b());
+    b.c.sdp_enabled = true;
+    b.sdp_disable_code();
+    for (uint32_t i = 0; i < 32; i++) {
+        b.byte(0x0100 + i, (uint8_t)i);
+    }
+    b.wait_cycle();
+    TEST_ASSERT_FALSE(b.c.sdp_enabled);
+    TEST_ASSERT_EQUAL_HEX8(0x1F, b.c.mem[0x011F]);
+    ASSERT_CLEAN(b.c);
+}
+
+/* CAT28C64B.pdf p.3: any pin VCC + 2 V max. No identification bytes, no chip
+ * erase. */
+void test_cat28c64b_allows_no_high_voltage(void) {
+    Eeprom28 c(cat28c64b());
+    TEST_ASSERT_EQUAL_HEX8(0, c.high_voltage_pins());
+}
+
+/* --------------------------------------------------------------- X2864A */
+
+/* X2864A.pdf p.7 WRITES: CE- or WE-controlled; DATA polling on I/O7. */
+void test_x2864a_byte_write(void) {
+    Bench b(x2864a());
+    b.we_byte(0x1000, 0x7F);
+    TEST_ASSERT_EQUAL_HEX8(0x80, b.read(0x1000) & 0x80);
+    b.wait_cycle();
+    TEST_ASSERT_EQUAL_HEX8(0x7F, b.read(0x1000));
+    ASSERT_CLEAN(b.c);
+}
+
+/* X2864A.pdf p.6-7: up to 16 bytes with the same A4-A12, each within 3-20 us
+ * of the previous /WE fall, the load within tPLW 150 us. */
+void test_x2864a_page_write(void) {
+    Bench b(x2864a());
+    for (uint32_t i = 0; i < 16; i++) {
+        b.byte(0x0030 + i, (uint8_t)(0xA0 + i));
+        b.d.wait(3); /* /CE falls 5 us apart */
+    }
+    b.wait_cycle();
+    TEST_ASSERT_EQUAL_UINT32(1, b.c.write_cycles);
+    TEST_ASSERT_EQUAL_HEX8(0xAF, b.c.mem[0x003F]);
+    ASSERT_CLEAN(b.c);
+}
+
+/* X2864A.pdf p.7: "Each successive byte write cycle must begin within 20 us of
+ * the falling edge of WE of the preceding cycle." A byte 21 us after the
+ * previous fall (6 us after its rise) comes after the load ended. */
+void test_x2864a_t_blc_from_the_fall(void) {
+    Bench b(x2864a());
+    b.we_byte(0x0000, 0x01, 15);
+    b.d.wait(5); /* 21 us after the fall */
+    b.we_byte(0x0001, 0x02);
+    ASSERT_ONLY_RULE(b.c, "t_wc_write", "X2864A.pdf p.6-7");
+    b.wait_cycle();
+    TEST_ASSERT_EQUAL_HEX8(0x01, b.c.mem[0x0000]);
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x0001]);
+}
+
+/* X2864A.pdf p.7 DATA POLLING: I/O7 only. The part has no toggle bit, so the
+ * model does not toggle I/O6. */
+void test_x2864a_has_no_toggle_bit(void) {
+    Bench b(x2864a());
+    b.byte(0x0000, 0x00);
+    TEST_ASSERT_EQUAL_HEX8(b.read(0x0000), b.read(0x0000));
+    ASSERT_CLEAN(b.c);
+}
+
+/* X2864A.pdf p.7: write protection is noise protection, VCC sense and write
+ * inhibit. The part has no command decoder: AA at 1555H is data. */
+void test_x2864a_has_no_command_decoder(void) {
+    Bench b(x2864a());
+    b.byte(0x1555, 0xAA);
+    b.wait_cycle();
+    TEST_ASSERT_EQUAL_HEX8(0xAA, b.c.mem[0x1555]);
+    ASSERT_CLEAN(b.c);
+}
+
+/* X2864A.pdf p.2: any pin 7 V max. */
+void test_x2864a_allows_no_high_voltage(void) {
+    Eeprom28 c(x2864a());
+    TEST_ASSERT_EQUAL_HEX8(0, c.high_voltage_pins());
+}
+
+/* ------------------------------------------------------- negative tests */
+
+void test_at28c256_write_during_the_write_cycle(void) {
+    Bench b(at28c256());
+    b.byte(0x0000, 0x01);
+    b.d.wait(b.s.t_blc_us + 100);
+    b.byte(0x0001, 0x02);
+    ASSERT_ONLY_RULE(b.c, "t_wc_write", "AT28C256.pdf p.10");
+    b.wait_cycle();
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xFF, b.c.mem[0x0001], "the part does not take it");
+}
+
+/* AT28C_Software_Chip_Erase.pdf p.1 note 2: no byte load until the erase
+ * cycle ends. */
+void test_at28c256_write_during_the_erase_cycle(void) {
+    Bench b(at28c256());
+    b.erase_code();
+    b.d.wait(1000);
+    b.byte(0x0000, 0x01);
+    ASSERT_ONLY_RULE(b.c, "t_wc_write", "AT28C_Software_Chip_Erase.pdf p.1");
+}
+
+void test_x2864a_bytes_closer_than_t_blc_min(void) {
+    Bench b(x2864a());
+    b.byte(0x0000, 0x01);
+    b.byte(0x0001, 0x02); /* /CE falls 2 us apart */
+    ASSERT_ONLY_RULE(b.c, "t_blc_min", "X2864A.pdf p.6");
+}
+
+void test_x2864a_page_load_longer_than_t_plw(void) {
+    Bench b(x2864a());
+    for (uint32_t i = 0; i < 16; i++) {
+        b.byte(i, (uint8_t)i);
+        b.d.wait(10); /* /CE falls 12 us apart: 180 us in all */
+    }
+    ASSERT_ONLY_RULE(b.c, "t_plw", "X2864A.pdf p.6");
+}
+
+void test_at28c256_byte_in_another_page(void) {
+    Bench b(at28c256());
+    b.byte(0x003F, 0x01);
+    b.byte(0x0040, 0x02);
+    ASSERT_ONLY_RULE(b.c, "page_leave", "AT28C256.pdf p.10");
+}
+
+void test_at28c256_identification_address_outside_the_bytes(void) {
+    Bench b(at28c256());
+    b.d.a9(12000);
+    b.read(0x0200);
+    ASSERT_ONLY_RULE(b.c, "id_address", "AT28C256.pdf p.11");
+}
+
+void test_at28c256_identification_with_a9_not_at_vh(void) {
+    Bench b(at28c256());
+    b.d.a9(10000);
+    b.read(0x7FC0);
+    ASSERT_ONLY_RULE(b.c, "vh_level", "AT28C256.pdf p.11");
+}
+
+void test_at28c256_chip_erase_with_oe_not_at_vh(void) {
+    Bench b(at28c256());
+    b.hv_erase(10000, 5, 10000, 5);
+    ASSERT_ONLY_RULE(b.c, "vh_level", "AT28C256.pdf p.15");
+}
+
+void test_at28c256_chip_erase_with_a_short_ts(void) {
+    Bench b(at28c256());
+    b.hv_erase(12000, 4, 10000, 5);
+    ASSERT_ONLY_RULE(b.c, "erase_ts", "AT28C256.pdf p.15");
+}
+
+void test_at28c256_chip_erase_with_a_short_tw(void) {
+    Bench b(at28c256());
+    memset(b.c.mem.data(), 0x00, b.c.mem.size());
+    b.hv_erase(12000, 5, 9999, 5);
+    ASSERT_ONLY_RULE(b.c, "erase_tw", "AT28C256.pdf p.15");
+    TEST_ASSERT_EQUAL_UINT32(0, b.c.hv_erases);
+    TEST_ASSERT_EQUAL_HEX8(0x00, b.c.mem[0x0000]);
+}
+
+void test_at28c256_chip_erase_with_a_short_th(void) {
+    Bench b(at28c256());
+    b.hv_erase(12000, 5, 10000, 4);
+    ASSERT_ONLY_RULE(b.c, "erase_th", "AT28C256.pdf p.15");
+}
+
+/* /OE leaves VH while /WE is still low. */
+void test_at28c256_chip_erase_ended_by_oe(void) {
+    Bench b(at28c256());
+    b.d.ce(true);
+    b.d.oe_hv(12000);
+    b.d.wait(5);
+    b.d.we(true);
+    b.d.wait(10000);
+    b.d.oe_hv(0);
+    b.d.we(false);
+    b.d.ce(false);
+    ASSERT_ONLY_RULE(b.c, "erase_th", "AT28C256.pdf p.15");
+}
+
+void test_at28c256_a9_above_the_absolute_maximum(void) {
+    Bench b(at28c256());
+    b.d.a9(14000);
+    ASSERT_ONLY_RULE(b.c, "hv_abs", "AT28C256.pdf p.7");
+}
+
+void run_eeprom28c_tests(void) {
+    RUN_TEST(test_at28c256_read);
+    RUN_TEST(test_at28c256_byte_write_we_controlled);
+    RUN_TEST(test_at28c256_byte_write_ce_controlled);
+    RUN_TEST(test_at28c256_page_write);
+    RUN_TEST(test_at28c256_write_inhibit_with_oe_low);
+    RUN_TEST(test_at28c256_data_polling);
+    RUN_TEST(test_at28c256_toggle_bit);
+    RUN_TEST(test_at28c256_sdp_enable_with_data);
+    RUN_TEST(test_at28c256_sdp_enable_without_data);
+    RUN_TEST(test_at28c256_protected_write_stores_nothing);
+    RUN_TEST(test_at28c256_protected_write_with_the_prefix);
+    RUN_TEST(test_at28c256_sdp_disable_with_data);
+    RUN_TEST(test_at28c256_sdp_disable_without_data);
+    RUN_TEST(test_at28c256_unfinished_prefix_is_a_write);
+    RUN_TEST(test_at28c256_software_chip_erase);
+    RUN_TEST(test_at28c256_identification_bytes);
+    RUN_TEST(test_at28c256_chip_erase_with_oe_at_vh);
+    RUN_TEST(test_at28c64b_read_and_byte_write);
+    RUN_TEST(test_at28c64b_page_write);
+    RUN_TEST(test_at28c64b_sdp_on_13_address_bits);
+    RUN_TEST(test_at28c64b_identification_bytes);
+    RUN_TEST(test_at28c64b_chip_erase_with_oe_at_vh);
+    RUN_TEST(test_at28c64b_has_no_software_chip_erase);
+    RUN_TEST(test_cat28c64b_byte_write);
+    RUN_TEST(test_cat28c64b_page_address_from_the_last_byte);
+    RUN_TEST(test_cat28c64b_t_blc_from_the_rise);
+    RUN_TEST(test_cat28c64b_sdp_disable_with_data);
+    RUN_TEST(test_cat28c64b_allows_no_high_voltage);
+    RUN_TEST(test_x2864a_byte_write);
+    RUN_TEST(test_x2864a_page_write);
+    RUN_TEST(test_x2864a_t_blc_from_the_fall);
+    RUN_TEST(test_x2864a_has_no_toggle_bit);
+    RUN_TEST(test_x2864a_has_no_command_decoder);
+    RUN_TEST(test_x2864a_allows_no_high_voltage);
+    RUN_TEST(test_at28c256_write_during_the_write_cycle);
+    RUN_TEST(test_at28c256_write_during_the_erase_cycle);
+    RUN_TEST(test_x2864a_bytes_closer_than_t_blc_min);
+    RUN_TEST(test_x2864a_page_load_longer_than_t_plw);
+    RUN_TEST(test_at28c256_byte_in_another_page);
+    RUN_TEST(test_at28c256_identification_address_outside_the_bytes);
+    RUN_TEST(test_at28c256_identification_with_a9_not_at_vh);
+    RUN_TEST(test_at28c256_chip_erase_with_oe_not_at_vh);
+    RUN_TEST(test_at28c256_chip_erase_with_a_short_ts);
+    RUN_TEST(test_at28c256_chip_erase_with_a_short_tw);
+    RUN_TEST(test_at28c256_chip_erase_with_a_short_th);
+    RUN_TEST(test_at28c256_chip_erase_ended_by_oe);
+    RUN_TEST(test_at28c256_a9_above_the_absolute_maximum);
+}

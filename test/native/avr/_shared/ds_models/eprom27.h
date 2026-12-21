@@ -114,14 +114,6 @@ namespace ds {
 
 enum PulseKind { CE_LOW, PGM_LOW, CE_HIGH };
 
-/* A voltage range in mV. max_mv == 0: the part has no such range. */
-struct Band {
-    uint16_t min_mv;
-    uint16_t max_mv;
-    bool has() const { return max_mv != 0; }
-    bool contains(uint16_t mv) const { return max_mv != 0 && mv >= min_mv && mv <= max_mv; }
-};
-
 /* TTL input levels (every datasheet of the family): VIL max 0.8 V, VIH min
  * 2.0 V. */
 static const uint16_t kVilMaxMv = 800;
