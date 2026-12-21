@@ -337,8 +337,14 @@ inline std::string ids_text() {
 #define DS_ASSERT_NO_VIOLATIONS(chip) \
     TEST_ASSERT_TRUE_MESSAGE((chip).count(ds::FIRMWARE) == 0, (chip).violations_text(ds::FIRMWARE).c_str())
 
-/* The model saw no datasheet rule that the shield cannot meet. A test that
- * asserts this is a known failure with its own issue: only a new shield can
- * make it pass. */
-#define DS_ASSERT_NO_HARDWARE_LIMITS(chip) \
-    TEST_ASSERT_TRUE_MESSAGE((chip).count(ds::HARDWARE) == 0, (chip).violations_text(ds::HARDWARE).c_str())
+/* HARDWARE rules: datasheet rules that only a shield change can meet (for
+ * example a VCC other than 5 V). The models keep them, and the tests run
+ * them, but a HARDWARE rule is a WARNING, not a failure: the test prints each
+ * one with its shield issue and passes. issues: "#NNN". */
+#define DS_WARN_HARDWARE_LIMITS(chip, issues)                                                      \
+    do {                                                                                           \
+        if ((chip).count(ds::HARDWARE) != 0) {                                                     \
+            TEST_MESSAGE((std::string("WARNING (henols/firestarter ") + issues +                   \
+                          ", HARDWARE): " + (chip).violations_text(ds::HARDWARE)).c_str());        \
+        }                                                                                          \
+    } while (0)

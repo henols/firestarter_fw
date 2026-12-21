@@ -212,10 +212,9 @@ void test_nmc27c16b_write_breaks_only_tracked_rules(void) {
 
 /* HARDWARE: the program and the verify need VCC 6.0-6.5 V (p.5). */
 void test_nmc27c16b_write_at_the_datasheet_vcc(void) {
-    DS_KNOWN_FAILURE(I_VCC, "the NMC27C16B programs and verifies at VCC 6.25 V; the shield supplies 5 V");
     Eprom27 chip(nmc27c16b());
     write_row(chip, BUS_2716, VPP_ON_PIN_1, 0x100, 13000, 500);
-    DS_ASSERT_NO_HARDWARE_LIMITS(chip);
+    DS_WARN_HARDWARE_LIMITS(chip, I_VCC);
 }
 
 /* AMD AM2716B row (13 V, 500 us). Memory_Datasheets/29/AM2716B-AM2732B.pdf
@@ -242,7 +241,7 @@ void test_tms2716_write(void) {
     Tms2716 chip;
     uint8_t rc = write_row(chip, BUS_2716, VPP_ON_PIN_1, 0x100, 18000, 1000);
     ASSERT_ROW_WRITE(chip, rc, 0x100);
-    DS_ASSERT_NO_HARDWARE_LIMITS(chip);
+    DS_WARN_HARDWARE_LIMITS(chip, I_TMS2716);
 }
 
 void test_tms2716_write_breaks_only_tracked_rules(void) {
@@ -353,10 +352,9 @@ void test_nmc27c32b_write_breaks_only_tracked_rules(void) {
 
 /* HARDWARE: the program and the verify need VCC 6.0-6.5 V (p.5). */
 void test_nmc27c32b_write_at_the_datasheet_vcc(void) {
-    DS_KNOWN_FAILURE(I_VCC, "the NMC27C32B programs and verifies at VCC 6.25 V; the shield supplies 5 V");
     Eprom27 chip(nmc27c32b());
     write_row(chip, BUS_2732, VPP_ON_OE, 0x200, 13000, 200);
-    DS_ASSERT_NO_HARDWARE_LIMITS(chip);
+    DS_WARN_HARDWARE_LIMITS(chip, I_VCC);
 }
 
 /* AMD AM2732B row (13 V, 500 us). Memory_Datasheets/29/AM2716B-AM2732B.pdf

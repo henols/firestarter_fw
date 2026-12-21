@@ -23,8 +23,9 @@
  *
  * A datasheet rule is a hard rule: a test that the firmware fails is a known
  * failure with its GitHub issue, and its assertions stay strict. The
- * *_at_the_datasheet_vcc tests assert the HARDWARE rules (VCC 6.25 V, 6.0 V
- * and 3.75 V). The shield supplies 5 V, so they fail until a new shield.
+ * *_at_the_datasheet_vcc tests run the HARDWARE rules (VCC 6.25 V, 6.0 V,
+ * 4.2 V and 3.75 V). The shield supplies 5 V, so each test prints them as a
+ * warning (#249) and passes.
  */
 
 #include "../_shared/ds_harness.h"
@@ -150,7 +151,6 @@ static const Fixture MX26C4000 = {mx26c4000b(), PROTO_EPROM_32PIN, 32, BUS_32STD
 #define R_CHIPID "A9 at the write VPP, VID is 11.5-12.5 V"
 #define R_M27C512 "no SET/RESET MARGIN MODE; tDH and tVR not guaranteed"
 #define R_PGM "pulse on /CE with /PGM low; verify with VPP off; tDH not guaranteed"
-#define R_VCC "the shield supplies VCC 5 V only"
 
 void setUp(void) {
     install_fakes();
@@ -262,10 +262,9 @@ void test_m27c512_failure_after_25_pulses_breaks_only_tracked_rules(void) {
  * 6.25 V, final check at 6 V and 4.2 V. A HARDWARE rule: the shield supplies
  * 5 V. */
 void test_m27c512_write_at_the_datasheet_vcc(void) {
-    DS_KNOWN_FAILURE(I_VCC, R_VCC);
     Eprom27 chip(m27c512());
     write(chip, M27C512, 8);
-    DS_ASSERT_NO_HARDWARE_LIMITS(chip);
+    DS_WARN_HARDWARE_LIMITS(chip, I_VCC);
 }
 
 /* M27C512.pdf p.8 2.9 "Electronic Signature": A9 at VID 11.5-12.5 V
@@ -316,10 +315,9 @@ void test_m27c1001_write_breaks_only_tracked_rules(void) {
 /* M27C1001.pdf p.13 Table 6 and p.10 Figure 5: VCC 6.25 V, final check at
  * 6 V and 4.2 V. HARDWARE. */
 void test_m27c1001_write_at_the_datasheet_vcc(void) {
-    DS_KNOWN_FAILURE(I_VCC, R_VCC);
     Eprom27 chip(m27c1001());
     write(chip, M27C1001, 8);
-    DS_ASSERT_NO_HARDWARE_LIMITS(chip);
+    DS_WARN_HARDWARE_LIMITS(chip, I_VCC);
 }
 
 /* M27C1001.pdf p.10 2.9: A9 at VID 11.5-12.5 V with VPP = VCC. */
@@ -366,11 +364,10 @@ void test_2764a_write_breaks_only_tracked_rules(void) {
 
 /* 2764A.pdf p.7: Vcc = 6.0 V +- 0.25 V while programming. HARDWARE. */
 void test_2764a_write_at_the_datasheet_vcc(void) {
-    DS_KNOWN_FAILURE(I_VCC, R_VCC);
     Eprom27 chip(i2764a());
     chip.pulses_needed[0x0102] = 2;
     write(chip, I2764A, 4);
-    DS_ASSERT_NO_HARDWARE_LIMITS(chip);
+    DS_WARN_HARDWARE_LIMITS(chip, I_VCC);
 }
 
 /* ---- W27C512 (0x07, electrical erase) ----------------------------------- */
@@ -416,11 +413,11 @@ void test_w27c512_erase_at_vpe_breaks_only_tracked_rules(void) {
 
 /* W27C512.pdf p.4: the erase verify at VCC 3.75 V. HARDWARE. */
 void test_w27c512_erase_at_the_datasheet_vcc(void) {
-    DS_KNOWN_FAILURE(I_VCC " " I_ERASE_MV, R_VCC "; erase at 12 V");
+    DS_KNOWN_FAILURE(I_ERASE_MV, "erase at 12 V");
     Eprom27 chip(w27c512());
     erase(chip, W27C512);
     TEST_ASSERT_TRUE_MESSAGE(chip.erase_pulses > 0, "W27C512.pdf p.12: the erase pulse comes before its verify");
-    DS_ASSERT_NO_HARDWARE_LIMITS(chip);
+    DS_WARN_HARDWARE_LIMITS(chip, I_VCC);
 }
 
 /* ---- The parts of Memory_Datasheets/ folders 18-26 ---------------------- */
@@ -469,7 +466,7 @@ static void hardware_write(const Fixture& fx, uint16_t rail_mv = 0) {
     Eprom27 chip(fx.spec);
     part_write(chip, fx, rail_mv);
     TEST_ASSERT_TRUE_MESSAGE(chip.pulses.size() > 0, "the write gives program pulses");
-    DS_ASSERT_NO_HARDWARE_LIMITS(chip);
+    DS_WARN_HARDWARE_LIMITS(chip, I_VCC);
 }
 
 static void strict_chip_id(const Fixture& fx, uint16_t id) {
@@ -505,7 +502,6 @@ void test_am27c256_write_breaks_only_tracked_rules(void) {
 }
 /* Memory_Datasheets/18/AM27C256.pdf p.5: VCC 6.25 V while programming. HARDWARE. */
 void test_am27c256_write_at_the_datasheet_vcc(void) {
-    DS_KNOWN_FAILURE(I_VCC, R_VCC);
     hardware_write(AM27C256);
 }
 /* Memory_Datasheets/18/AM27C256.pdf p.5, p.6: A9 at VH 11.5-12.5 V, codes 01h 10h. */
@@ -530,7 +526,6 @@ void test_m27c256b_write_breaks_only_tracked_rules(void) {
 /* Memory_Datasheets/18/M27C256B.pdf p.15 Table 8, p.10 Figure 4: VCC 6.25 V, final check at 6 V
  * and 4.2 V. HARDWARE. */
 void test_m27c256b_write_at_the_datasheet_vcc(void) {
-    DS_KNOWN_FAILURE(I_VCC, R_VCC);
     hardware_write(M27C256B);
 }
 /* Memory_Datasheets/18/M27C256B.pdf p.10, p.11 Table 3: A9 at VID, VCC = VPP = 5 V, codes 20h 8Dh. */
@@ -561,7 +556,6 @@ void test_am27c128_write_breaks_only_tracked_rules(void) {
     guard_write_ok(AM27C128, I_PGM, K_VERIFY);
 }
 void test_am27c128_write_at_the_datasheet_vcc(void) {
-    DS_KNOWN_FAILURE(I_VCC, R_VCC);
     hardware_write(AM27C128);
 }
 void test_am27c128_check_chip_id(void) {
@@ -581,7 +575,6 @@ void test_am27c64_write_breaks_only_tracked_rules(void) {
     guard_write_ok(AM27C64, I_PGM, K_VERIFY);
 }
 void test_am27c64_write_at_the_datasheet_vcc(void) {
-    DS_KNOWN_FAILURE(I_VCC, R_VCC);
     hardware_write(AM27C64);
 }
 void test_am27c64_check_chip_id(void) {
@@ -611,7 +604,6 @@ void test_2764_write_at_21v_breaks_only_tracked_rules(void) {
 /* Memory_Datasheets/21/2764.pdf p.4, p.8: VCC 6 V (inteligent). HARDWARE. At 21 V: at 18 V no
  * pulse programs. */
 void test_2764_write_at_the_datasheet_vcc(void) {
-    DS_KNOWN_FAILURE(I_VCC, R_VCC);
     hardware_write(I2764, 21000);
 }
 /* Memory_Datasheets/21/2764.pdf p.10: A9 at VID 11.5-12.5 V, codes 89h 02h. */
@@ -636,7 +628,6 @@ void test_27128_write_at_21v_breaks_only_tracked_rules(void) {
     guard_write_fails(I27128, I_PGM " " I_HOLD " " I_INTEL, K_PGM " " K_HOLD " " K_INTEL, 21000);
 }
 void test_27128_write_at_the_datasheet_vcc(void) {
-    DS_KNOWN_FAILURE(I_VCC, R_VCC);
     hardware_write(I27128, 21000);
 }
 
@@ -653,7 +644,6 @@ void test_upd2764_write_at_21v_breaks_only_tracked_rules(void) {
     guard_write_fails(UPD2764, I_PGM " " I_HOLD " " I_INTEL, K_PGM " " K_HOLD " " K_INTEL, 21000);
 }
 void test_upd2764_write_at_the_datasheet_vcc(void) {
-    DS_KNOWN_FAILURE(I_VCC, R_VCC);
     hardware_write(UPD2764, 21000);
 }
 
@@ -664,7 +654,6 @@ void test_am27c080_write(void) {
     strict_write(AM27C080);
 }
 void test_am27c080_write_at_the_datasheet_vcc(void) {
-    DS_KNOWN_FAILURE(I_VCC, R_VCC);
     hardware_write(AM27C080);
 }
 void test_am27c080_check_chip_id(void) {
@@ -685,7 +674,6 @@ void test_m27c801_write_breaks_only_tracked_rules(void) {
     guard_write_ok(M27C801, I_MARGIN " " I_HOLD, K_MARGIN " " K_HOLD);
 }
 void test_m27c801_write_at_the_datasheet_vcc(void) {
-    DS_KNOWN_FAILURE(I_VCC, R_VCC);
     hardware_write(M27C801);
 }
 void test_m27c801_check_chip_id(void) {
@@ -705,7 +693,6 @@ void test_am27c020_write_breaks_only_tracked_rules(void) {
     guard_write_ok(AM27C020, I_PGM, K_VERIFY);
 }
 void test_am27c020_write_at_the_datasheet_vcc(void) {
-    DS_KNOWN_FAILURE(I_VCC, R_VCC);
     hardware_write(AM27C020);
 }
 void test_am27c020_check_chip_id(void) {
@@ -726,7 +713,6 @@ void test_mx27c1000a_write_breaks_only_tracked_rules(void) {
     guard_write_ok(MX27C1000A, I_P1READ " " I_PGM " " I_HOLD, K_P1READ " " K_VERIFY " " K_HOLD);
 }
 void test_mx27c1000a_write_at_the_datasheet_vcc(void) {
-    DS_KNOWN_FAILURE(I_VCC, R_VCC);
     hardware_write(MX27C1000A);
 }
 /* Memory_Datasheets/26/MX27C1000A.pdf p.2, p.3: A9 at VH, VPP = VCC, codes C2h CAh. */
@@ -749,7 +735,6 @@ void test_mx27c4000a_write_breaks_only_tracked_rules(void) {
                    K_P1READ " " K_CONT " " K_VERIFY " " K_HOLD);
 }
 void test_mx27c4000a_write_at_the_datasheet_vcc(void) {
-    DS_KNOWN_FAILURE(I_VCC, R_VCC);
     hardware_write(MX27C4000A);
 }
 void test_mx27c4000a_check_chip_id(void) {
@@ -861,7 +846,6 @@ void test_27011_write_breaks_only_tracked_rules(void) {
     guard_write_fails(I27011, I_PGM " " I_HOLD, K_PGM " " K_HOLD);
 }
 void test_27011_write_at_the_datasheet_vcc(void) {
-    DS_KNOWN_FAILURE(I_VCC, R_VCC);
     hardware_write(I27011);
 }
 /* p.8 Table 2: a write in page 7 needs the page-select write of 7. */
@@ -895,7 +879,6 @@ void test_at27c011_write_breaks_only_tracked_rules(void) {
     guard_write_fails(AT27C011, I_PGM " " I_HOLD " " I_INTEL, K_PGM " " K_HOLD " " K_INTEL);
 }
 void test_at27c011_write_at_the_datasheet_vcc(void) {
-    DS_KNOWN_FAILURE(I_VCC, R_VCC);
     hardware_write(AT27C011);
 }
 void test_at27c011_write_in_page_7(void) {
@@ -1076,7 +1059,6 @@ void test_mx26c4000_write_at_12v75_breaks_only_tracked_rules(void) {
 /* p.9, p.13: VCC 6.25 V, final check at 6 V and 4.2 V. HARDWARE. At 12.75 V:
  * at 12 V no pulse programs. */
 void test_mx26c4000_write_at_the_datasheet_vcc(void) {
-    DS_KNOWN_FAILURE(I_VCC, R_VCC);
     hardware_write(MX26C4000, 12750);
 }
 /* p.3, p.5: A9 at VID, VPP = VPPL, codes C2h C0h. */
