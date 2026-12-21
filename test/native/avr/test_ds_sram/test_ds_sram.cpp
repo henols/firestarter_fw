@@ -14,6 +14,9 @@
  * (CMD_RAM_TEST) against a good part and two faulty ones.
  */
 
+#include <deque>
+#include <string>
+
 #include "../_shared/ds_harness.h"
 #include "../_shared/ds_models/sram_parts.h"
 
@@ -145,6 +148,242 @@ void test_fm16w08_write_then_read(void) {
     DS_ASSERT_NO_VIOLATIONS(chip);
 }
 
+
+/* ------------------------------------------------------------------------
+ * THE PARTS OF Memory_Datasheets FOLDERS 01-03 AND 38-40.
+ *
+ * Each part with a database row gets two operations on the bus that the host
+ * sends for its row:
+ *   write_read  CMD_WRITE of the row size from 0, then CMD_READ: every byte
+ *               reads back, and the model records no firmware violation.
+ *   ram_test    CMD_RAM_TEST (March C-) on a good part: it passes, and the
+ *               model records no firmware violation.
+ * The database rows (chip_database.json): DIP24_6116, DIP28_6264,
+ * DIP28_28C256 and DIP32_SST39SF040, the size and the protocol of each row.
+ * A failing operation is an entry in kSramKnown with its issues and rule
+ * keys: native skips it and runs its guard (..._breaks_only_tracked_rules).
+ * ------------------------------------------------------------------------ */
+
+/* DIP24_6116: A0-A10 on bus lines 0-10, /WE (pin 21) on line 11. pinouts.json
+ * has no static-high pin: socket pin 28 (VCC of a 24-pin part) comes from JP1
+ * at 5 V. Line 9 is pin 22 (A9; FM1208 D/NV). */
+static const bus_config_t BUS_6116 = pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10}, 11);
+/* DIP28_28C256: A0-A14 on bus lines 0-13 and 15 (pin 1), /WE (pin 27) on
+ * line 14. */
+static const bus_config_t BUS_28C256 = pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15}, 14);
+/* DIP32_SST39SF040 cut to the address width of the row: A0-A16 on bus lines
+ * 0-16, A17 (pin 30) on line 20, A18 (pin 1) on line 21, /WE (pin 31) on
+ * line 22. No static-high pin. */
+static const bus_config_t BUS_32_128K = pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}, 22);
+static const bus_config_t BUS_32_256K = pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20}, 22);
+static const bus_config_t BUS_32_512K =
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21}, 22);
+
+enum SramOp { OP_WRITE_READ, OP_RAM_TEST, OP_COUNT };
+static const char* const kSramOpName[OP_COUNT] = {"write_read", "ram_test"};
+
+/* The bus lines of the part's special pins on its row's pin map. */
+struct SramLines {
+    int cs2;  /* CS2 or E2 */
+    int dnv;  /* FM1208 D/NV */
+    int irq;  /* M48T59 /IRQ/FT */
+    int rst;  /* M48T59 /RST */
+    int intr; /* M48T08 /INT */
+};
+static const SramLines NO_LINES = {-1, -1, -1, -1, -1};
+
+struct SramFwPart {
+    const char* name;
+    const SramSpec& (*spec)();
+    const bus_config_t* bus;
+    uint8_t pins;
+    uint32_t size;      /* the row size */
+    uint8_t proto_rw;   /* the protocol of the (RW) row */
+    uint8_t proto_test; /* the protocol of the (TEST) row, or the same row */
+    SramLines lines;
+};
+
+static const SramFwPart kSramParts[] = {
+    /* DIP24_6116 */
+    {"hm6116", hm6116, &BUS_6116, 24, 0x800, PROTO_SRAM_24PIN, PROTO_SRAM_24PIN, NO_LINES},
+    {"ds1220ab", ds1220ab, &BUS_6116, 24, 0x800, PROTO_SRAM_28PIN, PROTO_SRAM_24PIN, NO_LINES},
+    {"ds1220y", ds1220y, &BUS_6116, 24, 0x800, PROTO_SRAM_28PIN, PROTO_SRAM_24PIN, NO_LINES},
+    {"fm1208", fm1208, &BUS_6116, 24, 0x800, PROTO_SRAM_28PIN, PROTO_SRAM_28PIN, {-1, 9, -1, -1, -1}},
+    {"m48t02", m48t02, &BUS_6116, 24, 0x800, PROTO_SRAM_28PIN, PROTO_SRAM_28PIN, NO_LINES},
+    {"m48t12", m48t12, &BUS_6116, 24, 0x800, PROTO_SRAM_28PIN, PROTO_SRAM_28PIN, NO_LINES},
+    /* DIP28_6264 (pin 26 on line 13, held high; pin 1 on line 15) */
+    {"ds1225ab", ds1225ab, &BUS_6264, 28, 0x2000, PROTO_SRAM_28PIN, PROTO_SRAM_28PIN, NO_LINES},
+    {"ds1225y", ds1225y, &BUS_6264, 28, 0x2000, PROTO_SRAM_28PIN, PROTO_SRAM_28PIN, NO_LINES},
+    {"fm1608", fm1608, &BUS_6264, 28, 0x2000, PROTO_SRAM_28PIN, PROTO_SRAM_28PIN, NO_LINES},
+    {"m48t08", m48t08, &BUS_6264, 28, 0x2000, PROTO_SRAM_28PIN, PROTO_SRAM_28PIN, {13, -1, -1, -1, 15}},
+    {"m48t18", m48t18, &BUS_6264, 28, 0x2000, PROTO_SRAM_28PIN, PROTO_SRAM_28PIN, {13, -1, -1, -1, 15}},
+    {"m48t59", m48t59, &BUS_6264, 28, 0x2000, PROTO_SRAM_28PIN, PROTO_SRAM_28PIN, {-1, -1, 13, 15, -1}},
+    {"m48t59y", m48t59y, &BUS_6264, 28, 0x2000, PROTO_SRAM_28PIN, PROTO_SRAM_28PIN, {-1, -1, 13, 15, -1}},
+    {"bq4010y", bq4010y, &BUS_6264, 28, 0x2000, PROTO_SRAM_28PIN, PROTO_SRAM_28PIN, NO_LINES},
+    /* DIP28_28C256 */
+    {"hm62256b", hm62256b, &BUS_28C256, 28, 0x8000, PROTO_SRAM_28PIN, PROTO_SRAM_28PIN, NO_LINES},
+    {"ds1230ab", ds1230ab, &BUS_28C256, 28, 0x8000, PROTO_SRAM_28PIN, PROTO_SRAM_28PIN, NO_LINES},
+    {"ds1230y", ds1230y, &BUS_28C256, 28, 0x8000, PROTO_SRAM_28PIN, PROTO_SRAM_28PIN, NO_LINES},
+    {"fm1808", fm1808, &BUS_28C256, 28, 0x8000, PROTO_SRAM_28PIN, PROTO_SRAM_28PIN, NO_LINES},
+    {"bq4011y", bq4011y, &BUS_28C256, 28, 0x8000, PROTO_SRAM_28PIN, PROTO_SRAM_28PIN, NO_LINES},
+    /* DIP32_SST39SF040 (pin 30 on line 20, pin 1 on line 21) */
+    {"hm628128d", hm628128d, &BUS_32_128K, 32, 0x20000, PROTO_SRAM_32PIN_NVRAM, PROTO_SRAM_32PIN_NVRAM,
+     {20, -1, -1, -1, -1}},
+    {"ds1245ab", ds1245ab, &BUS_32_128K, 32, 0x20000, PROTO_SRAM_32PIN, PROTO_SRAM_32PIN_NVRAM, NO_LINES},
+    {"ds1245y", ds1245y, &BUS_32_128K, 32, 0x20000, PROTO_SRAM_32PIN, PROTO_SRAM_32PIN_NVRAM, NO_LINES},
+    {"m48t128y", m48t128y, &BUS_32_128K, 32, 0x20000, PROTO_SRAM_32PIN, PROTO_SRAM_32PIN, NO_LINES},
+    {"bq4013y", bq4013y, &BUS_32_128K, 32, 0x20000, PROTO_SRAM_32PIN, PROTO_SRAM_32PIN_NVRAM, NO_LINES},
+    {"bq4014y", bq4014y, &BUS_32_256K, 32, 0x40000, PROTO_SRAM_32PIN, PROTO_SRAM_32PIN_NVRAM, NO_LINES},
+    {"m48t512y", m48t512y, &BUS_32_512K, 32, 0x80000, PROTO_SRAM_32PIN, PROTO_SRAM_32PIN, NO_LINES},
+};
+
+struct SramKnown {
+    const char* name;
+    SramOp op;
+    const char* issues;
+    const char* keys; /* the rule keys the issues track ("": the defect is not a rule of the model) */
+    const char* reason;
+};
+
+/* The issues of the known failures (henols/firestarter). */
+#define I_CLOCK "#285"
+#define I_IRQ "#286"
+#define I_CS2 "#287"
+#define I_FM1208 "#288"
+
+static const SramKnown kSramKnown[] = {
+    {"m48t02", OP_WRITE_READ, I_CLOCK, "clock_reserved_bit", "the row size includes the TIMEKEEPER registers; the pattern sets bits that must be 0"},
+    {"m48t02", OP_RAM_TEST, I_CLOCK, "clock_reserved_bit", "the row size includes the TIMEKEEPER registers; the pattern sets bits that must be 0"},
+    {"m48t12", OP_WRITE_READ, I_CLOCK, "clock_reserved_bit", "the row size includes the TIMEKEEPER registers; the pattern sets bits that must be 0"},
+    {"m48t12", OP_RAM_TEST, I_CLOCK, "clock_reserved_bit", "the row size includes the TIMEKEEPER registers; the pattern sets bits that must be 0"},
+    {"m48t08", OP_WRITE_READ, I_CLOCK, "clock_reserved_bit", "the row size includes the TIMEKEEPER registers; the pattern sets bits that must be 0"},
+    {"m48t08", OP_RAM_TEST, I_CLOCK, "clock_reserved_bit", "the row size includes the TIMEKEEPER registers; the pattern sets bits that must be 0"},
+    {"m48t18", OP_WRITE_READ, I_CLOCK, "clock_reserved_bit", "the row size includes the TIMEKEEPER registers; the pattern sets bits that must be 0"},
+    {"m48t18", OP_RAM_TEST, I_CLOCK, "clock_reserved_bit", "the row size includes the TIMEKEEPER registers; the pattern sets bits that must be 0"},
+    {"m48t128y", OP_WRITE_READ, I_CLOCK, "clock_reserved_bit", "the row size includes the TIMEKEEPER registers; the pattern sets bits that must be 0"},
+    {"m48t128y", OP_RAM_TEST, I_CLOCK, "clock_reserved_bit", "the row size includes the TIMEKEEPER registers; the pattern sets bits that must be 0"},
+    {"m48t512y", OP_WRITE_READ, I_CLOCK, "clock_reserved_bit", "the row size includes the TIMEKEEPER registers; the pattern sets bits that must be 0"},
+    {"m48t512y", OP_RAM_TEST, I_CLOCK, "clock_reserved_bit", "the row size includes the TIMEKEEPER registers; the pattern sets bits that must be 0"},
+    {"m48t59", OP_WRITE_READ, I_CLOCK " " I_IRQ, "clock_reserved_bit open_drain_driven",
+     "the row size includes the TIMEKEEPER registers; pin 26 (/IRQ/FT, open drain) is held high"},
+    {"m48t59", OP_RAM_TEST, I_CLOCK " " I_IRQ, "clock_reserved_bit open_drain_driven",
+     "the row size includes the TIMEKEEPER registers; pin 26 (/IRQ/FT, open drain) is held high"},
+    {"m48t59y", OP_WRITE_READ, I_CLOCK " " I_IRQ, "clock_reserved_bit open_drain_driven",
+     "the row size includes the TIMEKEEPER registers; pin 26 (/IRQ/FT, open drain) is held high"},
+    {"m48t59y", OP_RAM_TEST, I_CLOCK " " I_IRQ, "clock_reserved_bit open_drain_driven",
+     "the row size includes the TIMEKEEPER registers; pin 26 (/IRQ/FT, open drain) is held high"},
+    {"hm628128d", OP_WRITE_READ, I_CS2, "", "CS2 (pin 30) stays low: the part is never selected"},
+    {"fm1208", OP_WRITE_READ, I_FM1208, "dynamic_refresh", "the row is 2048 bytes; the part is 512 x 8 and A9 drives D/NV"},
+    {"hm628128d", OP_RAM_TEST, I_CS2, "", "CS2 (pin 30) stays low: the part is never selected"},
+    {"fm1208", OP_RAM_TEST, I_FM1208, "dynamic_refresh", "the row is 2048 bytes; the part is 512 x 8 and A9 drives D/NV"},
+};
+
+static const SramFwPart* g_part = nullptr;
+static SramOp g_op = OP_WRITE_READ;
+static const SramKnown* g_known = nullptr;
+static SramSpec g_spec;
+
+static const SramKnown* known_failure(const char* name, SramOp op) {
+    for (const SramKnown& k : kSramKnown) {
+        if (k.name && strcmp(k.name, name) == 0 && k.op == op) {
+            return &k;
+        }
+    }
+    return nullptr;
+}
+
+/* The part's spec with the bus lines of its special pins. */
+static const SramSpec& spec_for(const SramFwPart& p) {
+    g_spec = p.spec();
+    g_spec.cs2_line = p.lines.cs2;
+    g_spec.dnv_line = p.lines.dnv;
+    g_spec.irq_line = p.lines.irq;
+    g_spec.rst_line = p.lines.rst;
+    g_spec.int_line = p.lines.intr;
+    return g_spec;
+}
+
+struct SramRun {
+    uint8_t rc;
+    std::vector<uint8_t> data; /* write_read: the bytes of the CMD_READ */
+};
+
+static SramRun run_op(Sram& chip, const SramFwPart& p, SramOp op) {
+    SramRun r{};
+    attach(&chip, *p.bus, NO_VPP);
+    if (op == OP_WRITE_READ) {
+        firestarter_handle_t w = make_handle(p.proto_rw, CMD_WRITE, p.pins, p.size, *p.bus, DB_FLAGS_NONE);
+        r.rc = write_pattern(&w, 0, p.size);
+        if (r.rc == RESPONSE_CODE_ERROR) {
+            return r;
+        }
+        captured_frames.clear();
+        firestarter_handle_t rd = make_handle(p.proto_rw, CMD_READ, p.pins, p.size, *p.bus, DB_FLAGS_NONE);
+        r.rc = run(&rd, 0, nullptr, 0);
+        r.data = read_back();
+    } else {
+        firestarter_handle_t h = make_handle(p.proto_test, CMD_RAM_TEST, p.pins, p.size, *p.bus, DB_FLAGS_NONE);
+        r.rc = run_until_done(&h);
+    }
+    return r;
+}
+
+/* The datasheet result: no error, no firmware violation, and the data. */
+static void assert_datasheet_result(const Sram& chip, const SramFwPart& p, SramOp op, const SramRun& r) {
+    DS_ASSERT_OK(r.rc);
+    DS_ASSERT_NO_VIOLATIONS(chip);
+    if (op == OP_WRITE_READ) {
+        TEST_ASSERT_EQUAL_UINT32_MESSAGE(p.size, (uint32_t)r.data.size(), ids_text().c_str());
+        for (uint32_t i = 0; i < p.size; i++) {
+            if (r.data[i] != pattern(i)) {
+                static char msg[160];
+                snprintf(msg, sizeof(msg), "%s: byte 0x%05X reads 0x%02X, written 0x%02X [%s]", p.name, (unsigned)i,
+                         r.data[i], pattern(i), p.spec().cite_write);
+                TEST_FAIL_MESSAGE(msg);
+            }
+        }
+    } else {
+        TEST_ASSERT_FALSE_MESSAGE(sent(MSG_ERR_RAM_TEST), ids_text().c_str());
+    }
+}
+
+static void test_part_op(void) {
+    if (g_known && !(DS_KNOWN_FAILURES)) {
+        static char msg[320];
+        snprintf(msg, sizeof(msg), "known datasheet divergence (henols/firestarter %s): %s (run pio test -e native_ds_strict)",
+                 g_known->issues, g_known->reason);
+        TEST_IGNORE_MESSAGE(msg);
+    }
+    Sram chip(spec_for(*g_part));
+    const SramRun r = run_op(chip, *g_part, g_op);
+    assert_datasheet_result(chip, *g_part, g_op, r);
+}
+
+/* The guard of a known failure: every firmware violation is one that the
+ * issues track. */
+static void test_part_op_guard(void) {
+    Sram chip(spec_for(*g_part));
+    run_op(chip, *g_part, g_op);
+    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, g_known->issues, g_known->keys);
+}
+
+static void run_part_tests(void) {
+    static std::deque<std::string> names; /* Unity keeps the name pointers: a deque does not move them */
+    for (const SramFwPart& p : kSramParts) {
+        for (int op = 0; op < OP_COUNT; op++) {
+            g_part = &p;
+            g_op = (SramOp)op;
+            g_known = known_failure(p.name, g_op);
+            names.push_back(std::string("test_") + p.name + "_" + kSramOpName[op]);
+            UnityDefaultTestRun(test_part_op, names.back().c_str(), __LINE__);
+            if (g_known) {
+                names.push_back(std::string("test_") + p.name + "_" + kSramOpName[op] + "_breaks_only_tracked_rules");
+                UnityDefaultTestRun(test_part_op_guard, names.back().c_str(), __LINE__);
+            }
+        }
+    }
+}
+
 int main(int argc, char** argv) {
     (void)argc;
     (void)argv;
@@ -154,5 +393,6 @@ int main(int argc, char** argv) {
     RUN_TEST(test_hm6264a_ram_test_finds_a_stuck_bit);
     RUN_TEST(test_hm6264a_ram_test_finds_an_open_address_line);
     RUN_TEST(test_fm16w08_write_then_read);
+    run_part_tests();
     return UNITY_END();
 }

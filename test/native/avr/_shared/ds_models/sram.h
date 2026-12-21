@@ -4,7 +4,8 @@
  *
  * Permission is hereby granted under MIT license.
  *
- * A static RAM or parallel F-RAM (protocols 0x0E, 0x27, 0x28, 0x29), from:
+ * A static RAM, a battery-backed NV SRAM, a TIMEKEEPER SRAM or a parallel
+ * F-RAM (protocols 0x0E, 0x27, 0x28, 0x29), from:
  *
  *   HM6264A.pdf  Hitachi HM6264A
  *     p. 2  pins: CS2 is pin 26 (active high)
@@ -28,11 +29,60 @@
  *     p. 7  absolute maximum: input voltage 7.0 V
  *     p. 13 Functional Truth Table, note 10: OE controls only the outputs
  *
- * The write and read pulse times are in nanoseconds. The virtual clock does
- * not measure code time, so they are not checked.
+ * The parts of Memory_Datasheets folders 01-03 and 38-40 (the pages are in
+ * the specs and the feature matrix of sram_parts.h) add these functions:
  *
- * Faults: a stuck bit (a bit of one byte that always reads 0 or 1), and an
- * address line that is open, so two addresses select one cell.
+ *   VCC        the operating range of each part. An access with VCC outside
+ *              it breaks "vcc_range"; VCC above the absolute maximum breaks
+ *              "vcc_abs". Both are HARDWARE: the shield supplies 5 V.
+ *   Retention  a volatile SRAM keeps its data down to VDR. Below VDR the
+ *              data is not defined: the model inverts every bit, so that a
+ *              test sees the loss.
+ *   Power fail an NV SRAM (DS12xx, BQ401x, M48T) is write-protected and
+ *              deselected when VCC is below VPFD (VTP): "all outputs become
+ *              high impedance, and all inputs are treated as don't care".
+ *              The model protects below VPFD max (each datasheet: VPFD max
+ *              is the VCC minimum, so the part can protect itself there),
+ *              after the delay wpt_us (BQ401x tWPT max, M48T08 tPFX max).
+ *              After VCC is back above VPFD max, the part stays deselected
+ *              for trec_us (tREC, tCER). The battery keeps the data.
+ *   Clock      the M48T TIMEKEEPER registers at the top of the address
+ *              space: 8 bytes (control, seconds .. year), 16 on the M48T59
+ *              (plus flags, alarm, interrupts, watchdog). The registers are
+ *              memory cells; while the oscillator runs (ST = 0) and W and R
+ *              are 0, the part copies the counters into them once per
+ *              second. W = 1 halts the copy; W back to 0 loads the counters
+ *              from the registers. R = 1 halts the copy. FT = 1 makes DQ0 of
+ *              the seconds register toggle at 512 Hz (or the IRQ/FT pin of
+ *              the M48T59). A write of 1 to a bit that the register map
+ *              marks "0 = Must be set to '0'" breaks "clock_reserved_bit".
+ *   M48T59     the watchdog (a write of a nonzero value arms it), the alarm
+ *              (with the repeat modes), the flags (a read clears AF and the
+ *              IRQ/FT output) and the open-drain /IRQ/FT and /RST pins.
+ *   Open drain an output of the part (M48T59 /IRQ/FT and /RST, M48T08 /INT)
+ *              that pulls low while the shield drives its bus line high
+ *              breaks "open_drain_driven": the pin needs a pull-up resistor.
+ *   M48T02 BOK a low battery at power-up blocks the first write.
+ *   F-RAM      /CE low longer than tCA max breaks "ce_low_max". FM1608 and
+ *              FM1808: VDD below 4.0 V must go to 0 V for 1 us before it
+ *              comes back ("power_cycle").
+ *   FM1208     D/NV (pin 22), latched at the fall of /CE, selects the
+ *              nonvolatile (low) or the dynamic (high) store of a row. The
+ *              first access to a row in the other mode converts the row.
+ *              A row in the dynamic store must be accessed every 1 ms
+ *              ("dynamic_refresh"); else its data is lost. A write with /OE
+ *              low is "Not Allowed" ("oe_low_in_write"). No operation below
+ *              2.5 V. At power down, the dynamic data that was not
+ *              converted is lost.
+ *
+ * The write and read pulse times are in nanoseconds. The virtual clock does
+ * not measure code time, so they are not checked. The virtual clock is
+ * always earlier than the AVR clock, so "ce_low_max" fires only when the
+ * real /CE low time is longer too.
+ *
+ * Faults: a stuck bit (a bit of one byte that always reads 0 or 1), an
+ * address line that is open, so two addresses select one cell, and a low
+ * TIMEKEEPER battery (battery_low).
  *
  * The feature matrix is in sram_parts.h.
  */
@@ -45,6 +95,16 @@
 
 namespace ds {
 
+/* The TIMEKEEPER registers of an M48T part. */
+struct ClockSpec {
+    uint8_t regs;          /* 0: no clock; 8: the time registers; 16: M48T59 */
+    uint8_t reserved[8];   /* "0 = Must be set to '0'", control .. year */
+    enum Ft { FT_NONE, FT_DQ0, FT_PIN, FT_NO_FUNCTION } ft;
+    bool power_up_clears_wr;
+    bool power_up_clears_ft;
+    bool bok;              /* M48T02: a low battery blocks the first write */
+};
+
 struct SramSpec {
     const char* part;
     const char* cite_write;
@@ -56,18 +116,76 @@ struct SramSpec {
     /* FM16W08: the address is latched at the fall of /CE (p.3, p.4). */
     bool latch_address;
     uint16_t abs_max_mv;
+
+    /* The functions below are zero (or -1) when the part does not have
+     * them. */
+    Band vcc;               /* the operating range */
+    uint16_t vcc_abs_mv;    /* the absolute maximum of VCC */
+    const char* cite_vcc;
+    uint16_t vdr_mv;        /* volatile: the data is kept down to VDR */
+    const char* cite_vdr;
+    Band vpfd;              /* NV SRAM: the power-fail deselect voltage */
+    uint32_t wpt_us;        /* from VPFD to the write protection */
+    uint32_t trec_us;       /* deselected after VCC is back above VPFD */
+    const char* cite_pf;
+    uint16_t inhibit_mv;    /* FM1208: no operation below this VCC */
+    uint32_t ce_low_max_us; /* F-RAM: tCA max */
+    const char* cite_ce_low;
+    uint16_t power_cycle_mv; /* FM1608/FM1808: below this, VDD must go to 0 V */
+    uint32_t power_off_us;   /* for tPOFF */
+    const char* cite_power_cycle;
+    bool oe_low_write_not_allowed; /* FM1208: "Not Allowed" */
+    const char* cite_oe_write;
+    int dnv_line;           /* FM1208: the bus line of D/NV (pin 22), or -1 */
+    uint32_t refresh_us;    /* FM1208: each dynamic row every 1 ms */
+    const char* cite_dnv;
+    ClockSpec clock;
+    const char* cite_clock;
+    int irq_line;           /* M48T59 /IRQ/FT (pin 26), or -1 */
+    int rst_line;           /* M48T59 /RST (pin 1), or -1 */
+    int int_line;           /* M48T08 /INT (pin 1), or -1 */
+    const char* cite_od;
+    uint32_t rst_pulse_us;  /* M48T59: the watchdog reset pulse */
 };
+
+/* A spec with every optional function off. */
+inline SramSpec sram_spec() {
+    SramSpec e{};
+    e.cs2_line = -1;
+    e.dnv_line = -1;
+    e.irq_line = -1;
+    e.rst_line = -1;
+    e.int_line = -1;
+    return e;
+}
 
 class Sram : public Chip {
 public:
-    explicit Sram(const SramSpec& spec) : s(spec), cells(spec.size, 0x00) {}
+    explicit Sram(const SramSpec& spec)
+        : s(spec), cells(spec.size, 0x00), dyn(spec.dnv_line >= 0 ? spec.size : 0, 0x00),
+          row_dynamic(spec.dnv_line >= 0 ? spec.size / 8 : 0, false),
+          row_time(spec.dnv_line >= 0 ? spec.size / 8 : 0, 0) {
+        if (s.clock.regs) {
+            cells[tb() + 1] = 0x80; /* shipped with the STOP bit set */
+        }
+    }
 
     std::vector<uint8_t> cells;
     uint32_t stuck_address = 0xFFFFFFFF;
     uint8_t stuck_mask = 0;     /* the bits that are stuck */
     uint8_t stuck_value = 0;    /* their value */
     uint32_t open_address_bit = 0; /* fault: this address bit is not decoded */
+    bool battery_low = false;   /* fault: the TIMEKEEPER battery is low */
     uint32_t writes = 0;
+
+    /* FM1208: the dynamic store and the mode of each row (8 bytes). */
+    std::vector<uint8_t> dyn;
+    std::vector<bool> row_dynamic;
+
+    /* M48T: the counters (BCD), index 1 seconds .. 7 year as the
+     * registers. */
+    uint8_t counter[8] = {0, 0, 0, 0, 1, 1, 1, 0};
+    uint8_t flags = 0;          /* M48T59 1FF0h */
 
     uint8_t at(uint32_t address) const {
         uint32_t a = cell(address);
@@ -78,11 +196,32 @@ public:
         return v;
     }
 
+    /* The base of the 8 time registers (control first). */
+    uint32_t tb() const { return s.size - 8; }
+    bool oscillator_running() const { return s.clock.regs && !(cells[tb() + 1] & 0x80); }
+
+    /* M48T59 /IRQ/FT, /RST and M48T08 /INT: true while the pin pulls low. */
+    bool irq_low(uint64_t t) const {
+        if (s.clock.regs != 16) {
+            return false;
+        }
+        if (irq_watchdog || irq_alarm) {
+            return true;
+        }
+        const uint32_t b = s.size - 16;
+        const uint8_t wd = cells[b + 7];
+        const bool ft = (cells[tb() + 4] & 0x40) && oscillator_running() && !(cells[b + 6] & 0x80) &&
+                        ((wd & 0x80) || wd == 0);
+        return ft && ((t * 1024 / 1000000) & 1); /* p.12: 512 Hz */
+    }
+    bool rst_low(uint64_t t) const { return s.clock.regs == 16 && t < rst_until; }
+    bool int_low() const { return s.int_line >= 0 && failing; }
+
     /* HM6264A p.3: a read is WE H, CS1 L, CS2 H, OE L. FM16W08 p.4: with WE
      * low at the fall of CE the cycle is a write, and the part does not
      * drive the bus. */
     bool outputs_enabled(const Pins& p) const override {
-        if (!selected(p) || p.we_low || !p.oe_low) {
+        if (!selected(p) || blocked || p.we_low || !p.oe_low) {
             return false;
         }
         return !(s.latch_address && ce_write);
@@ -92,20 +231,53 @@ public:
         uint16_t hv = p.oe_mv;
         hv = p.a9_mv > hv ? p.a9_mv : hv;
         hv = p.vpp_mv > hv ? p.vpp_mv : hv;
-        if (hv > s.abs_max_mv) {
+        if (hv > kLogicHighMv && hv > s.abs_max_mv) {
             rule(t, FIRMWARE, "hv_abs", "%s: a pin at %u mV; the absolute maximum is %u mV [%s]", s.part, hv,
                  s.abs_max_mv, s.cite_abs);
         }
+        if (s.vcc_abs_mv && p.vcc_mv > s.vcc_abs_mv) {
+            rule(t, HARDWARE, "vcc_abs", "%s: VCC at %u mV; the absolute maximum is %u mV [%s]", s.part, p.vcc_mv,
+                 s.vcc_abs_mv, s.cite_vcc);
+        }
+        power(p.vcc_mv, t);
+        advance(t);
+        open_drain(p, t);
 
-        if (s.latch_address && p.ce_low && !was_ce_low) {
+        const bool sel = selected(p);
+        const bool ce_fall = p.ce_low && !was_ce_low;
+        if (ce_fall) {
+            ce_fall_t = t;
+            ce_long = false;
+        }
+        /* The check also runs at the rise of /CE (was_ce_low). */
+        if (s.ce_low_max_us && (p.ce_low || was_ce_low) && !ce_long && t - ce_fall_t > s.ce_low_max_us) {
+            ce_long = true;
+            rule(t, FIRMWARE, "ce_low_max", "%s: /CE low for %llu us; the maximum is %u us [%s]", s.part,
+                 ull(t - ce_fall_t), s.ce_low_max_us, s.cite_ce_low);
+        }
+        if (sel && !blocked && (p.we_low || p.oe_low) && s.vcc.has() && !s.vcc.contains(p.vcc_mv)) {
+            rule(t, HARDWARE, "vcc_range", "%s: an access at VCC %u mV; VCC is %u-%u mV [%s]", s.part, p.vcc_mv,
+                 s.vcc.min_mv, s.vcc.max_mv, s.cite_vcc);
+        }
+
+        if (s.latch_address && ce_fall) {
             latched = p.address; /* FM16W08 p.3, p.4 */
             ce_write = p.we_low;
+            if (s.dnv_line >= 0 && sel && !blocked) {
+                /* FM1208 p.7: D/NV is captured at the falling edge of CE. */
+                access_row(latched, ((p.lines >> s.dnv_line) & 1) != 0, t);
+            }
         }
         was_ce_low = p.ce_low;
 
+        if (s.oe_low_write_not_allowed && sel && !blocked && p.we_low && p.oe_low) {
+            rule(t, FIRMWARE, "oe_low_in_write", "%s: /CE, /WE and /OE low together are \"Not Allowed\" [%s]",
+                 s.part, s.cite_oe_write);
+        }
+
         /* HM6264A p.8 note 1: the overlap of a low CS1, a high CS2 and a low
          * WE, whatever OE is (p.3). FM16W08 p.13: CE low and WE low. */
-        const bool w = selected(p) && p.we_low;
+        const bool w = sel && !blocked && p.we_low;
         if (w && !writing) {
             writing = true;
             write_address = s.latch_address ? latched : p.address;
@@ -120,18 +292,38 @@ public:
         }
         if (!w && writing) {
             /* The data is latched at the end of the write (HM6264A p.7-8
-             * tDW, tDH; FM16W08 p.4). */
+             * tDW, tDH; FM16W08 p.4). A write that the protection cut is
+             * lost. */
             writing = false;
-            writes++;
-            cells[cell(write_address)] = write_data;
+            if (!blocked) {
+                store(write_address, write_data, t);
+            }
         }
     }
 
     uint8_t read(uint32_t address, uint64_t t_us) override {
-        (void)t_us;
+        advance(t_us);
         /* FM16W08 p.4: "changing address values will have no effect on the
          * memory operation after the address is latched". */
-        return at(s.latch_address ? latched : address);
+        const uint32_t a = cell(s.latch_address ? latched : address);
+        if (s.dnv_line >= 0 && latched_dynamic) {
+            return dyn[a];
+        }
+        if (s.clock.regs) {
+            if (s.clock.regs == 16 && a == s.size - 16) {
+                /* p.12: a read of the flags clears AF and IRQ/FT. */
+                const uint8_t v = flags;
+                flags &= (uint8_t)~0xC0;
+                irq_alarm = false;
+                irq_watchdog = false;
+                return v;
+            }
+            if (s.clock.ft == ClockSpec::FT_DQ0 && a == tb() + 1 && (cells[tb() + 4] & 0x40) && oscillator_running()) {
+                /* M48T02 p.13: DQ0 toggles at 512 Hz. */
+                return (uint8_t)((at(a) & 0xFE) | ((t_us * 1024 / 1000000) & 1));
+            }
+        }
+        return at(a);
     }
 
 private:
@@ -139,9 +331,35 @@ private:
     bool was_ce_low = false;
     bool ce_write = false;
     uint32_t latched = 0;
+    bool latched_dynamic = false;
     bool writing = false;
     uint32_t write_address = 0;
     uint8_t write_data = 0xFF;
+    uint64_t ce_fall_t = 0;
+    bool ce_long = false;
+
+    /* Power. */
+    bool blocked = false;       /* deselected: protection or no operation */
+    bool failing = false;       /* VCC is below VPFD max */
+    uint64_t fail_t = 0;
+    uint64_t recover_until = 0;
+    bool retention_lost = false;
+    bool below_cycle = false;
+    uint64_t zero_since = 0;
+    bool zero_ok = false;
+    bool bok_block = false;
+
+    /* FM1208 */
+    std::vector<uint64_t> row_time;
+
+    /* M48T */
+    uint64_t next_tick = 0;
+    uint64_t wd_deadline = 0;
+    uint64_t rst_until = 0;
+    bool irq_alarm = false;
+    bool irq_watchdog = false;
+
+    static unsigned long long ull(uint64_t v) { return (unsigned long long)v; }
 
     bool selected(const Pins& p) const {
         return p.ce_low && (s.cs2_line < 0 || ((p.lines >> s.cs2_line) & 1));
@@ -149,6 +367,329 @@ private:
 
     uint32_t cell(uint32_t address) const {
         return (address % cells.size()) & ~open_address_bit;
+    }
+
+    /* ------------------------------------------------------------ power */
+
+    void power(uint16_t vcc, uint64_t t) {
+        if (s.vdr_mv) {
+            if (vcc < s.vdr_mv && !retention_lost) {
+                retention_lost = true; /* below VDR the data is not defined */
+                for (uint8_t& c : cells) {
+                    c = (uint8_t)~c;
+                }
+            } else if (vcc >= s.vdr_mv) {
+                retention_lost = false;
+            }
+        }
+        if (s.power_cycle_mv) {
+            power_cycle(vcc, t);
+        }
+        bool off = false;
+        if (s.inhibit_mv && vcc < s.inhibit_mv) {
+            off = true;
+            if (s.dnv_line >= 0) {
+                /* FM1208 p.4: dynamic data that is not converted before the
+                 * power loss is lost; the cells keep their nonvolatile data. */
+                for (size_t r = 0; r < row_dynamic.size(); r++) {
+                    row_dynamic[r] = false;
+                }
+            }
+        }
+        if (s.vpfd.has()) {
+            if (vcc < s.vpfd.max_mv) {
+                if (!failing) {
+                    failing = true;
+                    fail_t = t;
+                }
+                off = off || t >= fail_t + s.wpt_us;
+            } else if (failing) {
+                failing = false;
+                recover_until = t + s.trec_us;
+                power_up(t);
+            }
+            off = off || t < recover_until;
+        }
+        blocked = off;
+    }
+
+    /* FM1608 p.8 note 1: below 4.0 V, VDD must go to 0 V (+0.1 V) for
+     * tPOFF before it comes back. */
+    void power_cycle(uint16_t vcc, uint64_t t) {
+        if (vcc < s.power_cycle_mv) {
+            if (!below_cycle) {
+                below_cycle = true;
+                zero_ok = false;
+                zero_since = 0;
+            }
+            if (vcc <= 100) {
+                if (!zero_since) {
+                    zero_since = t + 1; /* +1: a time of 0 is "not set" */
+                }
+            } else if (zero_since) {
+                zero_ok = zero_ok || t + 1 - zero_since >= s.power_off_us;
+                zero_since = 0;
+            }
+        } else if (below_cycle) {
+            below_cycle = false;
+            if (zero_since) {
+                zero_ok = zero_ok || t + 1 - zero_since >= s.power_off_us;
+            }
+            if (!zero_ok) {
+                rule(t, HARDWARE, "power_cycle",
+                     "%s: VDD came back above %u mV without %u us at 0 V [%s]", s.part, s.power_cycle_mv,
+                     s.power_off_us, s.cite_power_cycle);
+            }
+        }
+    }
+
+    /* The power-up of an M48T part: the register defaults and the battery
+     * check. */
+    void power_up(uint64_t t) {
+        if (!s.clock.regs) {
+            return;
+        }
+        if (s.clock.power_up_clears_wr) {
+            cells[tb()] &= 0x3F;
+        }
+        if (s.clock.power_up_clears_ft) {
+            cells[tb() + 4] &= (uint8_t)~0x40;
+        }
+        if (s.clock.regs == 16) {
+            /* M48T59 p.13: WDS, BMB, RB, AFE, ABE go to 0; the watchdog is
+             * off. p.10: /RST is low for tREC. */
+            const uint32_t b = s.size - 16;
+            cells[b + 7] = 0;
+            cells[b + 6] &= (uint8_t)~0xA0;
+            wd_deadline = 0;
+            rst_until = t + s.trec_us;
+            if (battery_low) {
+                flags |= 0x10; /* BL */
+            }
+        }
+        bok_block = s.clock.bok && battery_low;
+    }
+
+    /* ----------------------------------------------------------- stores */
+
+    void store(uint32_t address, uint8_t v, uint64_t t) {
+        if (bok_block) {
+            bok_block = false; /* M48T02 p.10: the first write is blocked */
+            return;
+        }
+        writes++;
+        const uint32_t a = cell(address);
+        if (s.dnv_line >= 0 && latched_dynamic) {
+            dyn[a] = v;
+            return;
+        }
+        if (s.clock.regs && a >= s.size - s.clock.regs) {
+            clock_write(a, v, t);
+            return;
+        }
+        cells[a] = v;
+    }
+
+    /* FM1208: an access to the row of address a in the mode of D/NV. */
+    void access_row(uint32_t address, bool dynamic, uint64_t t) {
+        const uint32_t a = cell(address);
+        const uint32_t r = a / 8;
+        latched_dynamic = dynamic;
+        if (dynamic && !row_dynamic[r]) {
+            /* p.7: the first access in the dynamic mode converts the row. */
+            for (uint32_t i = 0; i < 8; i++) {
+                dyn[r * 8 + i] = cells[r * 8 + i];
+            }
+            row_dynamic[r] = true;
+        } else if (!dynamic && row_dynamic[r]) {
+            /* p.7: the nonvolatile store cycle of the row. */
+            for (uint32_t i = 0; i < 8; i++) {
+                cells[r * 8 + i] = dyn[r * 8 + i];
+            }
+            row_dynamic[r] = false;
+        }
+        row_time[r] = t;
+    }
+
+    /* FM1208 p.8: "Refresh operations must be performed at all row
+     * addresses every 1msec". A row that misses it loses its data. */
+    void refresh(uint64_t t) {
+        for (size_t r = 0; r < row_dynamic.size(); r++) {
+            if (row_dynamic[r] && t - row_time[r] > s.refresh_us) {
+                rule(t, FIRMWARE, "dynamic_refresh", "%s: row %u in the dynamic mode was not accessed for %llu us; "
+                     "each row needs a refresh every %u us [%s]", s.part, (unsigned)r, ull(t - row_time[r]),
+                     s.refresh_us, s.cite_dnv);
+                for (uint32_t i = 0; i < 8; i++) {
+                    dyn[r * 8 + i] = (uint8_t)~dyn[r * 8 + i];
+                }
+                row_time[r] = t;
+            }
+        }
+    }
+
+    /* ------------------------------------------------------------ clock */
+
+    void clock_write(uint32_t a, uint8_t v, uint64_t t) {
+        const uint32_t base = s.size - s.clock.regs;
+        if (a >= tb()) {
+            const uint32_t k = a - tb();
+            if (v & s.clock.reserved[k]) {
+                rule(t, FIRMWARE, "clock_reserved_bit",
+                     "%s: 0x%02X written to the clock register 0x%05X; the bits 0x%02X must be set to 0 [%s]",
+                     s.part, v, (unsigned)a, (unsigned)(v & s.clock.reserved[k]), s.cite_clock);
+            }
+            const bool w_was = cells[tb()] & 0x80;
+            const bool st_was = cells[tb() + 1] & 0x80;
+            cells[a] = v;
+            if (k == 0 && w_was && !(v & 0x80)) {
+                /* W to 0: the registers load the counters; the next update
+                 * is one second later. */
+                counter[1] = cells[tb() + 1] & 0x7F;
+                counter[2] = cells[tb() + 2] & 0x7F;
+                counter[3] = cells[tb() + 3] & 0x3F;
+                counter[4] = cells[tb() + 4] & 0x07;
+                counter[5] = cells[tb() + 5] & 0x3F;
+                counter[6] = cells[tb() + 6] & 0x1F;
+                counter[7] = cells[tb() + 7];
+                next_tick = oscillator_running() ? t + 1000000 : 0;
+            }
+            if (k == 1 && st_was && !(v & 0x80)) {
+                next_tick = t + 1000000; /* the oscillator starts within one second */
+            }
+            if (k == 1 && (v & 0x80)) {
+                next_tick = 0;
+            }
+            return;
+        }
+        /* M48T59 1FF0h-1FF7h */
+        const uint32_t k = a - base;
+        if (k == 0) {
+            return; /* the flags: no writable bit is documented */
+        }
+        cells[a] = v;
+        if (k == 7) {
+            /* p.13: a nonzero value arms the watchdog; a re-write restarts
+             * it; 00000000 disables it. */
+            static const uint32_t kRes[4] = {62500, 250000, 1000000, 4000000};
+            const uint32_t mult = (v >> 2) & 0x1F;
+            wd_deadline = (v && mult) ? t + (uint64_t)mult * kRes[v & 3] : 0;
+        }
+    }
+
+    /* The once-per-second update and the watchdog, up to time t. */
+    void advance(uint64_t t) {
+        if (s.dnv_line >= 0) {
+            refresh(t);
+        }
+        if (!s.clock.regs) {
+            return;
+        }
+        if (s.clock.regs == 16 && wd_deadline && t >= wd_deadline) {
+            const uint32_t b = s.size - 16;
+            flags |= 0x80; /* WDF */
+            if (cells[b + 7] & 0x80) {
+                rst_until = wd_deadline + s.rst_pulse_us;
+                cells[b + 7] = 0;
+                cells[tb() + 4] &= (uint8_t)~0x40;
+            } else {
+                irq_watchdog = true;
+            }
+            wd_deadline = 0;
+        }
+        while (next_tick && t >= next_tick && oscillator_running()) {
+            tick();
+            next_tick += 1000000;
+        }
+    }
+
+    static bool bcd_step(uint8_t& v, uint8_t max, uint8_t min) {
+        if (v >= max) {
+            v = min;
+            return true;
+        }
+        v = (uint8_t)((v & 0x0F) >= 9 ? ((v & 0xF0) + 0x10) : v + 1);
+        return false;
+    }
+
+    static uint8_t month_days(uint8_t month, uint8_t year) {
+        static const uint8_t kDays[13] = {0, 0x31, 0x28, 0x31, 0x30, 0x31, 0x30, 0x31, 0x31, 0x30, 0x31, 0x30, 0x31};
+        const int m = (month >> 4) * 10 + (month & 0x0F);
+        const int y = (year >> 4) * 10 + (year & 0x0F);
+        if (m == 2 && y % 4 == 0) {
+            return 0x29;
+        }
+        return (m >= 1 && m <= 12) ? kDays[m] : 0x31;
+    }
+
+    void tick() {
+        if (bcd_step(counter[1], 0x59, 0x00) && bcd_step(counter[2], 0x59, 0x00) &&
+            bcd_step(counter[3], 0x23, 0x00)) {
+            bcd_step(counter[4], 0x07, 0x01);
+            if (bcd_step(counter[5], month_days(counter[6], counter[7]), 0x01) &&
+                bcd_step(counter[6], 0x12, 0x01)) {
+                bcd_step(counter[7], 0x99, 0x00);
+            }
+        }
+        if (!(cells[tb()] & 0xC0)) {
+            const uint8_t ft = s.clock.ft == ClockSpec::FT_NONE ? 0 : (uint8_t)(cells[tb() + 4] & 0x40);
+            cells[tb() + 1] = (uint8_t)((cells[tb() + 1] & 0x80) | counter[1]);
+            cells[tb() + 2] = counter[2];
+            cells[tb() + 3] = counter[3];
+            cells[tb() + 4] = (uint8_t)(ft | counter[4]);
+            cells[tb() + 5] = counter[5];
+            cells[tb() + 6] = counter[6];
+            cells[tb() + 7] = counter[7];
+        }
+        if (s.clock.regs == 16) {
+            alarm();
+        }
+    }
+
+    /* M48T59 p.12 Table 12: the repeat modes. A code that is not in the
+     * table is once per second. 0000: the date, hours, minutes and seconds
+     * match (p.12: "a prescribed time on a specific day of the month"). */
+    void alarm() {
+        const uint32_t b = s.size - 16;
+        const unsigned rpt = ((cells[b + 5] >> 7) << 3) | ((cells[b + 4] >> 7) << 2) | ((cells[b + 3] >> 7) << 1) |
+                             (cells[b + 2] >> 7);
+        const bool sec = (cells[b + 2] & 0x7F) == counter[1];
+        const bool min = (cells[b + 3] & 0x7F) == counter[2];
+        const bool hour = (cells[b + 4] & 0x3F) == counter[3];
+        const bool date = (cells[b + 5] & 0x3F) == counter[5];
+        bool match;
+        switch (rpt) {
+            case 0xE: match = sec; break;
+            case 0xC: match = sec && min; break;
+            case 0x8: match = sec && min && hour; break;
+            case 0x0: match = sec && min && hour && date; break;
+            default: match = true; break;
+        }
+        if (match) {
+            flags |= 0x40; /* AF */
+            if (cells[b + 6] & 0x80) {
+                irq_alarm = true; /* AFE */
+            }
+        }
+    }
+
+    /* An open-drain output that pulls low while the shield drives its line
+     * high. */
+    void open_drain(const Pins& p, uint64_t t) {
+        struct Od {
+            int line;
+            bool low;
+            const char* name;
+        };
+        const Od ods[3] = {{s.irq_line, irq_low(t), "/IRQ/FT"}, {s.rst_line, rst_low(t), "/RST"},
+                           {s.int_line, int_low(), "/INT"}};
+        for (const Od& o : ods) {
+            if (o.line >= 0 && o.low && ((p.lines >> o.line) & 1)) {
+                rule(t, FIRMWARE, "open_drain_driven",
+                     "%s: the open-drain %s output pulls low while the shield drives bus line %d high; the pin "
+                     "needs a pull-up resistor [%s]",
+                     s.part, o.name, o.line, s.cite_od);
+            }
+        }
     }
 };
 
