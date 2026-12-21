@@ -21,8 +21,6 @@
 #define HOST_STUBS_CUSTOM_VOLTAGE_MV
 #define HOST_STUBS_CUSTOM_DATA_DIRECTION
 
-#include <math.h>
-
 #include "ds_socket.h"
 #include "host_stubs_common.inc"
 #include "real_register_utils.inc"
@@ -37,9 +35,10 @@ static Chip* g_chip = nullptr;
 static bus_config_t g_bus;
 static uint8_t g_route_phys = 0;    /* the VPP route of the part, physical bit */
 static uint8_t g_allowed_phys = 0;  /* the routes that may carry a high voltage */
-
-/* The physical route bits: VPE on A9, on the OE/VPP line, and on pin 1. */
-static const uint8_t kRouteBits = CTRL_VPP_A9_ENABLE_REV2 | CTRL_VPE_ENABLE_REV2 | CTRL_VPP_P1_ENABLE_REV2;
+/* The route bits whose VPE reaches a pin of the part, with the jumpers set
+ * for the pin map: A9 and the OE/VPP line always, the pin-1 node only when
+ * it reaches a pin of the part. */
+static uint8_t g_route_bits = 0;
 
 /* The data bus and the three latches. g_phys is the physical control byte. */
 static uint8_t g_data_bus = 0;
@@ -55,8 +54,6 @@ static bool g_oe_low = false;
 static uint64_t g_now_us = 0;
 static uint16_t g_rail_mv = kVpeIdleMv;
 static bool g_regulator_on = false;
-static uint64_t g_regulator_off_us = 0;
-static uint16_t g_regulator_off_mv = kVpeIdleMv;
 
 /* The /CE pulse in progress (for Chip::strobe with we_low false). */
 static uint64_t g_ce_fall_us = 0;
@@ -75,34 +72,24 @@ static bool g_end_hv = false;
 static Pins g_last_pins;
 static bool g_have_last_pins = false;
 
-/* VPE falls from the last regulated level to the idle level with tau 27 ms
- * (rurp_pinout.h at RURP_VPE_DISCHARGE_MS). */
-static const double kVpeTauUs = 27000.0;
-
+/* The regulator output while Q7 is high, +5 V through L1 and D1 while it is
+ * low. The fall time is not modelled (no datasheet or schematic value). */
 uint16_t vpe_mv() {
-    if (g_regulator_on) {
-        return g_rail_mv;
-    }
-    if (g_regulator_off_mv <= kVpeIdleMv) {
-        return kVpeIdleMv;
-    }
-    const double dt = (double)(g_now_us - g_regulator_off_us);
-    const double mv = kVpeIdleMv + (double)(g_regulator_off_mv - kVpeIdleMv) * exp(-dt / kVpeTauUs);
-    return (uint16_t)(mv + 0.5);
+    return g_regulator_on ? g_rail_mv : kVpeIdleMv;
 }
 
 uint32_t bus_lines_now() {
     uint32_t lines = (uint32_t)g_lsb | ((uint32_t)g_msb << 8);
-    if (g_phys & CTRL_ADDRESS_LINE_16_REV2) {
+    if (g_phys & kQ5A16) {
         lines |= (uint32_t)1 << 16;
     }
-    if (g_phys & CTRL_ADDRESS_LINE_17_REV2) {
+    if (g_phys & kQ4A17) {
         lines |= (uint32_t)1 << 20;
     }
-    if (g_phys & CTRL_ADDRESS_LINE_18_REV2) {
+    if (g_phys & kQ3P1Vpp) {
         lines |= (uint32_t)1 << 21;
     }
-    if (g_phys & CTRL_READ_WRITE_REV2) {
+    if (g_phys & kQ6Rw) {
         lines |= (uint32_t)1 << 22;
     }
     return lines;
@@ -139,11 +126,11 @@ Pins pins_now() {
     p.oe_low = g_oe_low;
     p.we_low = g_bus.rw_line != 0xFF && !line_high(lines, g_bus.rw_line);
     p.vcc_mv = kVccMv;
-    p.oe_mv = (g_phys & CTRL_VPE_ENABLE_REV2) ? vpe : (g_oe_low ? 0 : kLogicHighMv);
-    if (g_route_phys == CTRL_VPE_ENABLE_REV2) {
+    p.oe_mv = (g_phys & kQ2VpeOe) ? vpe : (g_oe_low ? 0 : kLogicHighMv);
+    if (g_route_phys == kQ2VpeOe) {
         p.vpp_mv = p.oe_mv;
-    } else if (g_route_phys == CTRL_VPP_P1_ENABLE_REV2) {
-        if (g_phys & CTRL_VPP_P1_ENABLE_REV2) {
+    } else if (g_route_phys == kQ3P1Vpp) {
+        if (g_phys & kQ3P1Vpp) {
             p.vpp_mv = vpe;
         } else if (g_bus.vpp_line < 16) {
             p.vpp_mv = line_high(lines, g_bus.vpp_line) ? kLogicHighMv : 0;
@@ -154,7 +141,7 @@ Pins pins_now() {
         p.vpp_mv = 0;
     }
     const uint8_t a9_line = g_bus.address_lines[9];
-    if (g_phys & CTRL_VPP_A9_ENABLE_REV2) {
+    if (g_phys & kQ1A9Vpp) {
         p.a9_mv = vpe;
     } else {
         p.a9_mv = (a9_line != 0xFF && line_high(lines, a9_line)) ? kLogicHighMv : 0;
@@ -168,23 +155,19 @@ uint8_t physical_control() {
 
 /* Called after every change of a latch, the data bus, /CE or /OE. */
 static void update() {
-    const bool regulator = (g_phys & CTRL_VPP_REGULATOR_ENABLE_REV2) != 0;
-    if (g_regulator_on && !regulator) {
-        g_regulator_off_us = g_now_us;
-        g_regulator_off_mv = g_rail_mv;
-    }
+    const bool regulator = (g_phys & kQ7RegOn) != 0;
     g_regulator_on = regulator;
     const uint16_t vpe = vpe_mv();
 
     /* VPE above VCC + 0.5 V on a route that the part's datasheet does not
      * allow (Chip::high_voltage_pins). */
-    const uint8_t stray = (uint8_t)(g_phys & kRouteBits & ~g_allowed_phys);
+    const uint8_t stray = (uint8_t)(g_phys & g_route_bits & ~g_allowed_phys);
     if (stray && vpe > kHighVoltageMv && g_chip) {
         g_chip->rule(g_now_us, FIRMWARE, "stray_hv",
                      "physical control 0x%02X puts VPE (%u mV) on %s, which the datasheet does not allow a "
                      "high voltage",
                      (unsigned)g_phys, (unsigned)vpe,
-                     (stray & CTRL_VPP_A9_ENABLE_REV2) ? "A9" : "a pin that is not the part's VPP pin");
+                     (stray & kQ1A9Vpp) ? "A9" : "a pin that is not the part's VPP pin");
     }
 
     const bool vpp = regulator && g_route_phys != 0 && (g_phys & g_route_phys) != 0;
@@ -242,14 +225,42 @@ static void follow_bus() {
     }
 }
 
-void attach(Chip* chip, const bus_config_t& bus, rurp_register_t vpp_route) {
+/* True when the part has a pin on bus line `line`. */
+static bool uses_line(const bus_config_t& bus, uint8_t line) {
+    for (uint8_t i = 0; i < ADDRESS_LINES_SIZE; i++) {
+        if (bus.address_lines[i] == line) {
+            return true;
+        }
+    }
+    return bus.rw_line == line || bus.vpp_line == line || ((bus.static_high_mask >> line) & 1u) != 0;
+}
+
+/* The jumper rules ("2.2 and later"): JP5 is cut when chip pin 1 (socket pin
+ * 1, bus line 21) carries A19 or higher. Only a 32-pin part has such a line. */
+static bool jp5_cut(const bus_config_t& bus) {
+    for (uint8_t i = kJp5CutAddressBit; i < ADDRESS_LINES_SIZE; i++) {
+        if (bus.address_lines[i] == kSocketPin1Line) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void attach(Chip* chip, const bus_config_t& bus, VppRoute vpp_route) {
     g_chip = chip;
     g_bus = bus;
+    /* The board under the socket: the firmware reads this revision. */
     rurp_get_config()->hardware_revision = REVISION_2_2;
-    g_route_phys = rurp_map_ctrl_reg_for_hardware_revision(vpp_route);
+    g_route_phys = vpp_route;
+    /* The pin-1 node reaches a pin of the part: its VPP pin (through JP5, or
+     * JP4 to socket pin 3 or 25), or, through the bridged JP5, the pin of the
+     * part on socket pin 1. With JP5 cut and no JP4 it reaches no pin. */
+    const bool p1_reaches_part =
+        vpp_route == VPP_ON_PIN_1 || (!jp5_cut(bus) && uses_line(bus, kSocketPin1Line));
+    g_route_bits = (uint8_t)(kQ1A9Vpp | kQ2VpeOe | (p1_reaches_part ? kQ3P1Vpp : 0));
     const uint8_t hv = chip ? chip->high_voltage_pins() : 0;
-    g_allowed_phys = (uint8_t)(g_route_phys | ((hv & HV_A9) ? CTRL_VPP_A9_ENABLE_REV2 : 0) |
-                               ((hv & HV_OE) ? CTRL_VPE_ENABLE_REV2 : 0));
+    g_allowed_phys = (uint8_t)(g_route_phys | ((hv & HV_A9) ? kQ1A9Vpp : 0) |
+                               ((hv & HV_OE) ? kQ2VpeOe : 0));
     g_rail_mv = kVpeIdleMv;
     reset_register_cache(0, 0, 0);
     regulator_off_ms = 0;
@@ -265,8 +276,6 @@ void attach(Chip* chip, const bus_config_t& bus, rurp_register_t vpp_route) {
     g_write_active = false;
     g_now_us = 0;
     g_regulator_on = false;
-    g_regulator_off_us = 0;
-    g_regulator_off_mv = kVpeIdleMv;
     g_vpp_on = false;
     g_end_hv = false;
     g_have_last_pins = false;
@@ -282,11 +291,11 @@ uint64_t now_us() { return g_now_us; }
 void elapse_us(uint64_t us) { g_now_us += us; }
 bool vpp_on() { return g_vpp_on; }
 bool oe_high_voltage_on() {
-    return (g_phys & CTRL_VPP_REGULATOR_ENABLE_REV2) != 0 && (g_phys & CTRL_VPE_ENABLE_REV2) != 0;
+    return (g_phys & kQ7RegOn) != 0 && (g_phys & kQ2VpeOe) != 0;
 }
 
 void record_end_state() {
-    const bool routed = (g_phys & kRouteBits) != 0;
+    const bool routed = (g_phys & g_route_bits) != 0;
     g_end_hv = g_regulator_on || (routed && vpe_mv() > kHighVoltageMv);
 }
 

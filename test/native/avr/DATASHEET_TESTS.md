@@ -12,7 +12,7 @@ A citation with a file name only is a file in that folder. A citation such as
 `Memory_Datasheets/27/TMS2516.pdf` is a path below that folder.
 Page numbers are PDF page numbers, not the page numbers printed on the sheet.
 
-## Two rules
+## Three rules
 
 1. **A datasheet rule is a hard rule.** A test never accepts behavior that the
    datasheet does not allow. Do not change a model or a test to match the
@@ -23,6 +23,14 @@ Page numbers are PDF page numbers, not the page numbers printed on the sheet.
    includes functions that the firmware does not use yet (for example the
    M27C512 margin mode, the W27C512 erase inhibit and the identifier of each
    part).
+3. **The datasheets are the only ground truth.** A test, a model and the
+   socket take no value from the firmware under test. They take no result
+   from a bench run or a `dev test`, and it is not important which parts
+   were tested on hardware. The socket takes the shield from its schematics
+   in `document/`, the bus line of each socket pin from the host pin-map
+   contract (`pin_conversions` in `firestarter_app`), and the jumpers from
+   the host jumper rules (`jumper_table.py`). Each part has its jumpers set
+   as those rules say.
 
 ## Known failures
 
@@ -98,7 +106,6 @@ needs an issue and a row in this table.
 | [#289](https://github.com/henols/firestarter/issues/289) | `test_2764_write_at_21v_breaks_only_tracked_rules`, `test_27128_write_at_21v_breaks_only_tracked_rules`, `test_upd2764_write_at_21v_breaks_only_tracked_rules` (keys `max_pulses`, `tOPW`, `overprogram`), `test_at27c011_write`, `test_at27c011_write_in_page_7` (key `max_pulses`), `test_mx26c1000_write_at_12v75_breaks_only_tracked_rules` (key `overprogram`) | `Memory_Datasheets/21/2764.pdf` p.7 Figure 3, p.8, `Memory_Datasheets/21/27128.pdf` p.7, p.8, `Memory_Datasheets/21/UPD2764.pdf` p.3, `Memory_Datasheets/19/AT27C011.pdf` p.7, `Memory_Datasheets/25/MX26C1000A.pdf` p.2, p.4 | At most 15 pulses of 1 ms, and a 4X ms overprogram pulse after a good verify. After 15 pulses, one 60 ms pulse and a verify. Protocol 0x07 gives 25 pulses (`eprom_rows.toml`) of the database width and no overprogram pulse. The AT27C011 algorithm gives at most 11 pulses. At VCC 5 V the MX26C1000A uses the On-Board algorithm, which ends with one 25 us overprogram pulse. |
 | [#290](https://github.com/henols/firestarter/issues/290) | `test_2764_write`, `test_27128_write`, `test_upd2764_write` (guards, key `mode`), `test_2764_check_chip_id`, `test_m27c256b_2_check_chip_id` (guards, no key) | `Memory_Datasheets/21/2764.pdf` p.4, p.6, p.10, `Memory_Datasheets/21/UPD2764.pdf` p.1, p.2, `Memory_Datasheets/18/M27C256B.pdf` p.11 Table 3 | VPP 21 V. The rows give 18 V, and at 18 V the /PGM pulse selects no mode. The 2764 row has the chip ID 8908h (the datasheet gives 89h 02h). The M27C256B(2) row has 158Ch (the datasheet gives 20h 8Dh). |
 | [#291](https://github.com/henols/firestarter/issues/291) | `test_am27c256_write`, `test_m27c256b_write`, `test_mx27c4000a_write` (guards, key `bus_contention`), `test_mx26c4000_write_at_12v75_breaks_only_tracked_rules` | `Memory_Datasheets/18/AM27C256.pdf` p.6, `Memory_Datasheets/18/M27C256B.pdf` p.11 Table 2, `Memory_Datasheets/26/MX27C4000A.pdf` p.3, `Memory_Datasheets/25/MX26C4000B.pdf` p.5 | The program verify row is /CE at VIH, /OE at VIL and VPP on: the outputs are on. The firmware switches VPP on with /OE low while the shield drives D0-D7, for about 1 ms. |
-| [#292](https://github.com/henols/firestarter/issues/292) | `test_am27c080_write`, `test_m27c801_write` (guards, key `stray_hv`) | `Memory_Datasheets/23/AM27C080.pdf` p.8, `Memory_Datasheets/23/M27C801.pdf` p.3 Table 2 | Pin 1 is A19, a logic input. `DIP32_27C801` puts A19 on bus line 21, which is the pin-1 VPP switch on Rev 2.x. A write with A19 = 1 puts the rail (13 V) on A19. |
 | [#293](https://github.com/henols/firestarter/issues/293) | `test_mx27c1000a_write`, `test_mx27c4000a_write`, `test_mx26c1000_write`, `test_mx26c4000_write` (guards, key `vpp_level`), `test_<part>_write_at_12v75_breaks_only_tracked_rules` of `mx26c1000`, `mx26c4000` | `Memory_Datasheets/26/MX27C1000A.pdf` p.3, `Memory_Datasheets/26/MX27C4000A.pdf` p.3, `Memory_Datasheets/25/MX26C1000A.pdf` p.4, `Memory_Datasheets/25/MX26C4000B.pdf` p.5 | The read row is VPP = VCC. The scan reads of the write have pin 1 at 0 V. |
 | [#294](https://github.com/henols/firestarter/issues/294) | `test_<part>_write_in_page_7`, `test_<part>_read_in_page_7` of `27011`, `at27c011` (guards `..._breaks_only_tracked_rules`, no key) | `Memory_Datasheets/19/27011.pdf` p.7 Table 1, p.8 Table 2, `Memory_Datasheets/19/AT27C011.pdf` p.2 | The part has 8 pages of 16 KB and the address pins A0-A13. A page-select write (pin 1 at VIH, /CE and /PGM low, /OE high, the page on D2-D0) selects the page. The firmware never writes the page register, so a write or a read above 3FFFh goes to page 0. The app refuses the 27011 rows ([#136](https://github.com/henols/firestarter/issues/136)). |
 | [#295](https://github.com/henols/firestarter/issues/295) | `test_<part>_write` of `sst27sf256`-`020` (guards, keys `tPW`, `max_pulses`), `test_<part>_write_at_25us_breaks_only_tracked_rules` | `Memory_Datasheets/22/SST27SF256-512-010-020.pdf` p.11 Table 16, p.20-22 | TPW is 20-30 us, one pulse for each byte. The rows give 50 us. The model programs nothing with a pulse that is too long, so the firmware gives more pulses and the write fails after 25. At 25 us the SST27SF256 and SST27SF512 writes program, and only #297, #255 and #251 stay. |
@@ -126,8 +133,11 @@ needs an issue and a row in this table.
 
 1. `_shared/ds_socket.inc` is the virtual socket. It links the real register
    code of the firmware (`HOST_STUBS_REAL_REGISTER_UTILS`): the register
-   cache, the latch strobe and the Rev 2.2 control-bit map. It models the
-   74HC573 latches. The data bus holds the last byte driven on it, latch bytes
+   cache, the latch strobe and the Rev 2.2 control-bit map. That code is
+   under test. The socket models the 74HC573 latches, and reads the physical
+   control byte with its own bits from the schematic
+   (`document/rurp_ctrl_reg_rev2.png`, `kQ0VpeToVpp` to `kQ7RegOn` in
+   `_shared/ds_socket.h`). The data bus holds the last byte driven on it, latch bytes
    included. The socket undoes the pin map and gives the model the pin levels
    of the part (`ds::Pins`): address, the raw bus lines (for a select pin
    such as CS2), data, /CE, /OE, /WE or /PGM, and VCC, VPP and A9 in
@@ -148,14 +158,23 @@ needs an issue and a row in this table.
      `bus_contention`.
 2. `ds::attach(chip, bus, vpp_route)` puts a model in the socket. The VPP
    route is `NO_VPP`, `VPP_ON_OE` or `VPP_ON_PIN_1` (`_shared/ds_socket.h`).
-   `attach()` also resets the clock, the latches, every pin and the rail.
-3. VPE is the rail while the regulator is on. After switch-off it falls to
-   4.8 V with tau 27 ms (`RURP_VPE_DISCHARGE_MS`). VCC is always 5 V.
+   `VPP_ON_PIN_1` is the pin-1 node: socket pin 1, or socket pin 3 or 25
+   through JP4. `attach()` sets the jumpers from the pin map: JP5 is cut when
+   chip pin 1 carries A19 or higher, and JP4 joins socket pin 1 only to the
+   VPP pin of the part. It also resets the clock, the latches, every pin and
+   the rail.
+3. VPE is the rail while Q7 (the regulator) is on. While Q7 is off, VPE is
+   5 V at once: +5 V through L1 and D1. No datasheet or schematic value gives
+   the fall time of the rail or the drop of D1, so the socket does not model
+   them. VCC is always 5 V.
 4. The part, not the test, gives the pins that can have a high voltage
    (`Chip::high_voltage_pins()`: `HV_A9`, `HV_OE`). For example, the M27C512
    allows A9 at VID for its identifier and for margin mode. When the rail is
-   above 5.5 V on a route that is not the VPP route and that the part does not
-   allow, the socket records the FIRMWARE violation `stray_hv`. So
+   above 5.5 V on a route that is not the VPP route, that the part does not
+   allow, and that reaches a pin of the part, the socket records the FIRMWARE
+   violation `stray_hv`. With the jumpers set, the pin-1 node reaches no pin
+   of a 28-pin or 24-pin part that has VPP on /OE, and no pin when JP5 is
+   cut. So
    `DS_ASSERT_NO_VIOLATIONS` also checks for a stray high voltage.
 5. `_shared/ds_models/*.h` holds one model per family. A model records each
    break of a datasheet rule as a violation with a rule key, a citation and a
@@ -223,8 +242,9 @@ firmware tests that cover it, or "not used by the firmware".
 
 `test_ds_models` tests the testers. It does not use the firmware:
 
-- `socket.cpp` drives the virtual socket and checks the latches, the Rev 2.2
-  map, the VPP routes, the VPE discharge, the stray-voltage check, the
+- `socket.cpp` drives the latches with physical bytes and checks the
+  control-latch bits of the schematic, the VPP routes, the jumpers, the VPE
+  rail, the stray-voltage check, the
   high-voltage pins of each part, the read gating (also with /WE low and with
   the bus driven), `bus_contention`, the /CE-controlled and /WE-controlled
   write cycles, the bus lines in `Pins`, that `ds::run()` sets the rail and
@@ -558,22 +578,22 @@ there. The suites are not in `native_nodevtools`.
     changes.
   - The VCC slew rates and the battery-backup alarm are not modelled: the
     socket keeps VCC at 5 V.
-- **X2864A t_BLC** (bench): the maximum is 20 us (X2864A.pdf p.6). A bench
-  run measured about 95 us per SDP byte on another part. The virtual clock
-  cannot check this.
+- **X2864A t_BLC** (not checked): the maximum is 20 us (X2864A.pdf p.6).
+  The virtual clock cannot check a maximum time.
 - **SST29EE010 chip erase** (note): during the erase only the Toggle Bit is
   a valid read (SST29EE010.pdf p.3). The firmware polls DQ7. The 50 ms
   minimum wait is longer than T_SCE (20 ms), so the poll reads after the end
   of the erase.
-- **27C rows** (#290, #292 above, host database), and notes:
+- **27C rows** (#290 above, host database), and notes:
   - The AMD, ST and Macronix rows give VPP 13 V. That is the top of
     12.75 V +- 0.25 V, so it is not a violation.
   - The 27128 extract ends at p.9 and has no identifier codes. The row
     chip ID 8989h cannot be checked, and the suite has no chip-ID test
     for it. The uPD2764 has no identifier (p.1), and its row has the chip
     ID 0.
-  - The ATMEL AT27C080 row also uses `DIP32_27C801` (#292). Its datasheet
-    is not in the folder.
+  - The `DIP32_27C801` rows (AM27C080, M27C801, ATMEL AT27C080) have A19
+    on chip pin 1. The jumper rules cut JP5 for them, so the pin-1 VPP node
+    reaches no pin. The AT27C080 datasheet is not in the folder.
   - The SST27SF rows give a pulse of 50 us (#295). The MX26C rows give
     VPP 12 V, and the MX26C2000 row uses protocol 0x08 for a part with a
     command register (#296).
@@ -643,8 +663,8 @@ there. The suites are not in `native_nodevtools`.
     tWH, tRST, tRAV) are in ns. The virtual clock counts microseconds, so
     no rule checks them.
   - SST27SF: TVR of the SST27SF256 and the SST27SF010/020 is 1 us. Each
-    read of the bench comes 1 us or more after a pin change, so a rule can
-    not fail. The VPP and A9 rise times (TPRT, TART, 50 ns) and TPU-WRITE
+    read of the test driver (`bench27.h`) comes 1 us or more after a pin
+    change, so a rule can not fail. The VPP and A9 rise times (TPRT, TART, 50 ns) and TPU-WRITE
     have no rule. The file has no VCC-before-VPP note.
   - MX26C1000A: no VCC-before-VPP note, and no tOEH, tVR or tVPH. VCC
     5.5-6.0 V is in no algorithm, so the model reports it as a hardware

@@ -496,9 +496,13 @@ the pointers that the expected `configure_<family>()` sets (`_shared/dispatch_ex
 
 The `test_ds_*` suites test each programming protocol against the datasheet of a real part. A
 suite runs the real handler. A virtual socket (`_shared/ds_socket.inc`, with the real register code
-and the Rev 2.2 map) gives the pin levels and voltages to a behavioral model of the part
+under test) gives the pin levels and voltages to a behavioral model of the part
 (`_shared/ds_models/`). The model records each break of a datasheet rule, with its rule key, its
 PDF page and its category (FIRMWARE or HARDWARE). The PDFs are in `firestarter_app/datasheets/`.
+
+**The datasheets are the only ground truth.** A test, a model and the socket take no value from
+the firmware and no bench or `dev test` result. The socket takes the shield from the schematics in
+`document/`, and sets the jumpers as the host jumper rules say for the pin map.
 
 **A datasheet rule is a hard rule, and a model is complete.** Never change a model or a test to
 match the firmware. A model implements every function of its part, also the ones that the firmware

@@ -69,7 +69,7 @@ struct Fixture {
     uint8_t protocol;
     uint8_t pins;
     const bus_config_t& bus;
-    rurp_register_t vpp_route;
+    VppRoute vpp_route;
     uint16_t vpp_mv;
     uint32_t pulse_us;
     uint32_t start;
@@ -133,8 +133,6 @@ static const Fixture MX26C4000 = {mx26c4000b(), PROTO_EPROM_32PIN, 32, BUS_32STD
 #define K_DB27 "mode"
 #define I_CONT "#291" /* 27256 kind: data driven with /OE low and VPP on */
 #define K_CONT "bus_contention"
-#define I_A19 "#292" /* DIP32_27C801: A19 = 1 switches VPE onto pin 1 */
-#define K_A19 "stray_hv"
 #define I_P1READ "#293" /* 32-pin VPP-on-pin-1 parts: reads in the write with pin 1 at 0 V */
 #define K_P1READ "vpp_level"
 #define I_INTEL "#289" /* 0x07: 25 pulses and no overprogram pulse; 2764 kind: 15, then 4X ms */
@@ -660,13 +658,10 @@ void test_upd2764_write_at_the_datasheet_vcc(void) {
 }
 
 /* Memory_Datasheets/23/AM27C080.pdf p.6, p.7: 100 us /CE pulses with OE/VPP at 12.75 V, the verify
- * with OE/VPP at VIL. The write is at the top of the part (A19 = 1). */
+ * with OE/VPP at VIL. The write is at the top of the part (A19 = 1). A19 is on chip pin 1, so the
+ * jumper rules cut JP5 and the pin-1 VPP node reaches no pin. */
 void test_am27c080_write(void) {
-    DS_KNOWN_FAILURE(I_A19, "A19 high switches VPE onto pin 1");
     strict_write(AM27C080);
-}
-void test_am27c080_write_breaks_only_tracked_rules(void) {
-    guard_write_ok(AM27C080, I_A19, K_A19);
 }
 void test_am27c080_write_at_the_datasheet_vcc(void) {
     DS_KNOWN_FAILURE(I_VCC, R_VCC);
@@ -683,11 +678,11 @@ void test_am27c080_check_chip_id_breaks_only_tracked_rules(void) {
 /* Memory_Datasheets/23/M27C801.pdf p.9 Figure 8 (PRESTO IIB: MARGIN MODE, 50 us /E pulses, at
  * most 25, CHECK ALL BYTES at 6 V and 4.2 V), p.8 Table 11. */
 void test_m27c801_write(void) {
-    DS_KNOWN_FAILURE(I_A19 " " I_MARGIN " " I_HOLD, "A19 high switches VPE onto pin 1; " R_M27C512);
+    DS_KNOWN_FAILURE(I_MARGIN " " I_HOLD, R_M27C512);
     strict_write(M27C801);
 }
 void test_m27c801_write_breaks_only_tracked_rules(void) {
-    guard_write_ok(M27C801, I_A19 " " I_MARGIN " " I_HOLD, K_A19 " " K_MARGIN " " K_HOLD);
+    guard_write_ok(M27C801, I_MARGIN " " I_HOLD, K_MARGIN " " K_HOLD);
 }
 void test_m27c801_write_at_the_datasheet_vcc(void) {
     DS_KNOWN_FAILURE(I_VCC, R_VCC);
@@ -1246,7 +1241,6 @@ int main(int argc, char** argv) {
     RUN_TEST(test_upd2764_write_at_21v_breaks_only_tracked_rules);
     RUN_TEST(test_upd2764_write_at_the_datasheet_vcc);
     RUN_TEST(test_am27c080_write);
-    RUN_TEST(test_am27c080_write_breaks_only_tracked_rules);
     RUN_TEST(test_am27c080_write_at_the_datasheet_vcc);
     RUN_TEST(test_am27c080_check_chip_id);
     RUN_TEST(test_am27c080_check_chip_id_breaks_only_tracked_rules);
