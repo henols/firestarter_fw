@@ -45,7 +45,10 @@
  *     vpp_drop         (separate VPP pin) VPP left the program level during
  *                      the pulse
  *     tCES             (/PGM parts) /CE not low tCES before /PGM fell; a
- *                      pulse that /CE starts programs nothing
+ *                      pulse that /CE starts programs nothing (AMD overlap
+ *                      parts: a pulse can begin on /CE)
+ *     tVCS             VCC at the program level less than tVCS before the
+ *                      pulse
  *     tVS              (W27C512) VPP rose with /CE low or less than TVS
  *                      after /CE rose
  *     vcc_prog         VCC outside the program range (HARDWARE)
@@ -55,7 +58,8 @@
  *     after_verify     a pulse on a byte that verified (no overprogram)
  *     overprogram      a verified byte without its X-times pulse (2764A)
  *     tOPW             an overprogram pulse outside X * 3 * tPW (2764A) or
- *                      outside the fixed tOPW range (Am2716B, Am2732B)
+ *                      outside the fixed tOPW range (Am2716B, Am2732B); the
+ *                      overprogram pulse after the pulse limit (2764)
  *     margin           (M27C512) a program pulse with MARGIN MODE not set
  *     margin_reset     (M27C512) margin mode still set at the end
  *     tA9HVPH, tVPHEL, tA10HEH, tA10LEH, tEXA10X, tEXVPX, tVPXA9X
@@ -76,6 +80,10 @@
  *     verify_mode      a verify after a pulse without the verify conditions
  *                      (VPP at the program level, /PGM high)
  *     tVR              (G/VPP parts) /CE low less than tVR after VPP left G
+ *     tQXGL            (M27C256B) /G fell less than tQXGL after the data
+ *                      inputs changed
+ *     verify_ce        (M27C256B) a read with /E low and VPP at the program
+ *                      level: no mode (the verify is /E high, /G low)
  *     vpp_level        a read with VPP neither at its read level nor at the
  *                      program level
  *     read_pgm         (2764A) a read with /PGM low
@@ -134,6 +142,12 @@ enum { VPP_SWITCH_FREE = 0, VPP_SWITCH_OE_CE_HIGH = 1, VPP_SWITCH_CE_LOW = 2 };
 static const uint16_t kVilMaxMv = 800;
 static const uint16_t kVihMinMv = 2000;
 
+/* EpromSpec::max_pulses: the datasheet says "verify after each pulse" but
+ * gives no pulse limit (AMD Flashrite: "the maximum pulses allowed"). */
+static const uint8_t kNoPulseLimit = 0xFF;
+/* A maximum time that the datasheet does not give. */
+static const uint64_t kNoMaxUs = ~(uint64_t)0;
+
 struct EpromSpec {
     const char* part;
     uint32_t size;
@@ -158,6 +172,9 @@ struct EpromSpec {
     Band vpp;              /* VPP while programming */
     Band vpp_read;         /* the VPP pin outside programming (separate VPP pin) */
     bool vpp_read_vss_ok;  /* M27C1001: "VPP = VCC or VSS" */
+    /* M27C256B Table 2: the read row is VPP = VCC, also at a VCC outside
+     * vcc_read (CHECK ALL BYTES at 6 V). */
+    bool vpp_read_at_vcc;
     uint16_t vpp_abs_max_mv;
     Band vcc_read;         /* VCC in read mode */
     Band vcc_prog;         /* VCC while programming and verifying */
@@ -212,6 +229,31 @@ struct EpromSpec {
     uint8_t manufacturer_id;
     uint8_t device_id;
 
+    /* The parts of Memory_Datasheets/ folders 18-26. */
+    /* PGM_LOW: the program row is /CE and /PGM at VIL (AMD), so the pulse is
+     * the overlap and can begin on either pin. tCES applies only to a pulse
+     * that begins on /PGM. */
+    bool pgm_overlap;
+    bool pgm_oe_any;             /* PGM_LOW: /OE is X in the program row */
+    /* The program verify row: /CE at VIH, /OE at VIL, VPP at the program
+     * level (AM27C256, M27C256B, MX27C4000A). */
+    bool verify_ce_high;
+    /* M27C256B: the read row needs VPP = VCC, so /E and /G low with VPP at
+     * the program level selects no mode (the verify is /E high). */
+    bool verify_needs_ce_high;
+    uint64_t t_qxgl_us;          /* M27C256B tQXGL: data released before /G falls */
+    uint64_t t_vcs_us;           /* tVCS: VCC at the program level before the pulse */
+    /* A9 in identifier mode: address lines that the mode table gives as X
+     * (AM27C128 A13). */
+    uint32_t id_any_mask;
+    /* The NMOS standard method (2764, 27128, uPD2764): one pulse of
+     * std_tpw per byte at VCC std_vcc, no verify loop. 0: none. */
+    uint64_t std_tpw_min_us, std_tpw_max_us;
+    Band std_vcc;
+    /* 2764, 27128, uPD2764: after max_pulses initial pulses with no good
+     * verify, one overprogram pulse, then a verify (FAIL if it fails). */
+    bool overprogram_at_limit;
+
     /* Erase (W27C512). vpe.has() == false: UV erase only. */
     Band vpe;
     Band vce;                    /* VCC while erasing */
@@ -246,7 +288,7 @@ public:
         if (!have) {
             cur = p;
             have = true;
-            t_addr = t_data = t_ce = t_g = t_pgm = t_a10 = t;
+            t_addr = t_data = t_ce = t_g = t_pgm = t_a10 = t_vcc = t;
             vpp_up = vpp_at_level(p);
             t_vpp_up = t_vpp_down = t;
             a9_hv = p.a9_mv > s.vih_max_mv;
@@ -277,6 +319,13 @@ public:
                 rule(t, FIRMWARE, "tOEH", "%s: /OE went low %llu us after the program pulse; tOEH is %llu us [%s]",
                      s.part, ull(t - last_end), ull(s.t_oeh_us), s.cite_ac);
             }
+            if (g_low_now && after_pulse && s.t_qxgl_us && t < t_data + s.t_qxgl_us) {
+                rule(t, FIRMWARE, "tQXGL", "%s: /G went low %llu us after the data inputs changed; tQXGL is %llu us "
+                     "[%s]", s.part, ull(t - t_data), ull(s.t_qxgl_us), s.cite_ac);
+            }
+        }
+        if (p.vcc_mv != old.vcc_mv) {
+            t_vcc = t;
         }
         if (p.we_low != old.we_low) {
             t_pgm = t;
@@ -357,7 +406,7 @@ public:
                      s.part, p.a9_mv, s.cite_modes);
                 return mem[address];
             }
-            if (s.id_other_lines_low && (address & ~(uint32_t)0x201) != 0) {
+            if (s.id_other_lines_low && (address & ~((uint32_t)0x201 | s.id_any_mask)) != 0) {
                 rule(t, FIRMWARE, "id_lines", "%s: identifier read at address 0x%05X; all address lines other than A0 "
                      "must be at VIL [%s]", s.part, (unsigned)address, s.cite_id);
             }
@@ -371,11 +420,19 @@ public:
         /* The VPP pin of a part with a separate VPP pin: the read level, or
          * the program level (program verify). */
         const bool vpp_prog = s.vpp.contains(p.vpp_mv);
-        if (!s.vpp_on_oe && !vpp_prog && !s.vpp_read.contains(p.vpp_mv) &&
+        const bool vpp_eq_vcc = s.vpp_read_at_vcc && p.vpp_mv + 250 >= p.vcc_mv && p.vpp_mv <= p.vcc_mv + 250;
+        if (!s.vpp_on_oe && !vpp_prog && !s.vpp_read.contains(p.vpp_mv) && !vpp_eq_vcc &&
             !(s.vpp_read_vss_ok && p.vpp_mv <= kVilMaxMv)) {
             rule(t, FIRMWARE, "vpp_level", "%s: read with VPP at %u mV; VPP must be %u-%u mV%s, or at the program "
                  "level for a verify [%s]", s.part, p.vpp_mv, s.vpp_read.min_mv, s.vpp_read.max_mv,
                  s.vpp_read_vss_ok ? " or VSS" : "", s.cite_modes);
+        }
+
+        /* M27C256B: the read row needs VPP = VCC and the verify row /E at VIH,
+         * so /E low with VPP at the program level is no mode. */
+        if (s.verify_needs_ce_high && p.ce_low && vpp_prog) {
+            rule(t, FIRMWARE, "verify_ce", "%s: read with /E low and VPP at %u mV; that is no mode. The verify is /E "
+                 "at VIH, /G at VIL [%s]", s.part, p.vpp_mv, s.cite_modes);
         }
 
         /* The verify after a pulse. */
@@ -385,9 +442,11 @@ public:
                      "%u-%u mV [%s]", s.part, (unsigned)address, p.vpp_mv, s.vpp.min_mv, s.vpp.max_mv,
                      s.cite_verify);
             }
-            if (!s.vcc_prog.contains(p.vcc_mv)) {
+            /* 2764 p.4: the standard method verifies at its own VCC. */
+            const Band vb = std_bytes.count(address) ? s.std_vcc : s.vcc_prog;
+            if (!vb.contains(p.vcc_mv)) {
                 rule(t, HARDWARE, "vcc_verify", "%s: verify at VCC %u mV; the verify needs VCC %u-%u mV [%s]", s.part,
-                     p.vcc_mv, s.vcc_prog.min_mv, s.vcc_prog.max_mv, s.cite_verify);
+                     p.vcc_mv, vb.min_mv, vb.max_mv, std_bytes.count(address) ? s.cite_dc : s.cite_verify);
             }
             read_since_pulse.insert(address);
             if (mem[address] == target[address] && verified_after.count(address) == 0) {
@@ -444,6 +503,9 @@ public:
             /* TMS2532 p.2: PD/PGM low reads; with VPP at 25 V it programs. */
             return p.oe_low && !s.vpp.contains(p.vpp_mv);
         }
+        if (s.verify_ce_high && !p.ce_low && p.oe_low && s.vpp.contains(p.vpp_mv)) {
+            return true; /* the program verify row */
+        }
         return p.ce_low && g_low(p);
     }
 
@@ -459,7 +521,7 @@ public:
         }
         if (has_overprogram()) {
             for (const auto& kv : verified_after) {
-                if (overprogrammed.count(kv.first) == 0) {
+                if (overprogrammed.count(kv.first) == 0 && std_bytes.count(kv.first) == 0) {
                     rule(t, FIRMWARE, "overprogram", "%s: byte 0x%05X verified after %u pulses and got no "
                          "overprogram pulse [%s]", s.part, (unsigned)kv.first, (unsigned)kv.second, s.cite_flow);
                     break;
@@ -470,7 +532,7 @@ public:
          * ends the flow at FAIL: no final check follows. */
         if (s.final_vcc1_mv && !algorithm_failed()) {
             for (const auto& kv : pulses) {
-                if (kv.second == 0) {
+                if (kv.second == 0 || std_bytes.count(kv.first)) {
                     continue;
                 }
                 if (final_read.count(kv.first) == 0) {
@@ -517,7 +579,9 @@ private:
     Pins cur;
     bool have = false;
 
-    uint64_t t_addr = 0, t_data = 0, t_ce = 0, t_ce_rise = 0, t_g = 0, t_pgm = 0, t_a10 = 0;
+    uint64_t t_addr = 0, t_data = 0, t_ce = 0, t_ce_rise = 0, t_g = 0, t_pgm = 0, t_a10 = 0, t_vcc = 0;
+    uint16_t start_vcc = 0;         /* VCC at the start of the pulse in progress */
+    std::set<uint32_t> std_bytes;   /* bytes programmed with the standard method */
     bool vpp_up = false;
     uint64_t t_vpp_up = 0, t_vpp_down = 0;
     bool a9_hv = false;
@@ -572,15 +636,25 @@ private:
     /* A byte reached max_pulses and never verified: the flow chart ends at
      * FAIL. */
     bool algorithm_failed() const {
-        if (s.max_pulses == 0) {
+        if (s.max_pulses == 0 || s.max_pulses == kNoPulseLimit) {
             return false;
         }
         for (const auto& kv : pulses) {
             if (kv.second >= s.max_pulses && verified_after.count(kv.first) == 0) {
-                return true;
+                /* 2764: after the limit, the overprogram pulse and its
+                 * failed verify end the flow at DEVICE FAILED. */
+                if (!s.overprogram_at_limit ||
+                    (overprogrammed.count(kv.first) && read_since_pulse.count(kv.first))) {
+                    return true;
+                }
             }
         }
         return false;
+    }
+
+    /* A pulse width of the standard method (2764 kind). */
+    bool std_width(uint64_t width) const {
+        return s.std_tpw_max_us != 0 && width >= s.std_tpw_min_us && width <= s.std_tpw_max_us;
     }
 
     /* The final check needs a VCC level that is not a read VCC. */
@@ -651,7 +725,7 @@ private:
             rule(t, FIRMWARE, "a9_abs", "%s: %u mV on A9; the absolute maximum is %u mV [%s]", s.part, p.a9_mv,
                  s.a9_abs_max_mv, s.cite_abs);
         }
-        if (p.vpp_mv > s.vih_max_mv && p.vcc_mv < s.vcc_read.min_mv) {
+        if (s.cite_vcc_seq && p.vpp_mv > s.vih_max_mv && p.vcc_mv < s.vcc_read.min_mv) {
             rule(t, FIRMWARE, "vcc_seq", "%s: VPP at %u mV with VCC at %u mV; VCC must be applied simultaneously with "
                  "or before VPP [%s]", s.part, p.vpp_mv, p.vcc_mv, s.cite_vcc_seq);
         }
@@ -673,7 +747,7 @@ private:
             /* The control pins of the program pulse. The mode table gives
              * the pulse only with VPP at the program level: with VPP at
              * another high level the pins select no mode. */
-            bool pulse_pins = p.ce_low && p.we_low && g_high(p); /* PGM_LOW */
+            bool pulse_pins = p.ce_low && p.we_low && (s.pgm_oe_any || g_high(p)); /* PGM_LOW */
             if (s.kind == CE_HIGH) {
                 pulse_pins = !p.ce_low && !p.oe_low;
             } else if (s.kind == PD_LOW) {
@@ -691,8 +765,9 @@ private:
             }
             return NONE;
         }
-        /* CE_LOW with VPP on G. */
-        if (!p.ce_low || p.vpp_mv <= s.vih_max_mv) {
+        /* CE_LOW with VPP on G, or (27256 kind) on a separate VPP pin with /OE
+         * at VIH. With /OE low that is a read or a verify, not a pulse. */
+        if (!p.ce_low || p.vpp_mv <= s.vih_max_mv || (!s.vpp_on_oe && p.oe_low)) {
             mode_reported_for_ce = false;
             return NONE;
         }
@@ -759,11 +834,23 @@ private:
             rule(t, FIRMWARE, "tDS", "%s: the data %s before the pulse; tDS is %llu us [%s]", s.part,
                  p.data_driven ? "changed too short a time" : "was not driven", ull(s.t_ds_us), cite);
         }
-        if (s.kind != CE_LOW && s.t_oes_us && t < t_g + s.t_oes_us) {
+        if ((s.kind != CE_LOW || !s.vpp_on_oe) && s.t_oes_us && t < t_g + s.t_oes_us) {
             rule(t, FIRMWARE, "tOES", "%s: /OE went high %llu us before the pulse; tOES is %llu us [%s]", s.part,
                  ull(t - t_g), ull(s.t_oes_us), cite);
         }
-        if (s.kind == PGM_LOW) {
+        if (s.t_vcs_us && t < t_vcc + s.t_vcs_us) {
+            rule(t, FIRMWARE, "tVCS", "%s: %s pulse %llu us after VCC changed to %u mV; tVCS is %llu us [%s]", s.part,
+                 ty == ERASE ? "erase" : "program", ull(t - t_vcc), p.vcc_mv, ull(s.t_vcs_us), cite);
+        }
+        if (s.kind == PGM_LOW && s.pgm_overlap) {
+            /* The overlap of /CE and /PGM low: a pulse that begins on /PGM
+             * needs /CE low tCES before; one that begins on /CE is allowed. */
+            if (t_pgm == t && t_ce != t && t < t_ce + s.t_ces_us) {
+                rule(t, FIRMWARE, "tCES", "%s: /PGM fell %llu us after /CE; tCES is %llu us. The pulse programs "
+                     "nothing [%s]", s.part, ull(t - t_ce), ull(s.t_ces_us), cite);
+                valid = false;
+            }
+        } else if (s.kind == PGM_LOW) {
             /* The pulse must start on /PGM, with /CE already low tCES. */
             if (t_pgm != t || t < t_ce + s.t_ces_us) {
                 rule(t, FIRMWARE, "tCES", "%s: the program pulse did not begin on /PGM %llu us or more after /CE fell "
@@ -790,7 +877,10 @@ private:
             }
             return;
         }
-        if (!s.vcc_prog.contains(p.vcc_mv)) {
+        start_vcc = p.vcc_mv;
+        /* A part with a standard method: the width tells the method, so the
+         * VCC check waits for the end of the pulse. */
+        if (s.std_tpw_max_us == 0 && !s.vcc_prog.contains(p.vcc_mv)) {
             rule(t, HARDWARE, "vcc_prog", "%s: program pulse at VCC %u mV; VCC must be %u-%u mV [%s]", s.part,
                  p.vcc_mv, s.vcc_prog.min_mv, s.vcc_prog.max_mv, s.cite_dc);
         }
@@ -855,7 +945,9 @@ private:
         /* A program pulse. How did it end? */
         after_pulse = true;
         const char* cite = s.cite_ac;
-        bool by_control = !p.ce_low; /* CE_LOW */
+        /* CE_LOW. The 27256 kind: /OE low ends the program row too (it is a
+         * read or a verify then). */
+        bool by_control = !p.ce_low || (!s.vpp_on_oe && p.oe_low);
         if (s.kind == CE_HIGH) {
             by_control = p.ce_low || p.oe_low;
         } else if (s.kind == PGM_LOW) {
@@ -871,12 +963,59 @@ private:
         if (s.kind == CE_HIGH && p.oe_low && !p.ce_low) {
             rule(t, FIRMWARE, "tOEH", "%s: OE went low during the program pulse [%s]", s.part, cite);
         }
-        if (s.kind == PGM_LOW && !p.ce_low && p.we_low) {
+        /* The overlap pulse (pgm_overlap) can end on either pin. */
+        if (s.kind == PGM_LOW && !s.pgm_overlap && !p.ce_low && p.we_low) {
             rule(t, FIRMWARE, "tCES", "%s: /CE rose before /PGM [%s]", s.part, cite);
         }
 
         const uint32_t a = pulse_address;
         const uint8_t data = p.data;
+
+        /* The standard method (2764 kind): one pulse per byte, no algorithm. */
+        if (std_width(width)) {
+            if (!s.std_vcc.contains(start_vcc)) {
+                rule(t, HARDWARE, "vcc_prog", "%s: standard program pulse at VCC %u mV; VCC must be %u-%u mV [%s]",
+                     s.part, start_vcc, s.std_vcc.min_mv, s.std_vcc.max_mv, s.cite_dc);
+            }
+            std_bytes.insert(a);
+            read_since_pulse.erase(a);
+            pulses[a]++;
+            target[a] = data;
+            const uint32_t need = pulses_needed.count(a) ? pulses_needed[a] : 1;
+            if (valid && ++valid_pulses[a] >= need) {
+                mem[a] &= data;
+            }
+            return;
+        }
+        if (s.std_tpw_max_us != 0 && !s.vcc_prog.contains(start_vcc)) {
+            rule(t, HARDWARE, "vcc_prog", "%s: program pulse at VCC %u mV; VCC must be %u-%u mV [%s]", s.part,
+                 start_vcc, s.vcc_prog.min_mv, s.vcc_prog.max_mv, s.cite_dc);
+        }
+
+        /* 2764 kind: after max_pulses initial pulses with no good verify, one
+         * overprogram pulse (4 x 15 ms, or 60 ms), then a verify. */
+        if (s.overprogram_at_limit && verified_after.count(a) == 0 && pulses[a] >= s.max_pulses &&
+            overprogrammed.count(a) == 0) {
+            const bool fixed = s.topw_max_us != 0;
+            const uint64_t lo = fixed ? s.topw_min_us : (uint64_t)s.overprogram_factor * s.max_pulses * s.tpw_min_us;
+            const uint64_t hi = fixed ? s.topw_max_us : (uint64_t)s.overprogram_factor * s.max_pulses * s.tpw_max_us;
+            if (width < lo || width > hi) {
+                rule(t, FIRMWARE, "tOPW", "%s: overprogram pulse of %llu us at 0x%05X after %u pulses with no good "
+                     "verify; it must be %llu-%llu us [%s]", s.part, ull(width), (unsigned)a, (unsigned)s.max_pulses,
+                     ull(lo), ull(hi), s.cite_flow);
+                valid = false;
+            }
+            overprogrammed.insert(a);
+            read_since_pulse.erase(a); /* the verify after it decides PASS or DEVICE FAILED */
+            final_read.clear();
+            final_v1.clear();
+            final_v2.clear();
+            const uint32_t need = pulses_needed.count(a) ? pulses_needed[a] : 1;
+            if (valid && ++valid_pulses[a] >= need) {
+                mem[a] &= data;
+            }
+            return;
+        }
 
         /* The overprogram pulse of a byte that verified (2764A). */
         auto v = verified_after.find(a);
@@ -903,7 +1042,7 @@ private:
                 rule(t, FIRMWARE, "verify_between", "%s: two pulses on 0x%05X with no verify between them [%s]",
                      s.part, (unsigned)a, s.cite_flow);
             }
-            if (pulses[a] + 1 > s.max_pulses) {
+            if (s.max_pulses != kNoPulseLimit && pulses[a] + 1 > s.max_pulses) {
                 rule(t, FIRMWARE, "max_pulses", "%s: pulse %u on 0x%05X; the algorithm allows %u [%s]", s.part,
                      (unsigned)(pulses[a] + 1), (unsigned)a, (unsigned)s.max_pulses, s.cite_flow);
             }
