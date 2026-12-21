@@ -12,10 +12,12 @@
  * the datasheet requires: the part holds the data, the part saw no break of a
  * datasheet rule, and the firmware reports the outcome. The clock checks only
  * minimum times (_shared/ds_socket.h).
+ *
+ * The specs and the feature matrix are in _shared/ds_models/nor_flash_parts.h.
  */
 
 #include "../_shared/ds_harness.h"
-#include "../_shared/ds_models/nor_flash.h"
+#include "../_shared/ds_models/nor_flash_parts.h"
 
 using namespace ds;
 
@@ -26,53 +28,19 @@ static const bus_config_t BUS_512K = pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 
 /* The same pin map for a 256 KB part: no A18. */
 static const bus_config_t BUS_256K = pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20}, 22);
 
-/* AM29F040B.pdf p. 7 Table 2: eight uniform 64 KB sectors, selected by A18-A16. */
-static const uint32_t SECTORS_8X64K[] = {0x00000, 0x10000, 0x20000, 0x30000,
-                                         0x40000, 0x50000, 0x60000, 0x70000};
+static const NorSpec& AM29F040B = am29f040b();
+static const NorSpec& AM29F002BT = am29f002bt();
+static const NorSpec& HY29F040A = hy29f040a();
+static const NorSpec& SST39SF040 = sst39sf040();
 
-/* AM29F002B.pdf p. 10 Table 2, top boot block: SA0-SA2 64 KB, SA3 32 KB,
- * SA4 and SA5 8 KB, SA6 16 KB. */
-static const uint32_t SECTORS_002BT[] = {0x00000, 0x10000, 0x20000, 0x30000, 0x38000, 0x3A000, 0x3C000};
-
-/* SST39SF0x0A.pdf p. 4 Table 2-1: AMS-A12 select a 4 KB sector. */
-static const std::vector<uint32_t> SECTORS_SST_4K = [] {
-    std::vector<uint32_t> starts(128);
-    for (uint32_t i = 0; i < starts.size(); i++) {
-        starts[i] = i * 0x1000;
-    }
-    return starts;
-}();
-
-/* AM29F040B.pdf p. 12 Table 4: unlock cycles at 555/2AA, and note 4: A18-A11
- * are don't care, so the part decodes A10-A0. p. 25: byte program 300 us max,
- * sector erase 8 s max, chip erase 64 s max (typical 8 s). */
-static NorSpec AM29F040B = {
-    "Am29F040B", "AM29F040B.pdf p.13 Figure 3", 0x80000, 0x7FF, 0x555, 0x2AA,
-    SECTORS_8X64K, 8, 0x01, 0xA4, true,
-    300, 300, 8000000ULL, 8000000ULL, 50, 0};
-
-/* AM29F002B.pdf p. 17 Table 5 note 4: A17-A11 are don't care. p. 35: byte
- * program 300 us max, sector erase 8 s max, chip erase typical 7 s. */
-static NorSpec AM29F002BT = {
-    "Am29F002BT", "AM29F002B.pdf p.18 Figure 4", 0x40000, 0x7FF, 0x555, 0x2AA,
-    SECTORS_002BT, 7, 0x01, 0xB0, true,
-    300, 300, 8000000ULL, 7000000ULL, 50, 0};
-
-/* HY29F040A.pdf p. 5 Table 3: eight 64 KB sectors. p. 7 Table 4: unlock at 5555H/2AAAH, note 2: A15-A11 are
- * don't care, so the part decodes A10-A0. p. 36: sector erase 15 s max, chip
- * erase 120 s max. */
-static NorSpec HY29F040A = {
-    "HY29F040A", "HY29F040A.pdf p.16 Data Polling", 0x80000, 0x7FF, 0x555, 0x2AA,
-    SECTORS_8X64K, 8, 0xAD, 0xA4, true,
-    300, 300, 15000000ULL, 8000000ULL, 50, 0};
-
-/* SST39SF0x0A.pdf p. 8 Table 4-2: unlock at 5555H/2AAAH, note 1: address
- * format A14-A0. p. 11 Table 7-2: TBP 10 us, TSE 25 ms, TSCE 100 ms. SST parts
- * have no DQ5 (p. 6 lists DQ7 and DQ6 only). */
-static NorSpec SST39SF040 = {
-    "SST39SF040", "SST39SF0x0A.pdf p.6 3.6", 0x80000, 0x7FFF, 0x5555, 0x2AAA,
-    SECTORS_SST_4K.data(), 128, 0xBF, 0xB7, false,
-    10, 10, 25000ULL, 100000ULL, 0, 1};
+/* Known failures (DATASHEET_TESTS.md). */
+#define I_ERASE_TIMEOUT "#265"
+/* The defect is the firmware time limit. On the HY29F040A the reset that the
+ * firmware sends after its timeout comes while the erase still runs
+ * (HY29F040A.pdf p.9-10). */
+#define K_ERASE_TIMEOUT "command_during_erase"
+#define I_DQ5 "#266"
+#define K_DQ5 ""           /* the defect is the number of status reads */
 
 void setUp(void) {
     install_fakes();
@@ -115,10 +83,15 @@ void test_am29f040b_write_from_0_erases_the_chip_and_programs(void) {
 /* AM29F040B.pdf p. 25 "Erase and Programming Performance": the chip erase
  * time is 64 s at most (8 s typical). A part that erases within the maximum
  * is a good part, and the firmware must wait for it. */
-void test_am29f040b_chip_erase_that_takes_the_datasheet_maximum_succeeds(void) {
-    DS_KNOWN_FAILURE("#265", "erase timeout 9 s, AM29F040B max 64 s");
+static NorSpec slow_am29f040b() {
     NorSpec slow = AM29F040B;
-    slow.chip_erase_us = 64000000ULL;
+    slow.chip_erase_us = 64000000ULL;  /* p.25: chip erase max */
+    return slow;
+}
+
+void test_am29f040b_chip_erase_that_takes_the_datasheet_maximum_succeeds(void) {
+    DS_KNOWN_FAILURE(I_ERASE_TIMEOUT, "erase timeout 9 s, AM29F040B max 64 s");
+    static const NorSpec slow = slow_am29f040b();
     NorFlash slow_chip(slow);
     slow_chip.mem[0x1234] = 0x00;
     firestarter_handle_t h = command(slow_chip, BUS_512K, CMD_ERASE);
@@ -126,6 +99,20 @@ void test_am29f040b_chip_erase_that_takes_the_datasheet_maximum_succeeds(void) {
     std::string msg = "AM29F040B.pdf p.25: chip erase max 64 s; the firmware gave up first. " + ids_text();
     TEST_ASSERT_NOT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, msg.c_str());
     TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xFF, slow_chip.mem[0x1234], "the part must be erased");
+}
+
+/* The guard of #265 on the chip erase: the firmware starts the erase as the
+ * datasheet shows and polls a valid address. Only its time limit is short.
+ * It must then report the timeout. */
+void test_am29f040b_slow_chip_erase_breaks_only_tracked_rules(void) {
+    static const NorSpec slow = slow_am29f040b();
+    NorFlash slow_chip(slow);
+    firestarter_handle_t h = command(slow_chip, BUS_512K, CMD_ERASE);
+    uint8_t rc = run(&h, 0, nullptr, 0);
+    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(slow_chip, I_ERASE_TIMEOUT, K_ERASE_TIMEOUT);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(1, slow_chip.chip_erases, "AM29F040B.pdf p.12 Table 4: one Chip Erase");
+    TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, "a timeout must fail the erase");
+    TEST_ASSERT_TRUE_MESSAGE(sent(MSG_ERR_OP_TIMEOUT), ids_text().c_str());
 }
 
 /* AM29F040B.pdf p. 12 Table 4 (Sector Erase: SA with 30h) and p. 25 (sector
@@ -164,13 +151,17 @@ void test_am29f040b_byte_that_does_not_program_fails_and_resets_the_part(void) {
  * the datum and DQ5 = 1, the system reads DQ7 once more (note 2) and, if it is
  * still not the datum, the operation has FAILED. The firmware must stop
  * polling there, not poll on until its own time limit. */
-void test_am29f040b_polling_stops_when_dq5_reports_a_failure(void) {
-    DS_KNOWN_FAILURE("#266", "DQ5 is not read");
-    NorFlash chip(AM29F040B);
+static uint8_t dq5_write(NorFlash& chip) {
     chip.failing_addresses.insert(0);
     uint8_t data[1] = {0x5A};
     firestarter_handle_t h = command(chip, BUS_512K, CMD_WRITE);
-    run(&h, 0, data, sizeof(data));
+    return run(&h, 0, data, sizeof(data));
+}
+
+void test_am29f040b_polling_stops_when_dq5_reports_a_failure(void) {
+    DS_KNOWN_FAILURE(I_DQ5, "DQ5 is not read");
+    NorFlash chip(AM29F040B);
+    dq5_write(chip);
     char msg[160];
     snprintf(msg, sizeof(msg),
              "AM29F040B.pdf p.13 Figure 3: after DQ5 = 1 the algorithm reads DQ7 once more and fails; "
@@ -178,6 +169,17 @@ void test_am29f040b_polling_stops_when_dq5_reports_a_failure(void) {
              (unsigned)chip.dq5_status_reads);
     TEST_ASSERT_TRUE_MESSAGE(chip.dq5_status_reads >= 1, "non-vacuity: the part must have shown DQ5 = 1");
     TEST_ASSERT_TRUE_MESSAGE(chip.dq5_status_reads <= 2, msg);
+}
+
+/* The guard of #266: the firmware polls the program address, fails the write
+ * and resets the part. Only the number of status reads is wrong. */
+void test_am29f040b_dq5_failure_breaks_only_tracked_rules(void) {
+    NorFlash chip(AM29F040B);
+    uint8_t rc = dq5_write(chip);
+    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_DQ5, K_DQ5);
+    TEST_ASSERT_TRUE_MESSAGE(chip.dq5_status_reads >= 1, "non-vacuity: the part must have shown DQ5 = 1");
+    TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, "the write must fail");
+    TEST_ASSERT_TRUE_MESSAGE(chip.in_read_mode(), "AM29F040B.pdf p.12 Table 4 note 6: the reset after DQ5 = 1");
 }
 
 /* AM29F040B.pdf p. 12 Table 4 (Sector Protect Verify: AA/55/90, then read
@@ -222,7 +224,7 @@ void test_am29f002bt_write_in_the_boot_block(void) {
 /* HY29F040A.pdf p. 36 "Erase and Programming Performance": the sector erase
  * time is 15 s at most. */
 void test_hy29f040a_sector_erase_that_takes_the_datasheet_maximum_succeeds(void) {
-    DS_KNOWN_FAILURE("#265", "erase timeout 9 s, HY29F040A max 15 s");
+    DS_KNOWN_FAILURE(I_ERASE_TIMEOUT, "erase timeout 9 s, HY29F040A max 15 s");
     NorFlash chip(HY29F040A);
     memset(chip.mem.data(), 0x00, chip.mem.size());
     firestarter_handle_t h = command(chip, BUS_512K, CMD_ERASE);
@@ -230,6 +232,17 @@ void test_hy29f040a_sector_erase_that_takes_the_datasheet_maximum_succeeds(void)
     std::string msg = "HY29F040A.pdf p.36: sector erase max 15 s; the firmware gave up first. " + ids_text();
     TEST_ASSERT_NOT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, msg.c_str());
     TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xFF, chip.mem[0x10000], "the sector must be erased");
+}
+
+/* The guard of #265 on the sector erase. */
+void test_hy29f040a_slow_sector_erase_breaks_only_tracked_rules(void) {
+    NorFlash chip(HY29F040A);
+    firestarter_handle_t h = command(chip, BUS_512K, CMD_ERASE);
+    uint8_t rc = run(&h, 0x10000, nullptr, 0);
+    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_ERASE_TIMEOUT, K_ERASE_TIMEOUT);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(1, chip.sector_erases, "HY29F040A.pdf p.7 Table 4: one Sector Erase");
+    TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, "a timeout must fail the erase");
+    TEST_ASSERT_TRUE_MESSAGE(sent(MSG_ERR_OP_TIMEOUT), ids_text().c_str());
 }
 
 /* HY29F040A.pdf p. 7 Table 4 note 2: the part decodes A10-A0 in a command
@@ -276,13 +289,16 @@ int main(int argc, char** argv) {
     UNITY_BEGIN();
     RUN_TEST(test_am29f040b_write_from_0_erases_the_chip_and_programs);
     RUN_TEST(test_am29f040b_chip_erase_that_takes_the_datasheet_maximum_succeeds);
+    RUN_TEST(test_am29f040b_slow_chip_erase_breaks_only_tracked_rules);
     RUN_TEST(test_am29f040b_sector_erase_erases_only_that_sector);
     RUN_TEST(test_am29f040b_byte_that_does_not_program_fails_and_resets_the_part);
     RUN_TEST(test_am29f040b_polling_stops_when_dq5_reports_a_failure);
+    RUN_TEST(test_am29f040b_dq5_failure_breaks_only_tracked_rules);
     RUN_TEST(test_am29f040b_lock_status_reads_sector_protect_verify);
     RUN_TEST(test_am29f002bt_sector_erase_of_an_8k_boot_sector);
     RUN_TEST(test_am29f002bt_write_in_the_boot_block);
     RUN_TEST(test_hy29f040a_sector_erase_that_takes_the_datasheet_maximum_succeeds);
+    RUN_TEST(test_hy29f040a_slow_sector_erase_breaks_only_tracked_rules);
     RUN_TEST(test_hy29f040a_write);
     RUN_TEST(test_sst39sf040_write_from_0_erases_the_chip_and_programs);
     RUN_TEST(test_sst39sf040_sector_erase_erases_one_4k_sector);
