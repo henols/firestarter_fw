@@ -115,6 +115,134 @@
  *                                                              x2864a_allows_no_high_voltage -
  *   Mass program and erase modes
  *                              p.7                 (the datasheet gives no data: "available from Xicor")
+ *
+ * Memory_Datasheets/05/X2864A.pdf is the same scan as X2864A.pdf (pages 1-7
+ * are equal; the flat file has an extra empty page 8). The cites above stay.
+ *   Data valid tDV 300 ns      p.4                 t_dv        x2864a_byte_write       x2864a_write_with_16_byte_pages
+ *   Conflicts: p.4 prints tWC 10 ms in the Min column, p.6 gives typ 5, max
+ *   10 ms: the model takes 10 ms as the maximum. The p.6 waveform starts tWC
+ *   at the first /WE fall, p.7 when no /WE fall comes for 20 us. The model
+ *   starts the cycle as p.7 says. A programmer that polls, or waits 10 ms
+ *   after the last byte, agrees with both.
+ *
+ * Memory_Datasheets/06/AT28C256.pdf is the Atmel 0006F revision. It is older
+ * than AT28C256.pdf (Microchip DS20006386B, which lists Atmel revision M of
+ * 2009). Its values of the -15 part are the same; it adds the -20, -25 and
+ * -35 grades and other packages. The cites above stay.
+ *
+ * CAT28C256 (Memory_Datasheets/06/CAT28C256.pdf, Catalyst 25020-0A, 32 KB,
+ * 64-byte page). The read and byte write (p.5), polling (p.8) and VCC
+ * sense (p.3, p.5) rows are the same as the CAT28C64B rows. The other rows:
+ *   Page write (1-64 bytes, A6-A14 at the last WE fall, t_BLC 100 us from
+ *   each WE rise, t_WC 5 ms)   p.5, p.7            -           cat28c256_page_write    cat28c256_write
+ *   SDP at 5555/2AAA           p.9-10              -           cat28c256_sdp_on_15_address_bits
+ *                                                                                      cat28c256_sdp_lock
+ *                                                                                      cat28c256_sdp_unlock
+ *   No software erase, no high voltage (VCC + 2.0 V)
+ *                              p.3                 stray_hv (socket)
+ *                                                              cat28c256_allows_no_high_voltage
+ *                                                                                      cat28c256_erase
+ *   Not modelled: tBLC min 0.1 us (in ns), VWI 3.5 V, tINIT. Conflicts: the
+ *   title "32K-Bit" vs "32K x 8-bits" (p.1). p.5 note 4 starts tBLC at the
+ *   WE rise, Figure 5 (p.7) at the CE rise: the socket ends a write at the
+ *   first rise of CE or WE, which is both.
+ *
+ * X28C256 (Memory_Datasheets/06/X28C256.pdf, Xicor 3855-2.0, 32 KB, 64-byte
+ * page, 25 pages)
+ *   Page write (A6-A14, tBLC 1-100 us from each WE fall, tWC 10 ms)
+ *                              p.3, p.13, p.14     page_leave t_blc_min
+ *                                                              x28c256_page_write      x28c256_write
+ *   DATA polling, toggle bit   p.3                 -           x28c256_page_write      x28c256_write
+ *   tDW 10 us after the status read
+ *                              p.13, p.15          t_dw        x28c256_next_write_after_t_dw
+ *                                                                                      x28c256_write
+ *   tDV 1 us                   p.13                t_dv        x28c256_page_write      x28c256_write
+ *   SDP, tWPH2 1 us after A0   p.6-8, p.13 note 8  t_wph2      x28c256_sdp_enable_with_t_wph2
+ *                                                                                      x28c256_sdp_lock
+ *                                                                                      x28c256_sdp_unlock
+ *   Protected write: no DATA polling, nothing stored
+ *                              p.3, p.6            -           x28c256_protected_write_gives_no_cycle -
+ *   No erase, no high voltage (7 V)
+ *                              p.10                stray_hv (socket)
+ *                                                              x28c256_allows_no_high_voltage
+ *                                                                                      x28c256_erase
+ *   Not modelled: tWPH 50 ns, tPUW and tPUR, VCC sense. Conflicts: the page
+ *   is 2-64 bytes (p.3) or 1-64 (p.6): the model takes 1-64. The -35 grade
+ *   (p.24) has no AC column. A busy time after a protected write is not
+ *   given: the model gives none.
+ *
+ * AT28C010, AT28C040 (Memory_Datasheets/31, Atmel 0353C and 0542B)
+ *   Page write (AT28C010 128 bytes A7-A16, AT28C040 256 bytes A8-A18; tBLC
+ *   150 us, tWC 10 ms)         p.3, p.7            page_leave  <part>_page_write       <part>_write
+ *   DATA polling, toggle bit   p.3, p.9            -           -                       <part>_write
+ *   SDP (A14-A0 address format)
+ *                              p.3, p.8            -           -                       <part>_sdp_lock
+ *                                                                                      <part>_sdp_unlock
+ *   Software chip erase (the p.4 / p.3 code; AT28C_Software_Chip_Erase.pdf
+ *   p.1)                                           t_wc_write  -                       <part>_erase
+ *   Identification (128 bytes at the top, A9 at 12 V +- 0.5 V)
+ *                              AT28C010 p.4, AT28C040 p.3
+ *                                                  id_address vh_level
+ *                                                              <part>_identification_bytes -
+ *   Chip erase, /OE at VH (AT28C010: tS 5 us, tW = tH = 10 ms)
+ *                              AT28C010 p.7        erase_ts erase_tw erase_th
+ *                                                              at28c010_chip_erase_with_oe_at_vh
+ *                                                              at28c010_chip_erase_with_a_short_th -
+ *   Absolute maximum (OE, A9 13.5 V)
+ *                              p.2                 hv_abs      -                       -
+ *   Conflicts: AT28C040 p.2 and p.3 "extra 256 bytes", p.3 7FF80H-7FFFFH
+ *   (128): the model takes the address range. p.8 note 4 "1 to 25 bytes",
+ *   the page is 256: the model takes 256. Not given: the A15-A18 of the SDP
+ *   addresses (the firmware sends 0).
+ *
+ * 28C16A, AT28C16, X2816A (Memory_Datasheets/32, 2 KB, 24 pins): byte write
+ *   Byte write, no page load   28C16A p.4, p.6     t_wc_write  28c16a_byte_write       <part>_write
+ *                              AT28C16 p.3, p.6                at28c16_byte_write
+ *                              X2816A p.6                      x2816a_byte_write_and_compare
+ *   tWC from the fall of WE or CE (the waveforms)
+ *                              28C16A p.5, AT28C16 p.6, X2816A p.4-5
+ *   tWP max 1000 ns            AT28C16 p.6         t_wp_max    at28c16_byte_write      at28c16_write
+ *   tDV 1000 ns                28C16A p.4 note 2, X2816A p.4
+ *                                                  t_dv        28c16a_byte_write       <part>_write
+ *   DATA polling (28C16A, AT28C16); none on the X2816A (outputs high Z)
+ *                              28C16A p.6, AT28C16 p.3, X2816A p.6
+ *                                                  -           x2816a_byte_write_and_compare
+ *                                                                                      x2816a_write
+ *   Identification, 32 bytes at 7E0H-7FFH (28C16A, AT28C16)
+ *                              28C16A p.6, AT28C16 p.3
+ *                                                  id_address  28c16a_identification_bytes -
+ *   Chip clear, /OE at VH (tS = tH = 1 us, tW 10 ms; not the extra row)
+ *                              28C16A p.5-6, AT28C16 p.3, p.7
+ *                                                  erase_ts erase_tw erase_th
+ *                                                              28c16a_chip_clear_with_oe_at_vh
+ *                                                                                      <part>_erase
+ *   X2816A: no high voltage (7 V)
+ *                              X2816A p.2          stray_hv    x2816a_allows_no_high_voltage
+ *   Not modelled: VCC sense, power-on delay, the WE noise filter, the X2816A
+ *   mass program and erase modes (no data given). Conflicts: X2816A tWC 10 ms
+ *   in the Min column (p.4) and "10ms Max." (p.1): the model takes 10 ms.
+ *   28C16A endurance 10^4 (p.1) vs 10^6 (p.3): not a model value. The
+ *   28C16A row has vdd_mv 3300; the datasheet gives only 5 V +- 10 %.
+ *
+ * AT28C17, AT28C64 (Memory_Datasheets/33, 2 KB and 8 KB, 28 pins)
+ *   Byte write, the cycle from the end of the pulse (tDB)
+ *                              p.3, p.6            t_wc_write  <part>_byte_write_and_rdy_busy
+ *                                                                                      <part>_write
+ *   tWP max 1000 ns            p.6                 t_wp_max    -                       <part>_write
+ *   RDY/BUSY, open drain on pin 1 (bus line 15)
+ *                              p.3                 open_drain_driven
+ *                                                              <part>_byte_write_and_rdy_busy
+ *                                                              <part>_rdy_busy_driven_high
+ *                                                                                      <part>_write
+ *   Identification, 32 bytes (AT28C17 7E0H-7FFH, AT28C64 1FE0H-1FFFH)
+ *                              p.3                 id_address  at28c17_identification_bytes -
+ *   Chip clear, /OE at VH      p.3, p.7            erase_ts erase_tw erase_th
+ *                                                              at28c17_chip_clear_with_oe_at_vh
+ *                                                                                      <part>_erase
+ *   Not modelled: VCC sense, the 5 ms power-on delay, tDB 50 ns. Conflicts:
+ *   AT28C17 p.10 "24-Lead" for the 28S SOIC, p.9 "28-Lead". The pin map
+ *   DIP28_28C64 has pin 1 NC: on these parts it is RDY/BUSY, an output. The
+ *   AT28C17 pins 2 and 23 (A12, A11 in the map) are NC.
  */
 
 #pragma once
@@ -216,8 +344,229 @@ inline const Eeprom28Spec& x2864a() {
         e.t_blc_min_us = 3;            /* p.6 */
         e.blc_from_fall = true;        /* p.7: "within 20 us of the falling edge of WE of the preceding cycle" */
         e.t_plw_us = 150;              /* p.6 tPLW */
+        e.t_dv_ns = 300;               /* p.4 tDV */
+        e.cite_wp = "X2864A.pdf p.4";
         return e;
     }();
+    return s;
+}
+
+/* Memory_Datasheets/06/CAT28C256.pdf: Catalyst Doc. No. 25020-0A 2/98. The
+ * CAT28C64B rules on 32 KB with a 64-byte page and SDP at 5555/2AAA. */
+inline const Eeprom28Spec& cat28c256() {
+    static Eeprom28Spec s = [] {
+        Eeprom28Spec e{};
+        e.part = "CAT28C256";
+        e.cite = "Memory_Datasheets/06/CAT28C256.pdf p.7 Page Write";
+        e.cite_poll = "Memory_Datasheets/06/CAT28C256.pdf p.8";
+        e.cite_sdp = "Memory_Datasheets/06/CAT28C256.pdf p.9-10";
+        e.size = 0x8000;
+        e.page_size = 64;              /* p.7: A6-A14 */
+        e.t_wc_us = 5000;              /* p.5 */
+        e.t_blc_us = 100;              /* p.5 note 4: from each WE rise */
+        e.page_from_last_byte = true;  /* p.7: "latched on the last falling edge of WE" */
+        e.has_toggle_bit = true;       /* p.8 */
+        e.has_sdp = true;              /* p.9-10 */
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/06/X28C256.pdf: Xicor 3855-2.0, 8/19/98 (p.1-15 are the
+ * X28C256 data). */
+inline const Eeprom28Spec& x28c256() {
+    static Eeprom28Spec s = [] {
+        Eeprom28Spec e{};
+        e.part = "X28C256";
+        e.cite = "Memory_Datasheets/06/X28C256.pdf p.3 Page Write Operation";
+        e.cite_poll = "Memory_Datasheets/06/X28C256.pdf p.3";
+        e.cite_sdp = "Memory_Datasheets/06/X28C256.pdf p.6-8";
+        e.size = 0x8000;
+        e.page_size = 64;              /* p.3: A6-A14 */
+        e.t_wc_us = 10000;             /* p.13 */
+        e.t_blc_us = 100;              /* p.3, p.13 */
+        e.t_blc_min_us = 1;            /* p.13 */
+        e.blc_from_fall = true;        /* p.3: "within 100us of the falling edge of the preceding WE" */
+        e.has_toggle_bit = true;       /* p.3 */
+        e.has_sdp = true;              /* p.6-8 */
+        e.protected_write_no_cycle = true; /* p.3: "DATA Polling will not operate" */
+        e.t_dv_ns = 1000;              /* p.13 tDV */
+        e.cite_wp = "Memory_Datasheets/06/X28C256.pdf p.13";
+        e.t_wph2_us = 1;               /* p.13 note 8 */
+        e.t_dw_us = 10;                /* p.13, p.15 */
+        e.cite_ac = "Memory_Datasheets/06/X28C256.pdf p.13, p.15";
+        return e;
+    }();
+    return s;
+}
+
+/* The AT28C010 and AT28C040 (Atmel, Memory_Datasheets/31): a page load with
+ * SDP, DATA polling and the toggle bit, 128 identification bytes. */
+inline Eeprom28Spec at28c0x0(const char* part, const char* cite, const char* sdp,
+                             const char* poll, const char* id, const char* abs, uint32_t size, uint32_t page) {
+    Eeprom28Spec e{};
+    e.part = part;
+    e.cite = cite;
+    e.cite_poll = poll;
+    e.cite_sdp = sdp;
+    e.size = size;
+    e.page_size = page;
+    e.t_wc_us = 10000;             /* p.7 tWC */
+    e.t_blc_us = 150;              /* p.3, p.7 tBLC */
+    e.has_toggle_bit = true;       /* p.3 */
+    e.has_sdp = true;              /* p.3, p.8 */
+    /* The software chip erase: the datasheet (AT28C010 p.4, AT28C040 p.3)
+     * names a 6-byte code and refers to the application note. */
+    e.has_software_erase = true;
+    e.t_ec_us = 20000;             /* AT28C_Software_Chip_Erase.pdf p.1 */
+    e.cite_erase = "AT28C_Software_Chip_Erase.pdf p.1 note 2";
+    e.id_base = size - 128;        /* the top 128 bytes */
+    e.id_bytes = 128;
+    e.cite_id = id;
+    e.vh = {11500, 12500};
+    e.hv_abs_max_mv = 13500;       /* p.2: OE and A9 */
+    e.cite_abs = abs;
+    return e;
+}
+
+/* Memory_Datasheets/31/AT28C010.pdf: Atmel 0353C. */
+inline const Eeprom28Spec& at28c010() {
+    static Eeprom28Spec s = [] {
+        Eeprom28Spec e = at28c0x0("AT28C010", "Memory_Datasheets/31/AT28C010.pdf p.3 Page Write",
+                                  "Memory_Datasheets/31/AT28C010.pdf p.3, p.8",
+                                  "Memory_Datasheets/31/AT28C010.pdf p.3, p.9",
+                                  "Memory_Datasheets/31/AT28C010.pdf p.4 Device Identification",
+                                  "Memory_Datasheets/31/AT28C010.pdf p.2", 0x20000, 128);
+        e.hv_erase_ts_us = 5;          /* p.7 Chip Erase Waveforms */
+        e.hv_erase_th_us = 10000;      /* p.7: tW = tH = 10 ms */
+        e.hv_erase_tw_us = 10000;
+        e.cite_hv_erase = "Memory_Datasheets/31/AT28C010.pdf p.7";
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/31/AT28C040.pdf: Atmel 0542B-04/98. A 256-byte page. No
+ * chip erase with /OE at VH: /OE allows no high voltage. */
+inline const Eeprom28Spec& at28c040() {
+    static Eeprom28Spec s = at28c0x0("AT28C040", "Memory_Datasheets/31/AT28C040.pdf p.3 Page Write",
+                                     "Memory_Datasheets/31/AT28C040.pdf p.3, p.8",
+                                     "Memory_Datasheets/31/AT28C040.pdf p.3, p.9",
+                                     "Memory_Datasheets/31/AT28C040.pdf p.3 Device Identification",
+                                     "Memory_Datasheets/31/AT28C040.pdf p.2", 0x80000, 256);
+    return s;
+}
+
+/* A byte-write part with the chip clear (/OE at VH, tS = tH = 1 us, tW 10 ms)
+ * and 32 identification bytes at the top. */
+inline Eeprom28Spec byte28(const char* part, const char* cite, const char* poll, uint32_t size, uint64_t t_wc_us,
+                           const char* id, const char* hv_erase, const char* abs) {
+    Eeprom28Spec e{};
+    e.part = part;
+    e.cite = cite;
+    e.cite_poll = poll;
+    e.size = size;
+    e.page_size = 1;
+    e.byte_write = true;
+    e.t_wc_us = t_wc_us;
+    e.id_base = size - 32;
+    e.id_bytes = 32;
+    e.cite_id = id;
+    e.hv_erase_ts_us = 1;
+    e.hv_erase_th_us = 1;
+    e.hv_erase_tw_us = 10000;
+    e.cite_hv_erase = hv_erase;
+    e.vh = {11500, 12500};         /* 12.0 V +- 0.5 V */
+    e.hv_abs_max_mv = 13500;       /* OE and A9 */
+    e.cite_abs = abs;
+    return e;
+}
+
+/* Memory_Datasheets/32/28C16A.pdf: Microchip DS11125G. tWC from the fall of
+ * /WE (p.5 Figure 1-3). */
+inline const Eeprom28Spec& mc28c16a() {
+    static Eeprom28Spec s = [] {
+        Eeprom28Spec e = byte28("28C16A", "Memory_Datasheets/32/28C16A.pdf p.4, p.6 2.4",
+                                "Memory_Datasheets/32/28C16A.pdf p.6 2.5", 0x800, 1000,
+                                "Memory_Datasheets/32/28C16A.pdf p.6 2.6",
+                                "Memory_Datasheets/32/28C16A.pdf p.5 Figure 1-4, p.6 2.7",
+                                "Memory_Datasheets/32/28C16A.pdf p.2");
+        e.wc_from_fall = true;
+        e.t_dv_ns = 1000;              /* p.4 note 2 */
+        e.cite_wp = "Memory_Datasheets/32/28C16A.pdf p.4 note 2";
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/32/AT28C16.pdf: Atmel 0540B-10/98. tWC from the fall of
+ * /WE or /CE (p.6 waveforms). */
+inline const Eeprom28Spec& at28c16() {
+    static Eeprom28Spec s = [] {
+        Eeprom28Spec e = byte28("AT28C16", "Memory_Datasheets/32/AT28C16.pdf p.3 Byte Write",
+                                "Memory_Datasheets/32/AT28C16.pdf p.3", 0x800, 1000,
+                                "Memory_Datasheets/32/AT28C16.pdf p.3 Device Identification",
+                                "Memory_Datasheets/32/AT28C16.pdf p.3, p.7", "Memory_Datasheets/32/AT28C16.pdf p.2");
+        e.wc_from_fall = true;
+        e.t_wp_max_ns = 1000;          /* p.6 tWP 100-1000 ns */
+        e.cite_wp = "Memory_Datasheets/32/AT28C16.pdf p.6";
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/32/X2816A.pdf: Xicor, May 1985 (NMOS). No status: D0-D7
+ * are high impedance during the cycle. No high voltage on any pin (7 V). */
+inline const Eeprom28Spec& x2816a() {
+    static Eeprom28Spec s = [] {
+        Eeprom28Spec e{};
+        e.part = "X2816A";
+        e.cite = "Memory_Datasheets/32/X2816A.pdf p.6 Writes";
+        e.cite_poll = "Memory_Datasheets/32/X2816A.pdf p.6";
+        e.size = 0x800;
+        e.page_size = 1;
+        e.byte_write = true;
+        e.wc_from_fall = true;         /* p.4, p.5 waveforms */
+        e.t_wc_us = 10000;             /* p.1 "10ms Max.", p.4 */
+        e.no_status = true;            /* p.6 */
+        e.t_dv_ns = 1000;              /* p.4 tDV */
+        e.cite_wp = "Memory_Datasheets/32/X2816A.pdf p.4";
+        return e;
+    }();
+    return s;
+}
+
+/* The AT28C17 and AT28C64 (Atmel, Memory_Datasheets/33): byte write, the
+ * open-drain RDY/BUSY output on pin 1 (bus line 15 of a 28-pin part), tWP
+ * 100-1000 ns. The cycle starts at the end of the pulse (tDB, p.6). */
+inline Eeprom28Spec at28c_rdy(const char* part, const char* cite, uint32_t size, const char* id, const char* hv,
+                              const char* abs, const char* wp, const char* rdy) {
+    Eeprom28Spec e = byte28(part, cite, cite, size, 1000, id, hv, abs);
+    e.t_wp_max_ns = 1000;
+    e.cite_wp = wp;
+    e.has_rdy_busy = true;
+    e.rdy_busy_line = 15;
+    e.cite_rdy = rdy;
+    return e;
+}
+
+/* Memory_Datasheets/33/AT28C17.pdf: Atmel 0541B-10/98. 2 KB on 28 pins. */
+inline const Eeprom28Spec& at28c17() {
+    static Eeprom28Spec s =
+        at28c_rdy("AT28C17", "Memory_Datasheets/33/AT28C17.pdf p.3", 0x800,
+                  "Memory_Datasheets/33/AT28C17.pdf p.3 Device Identification", "Memory_Datasheets/33/AT28C17.pdf p.3, p.7",
+                  "Memory_Datasheets/33/AT28C17.pdf p.2", "Memory_Datasheets/33/AT28C17.pdf p.6",
+                  "Memory_Datasheets/33/AT28C17.pdf p.3 RDY/BUSY");
+    return s;
+}
+
+/* Memory_Datasheets/33/AT28C64.pdf: Atmel 0001G (pin 1 is NC on the AT28C64X). */
+inline const Eeprom28Spec& at28c64() {
+    static Eeprom28Spec s =
+        at28c_rdy("AT28C64", "Memory_Datasheets/33/AT28C64.pdf p.3", 0x2000,
+                  "Memory_Datasheets/33/AT28C64.pdf p.3 Device Identification", "Memory_Datasheets/33/AT28C64.pdf p.3, p.7",
+                  "Memory_Datasheets/33/AT28C64.pdf p.2", "Memory_Datasheets/33/AT28C64.pdf p.6",
+                  "Memory_Datasheets/33/AT28C64.pdf p.3 RDY/BUSY");
     return s;
 }
 
