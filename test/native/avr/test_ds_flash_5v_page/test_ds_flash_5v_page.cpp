@@ -17,10 +17,12 @@
  *
  * The write and erase tests send no chip ID (chip_id = 0), so that the ID
  * step, which has its own tests, does not hide a write result.
+ *
+ * The specs and the feature matrix are in _shared/ds_models/page_flash_parts.h.
  */
 
 #include "../_shared/ds_harness.h"
-#include "../_shared/ds_models/page_flash.h"
+#include "../_shared/ds_models/page_flash_parts.h"
 
 using namespace ds;
 
@@ -32,24 +34,15 @@ static const bus_config_t BUS_128K = pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 
  * pin 30. */
 static const bus_config_t BUS_256K = pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20}, 22);
 
-/* AT29C010A.pdf p. 2 and p. 9: 128-byte sectors, t_WC 10 ms, t_BLC 150 us,
- * bytes not loaded are indeterminate. p. 12: PAUSE 10 mS after product ID
- * entry and exit; codes 1F/D5. The software chip erase is in an application
- * note that is not in the repository, so it is not modelled. */
-static const PageFlashSpec AT29C010A = {"AT29C010A", "AT29C010A.pdf p.2 Program", "AT29C010A.pdf p.12",
-                                        0x20000, 128, 10000, 150, 10000, 0, false, 0x1F, 0xD5, true};
+static const PageFlashSpec& AT29C010A = at29c010a();
+static const PageFlashSpec& W29C020C = w29c020c();
+static const PageFlashSpec& SST29EE010 = sst29ee010();
 
-/* W29C020C.pdf p. 3 and p. 12: 128-byte pages, T_WC 10 ms, T_BLC 200 us,
- * bytes not loaded become FF. p. 7: chip erase, Pause 50 mS. p. 8: Pause
- * 10 uS after product ID entry and exit; codes DA/45. */
-static const PageFlashSpec W29C020C = {"W29C020C", "W29C020C.pdf p.3 Page Write Mode", "W29C020C.pdf p.8",
-                                       0x40000, 128, 10000, 200, 10, 50000, true, 0xDA, 0x45, true};
-
-/* SST29EE010.pdf p. 2 and p. 11 Table 13: 128-byte pages, T_WC 10 ms, the
- * load ends T_BLCO = 200 us after the last byte, bytes not loaded become FFH,
- * T_IDA 10 us, T_SCE 20 ms. No boot blocks. */
-static const PageFlashSpec SST29EE010 = {"SST29EE010", "SST29EE010.pdf p.2 Write", "SST29EE010.pdf p.11 Table 13",
-                                         0x20000, 128, 10000, 200, 10, 20000, true, 0xBF, 0x07, false};
+/* Known failures (DATASHEET_TESTS.md). */
+#define I_LOCK_DECODE "#259 #260"
+#define K_LOCK_DECODE "id_pause" /* #259: the decode byte; #260: no pause after the ID entry */
+#define I_ID_PAUSE "#260"
+#define K_ID_PAUSE "id_pause"
 
 void setUp(void) {
     install_fakes();
@@ -117,7 +110,7 @@ void test_at29c010a_write_that_is_not_whole_sectors_is_refused(void) {
  * at the top of the part checks that line. */
 void test_w29c020c_write_with_sdp_enabled_at_the_top_of_the_part(void) {
     PageFlash chip(W29C020C);
-    chip.sdp_enabled = true;
+    TEST_ASSERT_TRUE_MESSAGE(chip.sdp_enabled, "W29C020C.pdf p.3: the part is new with SDP on");
     memset(chip.mem.data(), 0x00, 0x20000);  /* old data in the lower half */
     assert_write(W29C020C, BUS_256K, 0x40000 - 256, 256, chip);
     TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x00, chip.mem[0x1FF00], "A17 must select the upper half");
@@ -176,43 +169,99 @@ void test_w29c020c_chip_erase_with_a_locked_boot_block_fails(void) {
  * reads FF when the lockout of the first 8 KB is on, FE when the block can be
  * programmed. AT29C010A.pdf p. 4 gives the same codes. A locked block must
  * be reported as locked (decode 0x01). */
-void test_w29c020c_lock_status_reports_a_locked_boot_block(void) {
-    DS_KNOWN_FAILURE("#259", "boot block lock decode is inverted");
-    PageFlash chip(W29C020C);
+static void lock_status(PageFlash& chip, std::vector<uint8_t>* params) {
     chip.lower_boot_block_locked = true;
     firestarter_handle_t h = command(chip, W29C020C, BUS_256K, CMD_LOCK_STATUS);
     run(&h, 0, nullptr, 0);
+    TEST_ASSERT_TRUE_MESSAGE(sent_params(MSG_DATA_PROTECTION_STATUS, params) && params->size() >= 2,
+                             ids_text().c_str());
+}
+
+void test_w29c020c_lock_status_reports_a_locked_boot_block(void) {
+    DS_KNOWN_FAILURE(I_LOCK_DECODE, "boot block lock decode is inverted; no t_IDA wait");
+    PageFlash chip(W29C020C);
     std::vector<uint8_t> p;
-    TEST_ASSERT_TRUE_MESSAGE(sent_params(MSG_DATA_PROTECTION_STATUS, &p) && p.size() >= 2, ids_text().c_str());
+    lock_status(chip, &p);
+    DS_ASSERT_NO_VIOLATIONS(chip);
     TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xFF, p[0], "the raw byte the part returned");
     TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x01, p[1], "W29C020C.pdf p.8 note (4): FF = lockout on; the decode must say locked");
+}
+
+/* The guard of #259 and #260: the firmware reads the right byte. Only the
+ * decode and the pause after the ID entry are wrong. */
+void test_w29c020c_lock_status_breaks_only_tracked_rules(void) {
+    PageFlash chip(W29C020C);
+    std::vector<uint8_t> p;
+    lock_status(chip, &p);
+    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_LOCK_DECODE, K_LOCK_DECODE);
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xFF, p[0], "W29C020C.pdf p.8 note (4): the raw byte of a locked block");
+    TEST_ASSERT_FALSE_MESSAGE(chip.in_id_mode(), "W29C020C.pdf p.8: the read must end with the exit");
 }
 
 /* AT29C010A.pdf p. 12 "Software Product Identification Entry": AA/55/90,
  * then PAUSE 10 mS before the ID read; the exit AA/55/F0 is followed by
  * PAUSE 10 mS. Codes 1F/D5 (note 5). */
-void test_at29c010a_chip_id_waits_after_entry_and_exit(void) {
-    DS_KNOWN_FAILURE("#260", "no 10 ms t_IDA wait");
-    PageFlash chip(AT29C010A);
+static uint8_t at29c010a_chip_id(PageFlash& chip) {
     firestarter_handle_t h = command(chip, AT29C010A, BUS_128K, CMD_CHECK_CHIP_ID);
     h.chip_id = 0x1FD5;
     uint8_t rc = run(&h, 0, nullptr, 0);
     elapse_us(1);  /* the next command: any access after the exit */
     chip.read(0, now_us());
+    return rc;
+}
+
+void test_at29c010a_chip_id_waits_after_entry_and_exit(void) {
+    DS_KNOWN_FAILURE(I_ID_PAUSE, "no 10 ms t_IDA wait");
+    PageFlash chip(AT29C010A);
+    uint8_t rc = at29c010a_chip_id(chip);
     DS_ASSERT_NO_VIOLATIONS(chip);
     DS_ASSERT_OK(rc);
 }
 
+/* The guard of #260 on the AT29C010A: only the pauses are missing. */
+void test_at29c010a_chip_id_breaks_only_tracked_rules(void) {
+    PageFlash chip(AT29C010A);
+    uint8_t rc = at29c010a_chip_id(chip);
+    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_ID_PAUSE, K_ID_PAUSE);
+    DS_ASSERT_OK(rc);
+    TEST_ASSERT_FALSE_MESSAGE(chip.in_id_mode(), "AT29C010A.pdf p.12: the command must end with the exit");
+}
+
 /* W29C020C.pdf p. 8: Pause 10 uS after product ID entry, before the read of
  * DA/45 at 00000/00001, and after the exit. */
-void test_w29c020c_chip_id_waits_after_entry(void) {
-    DS_KNOWN_FAILURE("#260", "no 10 us t_IDA wait");
-    PageFlash chip(W29C020C);
+static uint8_t w29c020c_chip_id(PageFlash& chip) {
     firestarter_handle_t h = command(chip, W29C020C, BUS_256K, CMD_CHECK_CHIP_ID);
     h.chip_id = 0xDA45;
-    uint8_t rc = run(&h, 0, nullptr, 0);
+    return run(&h, 0, nullptr, 0);
+}
+
+void test_w29c020c_chip_id_waits_after_entry(void) {
+    DS_KNOWN_FAILURE(I_ID_PAUSE, "no 10 us t_IDA wait");
+    PageFlash chip(W29C020C);
+    uint8_t rc = w29c020c_chip_id(chip);
     DS_ASSERT_NO_VIOLATIONS(chip);
     DS_ASSERT_OK(rc);
+}
+
+/* The guard of #260 on the W29C020C. */
+void test_w29c020c_chip_id_breaks_only_tracked_rules(void) {
+    PageFlash chip(W29C020C);
+    uint8_t rc = w29c020c_chip_id(chip);
+    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_ID_PAUSE, K_ID_PAUSE);
+    DS_ASSERT_OK(rc);
+    TEST_ASSERT_FALSE_MESSAGE(chip.in_id_mode(), "W29C020C.pdf p.8: the command must end with the exit");
+}
+
+/* W29C020C.pdf p. 4 "Data Polling": DQ7 shows the true data only when the
+ * write cycle is complete. A part whose cycle does not end must fail the
+ * write; it must not be reported as written. */
+void test_w29c020c_write_cycle_that_never_ends_fails_the_write(void) {
+    PageFlash chip(W29C020C);
+    chip.cycle_never_ends = true;
+    firestarter_handle_t h = command(chip, W29C020C, BUS_256K, CMD_WRITE);
+    uint8_t rc = write_pattern(&h, 0, 128);
+    TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, "the write must fail");
+    TEST_ASSERT_TRUE_MESSAGE(sent(MSG_ERR_FL4_VERIFY_TIMEOUT), ids_text().c_str());
 }
 
 int main(int argc, char** argv) {
@@ -227,7 +276,11 @@ int main(int argc, char** argv) {
     RUN_TEST(test_sst29ee010_chip_erase);
     RUN_TEST(test_w29c020c_chip_erase_with_a_locked_boot_block_fails);
     RUN_TEST(test_w29c020c_lock_status_reports_a_locked_boot_block);
+    RUN_TEST(test_w29c020c_lock_status_breaks_only_tracked_rules);
     RUN_TEST(test_at29c010a_chip_id_waits_after_entry_and_exit);
+    RUN_TEST(test_at29c010a_chip_id_breaks_only_tracked_rules);
     RUN_TEST(test_w29c020c_chip_id_waits_after_entry);
+    RUN_TEST(test_w29c020c_chip_id_breaks_only_tracked_rules);
+    RUN_TEST(test_w29c020c_write_cycle_that_never_ends_fails_the_write);
     return UNITY_END();
 }
