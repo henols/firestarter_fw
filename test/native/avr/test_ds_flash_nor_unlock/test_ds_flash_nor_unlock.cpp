@@ -83,14 +83,14 @@ void tearDown(void) {}
 /* Attaches the part (no VPP pin) and gives the command as the host sends it. */
 static firestarter_handle_t command(NorFlash& chip, const bus_config_t& bus, uint8_t cmd) {
     attach(&chip, bus, NO_VPP);
-    return make_handle(PROTO_FLASH_NOR_UNLOCK, cmd, 32, (uint32_t)chip.mem.size(), bus);
+    return make_handle(PROTO_FLASH_NOR_UNLOCK, cmd, 32, (uint32_t)chip.mem.size(), bus, DB_FLAGS_ERASABLE);
 }
 
 /* Programs `len` bytes of pattern() at `start` and asserts the part holds
  * them, with no datasheet rule broken. */
 static void assert_write(NorFlash& chip, const bus_config_t& bus, uint32_t start, uint32_t len, uint16_t flags) {
     firestarter_handle_t h = command(chip, bus, CMD_WRITE);
-    h.ctrl_flags = flags;
+    h.ctrl_flags |= flags;
     uint8_t rc = write_pattern(&h, start, len);
 
     DS_ASSERT_OK(rc);

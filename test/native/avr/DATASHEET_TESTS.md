@@ -90,8 +90,23 @@ needs an issue and a row in this table.
    cache, the latch strobe and the Rev 2.2 control-bit map. It models the
    74HC573 latches. The data bus holds the last byte driven on it, latch bytes
    included. The socket undoes the pin map and gives the model the pin levels
-   of the part (`ds::Pins`): address, data, /CE, /OE, /WE or /PGM, and VCC,
-   VPP and A9 in millivolts.
+   of the part (`ds::Pins`): address, the raw bus lines (for a select pin
+   such as CS2), data, /CE, /OE, /WE or /PGM, and VCC, VPP and A9 in
+   millivolts.
+   - **Writes.** A write cycle is the time when /CE and /WE are both low and
+     /OE is high. The later fall of /CE or /WE latches the address. The first
+     rise latches the data (`Chip::strobe(..., we_low = true, ...)`). So the
+     socket sees /CE-controlled and /WE-controlled writes. The shield has one
+     data bus for the latches and the part. When a latch write raises /WE, the
+     part latches that latch byte, as on the board. /OE low stops the cycle
+     with no write. A /CE pulse with /WE high is `strobe(..., false, ...)`.
+   - **Reads.** The part drives D0..D7 only at the read levels of its mode
+     table (`Chip::outputs_enabled()`). The default is /CE and /OE low and /WE
+     high. Else the bus reads FFh, and the model gets `Chip::floating_read()`
+     (for example, the EPROM model records `verify_g` there). While the shield drives D0..D7 the read
+     gives the shield's own byte (PIND on the Uno). When the shield and the
+     part drive D0..D7 at the same time, the socket records the FIRMWARE rule
+     `bus_contention`.
 2. `ds::attach(chip, bus, vpp_route)` puts a model in the socket. The VPP
    route is `NO_VPP`, `VPP_ON_OE` or `VPP_ON_PIN_1` (`_shared/ds_socket.h`).
    `attach()` also resets the clock, the latches, every pin and the rail.
@@ -109,11 +124,25 @@ needs an issue and a row in this table.
 6. `_shared/ds_harness.h` puts `delay()`, `delayMicroseconds()`, `millis()`
    and `micros()` on one virtual clock (`DsClock`). The clock calls do not
    go through fakeit, so a long poll loop does not record millions of calls.
-7. `ds::run()` runs one command the way `firestarter.cpp` does: configure,
-   INIT, MAIN for each block, END, and `command_done()`. Before INIT it sets
-   the rail to the `vpp_mv` of the command. Just before `command_done()` it
-   records the regulator state (`ds::hv_on_at_end()`) and calls the
-   `finish()` of the model, which checks the end of the algorithm.
+7. `ds::run()` runs one command the way `firestarter.cpp` does. Before the
+   command it sets the rail to the `vpp_mv` of the command.
+   - A command with no data goes through the real dispatch of `loop()`:
+     `eprom_read()`, `eprom_erase()` (refused without `FLAG_CAN_ERASE`),
+     `eprom_check_chip_id()` (refused when `chip_id` is 0) or
+     `op_execute_simple_operation()`. Each ACK that the firmware waits for
+     gets "OK" on the serial fake.
+   - A write gives configure, INIT, MAIN for each block, END, and
+     `command_done()` directly, because the data frames come from the test.
+   - Just before `command_done()` it records the regulator state
+     (`ds::hv_on_at_end()`) and calls the `finish()` of the model, which
+     checks the end of the algorithm.
+   - `ds::make_handle()` takes the flags that the host database sends
+     (`firestarter_app` `database.py` `convert_to_programmer`, rule
+     `erase_support.erase_accepted`): `DB_FLAGS_ERASABLE` (`FLAG_CAN_ERASE`)
+     for an EEPROM or Flash part, `DB_FLAGS_NONE` for a UV EPROM, an SRAM and
+     algorithm 5. For algorithm 5 the `erase` command alone sets the flag
+     (`flash4_erase_gate.with_erase_flag`). So a write runs the pre-erase
+     that the host data asks for (28F001BX, NOR from address 0, W27C512).
 8. A test asserts that the part holds the data, that the model saw no
    violation, and that the firmware reported the result that the datasheet
    requires. The helpers are `DS_ASSERT_OK(rc)`, `ds::write_pattern()` and
@@ -152,8 +181,10 @@ firmware tests that cover it, or "not used by the firmware".
 
 - `socket.cpp` drives the virtual socket and checks the latches, the Rev 2.2
   map, the VPP routes, the VPE discharge, the stray-voltage check, the
-  high-voltage pins of each part, the read gating, and that `ds::run()` sets
-  the rail and calls `finish()`.
+  high-voltage pins of each part, the read gating (also with /WE low and with
+  the bus driven), `bus_contention`, the /CE-controlled and /WE-controlled
+  write cycles, the bus lines in `Pins`, that `ds::run()` sets the rail and
+  calls `finish()`, and the erase and chip-ID gates of the dispatch.
 - `eprom27.cpp` drives the model with `_shared/ds_pins.h`, a pin-level driver
   with its own clock. Each matrix row has a reference test that does the
   function exactly as the datasheet shows (no violation, the documented

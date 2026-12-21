@@ -67,6 +67,7 @@ public:
     std::set<uint32_t> failing_addresses;  /* fault: the program of these bytes fails (SR.4) */
     bool vpp_pin_open = false;             /* fault: VPP does not reach the part (SR.3) */
     uint32_t programs = 0;
+    uint32_t erases = 0;   /* erase confirms (D0H) the WSM accepted, also the aborted ones */
 
     /* p. 12 Table 2 note 8: the boot block also unlocks with /OE at VHH. */
     uint8_t high_voltage_pins() const override { return HV_OE; }
@@ -181,6 +182,7 @@ private:
 
     void start_erase(uint32_t a, uint64_t t) {
         mode = STATUS;
+        erases++;
         if (!vpp_ok()) {
             sr |= 0x28; /* p. 15: block erase with VPP low sets SR.3 */
             return;

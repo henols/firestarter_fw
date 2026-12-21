@@ -51,7 +51,7 @@ void tearDown(void) {}
  * the 2716 through JP4. */
 static uint8_t write(Eprom27& chip, const bus_config_t& bus, rurp_register_t vpp_route, uint32_t start) {
     attach(&chip, bus, vpp_route);
-    firestarter_handle_t h = make_handle(PROTO_EPROM_24PIN, CMD_WRITE, 24, (uint32_t)chip.mem.size(), bus);
+    firestarter_handle_t h = make_handle(PROTO_EPROM_24PIN, CMD_WRITE, 24, (uint32_t)chip.mem.size(), bus, DB_FLAGS_NONE);
     h.vpp_mv = DB_VPP;
     h.pulse_delay = 500;
     return write_pattern(&h, start, 4);

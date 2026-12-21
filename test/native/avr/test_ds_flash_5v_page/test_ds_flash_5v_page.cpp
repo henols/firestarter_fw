@@ -57,10 +57,14 @@ void setUp(void) {
 
 void tearDown(void) {}
 
-/* Attaches the part (no VPP pin) and gives the command as the host sends it. */
+/* Attaches the part (no VPP pin) and gives the command as the host sends it.
+ * The database clears FLAG_CAN_ERASE for algorithm 5. Only the `erase` command
+ * sets it, for that one command (firestarter_app firestarter/flash4_erase_gate.py
+ * with_erase_flag). */
 static firestarter_handle_t command(PageFlash& chip, const PageFlashSpec& spec, const bus_config_t& bus, uint8_t cmd) {
     attach(&chip, bus, NO_VPP);
-    firestarter_handle_t h = make_handle(PROTO_FLASH_5V_PAGE, cmd, 32, spec.size, bus);
+    firestarter_handle_t h = make_handle(PROTO_FLASH_5V_PAGE, cmd, 32, spec.size, bus,
+                                         cmd == CMD_ERASE ? DB_FLAGS_ERASABLE : DB_FLAGS_NONE);
     h.page_size = (uint16_t)spec.page_size;
     return h;
 }

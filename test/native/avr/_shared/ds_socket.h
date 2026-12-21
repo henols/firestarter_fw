@@ -29,6 +29,15 @@
  *   - The part's A0..An: the bus lines through the handle's bus_config.
  *   - /WE or /PGM: the bus line bus_config.rw_line.
  *   - /CE and /OE: rurp_set_control_pin(CHIP_ENABLE / OUTPUT_ENABLE).
+ *   - Write cycles: a write is the overlap of /CE low and /WE low with /OE
+ *     high. The address is latched at the later falling edge of /CE or /WE,
+ *     the data at the first rising edge (the /WE-controlled and the
+ *     /CE-controlled write cycle of each part's datasheet). The data is the
+ *     byte on D0..D7 at that edge. When a latch write raises /WE, that byte is
+ *     the latch byte, as on the shield (one data bus for the latches and the
+ *     part).
+ *   - Reads: the part drives D0..D7 only at the levels of
+ *     Chip::outputs_enabled(). Else the bus floats and reads FFh.
  *   - Voltages, in mV:
  *       VCC is always 5000. The shield has no VCC control.
  *       VPE (the regulated rail) is the value of set_rail_mv() while the
@@ -90,6 +99,7 @@ struct Violation {
  * set each time one of them changes (Chip::pins). */
 struct Pins {
     uint32_t address;  /* A0..An, logic levels from the bus lines */
+    uint32_t lines;    /* bus lines 0..23, for a select pin that is not an address pin (CS2) */
     uint8_t data;      /* the byte that the shield drives on D0..D7 */
     bool data_driven;  /* the shield drives D0..D7 */
     bool ce_low;       /* /CE */
@@ -101,7 +111,7 @@ struct Pins {
 };
 
 inline bool operator==(const Pins& a, const Pins& b) {
-    return a.address == b.address && a.data == b.data && a.data_driven == b.data_driven && a.ce_low == b.ce_low &&
+    return a.address == b.address && a.lines == b.lines && a.data == b.data && a.data_driven == b.data_driven && a.ce_low == b.ce_low &&
            a.oe_low == b.oe_low && a.we_low == b.we_low && a.vcc_mv == b.vcc_mv && a.vpp_mv == b.vpp_mv &&
            a.a9_mv == b.a9_mv;
 }
@@ -121,10 +131,14 @@ public:
         (void)t_us;
     }
 
-    /* /CE went low and then high again while /OE was high. `we_low` is the
-     * level of the part's /WE or /PGM line during the pulse. The address is
-     * the one on the pins at the falling edge of /CE, the data the one at the
-     * rising edge. */
+    /* A bus cycle with /OE high ended.
+     *   we_low true: a write cycle (/CE and /WE low at the same time) ended.
+     *     The address is the one at the later falling edge of /CE or /WE, the
+     *     data the one at the first rising edge. start_us and end_us are the
+     *     times of those two edges.
+     *   we_low false: a /CE pulse with /WE high all the time (no write). The
+     *     address is the one at the falling edge of /CE, the data the one at
+     *     the rising edge. */
     virtual void strobe(uint32_t address, uint8_t data, bool we_low, uint64_t start_us, uint64_t end_us) {
         (void)address;
         (void)data;
@@ -133,8 +147,16 @@ public:
         (void)end_us;
     }
 
-    /* A read with /CE and /OE low. */
+    /* A read of D0..D7 while outputs_enabled() is true. */
     virtual uint8_t read(uint32_t address, uint64_t t_us) = 0;
+
+    /* A read of D0..D7 while outputs_enabled() is false: the bus floats and
+     * the shield reads FFh. A model records here a rule for a read at the
+     * wrong levels (for example a verify with G/VPP still at VPP). */
+    virtual void floating_read(const Pins& p, uint64_t t_us) {
+        (void)p;
+        (void)t_us;
+    }
 
     /* The programming voltage on the part's VPP pin went on or off. */
     virtual void vpp(bool on, uint64_t t_us) {
@@ -145,6 +167,12 @@ public:
     /* The command ended: ds::run() calls this after the handler returned.
      * A model checks here the rules of the end of an algorithm. */
     virtual void finish(uint64_t t_us) { (void)t_us; }
+
+    /* The part drives D0..D7 at these pin levels (the read rows of its mode
+     * or truth table). The default: /CE and /OE low, /WE high. The socket
+     * records "bus_contention" when the shield drives D0..D7 at the same
+     * time. */
+    virtual bool outputs_enabled(const Pins& p) const { return p.ce_low && p.oe_low && !p.we_low; }
 
     /* The pins other than the VPP pin on which the datasheet allows a high
      * voltage (HV_A9, HV_OE). The socket records a "stray_hv" violation for

@@ -48,15 +48,16 @@ struct Fixture {
     uint16_t vpp_mv;
     uint32_t pulse_us;
     uint32_t start;
+    uint16_t db_flags; /* the flags of the database row (ds_harness.h) */
 };
 
-static const Fixture M27C512 = {m27c512(), PROTO_EPROM_28PIN, 28, BUS_27512, VPP_ON_OE, 13000, 100, 0x1000};
-static const Fixture M27C1001 = {m27c1001(), PROTO_EPROM_32PIN, 32, BUS_27C010, VPP_ON_PIN_1, 13000, 100, 0x1FF00};
-static const Fixture I2764A = {i2764a(), PROTO_EPROM_28PIN, 28, BUS_2764, VPP_ON_PIN_1, 12000, 1000, 0x0100};
+static const Fixture M27C512 = {m27c512(), PROTO_EPROM_28PIN, 28, BUS_27512, VPP_ON_OE, 13000, 100, 0x1000, DB_FLAGS_NONE};
+static const Fixture M27C1001 = {m27c1001(), PROTO_EPROM_32PIN, 32, BUS_27C010, VPP_ON_PIN_1, 13000, 100, 0x1FF00, DB_FLAGS_NONE};
+static const Fixture I2764A = {i2764a(), PROTO_EPROM_28PIN, 28, BUS_2764, VPP_ON_PIN_1, 12000, 1000, 0x0100, DB_FLAGS_NONE};
 /* The W27C512 rail is the database VPP for every command: no row has
  * erase_mv (firestarter_app database.py operation-voltages), so the host shows
  * 12 V for the erase too. W27C512.pdf p.4 gives VPE 14 V. */
-static const Fixture W27C512 = {w27c512(), PROTO_EPROM_28PIN, 28, BUS_27512, VPP_ON_OE, 12000, 100, 0};
+static const Fixture W27C512 = {w27c512(), PROTO_EPROM_28PIN, 28, BUS_27512, VPP_ON_OE, 12000, 100, 0, DB_FLAGS_ERASABLE};
 
 /* The issues of the known failures, the rule keys that each tracks, and the
  * reasons that more than one test gives. */
@@ -89,7 +90,7 @@ void tearDown(void) {}
 
 static firestarter_handle_t command(Eprom27& chip, const Fixture& fx, uint8_t cmd) {
     attach(&chip, fx.bus, fx.vpp_route);
-    firestarter_handle_t h = make_handle(fx.protocol, cmd, fx.pins, fx.spec.size, fx.bus);
+    firestarter_handle_t h = make_handle(fx.protocol, cmd, fx.pins, fx.spec.size, fx.bus, fx.db_flags);
     h.vpp_mv = fx.vpp_mv;
     h.pulse_delay = fx.pulse_us;
     return h;

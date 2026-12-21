@@ -26,6 +26,10 @@
 #include "ds_socket.h"
 #include "host_stubs_common.inc"
 #include "real_register_utils.inc"
+/* The real command entry points (eprom_read, eprom_erase,
+ * eprom_check_chip_id) with their gates. ds::run() calls them the way
+ * firestarter.cpp loop() does. */
+#include "../../../../src/eprom_operations.cpp"
 
 namespace ds {
 
@@ -54,11 +58,16 @@ static bool g_regulator_on = false;
 static uint64_t g_regulator_off_us = 0;
 static uint16_t g_regulator_off_mv = kVpeIdleMv;
 
-/* The /CE pulse in progress (for Chip::strobe). */
+/* The /CE pulse in progress (for Chip::strobe with we_low false). */
 static uint64_t g_ce_fall_us = 0;
 static uint32_t g_ce_address = 0;
-static bool g_ce_we_low = false;
 static bool g_ce_oe_low_at_fall = false;
+static bool g_ce_had_write = false;
+
+/* The write cycle in progress: /CE and /WE low, /OE high. */
+static bool g_write_active = false;
+static uint64_t g_write_start_us = 0;
+static uint32_t g_write_address = 0;
 
 static bool g_vpp_on = false;
 static bool g_end_hv = false;
@@ -123,6 +132,7 @@ Pins pins_now() {
     const uint16_t vpe = vpe_mv();
     Pins p;
     p.address = chip_address(lines);
+    p.lines = lines;
     p.data = g_data_bus;
     p.data_driven = g_data_driven;
     p.ce_low = g_ce_low;
@@ -185,11 +195,35 @@ static void update() {
     }
 
     const Pins p = pins_now();
+    /* Two drivers on D0..D7: the shield (DDRD output, uno_rurp_shield.cpp
+     * rurp_set_data_output) and the outputs of the part. */
+    if (g_chip && p.data_driven && g_chip->outputs_enabled(p)) {
+        g_chip->rule(g_now_us, FIRMWARE, "bus_contention",
+                     "the shield drives D0-D7 (%02Xh) while /CE and /OE are low and the part drives them too; "
+                     "rurp_set_data_input() must come before the outputs are enabled [the read mode of the part's "
+                     "mode table; src/boards/uno_rurp_shield.cpp]",
+                     (unsigned)p.data);
+    }
     if (!g_have_last_pins || p != g_last_pins) {
         g_last_pins = p;
         g_have_last_pins = true;
         if (g_chip) {
             g_chip->pins(p, g_now_us);
+        }
+    }
+
+    /* The write cycle: the later fall of /CE or /WE latches the address, the
+     * first rise latches the data. /OE low stops the cycle with no write. */
+    const bool writing = p.ce_low && p.we_low && !p.oe_low;
+    if (writing && !g_write_active) {
+        g_write_active = true;
+        g_write_start_us = g_now_us;
+        g_write_address = p.address;
+        g_ce_had_write = true;
+    } else if (!writing && g_write_active) {
+        g_write_active = false;
+        if (g_chip && !p.oe_low) {
+            g_chip->strobe(g_write_address, p.data, true, g_write_start_us, g_now_us);
         }
     }
 }
@@ -226,6 +260,8 @@ void attach(Chip* chip, const bus_config_t& bus, rurp_register_t vpp_route) {
     g_latch_enable = 0;
     g_ce_low = false;
     g_oe_low = false;
+    g_ce_had_write = false;
+    g_write_active = false;
     g_now_us = 0;
     g_regulator_on = false;
     g_regulator_off_us = 0;
@@ -276,8 +312,17 @@ extern "C" void rurp_set_data_input() {
 
 extern "C" uint8_t rurp_read_data_buffer() {
     ds::g_now_us += 1;
-    if (ds::g_chip && ds::g_ce_low && ds::g_oe_low) {
-        return ds::g_chip->read(ds::pins_now().address, ds::g_now_us);
+    /* The Uno reads PIND: with DDRD at output, that is the shield's own
+     * byte (uno_rurp_shield.cpp). */
+    if (ds::g_data_driven) {
+        return ds::g_data_bus;
+    }
+    const ds::Pins p = ds::pins_now();
+    if (ds::g_chip && ds::g_chip->outputs_enabled(p)) {
+        return ds::g_chip->read(p.address, ds::g_now_us);
+    }
+    if (ds::g_chip) {
+        ds::g_chip->floating_read(p, ds::g_now_us);
     }
     return 0xFF; /* a floating bus reads high through the pull-ups */
 }
@@ -303,20 +348,17 @@ extern "C" void rurp_set_control_pin(uint8_t pin, uint8_t state) {
     }
     if (state == 0 && !ds::g_ce_low) {
         ds::g_ce_low = true;
-        ds::update();
-        const ds::Pins p = ds::pins_now();
+        ds::g_ce_had_write = false;
         ds::g_ce_fall_us = ds::g_now_us;
-        ds::g_ce_address = p.address;
-        ds::g_ce_we_low = p.we_low;
+        ds::g_ce_address = ds::pins_now().address;
         ds::g_ce_oe_low_at_fall = ds::g_oe_low;
+        ds::update();
     } else if (state != 0 && ds::g_ce_low) {
         ds::g_ce_low = false;
         ds::update();
-        const ds::Pins p = ds::pins_now();
-        if (!ds::g_ce_oe_low_at_fall && !ds::g_oe_low) {
-            if (ds::g_chip) {
-                ds::g_chip->strobe(ds::g_ce_address, p.data, ds::g_ce_we_low, ds::g_ce_fall_us, ds::g_now_us);
-            }
+        /* A /CE pulse with no write cycle in it: /WE was high all the time. */
+        if (!ds::g_ce_had_write && !ds::g_ce_oe_low_at_fall && !ds::g_oe_low && ds::g_chip) {
+            ds::g_chip->strobe(ds::g_ce_address, ds::pins_now().data, false, ds::g_ce_fall_us, ds::g_now_us);
         }
     }
 }

@@ -62,7 +62,7 @@ void tearDown(void) {}
 /* Attaches the part (no VPP pin) and gives the command as the host sends it. */
 static firestarter_handle_t command(Eeprom28& chip, const Eeprom28Spec& spec, const bus_config_t& bus, uint8_t cmd) {
     attach(&chip, bus, NO_VPP);
-    firestarter_handle_t h = make_handle(PROTO_EEPROM_PARALLEL, cmd, 28, spec.size, bus);
+    firestarter_handle_t h = make_handle(PROTO_EEPROM_PARALLEL, cmd, 28, spec.size, bus, DB_FLAGS_ERASABLE);
     h.page_size = (uint16_t)spec.page_size;
     return h;
 }
@@ -73,7 +73,7 @@ static firestarter_handle_t command(Eeprom28& chip, const Eeprom28Spec& spec, co
 static void assert_write(const Eeprom28Spec& spec, const bus_config_t& bus, uint32_t start, uint32_t len,
                          uint16_t flags, Eeprom28& chip) {
     firestarter_handle_t h = command(chip, spec, bus, CMD_WRITE);
-    h.ctrl_flags = flags;
+    h.ctrl_flags |= flags;
     uint8_t rc = write_pattern(&h, start, len);
 
     DS_ASSERT_OK(rc);
@@ -239,7 +239,7 @@ void test_at28c256_write_cycle_that_never_ends_fails_the_write(void) {
     chip.cycle_never_ends = true;
     uint8_t data[4] = {0x01, 0x02, 0x03, 0x04};
     firestarter_handle_t h = command(chip, AT28C256, BUS_32K, CMD_WRITE);
-    h.ctrl_flags = FLAG_SKIP_SDP_UNLOCK;
+    h.ctrl_flags |= FLAG_SKIP_SDP_UNLOCK;
     uint8_t rc = run(&h, 0, data, sizeof(data));
     TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, "a write cycle that never ends must fail the write");
     TEST_ASSERT_TRUE_MESSAGE(sent(MSG_ERR_EEPROM_TIMEOUT), ids_text().c_str());

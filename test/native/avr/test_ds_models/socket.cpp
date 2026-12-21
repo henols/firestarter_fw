@@ -27,6 +27,11 @@ struct Spy : public Chip {
     int reads = 0;
     int strobes = 0;
     int finishes = 0;
+    /* The arguments of the last strobe(). */
+    uint32_t s_address = 0;
+    uint8_t s_data = 0;
+    bool s_we_low = false;
+    uint64_t s_start = 0, s_end = 0;
     uint8_t hv_pins = 0;
     uint8_t read(uint32_t address, uint64_t t_us) override {
         (void)address;
@@ -38,7 +43,14 @@ struct Spy : public Chip {
         (void)t_us;
         seen.push_back(p);
     }
-    void strobe(uint32_t, uint8_t, bool, uint64_t, uint64_t) override { strobes++; }
+    void strobe(uint32_t address, uint8_t data, bool we_low, uint64_t start_us, uint64_t end_us) override {
+        strobes++;
+        s_address = address;
+        s_data = data;
+        s_we_low = we_low;
+        s_start = start_us;
+        s_end = end_us;
+    }
     void finish(uint64_t) override { finishes++; }
     uint8_t high_voltage_pins() const override { return hv_pins; }
 };
@@ -235,17 +247,190 @@ void test_socket_we_low_from_the_rw_line(void) {
     TEST_ASSERT_FALSE(pins_now().we_low);
 }
 
-/* A /CE pulse with /OE high is a strobe; one with /OE low is a read cycle. */
+/* A /CE pulse with /OE high and /WE high is a strobe with we_low false; one
+ * with /OE low is a read cycle. */
 void test_socket_strobe(void) {
     Spy chip;
     attach(&chip, BUS28, VPP_ON_OE);
     rurp_set_control_pin(CHIP_ENABLE, 0);
     rurp_set_control_pin(CHIP_ENABLE, 1);
     TEST_ASSERT_EQUAL(1, chip.strobes);
+    TEST_ASSERT_FALSE(chip.s_we_low);
     rurp_set_control_pin(OUTPUT_ENABLE, 0);
     rurp_set_control_pin(CHIP_ENABLE, 0);
     rurp_set_control_pin(CHIP_ENABLE, 1);
     TEST_ASSERT_EQUAL(1, chip.strobes);
+}
+
+/* A /CE-controlled write: /WE low first. The fall of /CE latches the
+ * address, the rise of /CE the data. */
+void test_socket_ce_controlled_write(void) {
+    Spy chip;
+    attach(&chip, BUS2764, VPP_ON_PIN_1); /* /PGM (line 14) is low */
+    rurp_write_to_register(LEAST_SIGNIFICANT_BYTE, 0x12);
+    rurp_write_data_buffer(0xA5);
+    elapse_us(5);
+    const uint64_t fall = now_us();
+    rurp_set_control_pin(CHIP_ENABLE, 0);
+    rurp_write_to_register(LEAST_SIGNIFICANT_BYTE, 0x13); /* after the address latch: no effect */
+    rurp_write_data_buffer(0x3C);
+    elapse_us(7);
+    const uint64_t rise = now_us();
+    rurp_set_control_pin(CHIP_ENABLE, 1);
+    TEST_ASSERT_EQUAL(1, chip.strobes);
+    TEST_ASSERT_TRUE(chip.s_we_low);
+    TEST_ASSERT_EQUAL_HEX32(0x12, chip.s_address);
+    TEST_ASSERT_EQUAL_HEX8(0x3C, chip.s_data);
+    TEST_ASSERT_EQUAL_UINT64(fall, chip.s_start);
+    TEST_ASSERT_EQUAL_UINT64(rise, chip.s_end);
+}
+
+/* A /WE-controlled write with /CE held low: the fall of /WE latches the
+ * address, the rise of /WE the data. The firmware raises /WE with a latch
+ * write, so the byte on D0..D7 at that edge is the latch byte. */
+void test_socket_we_controlled_write(void) {
+    Spy chip;
+    attach(&chip, BUS2764, VPP_ON_PIN_1);
+    rurp_write_to_register(MOST_SIGNIFICANT_BYTE, 0x40); /* /PGM high */
+    rurp_write_to_register(LEAST_SIGNIFICANT_BYTE, 0x34);
+    rurp_set_control_pin(CHIP_ENABLE, 0);
+    TEST_ASSERT_EQUAL(0, chip.strobes);
+    elapse_us(3);
+    const uint64_t fall = now_us();
+    rurp_write_to_register(MOST_SIGNIFICANT_BYTE, 0x00); /* /PGM falls */
+    rurp_write_to_register(LEAST_SIGNIFICANT_BYTE, 0x35); /* after the address latch: no effect */
+    rurp_write_data_buffer(0x77);
+    elapse_us(4);
+    const uint64_t rise = now_us();
+    rurp_write_to_register(MOST_SIGNIFICANT_BYTE, 0x40); /* /PGM rises */
+    TEST_ASSERT_EQUAL(1, chip.strobes);
+    TEST_ASSERT_TRUE(chip.s_we_low);
+    TEST_ASSERT_EQUAL_HEX32(0x34, chip.s_address);
+    TEST_ASSERT_EQUAL_HEX8(0x40, chip.s_data);
+    /* The register write strobes the latch after the data is on the bus, so
+     * each edge comes some microseconds after the call starts. */
+    TEST_ASSERT_TRUE(chip.s_start >= fall && chip.s_start < rise);
+    TEST_ASSERT_TRUE(chip.s_end >= rise && chip.s_end > chip.s_start);
+    rurp_set_control_pin(CHIP_ENABLE, 1);
+    TEST_ASSERT_EQUAL_MESSAGE(1, chip.strobes, "the /CE rise after a write cycle is no second strobe");
+}
+
+/* /OE low during /CE and /WE low stops the cycle with no write. */
+void test_socket_oe_low_stops_the_write_cycle(void) {
+    Spy chip;
+    attach(&chip, BUS2764, VPP_ON_PIN_1);
+    rurp_set_control_pin(CHIP_ENABLE, 0);
+    rurp_set_control_pin(OUTPUT_ENABLE, 0);
+    rurp_set_control_pin(CHIP_ENABLE, 1);
+    TEST_ASSERT_EQUAL(0, chip.strobes);
+}
+
+/* A read with /WE low: the part does not drive D0..D7 (the default
+ * outputs_enabled()), so read() is not called and the bus reads FFh. The part
+ * sees the levels through pins(). */
+void test_socket_read_with_we_low(void) {
+    Spy chip;
+    attach(&chip, BUS2764, VPP_ON_PIN_1);
+    rurp_set_control_pin(OUTPUT_ENABLE, 0);
+    rurp_set_control_pin(CHIP_ENABLE, 0);
+    TEST_ASSERT_EQUAL_HEX8(0xFF, rurp_read_data_buffer());
+    TEST_ASSERT_EQUAL(0, chip.reads);
+    const Pins& p = chip.seen.back();
+    TEST_ASSERT_TRUE(p.ce_low && p.oe_low && p.we_low);
+}
+
+/* A read while the shield drives D0..D7: PIND gives the shield's own byte
+ * (uno_rurp_shield.cpp), and the socket records "bus_contention". */
+void test_socket_read_with_the_bus_driven(void) {
+    Spy chip;
+    attach(&chip, BUS28, VPP_ON_OE);
+    rurp_write_data_buffer(0x33);
+    TEST_ASSERT_FALSE(chip.has("bus_contention"));
+    rurp_set_control_pin(OUTPUT_ENABLE, 0);
+    TEST_ASSERT_FALSE(chip.has("bus_contention"));
+    rurp_set_control_pin(CHIP_ENABLE, 0);
+    TEST_ASSERT_TRUE(chip.has("bus_contention"));
+    TEST_ASSERT_EQUAL_HEX8(0x33, rurp_read_data_buffer());
+    TEST_ASSERT_EQUAL(0, chip.reads);
+    rurp_set_data_input();
+    TEST_ASSERT_EQUAL_HEX8(0x5A, rurp_read_data_buffer());
+}
+
+/* M27C512.pdf p.6 Table 3: Read is E and G/VPP at VIL. With G/VPP at VPP
+ * (Program, Program Inhibit) the outputs are Hi-Z. */
+void test_socket_eprom_outputs_follow_the_mode_table(void) {
+    Eprom27 chip(m27c512());
+    Pins p = {};
+    p.ce_low = true;
+    p.vpp_mv = 0;
+    TEST_ASSERT_TRUE(chip.outputs_enabled(p));
+    p.vpp_mv = 12750;
+    TEST_ASSERT_FALSE(chip.outputs_enabled(p));
+    p.vpp_mv = 0;
+    p.ce_low = false;
+    TEST_ASSERT_FALSE(chip.outputs_enabled(p));
+}
+
+/* M27C512.pdf p.8 2.8: the verify needs G at VIL. A read with the /OE signal
+ * low while VPE is on G/VPP gets a floating bus, and the model records
+ * verify_g through Chip::floating_read. */
+void test_socket_floating_read_reaches_the_model(void) {
+    Eprom27 chip(m27c512());
+    attach(&chip, BUS28, VPP_ON_OE);
+    set_rail_mv(12750);
+    rurp_write_to_register(CONTROL_REGISTER, CTRL_VPE_ENABLE | CTRL_VPP_REGULATOR_ENABLE);
+    rurp_set_data_input();
+    rurp_set_control_pin(OUTPUT_ENABLE, 0);
+    rurp_set_control_pin(CHIP_ENABLE, 0);
+    TEST_ASSERT_FALSE(chip.has("verify_g"));
+    TEST_ASSERT_EQUAL_HEX8(0xFF, rurp_read_data_buffer());
+    TEST_ASSERT_TRUE(chip.has("verify_g"));
+}
+
+/* Pins::lines holds every bus line, also one that is no address pin of the
+ * part. A change of such a line alone is a new set of pin levels. */
+void test_socket_lines_in_the_pins(void) {
+    Spy chip;
+    attach(&chip, BUS2764, VPP_ON_PIN_1); /* line 13 is no pin of the 2764 */
+    const uint32_t address = pins_now().address;
+    rurp_write_data_buffer(0x20);
+    const size_t n = chip.seen.size();
+    rurp_write_to_register(MOST_SIGNIFICANT_BYTE, 0x20); /* the bus holds 20h: only the latch changes */
+    TEST_ASSERT_EQUAL(n + 1, chip.seen.size());
+    TEST_ASSERT_EQUAL_HEX32((uint32_t)1 << 13, chip.seen.back().lines & ((uint32_t)1 << 13));
+    TEST_ASSERT_EQUAL_HEX32(address, chip.seen.back().address);
+    TEST_ASSERT_EQUAL_HEX32(pins_now().lines, chip.seen.back().lines);
+}
+
+/* src/eprom_operations.cpp eprom_erase(): no FLAG_CAN_ERASE, no erase. */
+void test_run_erase_without_the_flag_is_refused(void) {
+    Spy chip;
+    attach(&chip, BUS28, VPP_ON_OE);
+    firestarter_handle_t h = make_handle(PROTO_EPROM_28PIN, CMD_ERASE, 28, 0x10000, BUS28, DB_FLAGS_NONE);
+    uint8_t rc = run(&h, 0, nullptr, 0);
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_ERROR, rc);
+    TEST_ASSERT_TRUE(sent(MSG_ERR_NOT_SUPPORTED));
+    TEST_ASSERT_EQUAL(0, chip.strobes);
+}
+
+/* With FLAG_CAN_ERASE the erase passes the gate. */
+void test_run_erase_with_the_flag_passes_the_gate(void) {
+    Spy chip;
+    attach(&chip, BUS28, VPP_ON_OE);
+    firestarter_handle_t h = make_handle(PROTO_EPROM_28PIN, CMD_ERASE, 28, 0x10000, BUS28, DB_FLAGS_ERASABLE);
+    run(&h, 0, nullptr, 0);
+    TEST_ASSERT_FALSE(sent(MSG_ERR_NOT_SUPPORTED));
+}
+
+/* src/eprom_operations.cpp eprom_check_chip_id(): chip_id 0 is refused. */
+void test_run_check_chip_id_without_an_id_is_refused(void) {
+    Spy chip;
+    attach(&chip, BUS28, VPP_ON_OE);
+    firestarter_handle_t h = make_handle(PROTO_EPROM_28PIN, CMD_CHECK_CHIP_ID, 28, 0x10000, BUS28, DB_FLAGS_NONE);
+    h.chip_id = 0;
+    run(&h, 0, nullptr, 0);
+    TEST_ASSERT_TRUE(sent(MSG_ERR_NO_CHIP_ID));
+    TEST_ASSERT_EQUAL(0, chip.reads);
 }
 
 void test_socket_vcc_is_5v(void) {
@@ -270,7 +455,7 @@ void test_socket_hv_at_end(void) {
 void test_run_sets_the_rail_and_calls_finish(void) {
     Spy chip;
     attach(&chip, BUS28, VPP_ON_OE);
-    firestarter_handle_t h = make_handle(PROTO_EPROM_28PIN, CMD_READ, 28, 0x10000, BUS28);
+    firestarter_handle_t h = make_handle(PROTO_EPROM_28PIN, CMD_READ, 28, 0x10000, BUS28, DB_FLAGS_NONE);
     h.vpp_mv = 13000;
     run(&h, 0, nullptr, 0);
     TEST_ASSERT_EQUAL(1, chip.finishes);
@@ -317,6 +502,17 @@ void run_socket_tests(void) {
     RUN_TEST(test_socket_register_cache_elides_a_repeated_write);
     RUN_TEST(test_socket_we_low_from_the_rw_line);
     RUN_TEST(test_socket_strobe);
+    RUN_TEST(test_socket_ce_controlled_write);
+    RUN_TEST(test_socket_we_controlled_write);
+    RUN_TEST(test_socket_oe_low_stops_the_write_cycle);
+    RUN_TEST(test_socket_read_with_we_low);
+    RUN_TEST(test_socket_read_with_the_bus_driven);
+    RUN_TEST(test_socket_eprom_outputs_follow_the_mode_table);
+    RUN_TEST(test_socket_lines_in_the_pins);
+    RUN_TEST(test_socket_floating_read_reaches_the_model);
+    RUN_TEST(test_run_erase_without_the_flag_is_refused);
+    RUN_TEST(test_run_erase_with_the_flag_passes_the_gate);
+    RUN_TEST(test_run_check_chip_id_without_an_id_is_refused);
     RUN_TEST(test_socket_vcc_is_5v);
     RUN_TEST(test_socket_hv_at_end);
     RUN_TEST(test_run_sets_the_rail_and_calls_finish);
