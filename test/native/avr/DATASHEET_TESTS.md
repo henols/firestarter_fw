@@ -178,7 +178,8 @@ Each model has a feature matrix in its parts file
 `_shared/ds_models/eeprom28c_parts.h` for the 28C EEPROMs,
 `_shared/ds_models/page_flash_parts.h` for the 5 V page flash,
 `_shared/ds_models/nor_flash_parts.h` for the NOR flash,
-`_shared/ds_models/intel28f_parts.h` for the 12 V Intel flash). Each row gives a
+`_shared/ds_models/intel28f_parts.h` for the 12 V Intel flash,
+`_shared/ds_models/sram_parts.h` for the SRAM and F-RAM). Each row gives a
 function of the part, its pages, the rule keys, the self-tests and the
 firmware tests that cover it, or "not used by the firmware".
 
@@ -221,6 +222,11 @@ firmware tests that cover it, or "not used by the firmware".
   (`QuickPulse28F`): Quick Pulse Programming, Quick Erase, the FFH FFH
   reset, and the identifier. It has a negative test for each `rule(...)`
   call.
+- `sram.cpp` does the same for the SRAM model (`Sram`): HM6264A reads,
+  /CE- and /WE-controlled writes, a write with /OE low, CS2 low, and
+  FM16W08 address latch at the fall of /CE and its two write cycles. It also
+  checks the stuck bit and the open address line. It has a negative test for
+  each `rule(...)` call.
 - `selftest.h` has the assertions (`ASSERT_CLEAN`, `ASSERT_RULE`,
   `ASSERT_ONLY_RULE`). `_shared/ds_pins.h` gives write cycles to the model as
   the socket does.
@@ -233,14 +239,14 @@ make sure that a self-test fails.
 
 | Protocol | Suite | Parts and datasheets | What the model checks |
 |---|---|---|---|
-| models | `test_ds_models` | the socket, the EPROM, 28C EEPROM, page flash, NOR flash and 12 V Intel flash models | Self-tests (see above) |
+| models | `test_ds_models` | the socket and every model | Self-tests (see above) |
 | 0x06 | `test_ds_flash_nor_unlock` | Am29F040B, Am29F002BT, HY29F040A, SST39SF040 (specs in `nor_flash_parts.h`) | Unlock and command decode on the address bits that the part decodes. Program, chip erase and sector erase. The sector erase time-out window and erase suspend. Data# polling, DQ5 and the reset. Commands in a running HY29F040A erase. Sector protect verify and boot sectors. |
 | 0x05 | `test_ds_flash_5v_page` | AT29C010A, W29C020C, SST29EE010 (specs in `page_flash_parts.h`) | The SDP code before each page. One page per load and full AT29C010A sectors. t_BLC and t_WC. SDP on and off. The chip erase and the boot block lockout. Product ID entry and exit with their pauses. A cycle that does not end. |
 | 0x10 | `test_ds_flash_intel` | 28F001BX-T, 28F010 (specs in `intel28f_parts.h`) | 28F001BX: write state machine, commands while it is busy, the status register and its latch, block erase, boot block. 28F010: Quick Pulse Programming and Quick Erase, commands with VPP low |
 | 0x0D | `test_ds_eeprom28c` | AT28C256, AT28C64B, CAT28C64B, X2864A, Atmel "Software Chip Erase" note | SDP disable and enable sequences with and without data, the page of each load (the CAT28C64B takes the page of the last byte), t_WC, t_BLC (from the /WE fall on the X2864A), t_BLC min and tPLW, DATA polling and the toggle bit, software chip erase and t_EC, the identification bytes and the chip erase with /OE at VH |
 | 0x07, 0x08 | `test_ds_eprom` | M27C512, M27C1001, 2764A, W27C512 | Every mode of the part, the program pulse on its pin, the AC programming times, a verify between pulses in the verify mode of the part, the pulse limit, margin mode, the overprogram pulse, the final check, the electronic signature, the electrical erase and erase verify, the voltage ranges |
 | 0x0B | `test_ds_eprom_24pin` | 2716, 2732A | The same model: one 50 ms program pulse per byte, its polarity, VPP on the correct pin and its level |
-| 0x0E, 0x27, 0x28, 0x29 | `test_ds_sram` | HM6264A, FM16W08 | Write and read cycles, the March C- RAM test against a good part, a stuck bit and an open address line |
+| 0x0E, 0x27, 0x28, 0x29 | `test_ds_sram` | HM6264A, FM16W08 (specs in `sram_parts.h`) | Write and read cycles: the write is the overlap of /CE, CS2 and /WE for any /OE. The FM16W08 latches the address at the fall of /CE. A read must send the written data to the host. The March C- RAM test against a good part, a stuck bit and an open address line. |
 
 Run them with:
 

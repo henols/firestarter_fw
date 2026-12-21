@@ -202,16 +202,6 @@ public:
         record(t_us, category, key, buf);
     }
 
-    /* Records a FIRMWARE violation without a key. */
-    void violate(uint64_t t_us, const char* fmt, ...) {
-        char buf[320];
-        va_list ap;
-        va_start(ap, fmt);
-        vsnprintf(buf, sizeof(buf), fmt, ap);
-        va_end(ap);
-        violations.push_back(Violation{t_us, "", buf, FIRMWARE});
-    }
-
     /* Records a violation with a key and a category. */
     void record(uint64_t t_us, Category category, const char* key, const char* text) {
         violations.push_back(Violation{t_us, key, text, category});
