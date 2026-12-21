@@ -19,6 +19,7 @@
 void run_socket_tests(void);
 void run_eprom27_tests(void);
 void run_eprom27c_tests(void);
+void run_eprom27e_tests(void);
 void run_eprom24_tests(void);
 void run_eeprom28c_tests(void);
 void run_page_flash_tests(void);
@@ -40,6 +41,7 @@ int main(int argc, char** argv) {
     run_socket_tests();
     run_eprom27_tests();
     run_eprom27c_tests();
+    run_eprom27e_tests();
     run_eprom24_tests();
     run_eeprom28c_tests();
     run_page_flash_tests();
