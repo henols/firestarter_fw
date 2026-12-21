@@ -4,9 +4,8 @@
  *
  * Permission is hereby granted under MIT license.
  *
- * A 5 V parallel page-write EEPROM (protocol 0x0D). The specs of the parts
- * (AT28C256, AT28C64B, CAT28C64B, X2864A), their pages and the feature matrix
- * are in eeprom28c_parts.h.
+ * A 5 V parallel byte-write or page-write EEPROM (protocol 0x0D). The specs
+ * of the parts, their pages and the feature matrix are in eeprom28c_parts.h.
  *
  * Model rules (each key has a negative self-test in
  * test_ds_models/eeprom28c.cpp):
@@ -22,6 +21,23 @@
  *     page_leave    (parts with a fixed page address) a byte of a load is in
  *                   another page. The CAT28C64B latches the page address at
  *                   the last /WE fall: all bytes go to that page.
+ *   - Byte write (parts with no page load, byte_write): the internal cycle
+ *     starts at the end of each write, or at its start on the parts whose
+ *     waveforms measure tWC from the fall of /WE or /CE (wc_from_fall).
+ *     t_wp_max      (AT28C16, AT28C17, AT28C64) the write pulse is longer
+ *                   than tWP max
+ *     t_dv          the byte on D0-D7 changes later than tDV max after the
+ *                   start of the write (the later fall of /WE or /CE)
+ *     t_wph2        (X28C256) the first data byte starts less than tWPH2
+ *                   after the A0 byte of AA/55/A0
+ *     t_dw          (X28C256) a write starts less than tDW after the read
+ *                   that found the end of the cycle
+ *   - RDY/BUSY (AT28C17, AT28C64): an open-drain output on pin 1, low during
+ *     the internal cycle.
+ *     open_drain_driven  the part pulls the pin low while the shield drives
+ *                   its bus line high: the pin needs a pull-up resistor
+ *   - Parts with no status (X2816A): D0-D7 are high impedance during the
+ *     internal cycle, so a read gives the floating bus (FFh).
  *   - DATA polling: during the load and the cycle, a read of the last byte
  *     written gives the complement of its bit 7. Toggle bit (parts that have
  *     it): each new output enable (a fall of /OE or /CE) toggles I/O6.
@@ -31,15 +47,16 @@
  *       at the end of the cycle.
  *       AA/55/80/AA/55/20 then 1 to 64 data bytes: SDP is off and the data is
  *       written (AT28C256.pdf p.17 note 4).
- *       With SDP on, a load without AA/55/A0 starts t_WC and stores nothing.
+ *       With SDP on, a load without AA/55/A0 starts t_WC and stores nothing
+ *       (X28C256: no cycle, "DATA Polling will not operate").
  *       With SDP off, an unfinished prefix is a normal write.
  *       AA/55/80/AA/55/10 (parts with the software chip erase): every byte
  *       goes to FFh in t_EC. SDP does not change.
- *   - Device identification (AT28C256, AT28C64B): with A9 at VH the 64 bytes
- *     at the top of the address range are an extra array. They are read and
- *     written as the main array.
+ *   - Device identification: with A9 at VH the id_bytes bytes (32, 64 or
+ *     128) at the top of the address range are an extra array. They are read
+ *     and written as the main array.
  *     id_address    A9 at VH and an address outside the identification bytes
- *   - Chip erase with /OE at VH (AT28C256, AT28C64B): /CE low, /OE at VH,
+ *   - Chip erase with /OE at VH (parts with hv_erase_tw_us): /CE low, /OE at VH,
  *     then /WE low for tW: every byte goes to FFh.
  *     erase_ts      /WE fell less than tS after /OE reached VH
  *     erase_tw      /WE was low less than tW (no erase)
@@ -49,7 +66,7 @@
  *                   it (an identification access, a chip erase)
  *     hv_abs        A9 or /OE above the absolute maximum
  *   The socket records stray_hv for a high voltage on a part that allows
- *   none (CAT28C64B, X2864A).
+ *   none (CAT28C64B, CAT28C256, X2864A, X2816A, X28C256).
  */
 
 #pragma once
@@ -90,13 +107,26 @@ struct Eeprom28Spec {
     Band vh;                   /* VH on A9 and /OE */
     uint16_t hv_abs_max_mv;    /* A9 and /OE absolute maximum */
     const char* cite_abs;
+    uint32_t id_bytes;         /* the identification bytes (0: 64) */
+    bool byte_write;           /* no page load: each write starts the internal cycle */
+    bool wc_from_fall;         /* byte write: tWC counts from the fall of /WE or /CE */
+    uint32_t t_wp_max_ns;      /* tWP max (0: none) */
+    uint32_t t_dv_ns;          /* tDV max: data valid after the fall of /WE or /CE (0: none) */
+    const char* cite_wp;       /* tWP max and tDV */
+    bool has_rdy_busy;         /* an open-drain RDY/BUSY output */
+    uint8_t rdy_busy_line;     /* its bus line (pin 1 of a 28-pin part: line 15) */
+    const char* cite_rdy;
+    bool no_status;            /* D0-D7 high impedance during the internal cycle */
+    bool protected_write_no_cycle; /* SDP on, a load with no prefix: no busy time */
+    uint64_t t_wph2_us;        /* /WE high after the A0 byte, before the first data byte */
+    uint64_t t_dw_us;          /* the read that found the end of the cycle to the next write */
+    const char* cite_ac;       /* tWPH2 and tDW */
 };
 
 class Eeprom28 : public Chip {
 public:
-    static const uint32_t kIdBytes = 64;
-
-    explicit Eeprom28(const Eeprom28Spec& spec) : mem(spec.size, 0xFF), id_mem(kIdBytes, 0xFF), s(spec) {}
+    explicit Eeprom28(const Eeprom28Spec& spec)
+        : mem(spec.size, 0xFF), id_mem(spec.id_bytes ? spec.id_bytes : 64, 0xFF), s(spec) {}
 
     std::vector<uint8_t> mem;
     std::vector<uint8_t> id_mem;         /* the identification bytes (A9 at VH) */
@@ -110,6 +140,12 @@ public:
     bool idle(uint64_t t) {
         settle(t);
         return phase == IDLE;
+    }
+
+    /* RDY/BUSY: low (busy) during the internal cycle. */
+    bool busy(uint64_t t) {
+        settle(t);
+        return phase == CYCLE;
     }
 
     /* Read: /CE and /OE low and /WE high. /OE at a high voltage is not low. */
@@ -145,8 +181,19 @@ public:
         if (w && !was_writing) {
             write_a9_hv = a9_hv;
             write_oe_hv = oe_hv;
+            write_fall = t;
+        } else if (w && s.t_dv_ns && (p.data != cur_data || p.data_driven != cur_data_driven) &&
+                   (t - write_fall) * 1000 > s.t_dv_ns) {
+            rule(t, FIRMWARE, "t_dv", "%s: D0-D7 change %llu us after the start of the write; tDV max is %u ns [%s]",
+                 s.part, ull(t - write_fall), s.t_dv_ns, s.cite_wp);
         }
         was_writing = w;
+        cur_data = p.data;
+        cur_data_driven = p.data_driven;
+        cur_lines = p.lines;
+        if (s.has_rdy_busy) {
+            check_rdy_busy(t);
+        }
 
         if (s.hv_erase_tw_us) {
             hv_erase_pins(p, oe_hv, t);
@@ -162,6 +209,10 @@ public:
             return; /* the chip erase with /OE at VH (pins) */
         }
         address %= s.size;
+        if (s.t_wp_max_ns && (end_us - start_us) * 1000 > s.t_wp_max_ns) {
+            rule(end_us, FIRMWARE, "t_wp_max", "%s: write pulse of %llu us at 0x%04X; tWP max is %u ns [%s]", s.part,
+                 ull(end_us - start_us), (unsigned)address, s.t_wp_max_ns, s.cite_wp);
+        }
         bool id = false;
         if (write_a9_hv && s.id_base) {
             address |= 1u << 9; /* A9 at VH is a logic high */
@@ -182,6 +233,17 @@ public:
                  "%s: byte at 0x%04X starts %llu us after the previous byte; t_BLC min is %llu us [%s]", s.part,
                  (unsigned)address, ull(start_us - last_strobe_start), ull(s.t_blc_min_us), s.cite);
         }
+        if (s.t_dw_us && phase == IDLE && end_seen && start_us < end_seen_t + s.t_dw_us) {
+            rule(start_us, FIRMWARE, "t_dw",
+                 "%s: write %llu us after the read that found the end of the cycle; tDW min is %llu us [%s]", s.part,
+                 ull(start_us - end_seen_t), ull(s.t_dw_us), s.cite_ac);
+        }
+        if (s.t_wph2_us && after_prefix && start_us < prefix_end + s.t_wph2_us) {
+            rule(start_us, FIRMWARE, "t_wph2",
+                 "%s: first data byte %llu us after the A0 byte of AA/55/A0; tWPH2 min is %llu us [%s]", s.part,
+                 ull(start_us - prefix_end), ull(s.t_wph2_us), s.cite_ac);
+        }
+        after_prefix = false;
         if (phase == IDLE) {
             phase = LOAD;
             buffer.clear();
@@ -203,6 +265,9 @@ public:
         const Cycle c{address, data, id};
         if (!commands) {
             load_data(c, end_us);
+            if (s.byte_write) {
+                begin_cycle(s.wc_from_fall ? start_us : end_us);
+            }
             return;
         }
         seq.push_back(c);
@@ -211,6 +276,8 @@ public:
                 return; /* a valid partial command: not data */
             case SEQ_WRITE_PREFIX:
                 pending_enable = true;
+                after_prefix = true;
+                prefix_end = end_us;
                 break;
             case SEQ_DISABLE:
                 pending_disable = true;
@@ -239,6 +306,13 @@ public:
     uint8_t read(uint32_t address, uint64_t t_us) override {
         address %= s.size;
         settle(t_us);
+        if (phase == IDLE && cycle_over && !end_seen) {
+            end_seen = true; /* the status read that finds the end of the cycle */
+            end_seen_t = t_us;
+        }
+        if (s.no_status && phase == CYCLE) {
+            return 0xFF; /* D0-D7 high impedance: the bus floats */
+        }
         bool id = false;
         if (cur_a9_mv > kHighVoltageMv && s.id_base) {
             address |= 1u << 9;
@@ -301,6 +375,25 @@ private:
     uint64_t hv_pulse_start = 0;
     uint64_t hv_pulse_end = 0;
     bool wait_th = false;
+    uint64_t write_fall = 0;      /* the start of the current write */
+    uint8_t cur_data = 0;
+    bool cur_data_driven = false;
+    uint32_t cur_lines = 0;
+    bool after_prefix = false;    /* the last byte was the A0 byte of AA/55/A0 */
+    uint64_t prefix_end = 0;
+    bool cycle_over = false;      /* a cycle ran since the last write */
+    bool end_seen = false;        /* a read found the end of that cycle */
+    uint64_t end_seen_t = 0;
+
+    /* RDY/BUSY pulls low while the shield drives its bus line high. */
+    void check_rdy_busy(uint64_t t) {
+        if (busy(t) && ((cur_lines >> s.rdy_busy_line) & 1)) {
+            rule(t, FIRMWARE, "open_drain_driven",
+                 "%s: the open-drain RDY/BUSY output pulls low while the shield drives bus line %u high; the pin "
+                 "needs a pull-up resistor [%s]",
+                 s.part, (unsigned)s.rdy_busy_line, s.cite_rdy);
+        }
+    }
 
     static unsigned long long ull(uint64_t v) { return (unsigned long long)v; }
 
@@ -311,10 +404,10 @@ private:
             rule(t, FIRMWARE, "vh_level", "%s: A9 at %u mV; the identification bytes need VH %u-%u mV [%s]", s.part,
                  cur_a9_mv, s.vh.min_mv, s.vh.max_mv, s.cite_id);
         }
-        if (address < s.id_base || address >= s.id_base + kIdBytes) {
+        if (address < s.id_base || address >= s.id_base + id_mem.size()) {
             rule(t, FIRMWARE, "id_address",
                  "%s: A9 at VH with address 0x%04X; the identification bytes are 0x%04X-0x%04X [%s]", s.part,
-                 (unsigned)address, (unsigned)s.id_base, (unsigned)(s.id_base + kIdBytes - 1), s.cite_id);
+                 (unsigned)address, (unsigned)s.id_base, (unsigned)(s.id_base + id_mem.size() - 1), s.cite_id);
             return false;
         }
         return true;
@@ -425,8 +518,20 @@ private:
     }
 
     void begin_cycle(uint64_t t) {
+        if (s.protected_write_no_cycle && s.has_sdp && sdp_enabled && !unlocked && !pending_enable &&
+            !pending_disable && !pending_erase) {
+            /* Memory_Datasheets/06/X28C256.pdf p.3: a refused write with
+             * SDP on gives no DATA polling. The datasheet gives no busy
+             * time, so the model gives none and stores nothing. */
+            phase = IDLE;
+            seq.clear();
+            buffer.clear();
+            return;
+        }
         phase = CYCLE;
         write_cycles++;
+        cycle_over = true;
+        end_seen = false;
         uint64_t length = s.t_wc_us;
         erase_cycle = pending_erase;
         if (pending_erase) {
@@ -466,6 +571,9 @@ private:
         seq.clear();
         buffer.clear();
         cycle_end = t + length;
+        if (s.has_rdy_busy) {
+            check_rdy_busy(t);
+        }
     }
 };
 

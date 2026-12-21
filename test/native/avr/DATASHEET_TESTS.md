@@ -117,8 +117,10 @@ needs an issue and a row in this table.
 | [#276](https://github.com/henols/firestarter/issues/276) | `test_sst28sf040a_write`, `test_sst28sf040a_erase` (guards `..._breaks_only_tracked_rules`, no key) | `Memory_Datasheets/36/SST28SF040A.pdf` p.2-3, p.6 Table 4 | A 5 V SuperFlash: SDP unprotect with seven reads, 10H program, 20H D0H sector erase, DQ7 and DQ6. Protocol 0x10 has no such algorithm, and the firmware refuses a row with no VPP. The host refuses the row ([#154](https://github.com/henols/firestarter/issues/154)). |
 | [#277](https://github.com/henols/firestarter/issues/277) | `test_at29c256_write`, `test_at29c256_chip_erase`, `test_at29c256_check_chip_id` (guards: `test_at29c256_write_breaks_only_tracked_rules`, `test_at29c256_chip_erase_breaks_only_tracked_rules`, `test_at29c256_check_chip_id_breaks_only_tracked_rules`) | `Memory_Datasheets/08/AT29C256.pdf` p.1 | /WE is pin 1 and A14 is pin 27. The row uses `DIP28_28C256`, which has A14 on pin 1 and /WE on pin 27. The test wires the part as p.1 draws it. The guards use the row pins on both sides and pass. |
 | [#278](https://github.com/henols/firestarter/issues/278) | `test_w29ee011_check_chip_id` (guard: `test_w29ee011_check_chip_id_breaks_only_tracked_rules`, keys `id_entry_short` and `page_leave`) | `Memory_Datasheets/10/W29EE011.pdf` p.4, p.8 | The product ID entry is AA/55/80/AA/55/60 only. The firmware sends AA/55/90. The part takes the three bytes as data, and the firmware reads the array. |
-| [#258](https://github.com/henols/firestarter/issues/258) | `test_x2864a_erase_leaves_the_part_blank_or_fails` (guard: `test_x2864a_erase_breaks_only_tracked_rules`, key `page_leave`) | X2864A.pdf p.6-7 | The part has no software erase. The firmware writes the command bytes as data and reports success. The code bytes at 1555H and 0AAAH are one load in two pages. |
-| [#269](https://github.com/henols/firestarter/issues/269) | `test_at28c256_sdp_lock_enables_protection` (guard: `test_at28c256_sdp_lock_breaks_only_tracked_rules`) | AT28C256.pdf p.10, p.14 Table 6-4 | The write cycle starts when t_BLC (150 us max) passes with no byte, and lasts t_WC (10 ms). The SDP lock waits 10 ms from the last byte, so the command can end in the write cycle. |
+| [#258](https://github.com/henols/firestarter/issues/258) | `test_x2864a_erase_leaves_the_part_blank_or_fails` (guard: `test_x2864a_erase_breaks_only_tracked_rules`, key `page_leave`). `test_<part>_erase` of `cat28c256` (no key), `x28c256` (key `page_leave`), `28c16a`, `at28c16`, `x2816a`, `at28c17`, `at28c64` (key `t_wc_write`) (guards `..._breaks_only_tracked_rules`) | X2864A.pdf p.6-7, `Memory_Datasheets/06/CAT28C256.pdf` p.9-10, `Memory_Datasheets/06/X28C256.pdf` p.6-8, `Memory_Datasheets/32/`, `Memory_Datasheets/33/` | The part has no software erase. The firmware writes the command bytes as data and reports success. On the X2864A and X28C256 the code bytes are one load in two pages. On a byte-write part each code byte starts a write cycle, and the next byte comes during the cycle. The 28C16A, AT28C16, AT28C17 and AT28C64 have a chip clear with /OE at 12 V (28C16A p.5, AT28C16 p.7, AT28C17 p.7, AT28C64 p.7). |
+| [#269](https://github.com/henols/firestarter/issues/269) | `test_at28c256_sdp_lock_enables_protection` (guard: `test_at28c256_sdp_lock_breaks_only_tracked_rules`). `test_<part>_sdp_lock` of `x28c256`, `at28c010`, `at28c040` (guards `..._breaks_only_tracked_rules`) | AT28C256.pdf p.10, p.14 Table 6-4, `Memory_Datasheets/06/X28C256.pdf` p.3, p.13, `Memory_Datasheets/31/AT28C010.pdf` p.3, p.7, `Memory_Datasheets/31/AT28C040.pdf` p.3, p.7 | The write cycle starts when t_BLC (150 us max, 100 us on the X28C256) passes with no byte, and lasts t_WC (10 ms). The SDP lock waits 10 ms from the last byte, so the command can end in the write cycle. The CAT28C256 lock passes: its t_WC is 5 ms. |
+| [#298](https://github.com/henols/firestarter/issues/298) | `test_x28c256_write` (guard: `test_x28c256_write_breaks_only_tracked_rules`, key `t_dw`) | `Memory_Datasheets/06/X28C256.pdf` p.13, p.15 | tDW (10 us min) starts at the status read that shows the end of the cycle, and ends at the next /WE fall. The firmware starts the next page load 5 us after that read. |
+| [#299](https://github.com/henols/firestarter/issues/299) | `test_x2816a_write` (guard: `test_x2816a_write_breaks_only_tracked_rules`, no key) | `Memory_Datasheets/32/X2816A.pdf` p.1, p.4, p.6 | The part has no DATA polling. During the cycle the outputs are high Z. The DQ7 poll reads FFh, so a byte with bit 7 set matches at once. The read-back during the cycle fails, and the firmware reports `MSG_ERR_VERIFY`. |
 
 ## How a suite works
 
@@ -264,7 +266,12 @@ firmware tests that cover it, or "not used by the firmware".
   and /CE-controlled writes, page loads, DATA polling, the toggle bit, every
   SDP sequence with and without data, the software chip erase, the
   identification bytes and the chip erase with /OE at VH. It has a negative
-  test for each `rule(...)` call.
+  test for each `rule(...)` call. For the parts in `Memory_Datasheets/`
+  folders 05, 06 and 31-33 it also covers the byte-write parts (the cycle
+  from the /WE fall, t_WP max), t_DV, the X28C256 protected write with no
+  cycle, t_WPH2 and t_DW, RDY/BUSY on pin 1 (an open-drain output), the
+  X2816A with no DATA polling, and the 128-byte identification area of the
+  AT28C010 and AT28C040.
 - `page_flash.cpp` does the same for the page flash model (`PageFlash`):
   sector and page loads, DATA polling (during the load only on the
   SST29EE010), the toggle bit, SDP enable and disable (the AT29C010A writes
@@ -344,7 +351,7 @@ make sure that a self-test fails.
 | 0x06 | `test_ds_flash_nor_unlock` | Am29F040B, Am29F002BT, Am29F002NBT, HY29F040A, SST39SF040. From `Memory_Datasheets/` 12-17: AT49F002(N)(T), AT49F002A(N)(T), AT49F040, W49F002U, SST29SF512-040, Am29F010B. AMIC A29002T/U, A290021T/U, A29010, A29512, A29040. AS29F002T/B, F49B002UA, HY29F002T, M29F002T/B/NT, MBM29F002T/B, PM29F002T/B. MX29F001T/B, MX29F002(N)T/B, MX29F004T/B, MX29F022(N)T/B. EN29F010, EN29F512, EN29F040, M29F040B, M29F010B, NX29F010. PM39F010-040, S29C51002T/B, V29C51002T/B, W39F010. The specs are in `nor_flash_parts.h`. | Unlock and command decode on the address bits that the part decodes. Program, chip erase and sector erase. The sector erase time-out window and erase suspend. Data# polling, DQ5 and the reset. Commands in a running HY29F040A erase. Sector protect verify and boot sectors. In the part table, each part with a row has six operations. They are a write, a chip erase, a slow chip erase, a sector erase, the chip ID and the lock status. They use the bus that the host sends, with /RESET on pin 1. |
 | 0x05 | `test_ds_flash_5v_page` | AT29C010A, W29C020C, SST29EE010. From `Memory_Datasheets/` 08-10: AT29C256, AT29C020, AT29C040A, AT29C512, W29C040, W29EE011 (specs in `page_flash_parts.h`) | The SDP code before each page. One page per load and full AT29 sectors. t_BLC and t_WC. SDP on and off. The chip erase and the boot block lockout. Product ID entry and exit with their pauses. A cycle that does not end. The AT29C256 on the pins of its datasheet. |
 | 0x10 | `test_ds_flash_intel` | 28F001BX-T, 28F010. From `Memory_Datasheets/` 35 and 37: 28F020, 28F256A, 28F512, Am28F010, Am28F020, Am28F256, Am28F512, IS28F010, TMS28F010A, MBM28F010, M28F101, M28F201, HN28F101, M5M28F101A, CAT28F001P-T and -B. Other algorithms (34, 36, 37): Am28F010A, Am28F020A, MX28F1000P, MX28F2000P, MX28F2000T, SST28SF040A (specs in `intel28f_parts.h`) | 28F001BX and CAT28F001P: write state machine, commands while it is busy, the status register and its latch, block erase, boot block. 28F010 kind: Quick Pulse Programming and Quick Erase with their pulse limits, the reset, commands with VPP low, the VPP switch. M5M28F101A: the internal timer and the auto operations. Am28F0x0A and MX28F: the embedded or auto algorithm, DQ7 and DQ6, the block erase. SST28SF040A: SDP and the SuperFlash commands |
-| 0x0D | `test_ds_eeprom28c` | AT28C256, AT28C64B, CAT28C64B, X2864A, Atmel "Software Chip Erase" note | SDP disable and enable sequences with and without data, the page of each load (the CAT28C64B takes the page of the last byte), t_WC, t_BLC (from the /WE fall on the X2864A), t_BLC min and tPLW, DATA polling and the toggle bit, software chip erase and t_EC, the identification bytes and the chip erase with /OE at VH |
+| 0x0D | `test_ds_eeprom28c` | AT28C256, AT28C64B, CAT28C64B, X2864A, Atmel "Software Chip Erase" note. From `Memory_Datasheets/` 05, 06 and 31-33: X2864A and AT28C256 (other revisions), CAT28C256, X28C256, AT28C010, AT28C040, 28C16A, AT28C16, X2816A, AT28C17, AT28C64 | SDP disable and enable sequences with and without data, the page of each load (the CAT28C64B takes the page of the last byte), t_WC, t_BLC (from the /WE fall on the X2864A), t_BLC min and tPLW, DATA polling and the toggle bit, software chip erase and t_EC, the identification bytes and the chip erase with /OE at VH. For 05, 06 and 31-33: the byte write, t_WP max and t_DV. Also t_WPH2 and t_DW, the protected write, RDY/BUSY and the parts with no DATA polling. In the part table, each part has a write and an erase, and each SDP part a lock and an unlock. They use the bus that the host sends for the row. |
 | 0x07, 0x08 | `test_ds_eprom` | M27C512, M27C1001, 2764A, W27C512. From `Memory_Datasheets/` 18, 20, 21, 23, 24 and 26: AMD AM27C64, AM27C128, AM27C256, AM27C020, AM27C080. ST M27C256B, M27C801. Macronix MX27C1000A, MX27C4000A. Intel 2764, 27128. NEC uPD2764. From 19, 22 and 25: Intel 27011, Atmel AT27C011, SST27SF256, SST27SF512, SST27SF010, SST27SF020, Macronix MX26C1000A, MX26C4000B, MX26C2000B (the 28F010 command model, `intel28f.h`) | Every mode of the part, the program pulse on its pin, the AC programming times, a verify between pulses in the verify mode of the part, the pulse limit, margin mode, the overprogram pulse, the final check, the electronic signature, the electrical erase and erase verify, the voltage ranges. For the parts of folders 18-26: the 27256 kind (a /CE pulse with /OE at VIH, the verify with /CE at VIH). The overlap pulse of the AMD and Macronix /PGM parts. The NMOS standard and inteligent methods. The 1 MB parts with OE/VPP and A19 on pin 1. In the part table, each part has a write, the write at the datasheet VCC and the chip ID. For 19, 22 and 25: the 27011 page register (a write and a read in page 7) and the one-pulse SST27SF algorithm. Also the MX26C1000A On-Board algorithm, the SST27SF and MX26C erase with its erase verify, and the MX26C2000B commands |
 | 0x0B | `test_ds_eprom_24pin` | 2716, 2732A, and from `Memory_Datasheets/` 27-30: TMS2516, AM2716, MBM2716, NMC27C16, NMC27C16B, AM2716B, TMS2716, 2732, ETC2732, M2732A, MBM2732, TMS2732A, NMC27C32B, AM2732B | The same model: the program pulse per byte, its polarity and width, VPP on the correct pin and its level. For the fast parts: the pulse limit, the overprogram pulse and the final check |
 | 0x0E, 0x27, 0x28, 0x29 | `test_ds_sram` | HM6264A, FM16W08. From `Memory_Datasheets/` 01-03 and 38-40: HM6116, HM62256B, HM628128D. DS1245AB/Y, DS1220AB/Y, DS1225AB/Y, DS1230AB/Y/W. BQ4010(Y), BQ4011(Y), BQ4013(Y), BQ4014(Y). M48T02/12, M48T08/18, M48T35(Y), M48T59(Y), M48T128Y/V, M48T512Y/V. FM1208, FM1608, FM1808. The specs are in `sram_parts.h`. | Write and read cycles. The write is the overlap of /CE, CS2 and /WE for any /OE. The F-RAM parts latch the address at the fall of /CE. A read must send the written data to the host. The March C- RAM test against a good part, a stuck bit and an open address line. In the part table, each part with a row has two operations: a write and read of the row, and the RAM test. They use the bus that the host sends for the row. |
@@ -647,6 +654,61 @@ there. The suites are not in `native_nodevtools`.
   - MX26C2000B: tVPPR and tVPPF (500 ns) and the write times (tWP, tAS,
     tDS) are in ns. VCC1 6.0-6.5 V (p.10) has no use in the text, and the
     waveforms (p.15, p.16) give 5 V. The model accepts both.
+- **28C rows** (#258, #269, #298, #299 above, host database), and notes:
+  - `Memory_Datasheets/05/X2864A.pdf` is the same scan as `X2864A.pdf`.
+    `Memory_Datasheets/06/AT28C256.pdf` is Atmel 0006F, an older revision
+    than `AT28C256.pdf`. The values of the -15 part are the same. The old
+    cites stay.
+  - The AT28C040 row has a page size of 128. The part has a 256-byte page
+    (p.1, p.3). A load of 128 bytes is in one page, so the write passes.
+  - `DIP28_28C64` has pin 1 as NC. On the AT28C17 and AT28C64 it is the
+    RDY/BUSY output (p.3). The firmware holds bus line 15 low, so no rule
+    breaks. The AT28C17 pins 2 and 23 are NC, and the map gives A12 and A11.
+    The part ignores them.
+  - The 28C16A row has `vdd_mv` 3300. The datasheet gives VCC 5 V +- 10 %
+    (p.2), and 3.3 V only as the typical write-inhibit trip (p.6).
+  - Some row names have no data in these files: AT28HC16, AT28HC16L,
+    AT28C16F, AT28C17F, AT28C64F, AT28C040E, and the AT28C64B in the AT28C64
+    row (ps=1). The AT28C64B has its own row with ps=64.
+  - The software erase of the AT28C010 and AT28C040 uses the code of
+    `AT28C_Software_Chip_Erase.pdf`. The datasheets name the erase but do
+    not give the bytes.
+- **28C datasheet conflicts** (a rule takes the less strict value):
+  - X2864A: tWC is in the Min column (p.4), and p.6 gives typ 5 ms, max
+    10 ms. The model takes 10 ms max. The p.6 waveform starts tWC at the
+    first /WE fall, and p.7 when no /WE fall comes for 20 us. The model
+    follows p.7.
+  - X28C256: a page is two to 64 bytes (p.3) and one to 64 bytes (p.6). The
+    model takes one to 64. The -35 grade (p.24) has no AC column. The
+    standby current is 200 uA (p.1) and 500 uA max (p.10).
+  - CAT28C256: the title says "32K-Bit" (p.1). The part is 32K x 8. tBLC
+    starts at the /WE rise (p.5 note 4), and at the /CE rise in Figure 5
+    (p.7). The socket ends a write at the first rise of /CE or /WE.
+  - AT28C040: the identification area is "256 bytes" (p.2, p.3) at
+    7FF80H-7FFFFH (128 bytes). The model takes the address range. p.8 note 4
+    gives "1 to 25 bytes", and the page is 256 bytes. The model takes 256.
+  - AT28C17: p.10 gives the 28S SOIC as "24-Lead", and p.9 as "28-Lead".
+  - AT28C64: the p.11 ordering table of the AT28C64X has no 120 ns part, and
+    the "Valid Part Numbers" table has one.
+  - 28C16A: the endurance is 10^4 cycles (p.1) and 1M (p.3). It is not a
+    model value.
+  - X2816A: tWC is in the Min column (p.4), and p.1 gives "10ms Max". The
+    model takes 10 ms max.
+- **28C datasheet gaps** (no rule, or a value that the model must have):
+  - The times in ns (tWP min, tAS, tAH, tDS, tDH, tOEH, tDB 50 ns) have no
+    rule. The virtual clock counts microseconds.
+  - The VCC sense, the power-up delays (tPUW, tINIT, 5 ms) and the /WE
+    noise filters have no rule. The socket keeps VCC at 5 V.
+  - The RDY/BUSY pull-up value and its release time are not given.
+  - A write during the cycle is not given on several parts. The model
+    applies the `t_wc_write` rule of the AT28C256 (p.10) to them.
+  - The X2864A and X2816A mass program and erase modes have no data (p.7,
+    p.6).
+  - The CAT28C256 tBLC min of 0.1 us is below the clock step.
+  - The X28C256 gives no busy time after a protected write. The model
+    gives none.
+  - The SDP of the AT28C010 and AT28C040 names A0-A14 (p.8). A15-A18 are
+    not given. The firmware sends 0 on them.
 
 ## Add a suite or a part
 
