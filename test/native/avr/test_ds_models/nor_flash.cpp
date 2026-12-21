@@ -27,7 +27,12 @@ using namespace ds;
 namespace {
 
 struct Bench {
-    explicit Bench(const NorSpec& spec) : s(spec), c(spec), d(c, false) {}
+    /* /RESET (if the part has it) is held high. */
+    explicit Bench(const NorSpec& spec) : s(spec), c(spec), d(c, false) {
+        if (s.reset_line) {
+            d.lines(1u << s.reset_line);
+        }
+    }
     const NorSpec& s;
     NorFlash c;
     PinDriver d;
@@ -53,12 +58,22 @@ struct Bench {
         w(a, v);
     }
     void chip_erase() { erase6(s.unlock1, 0x10); }
-    void sector_erase(uint32_t a) { erase6(a, 0x30); }
+    void sector_erase(uint32_t a) { erase6(a, s.sector_erase_cmd ? s.sector_erase_cmd : 0x30); }
     void autoselect() {
         unlock();
         w(s.unlock1, 0x90);
     }
     void reset() { w(0, 0xF0); }
+    /* The ID entry and the ID exit with the pause of the datasheet. */
+    void id_entry() {
+        autoselect();
+        wait(s.id_pause_us);
+    }
+    void id_exit() {
+        reset();
+        wait(s.id_pause_us);
+    }
+    void reset_pin(bool high) { d.lines(high ? 1u << s.reset_line : 0); }
     /* A read: /CE and /OE low, then high. */
     uint8_t read(uint32_t a) {
         d.release();
@@ -579,6 +594,603 @@ void test_nor_rule_vh_level_protect(void) {
     ASSERT_ONLY_RULE(b.c, "vh_level", "HY29F040A.pdf p.4-6");
 }
 
+/* ----------------------------------------- the parts of folders 12-17 */
+
+/* Each reference helper plays one function of the feature matrix with the
+ * values of the spec, and asserts the documented result with no rule broken.
+ * NOR_PART_SELFTESTS makes the tests of one part. */
+
+/* An address in the middle of the part, not in a boot block. */
+static uint32_t mid_address(const NorSpec& s) {
+    return s.size / 2 + 0x123;
+}
+
+/* Program AA/55/A0, PA/PD; DQ7 is the complement while it runs (program
+ * section of the part); then the datum. */
+static void ref_program(const NorSpec& s) {
+    Bench b(s);
+    const uint32_t a = mid_address(s);
+    b.program(a, 0x5A);
+    TEST_ASSERT_TRUE_MESSAGE(b.c.busy(), s.part);
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x80, b.read(a) & 0x80, s.part);
+    b.wait(b.s.program_us);
+    b.wait(b.s.outputs_settle_us);
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x5A, b.read(a), s.part);
+    TEST_ASSERT_EQUAL_UINT32(1, b.c.programs_started);
+    TEST_ASSERT_TRUE_MESSAGE(b.c.in_read_mode(), s.part);
+    ASSERT_CLEAN(b.c);
+}
+
+/* DQ6 toggles on each read cycle while the program runs. */
+static void ref_toggle(const NorSpec& s) {
+    Bench b(s);
+    b.program(mid_address(s), 0x00);
+    const uint8_t r1 = b.read(mid_address(s));
+    const uint8_t r2 = b.read(mid_address(s));
+    TEST_ASSERT_NOT_EQUAL_MESSAGE(r1 & 0x40, r2 & 0x40, s.part);
+    ASSERT_CLEAN(b.c);
+}
+
+/* Chip erase AA/55/80/AA/55/10: every byte FF. */
+static void ref_chip_erase(const NorSpec& s) {
+    Bench b(s);
+    b.fill(0, s.size, 0x00);
+    b.chip_erase();
+    TEST_ASSERT_TRUE_MESSAGE(b.c.busy(), s.part);
+    b.wait(s.chip_erase_us);
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xFF, b.read(0), s.part);
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xFF, b.c.mem[s.size - 1], s.part);
+    TEST_ASSERT_EQUAL_UINT32(1, b.c.chip_erases);
+    ASSERT_CLEAN(b.c);
+}
+
+/* Sector erase of sector `sec`: the sectors of its group (the sector alone
+ * without erase_groups) are FF, the others keep their data. */
+static void ref_sector_erase(const NorSpec& s, int sec) {
+    Bench b(s);
+    b.fill(0, s.size, 0x00);
+    b.sector_erase(s.sector_starts[sec] + 0x10);
+    b.wait(s.erase_window_us + s.sector_erase_us + 1);
+    const uint32_t group = s.erase_groups ? s.erase_groups[sec] : 0;
+    for (int i = 0; i < s.sector_count; i++) {
+        const bool erased = s.erase_groups ? ((group >> i) & 1u) != 0 : i == sec;
+        const uint32_t end = b.c.sector_end(i);
+        char msg[96];
+        snprintf(msg, sizeof(msg), "%s: sector %d of a sector erase of sector %d", s.part, i, sec);
+        if (i < 64 || erased) {
+            TEST_ASSERT_EQUAL_HEX8_MESSAGE(erased ? 0xFF : 0x00, b.c.mem[s.sector_starts[i]], msg);
+            TEST_ASSERT_EQUAL_HEX8_MESSAGE(erased ? 0xFF : 0x00, b.c.mem[end - 1], msg);
+        }
+    }
+    TEST_ASSERT_TRUE_MESSAGE(b.c.in_read_mode(), s.part);
+    ASSERT_CLEAN(b.c);
+}
+
+/* Software ID: the entry, the codes, the exit (with the pauses of the
+ * datasheet). */
+static void ref_software_id(const NorSpec& s) {
+    Bench b(s);
+    b.c.mem[0] = 0x33;
+    b.id_entry();
+    if (s.ids) {
+        for (int i = 0; i < s.id_count; i++) {
+            TEST_ASSERT_EQUAL_HEX8_MESSAGE(s.ids[i].value, b.read(s.ids[i].address), s.part);
+        }
+    } else {
+        TEST_ASSERT_EQUAL_HEX8_MESSAGE(s.manufacturer_id, b.read(0), s.part);
+        TEST_ASSERT_EQUAL_HEX8_MESSAGE(s.device_id, b.read(1), s.part);
+    }
+    b.id_exit();
+    TEST_ASSERT_TRUE_MESSAGE(b.c.in_read_mode(), s.part);
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x33, b.read(0), s.part);
+    ASSERT_CLEAN(b.c);
+}
+
+/* The lock query in ID mode: unlocked, then locked (fault injection). */
+static void ref_lock_query(const NorSpec& s) {
+    Bench b(s);
+    uint32_t a = 0x02;
+    uint8_t unlocked = 0x00, locked = 0x01;
+    if (s.lock_query == NOR_LQ_BOOT) {
+        a = s.lock_address;
+        unlocked = s.lock_bits ? (uint8_t)~s.lock_bits : 0x00;
+        locked = s.lock_bits ? 0xFF : 0x01;
+    }
+    b.id_entry();
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(unlocked, b.read(a), s.part);
+    b.c.protected_sectors.insert(b.c.sector_of(a));
+    b.c.chip_protected = s.lock_query == NOR_LQ_CHIP;
+    b.c.boot_locked = s.lock_query == NOR_LQ_BOOT;
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(locked, b.read(a), s.part);
+    b.id_exit();
+    ASSERT_CLEAN(b.c);
+}
+
+/* Hardware ID: A9 at VID, the other address bits low. */
+static void ref_hardware_id(const NorSpec& s) {
+    Bench b(s);
+    TEST_ASSERT_TRUE_MESSAGE((b.c.high_voltage_pins() & HV_A9) != 0, s.part);
+    b.d.a9((uint16_t)((s.vid.min_mv + s.vid.max_mv) / 2));
+    if (s.ids) {
+        for (int i = 0; i < s.id_count; i++) {
+            const uint32_t a = s.ids[i].address;
+            if ((a & ~(0x3u | s.hw_id_select)) == 0) {
+                TEST_ASSERT_EQUAL_HEX8_MESSAGE(s.ids[i].value, b.read(a), s.part);
+            }
+        }
+    } else {
+        TEST_ASSERT_EQUAL_HEX8_MESSAGE(s.manufacturer_id, b.read(0), s.part);
+        TEST_ASSERT_EQUAL_HEX8_MESSAGE(s.device_id, b.read(1), s.part);
+    }
+    b.d.a9(0);
+    ASSERT_CLEAN(b.c);
+}
+
+/* /RESET low stops a program, sets the outputs off; high again: read mode. */
+static void ref_reset_pin(const NorSpec& s) {
+    Bench b(s);
+    const uint32_t a = mid_address(s);
+    b.program(a, 0x00);
+    TEST_ASSERT_TRUE(b.c.busy());
+    b.reset_pin(false);
+    TEST_ASSERT_FALSE_MESSAGE(b.c.busy(), "the operation stops");
+    Pins read_pins = b.d.p;
+    read_pins.ce_low = true;
+    read_pins.oe_low = true;
+    read_pins.oe_mv = 0;
+    TEST_ASSERT_FALSE_MESSAGE(b.c.outputs_enabled(read_pins), "the outputs are off");
+    b.reset_pin(true);
+    TEST_ASSERT_TRUE(b.c.in_read_mode());
+    ASSERT_CLEAN(b.c);
+}
+
+#define NOR_PART_SELFTESTS(name, SPEC, SEC)                                       \
+    void test_##name##_program(void) { ref_program(SPEC); }                       \
+    void test_##name##_toggle_bit(void) { ref_toggle(SPEC); }                     \
+    void test_##name##_chip_erase(void) { ref_chip_erase(SPEC); }                 \
+    void test_##name##_sector_erase(void) {                                       \
+        if (!(SPEC).no_sector_erase) {                                            \
+            ref_sector_erase(SPEC, SEC);                                          \
+        }                                                                         \
+    }                                                                             \
+    void test_##name##_software_id(void) { ref_software_id(SPEC); }               \
+    void test_##name##_lock_query(void) {                                         \
+        if ((SPEC).lock_query != NOR_LQ_NONE) {                                   \
+            ref_lock_query(SPEC);                                                 \
+        }                                                                         \
+    }                                                                             \
+    void test_##name##_hardware_id(void) {                                        \
+        if ((SPEC).vid.has()) {                                                   \
+            ref_hardware_id(SPEC);                                                \
+        }                                                                         \
+    }                                                                             \
+    void test_##name##_reset_pin(void) {                                          \
+        if ((SPEC).reset_line) {                                                  \
+            ref_reset_pin(SPEC);                                                  \
+        }                                                                         \
+    }
+
+#define NOR_PART_RUN(name)                   \
+    RUN_TEST(test_##name##_program);         \
+    RUN_TEST(test_##name##_toggle_bit);      \
+    RUN_TEST(test_##name##_chip_erase);      \
+    RUN_TEST(test_##name##_sector_erase);    \
+    RUN_TEST(test_##name##_software_id);     \
+    RUN_TEST(test_##name##_lock_query);      \
+    RUN_TEST(test_##name##_hardware_id);     \
+    RUN_TEST(test_##name##_reset_pin)
+
+/* The sector of each part for its sector erase test: one in the middle, or
+ * the MMB1 group of the five-block parts. */
+NOR_PART_SELFTESTS(am29f002nbt, am29f002nbt(), 4)
+NOR_PART_SELFTESTS(at49f002, at49f002(), 3)
+NOR_PART_SELFTESTS(at49f002n, at49f002n(), 1)
+NOR_PART_SELFTESTS(at49f002t, at49f002t(), 1)
+NOR_PART_SELFTESTS(at49f002nt, at49f002nt(), 3)
+NOR_PART_SELFTESTS(at49f002a, at49f002a(), 3)
+NOR_PART_SELFTESTS(at49f002an, at49f002an(), 5)
+NOR_PART_SELFTESTS(at49f002at, at49f002at(), 4)
+NOR_PART_SELFTESTS(at49f002ant, at49f002ant(), 2)
+NOR_PART_SELFTESTS(at49f040, at49f040(), 1)
+NOR_PART_SELFTESTS(w49f002u, w49f002u(), 1)
+NOR_PART_SELFTESTS(sst29sf512, sst29sf512(), 100)
+NOR_PART_SELFTESTS(sst29sf010, sst29sf010(), 513)
+NOR_PART_SELFTESTS(sst29sf020, sst29sf020(), 2047)
+NOR_PART_SELFTESTS(sst29sf040, sst29sf040(), 4000)
+NOR_PART_SELFTESTS(am29f010b, am29f010b(), 5)
+NOR_PART_SELFTESTS(a29002t, a29002t(), 4)
+NOR_PART_SELFTESTS(a29002u, a29002u(), 1)
+NOR_PART_SELFTESTS(a290021t, a290021t(), 2)
+NOR_PART_SELFTESTS(a290021u, a290021u(), 6)
+NOR_PART_SELFTESTS(as29f002t, as29f002t(), 5)
+NOR_PART_SELFTESTS(as29f002b, as29f002b(), 2)
+NOR_PART_SELFTESTS(f49b002ua, f49b002ua(), 2)
+NOR_PART_SELFTESTS(hy29f002t, hy29f002t(), 3)
+NOR_PART_SELFTESTS(m29f002t, m29f002t(), 4)
+NOR_PART_SELFTESTS(m29f002b, m29f002b(), 3)
+NOR_PART_SELFTESTS(m29f002nt, m29f002nt(), 1)
+NOR_PART_SELFTESTS(mbm29f002t, mbm29f002t(), 6)
+NOR_PART_SELFTESTS(mbm29f002b, mbm29f002b(), 0)
+NOR_PART_SELFTESTS(mx29f001t, mx29f001t(), 4)
+NOR_PART_SELFTESTS(mx29f001b, mx29f001b(), 2)
+NOR_PART_SELFTESTS(mx29f002t, mx29f002t(), 5)
+NOR_PART_SELFTESTS(mx29f002b, mx29f002b(), 1)
+NOR_PART_SELFTESTS(mx29f002nt, mx29f002nt(), 6)
+NOR_PART_SELFTESTS(mx29f002nb, mx29f002nb(), 3)
+NOR_PART_SELFTESTS(mx29f004t, mx29f004t(), 9)
+NOR_PART_SELFTESTS(mx29f004b, mx29f004b(), 2)
+NOR_PART_SELFTESTS(mx29f022t, mx29f022t(), 4)
+NOR_PART_SELFTESTS(mx29f022b, mx29f022b(), 1)
+NOR_PART_SELFTESTS(mx29f022nt, mx29f022nt(), 0)
+NOR_PART_SELFTESTS(mx29f022nb, mx29f022nb(), 6)
+NOR_PART_SELFTESTS(pm29f002t, pm29f002t(), 1)
+NOR_PART_SELFTESTS(pm29f002b, pm29f002b(), 3)
+NOR_PART_SELFTESTS(a29010, a29010(), 2)
+NOR_PART_SELFTESTS(a29512, a29512(), 1)
+NOR_PART_SELFTESTS(a29040, a29040(), 6)
+NOR_PART_SELFTESTS(en29f010, en29f010(), 3)
+NOR_PART_SELFTESTS(en29f512, en29f512(), 2)
+NOR_PART_SELFTESTS(en29f040, en29f040(), 7)
+NOR_PART_SELFTESTS(m29f040b, m29f040b(), 4)
+NOR_PART_SELFTESTS(m29f010b, m29f010b(), 7)
+NOR_PART_SELFTESTS(nx29f010, nx29f010(), 2)
+NOR_PART_SELFTESTS(pm39f010, pm39f010(), 17)
+NOR_PART_SELFTESTS(pm39f020, pm39f020(), 40)
+NOR_PART_SELFTESTS(pm39f040, pm39f040(), 120)
+NOR_PART_SELFTESTS(s29c51002t, s29c51002t(), 300)
+NOR_PART_SELFTESTS(s29c51002b, s29c51002b(), 40)
+NOR_PART_SELFTESTS(v29c51002t, v29c51002t(), 100)
+NOR_PART_SELFTESTS(v29c51002b, v29c51002b(), 500)
+NOR_PART_SELFTESTS(w39f010, w39f010(), 9)
+
+/* ------------------------------------------------ functions of one part */
+
+/* Memory_Datasheets/12/AT49F002.pdf p.5, p.11: the lockout AA/55/80/AA/55/40, then PAUSE 1 s.
+ * p.3: then a program in the boot block changes nothing and a chip erase
+ * skips the boot block. p.4: 00002H reads I/O0 = 1. */
+void test_at49f002_boot_block_lockout(void) {
+    Bench b(at49f002());
+    b.erase6(b.s.unlock1, 0x40);
+    b.wait(b.s.lockout_us);
+    TEST_ASSERT_TRUE(b.c.boot_locked);
+    b.program(0x0100, 0x00);
+    b.wait(b.s.program_us);
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x0100]);
+    b.fill(0, b.s.size, 0x00);
+    b.chip_erase();
+    b.wait(b.s.chip_erase_us);
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x00, b.c.mem[0x3FFF], "p.3: the boot block stays");
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x4000]);
+    b.autoselect();
+    TEST_ASSERT_EQUAL_HEX8(0x01, b.read(0x00002) & 0x01);
+    b.reset();
+    ASSERT_CLEAN(b.c);
+}
+
+/* Memory_Datasheets/12/AT49F002.pdf p.5 note 4: SA in the boot block: "Nothing will happen". */
+void test_at49f002_boot_block_sector_erase_does_nothing(void) {
+    Bench b(at49f002());
+    b.fill(0, b.s.size, 0x00);
+    b.sector_erase(0x01000);
+    b.wait(b.s.sector_erase_us);
+    TEST_ASSERT_TRUE(b.c.in_read_mode());
+    TEST_ASSERT_EQUAL_HEX8(0x00, b.c.mem[0x01000]);
+    ASSERT_CLEAN(b.c);
+}
+
+/* Memory_Datasheets/12/AT49F002A.pdf p.14 note 2: the additional device code 0FH at 0003H. */
+void test_at49f002a_additional_device_code(void) {
+    Bench b(at49f002a());
+    b.autoselect();
+    TEST_ASSERT_EQUAL_HEX8(0x0F, b.read(0x00003));
+    b.reset();
+    ASSERT_CLEAN(b.c);
+}
+
+/* Memory_Datasheets/13/W49F002U.pdf p.6 note 3: an SA in MMB1 erases MMB1, PB1 and PB2. */
+void test_w49f002u_mmb1_erase_takes_the_parameter_blocks(void) {
+    Bench b(w49f002u());
+    b.fill(0, b.s.size, 0x00);
+    b.sector_erase(0x20000);
+    b.wait(b.s.sector_erase_us);
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x37FFF]);
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x38000]);
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x3BFFF]);
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x00, b.c.mem[0x3C000], "the boot block stays");
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x00, b.c.mem[0x1FFFF], "MMB2 stays");
+    ASSERT_CLEAN(b.c);
+}
+
+/* Memory_Datasheets/14/SST29SF512-010-020-040.pdf p.7: SAX/20H erases one 128-byte sector; 30H
+ * is not the sector erase. */
+void test_sst29sf040_sector_erase_code_20(void) {
+    Bench b(sst29sf040());
+    b.fill(0, 0x400, 0x00);
+    b.erase6(0x180, 0x30);
+    TEST_ASSERT_TRUE_MESSAGE(b.c.in_read_mode(), "30H aborts to read mode");
+    b.sector_erase(0x180);
+    b.wait(b.s.sector_erase_us);
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x180]);
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x1FF]);
+    TEST_ASSERT_EQUAL_HEX8(0x00, b.c.mem[0x17F]);
+    TEST_ASSERT_EQUAL_HEX8(0x00, b.c.mem[0x200]);
+    ASSERT_CLEAN(b.c);
+}
+
+/* Memory_Datasheets/16/MX29F001.pdf p.6 Table 2, p.30-31: A9 and /OE at VID, a /WE pulse of
+ * tWPP1 protects the chip (A6 low), of tWPP2 unprotects it (A6 high). */
+void test_mx29f001_chip_protect_and_unprotect_12v(void) {
+    Bench b(mx29f001t());
+    b.d.address(0x00000);
+    b.d.a9(12000);
+    b.d.oe_hv(12000);
+    b.d.ce(true);
+    b.d.we(true);
+    b.d.wait(b.s.protect_pulse_us);
+    b.d.we(false);
+    b.d.ce(false);
+    b.d.oe_hv(0);
+    TEST_ASSERT_TRUE(b.c.chip_protected);
+    TEST_ASSERT_EQUAL_HEX8(0x01, b.read(0x00002));
+    b.d.address(0x00040);
+    b.d.oe_hv(12000);
+    b.d.ce(true);
+    b.d.we(true);
+    b.d.wait(b.s.unprotect_pulse_us);
+    b.d.we(false);
+    b.d.ce(false);
+    b.d.oe_hv(0);
+    b.d.a9(0);
+    TEST_ASSERT_FALSE(b.c.chip_protected);
+    ASSERT_CLEAN(b.c);
+}
+
+/* Memory_Datasheets/16/MX29F001.pdf p.5 Table 1, p.6 note 6, p.34: AA/55/80/AA/55/20, then a
+ * write with A9 high and A6 low protects the chip (no 12 V); the verify
+ * reads A1 and A9 high. A6 high unprotects. */
+void test_mx29f001_chip_protect_without_12v(void) {
+    Bench b(mx29f001t());
+    b.erase6(b.s.unlock1, 0x20);
+    b.w(0x00200, 0x00);
+    TEST_ASSERT_TRUE(b.c.chip_protected);
+    b.wait(b.s.protect_pulse_us);
+    TEST_ASSERT_EQUAL_HEX8(0x01, b.read(0x00202));
+    b.program(0x100, 0x00);
+    b.wait(b.s.protected_program_us);
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xFF, b.c.mem[0x100], "p.12: no program");
+    b.erase6(b.s.unlock1, 0x20);
+    b.w(0x00240, 0x00);
+    b.wait(b.s.unprotect_pulse_us);
+    TEST_ASSERT_FALSE(b.c.chip_protected);
+    ASSERT_CLEAN(b.c);
+}
+
+/* Memory_Datasheets/16/MX29F002-002N.pdf p.12: A9 and /OE at VID and a /WE pulse protect the
+ * sector at the address. */
+void test_mx29f002_sector_protect(void) {
+    Bench b(mx29f002nt());
+    b.d.address(0x20000);
+    b.d.a9(12000);
+    b.d.oe_hv(12000);
+    b.d.ce(true);
+    b.d.we(true);
+    b.d.wait(b.s.protect_pulse_us);
+    b.d.we(false);
+    b.d.ce(false);
+    b.d.oe_hv(0);
+    TEST_ASSERT_EQUAL_HEX8(0x01, b.read(0x20002));
+    TEST_ASSERT_EQUAL_HEX8(0x00, b.read(0x10002));
+    b.d.a9(0);
+    ASSERT_CLEAN(b.c);
+}
+
+/* Memory_Datasheets/16/PM29F002.pdf p.7, p.11: the lockout, a 500 ms pause; the part is then in
+ * ID mode: the query reads 01 at the boot block with A1 = 1, A0 = 0, and the
+ * Product ID Exit is needed. */
+void test_pm29f002_boot_block_lockout(void) {
+    Bench b(pm29f002t());
+    b.erase6(b.s.unlock1, 0x40);
+    b.wait(b.s.lockout_us);
+    TEST_ASSERT_EQUAL_HEX8(0x01, b.read(0x3C352 & ~0x1u));
+    b.reset();
+    TEST_ASSERT_TRUE(b.c.in_read_mode());
+    b.program(0x3C000, 0x00);
+    b.wait(b.s.program_us);
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x3C000]);
+    ASSERT_CLEAN(b.c);
+}
+
+/* Memory_Datasheets/17/M29F040B.pdf p.7: Unlock Bypass 20, then A0/PA-PD; 90/00 ends it. */
+void test_m29f040b_unlock_bypass(void) {
+    Bench b(m29f040b());
+    b.unlock();
+    b.w(b.s.unlock1, 0x20);
+    TEST_ASSERT_TRUE(b.c.in_bypass());
+    b.w(0x0, 0xA0);
+    b.w(0x12345, 0x5A);
+    b.wait(b.s.program_us);
+    TEST_ASSERT_EQUAL_HEX8(0x5A, b.c.mem[0x12345]);
+    b.w(0x0, 0x90);
+    b.w(0x0, 0x00);
+    TEST_ASSERT_TRUE(b.c.in_read_mode());
+    ASSERT_CLEAN(b.c);
+}
+
+/* Memory_Datasheets/17/M29F040B.pdf p.6: a reset during a block erase aborts it in 10 us. */
+void test_m29f040b_reset_ends_an_erase(void) {
+    Bench b(m29f040b());
+    b.sector_erase(0x10000);
+    b.wait(b.s.erase_window_us + 10);
+    b.reset();
+    b.wait(b.s.reset_abort_us);
+    TEST_ASSERT_TRUE(b.c.in_read_mode());
+    ASSERT_CLEAN(b.c);
+}
+
+/* Memory_Datasheets/17/PM39F010-020-040.pdf p.9 Table 3: BA/50 erases one 64 KB block. */
+void test_pm39f040_block_erase(void) {
+    Bench b(pm39f040());
+    b.fill(0, b.s.size, 0x00);
+    b.erase6(0x23456, 0x50);
+    b.wait(b.s.block_erase_us);
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x20000]);
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x2FFFF]);
+    TEST_ASSERT_EQUAL_HEX8(0x00, b.c.mem[0x1FFFF]);
+    TEST_ASSERT_EQUAL_HEX8(0x00, b.c.mem[0x30000]);
+    ASSERT_CLEAN(b.c);
+}
+
+/* Memory_Datasheets/17/S29C51002.pdf p.9 Table 1, p.10: /OE and A9 at VH, /CE low, /WE low lock
+ * the 16 KB boot block; p.11: 3CXX2h reads 01. */
+void test_s29c51002t_boot_block_lock(void) {
+    Bench b(s29c51002t());
+    b.d.address(0x00000);
+    b.d.a9(12000);
+    b.d.oe_hv(12000);
+    b.d.ce(true);
+    b.d.we(true);
+    b.d.wait(b.s.protect_pulse_us);
+    b.d.we(false);
+    b.d.ce(false);
+    b.d.oe_hv(0);
+    b.d.a9(0);
+    TEST_ASSERT_TRUE(b.c.boot_locked);
+    b.autoselect();
+    TEST_ASSERT_EQUAL_HEX8(0x01, b.read(0x3C552 & ~0x1u));
+    b.reset();
+    ASSERT_CLEAN(b.c);
+}
+
+/* Memory_Datasheets/17/W39F010.pdf p.8, p.12-13: 70, then a write at 1FFFF locks the top 16 KB;
+ * 1FFF2h shows it, 00002h does not. */
+void test_w39f010_top_boot_block_lockout(void) {
+    Bench b(w39f010());
+    b.erase6(b.s.unlock1, 0x70);
+    b.w(0x1FFFF, 0x00);
+    b.wait(b.s.lockout_us);
+    b.id_entry();
+    TEST_ASSERT_EQUAL_HEX8(0x03, b.read(0x1FFF2) & 0x03);
+    TEST_ASSERT_EQUAL_HEX8(0x00, b.read(0x00002) & 0x03);
+    b.id_exit();
+    b.program(0x1C000, 0x00);
+    b.wait(b.s.program_us);
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x1C000]);
+    ASSERT_CLEAN(b.c);
+}
+
+/* Memory_Datasheets/17/EN29F040.pdf p.8 Table 5: 000h gives 7Fh, 100h gives 1Ch. */
+void test_en29f040_configuration_code(void) {
+    Bench b(en29f040());
+    b.autoselect();
+    TEST_ASSERT_EQUAL_HEX8(0x7F, b.read(0x000));
+    TEST_ASSERT_EQUAL_HEX8(0x7F, b.read(0x001));
+    TEST_ASSERT_EQUAL_HEX8(0x1C, b.read(0x100));
+    TEST_ASSERT_EQUAL_HEX8(0x04, b.read(0x101));
+    b.reset();
+    ASSERT_CLEAN(b.c);
+}
+
+/* Memory_Datasheets/17/A29010.pdf p.11 note 4: the part decodes A11-A0, so 2AAAH is AAAH and not
+ * the second unlock cycle. */
+void test_a29010_unlock_decodes_a11(void) {
+    Bench b(a29010());
+    b.w(0x5555, 0xAA);
+    b.w(0x2AAA, 0x55);
+    b.w(0x5555, 0xA0);
+    b.w(0x100, 0x00);
+    TEST_ASSERT_FALSE_MESSAGE(b.c.busy(), "5555/2AAA is not a command");
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x100]);
+    ASSERT_CLEAN(b.c);
+}
+
+/* --------------------------------------- negative tests of the new rules */
+
+/* reset_low: a read with /RESET low (Memory_Datasheets/12/AT49F002.pdf p.3). */
+void test_nor_rule_reset_low(void) {
+    Bench b(at49f002());
+    b.reset_pin(false);
+    b.read(0x100);
+    ASSERT_ONLY_RULE(b.c, "reset_low", "Memory_Datasheets/12/AT49F002.pdf p.3");
+}
+
+/* no_sector_erase: SA/30 on the AT49F040 (Memory_Datasheets/12/AT49F040.pdf p.3). */
+void test_nor_rule_no_sector_erase(void) {
+    Bench b(at49f040());
+    b.sector_erase(0x10000);
+    ASSERT_ONLY_RULE(b.c, "no_sector_erase", "Memory_Datasheets/12/AT49F040.pdf p.3");
+}
+
+/* id_pause: a read at once after the ID entry (Memory_Datasheets/13/W49F002U.pdf p.10). */
+void test_nor_rule_id_pause(void) {
+    Bench b(w49f002u());
+    b.autoselect();
+    b.read(0x0);
+    ASSERT_ONLY_RULE(b.c, "id_pause", "Memory_Datasheets/13/W49F002U.pdf p.10");
+}
+
+/* id_pause: a write at once after the ID exit (Memory_Datasheets/17/W39F010.pdf p.13). */
+void test_nor_rule_id_pause_after_exit(void) {
+    Bench b(w39f010());
+    b.id_entry();
+    b.reset();
+    b.unlock();
+    ASSERT_ONLY_RULE(b.c, "id_pause", "Memory_Datasheets/17/W39F010.pdf p.13");
+}
+
+/* lockout_pause: a command 1 ms after the lockout (Memory_Datasheets/12/AT49F002.pdf p.11). */
+void test_nor_rule_lockout_pause(void) {
+    Bench b(at49f002());
+    b.erase6(b.s.unlock1, 0x40);
+    b.wait(1000);
+    b.unlock();
+    ASSERT_ONLY_RULE(b.c, "lockout_pause", "Memory_Datasheets/12/AT49F002.pdf p.11");
+}
+
+/* cycle_gap: 60 us between two command cycles (Memory_Datasheets/17/A29010.pdf p.11 note 11). */
+void test_nor_rule_cycle_gap(void) {
+    Bench b(a29010());
+    b.w(b.s.unlock1, 0xAA);
+    b.wait(60);
+    b.w(b.s.unlock2, 0x55);
+    ASSERT_ONLY_RULE(b.c, "cycle_gap", "Memory_Datasheets/17/A29010.pdf p.11");
+}
+
+/* reset_wait: a read 2 us after the reset that ended an erase
+ * (Memory_Datasheets/17/M29F040B.pdf p.6). */
+void test_nor_rule_reset_wait(void) {
+    Bench b(m29f040b());
+    b.sector_erase(0x10000);
+    b.wait(b.s.erase_window_us + 10);
+    b.reset();
+    b.read(0x10000);
+    ASSERT_ONLY_RULE(b.c, "reset_wait", "Memory_Datasheets/17/M29F040B.pdf p.6");
+}
+
+/* hw_id_address: A10 high in the hardware ID (Memory_Datasheets/16/MBM29F002.pdf p.12). */
+void test_nor_rule_hw_id_address_a10(void) {
+    Bench b(mbm29f002t());
+    b.d.a9(12000);
+    b.read(0x00400);
+    ASSERT_ONLY_RULE(b.c, "hw_id_address", "Memory_Datasheets/16/MBM29F002.pdf p.12");
+}
+
+/* id_address: an AT49F002T lock query at 00002H; the top boot part reads
+ * 3C002H (Memory_Datasheets/12/AT49F002.pdf p.6). */
+void test_nor_rule_id_address_top_boot_lock(void) {
+    Bench b(at49f002t());
+    b.autoselect();
+    b.read(0x00002);
+    ASSERT_ONLY_RULE(b.c, "id_address", "Memory_Datasheets/12/AT49F002.pdf p.6");
+}
+
+/* program_not_erased: Memory_Datasheets/17/S29C51002.pdf p.9, a sector must be erased first. */
+void test_nor_rule_program_not_erased_s29c(void) {
+    Bench b(s29c51002t());
+    b.c.mem[0x10] = 0x0F;
+    b.program(0x10, 0x05);
+    ASSERT_ONLY_RULE(b.c, "program_not_erased", "Memory_Datasheets/17/S29C51002.pdf p.9");
+}
+
 void run_nor_flash_tests(void) {
     RUN_TEST(test_am29f040b_read);
     RUN_TEST(test_am29f040b_program);
@@ -614,4 +1226,90 @@ void run_nor_flash_tests(void) {
     RUN_TEST(test_nor_rule_vh_level);
     RUN_TEST(test_nor_rule_hw_id_address);
     RUN_TEST(test_nor_rule_vh_level_protect);
+    NOR_PART_RUN(am29f002nbt);
+    NOR_PART_RUN(at49f002);
+    NOR_PART_RUN(at49f002n);
+    NOR_PART_RUN(at49f002t);
+    NOR_PART_RUN(at49f002nt);
+    NOR_PART_RUN(at49f002a);
+    NOR_PART_RUN(at49f002an);
+    NOR_PART_RUN(at49f002at);
+    NOR_PART_RUN(at49f002ant);
+    NOR_PART_RUN(at49f040);
+    NOR_PART_RUN(w49f002u);
+    NOR_PART_RUN(sst29sf512);
+    NOR_PART_RUN(sst29sf010);
+    NOR_PART_RUN(sst29sf020);
+    NOR_PART_RUN(sst29sf040);
+    NOR_PART_RUN(am29f010b);
+    NOR_PART_RUN(a29002t);
+    NOR_PART_RUN(a29002u);
+    NOR_PART_RUN(a290021t);
+    NOR_PART_RUN(a290021u);
+    NOR_PART_RUN(as29f002t);
+    NOR_PART_RUN(as29f002b);
+    NOR_PART_RUN(f49b002ua);
+    NOR_PART_RUN(hy29f002t);
+    NOR_PART_RUN(m29f002t);
+    NOR_PART_RUN(m29f002b);
+    NOR_PART_RUN(m29f002nt);
+    NOR_PART_RUN(mbm29f002t);
+    NOR_PART_RUN(mbm29f002b);
+    NOR_PART_RUN(mx29f001t);
+    NOR_PART_RUN(mx29f001b);
+    NOR_PART_RUN(mx29f002t);
+    NOR_PART_RUN(mx29f002b);
+    NOR_PART_RUN(mx29f002nt);
+    NOR_PART_RUN(mx29f002nb);
+    NOR_PART_RUN(mx29f004t);
+    NOR_PART_RUN(mx29f004b);
+    NOR_PART_RUN(mx29f022t);
+    NOR_PART_RUN(mx29f022b);
+    NOR_PART_RUN(mx29f022nt);
+    NOR_PART_RUN(mx29f022nb);
+    NOR_PART_RUN(pm29f002t);
+    NOR_PART_RUN(pm29f002b);
+    NOR_PART_RUN(a29010);
+    NOR_PART_RUN(a29512);
+    NOR_PART_RUN(a29040);
+    NOR_PART_RUN(en29f010);
+    NOR_PART_RUN(en29f512);
+    NOR_PART_RUN(en29f040);
+    NOR_PART_RUN(m29f040b);
+    NOR_PART_RUN(m29f010b);
+    NOR_PART_RUN(nx29f010);
+    NOR_PART_RUN(pm39f010);
+    NOR_PART_RUN(pm39f020);
+    NOR_PART_RUN(pm39f040);
+    NOR_PART_RUN(s29c51002t);
+    NOR_PART_RUN(s29c51002b);
+    NOR_PART_RUN(v29c51002t);
+    NOR_PART_RUN(v29c51002b);
+    NOR_PART_RUN(w39f010);
+    RUN_TEST(test_at49f002_boot_block_lockout);
+    RUN_TEST(test_at49f002_boot_block_sector_erase_does_nothing);
+    RUN_TEST(test_at49f002a_additional_device_code);
+    RUN_TEST(test_w49f002u_mmb1_erase_takes_the_parameter_blocks);
+    RUN_TEST(test_sst29sf040_sector_erase_code_20);
+    RUN_TEST(test_mx29f001_chip_protect_and_unprotect_12v);
+    RUN_TEST(test_mx29f001_chip_protect_without_12v);
+    RUN_TEST(test_mx29f002_sector_protect);
+    RUN_TEST(test_pm29f002_boot_block_lockout);
+    RUN_TEST(test_m29f040b_unlock_bypass);
+    RUN_TEST(test_m29f040b_reset_ends_an_erase);
+    RUN_TEST(test_pm39f040_block_erase);
+    RUN_TEST(test_s29c51002t_boot_block_lock);
+    RUN_TEST(test_w39f010_top_boot_block_lockout);
+    RUN_TEST(test_en29f040_configuration_code);
+    RUN_TEST(test_a29010_unlock_decodes_a11);
+    RUN_TEST(test_nor_rule_reset_low);
+    RUN_TEST(test_nor_rule_no_sector_erase);
+    RUN_TEST(test_nor_rule_id_pause);
+    RUN_TEST(test_nor_rule_id_pause_after_exit);
+    RUN_TEST(test_nor_rule_lockout_pause);
+    RUN_TEST(test_nor_rule_cycle_gap);
+    RUN_TEST(test_nor_rule_reset_wait);
+    RUN_TEST(test_nor_rule_hw_id_address_a10);
+    RUN_TEST(test_nor_rule_id_address_top_boot_lock);
+    RUN_TEST(test_nor_rule_program_not_erased_s29c);
 }

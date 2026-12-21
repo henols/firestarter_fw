@@ -28,8 +28,11 @@ Page numbers are PDF page numbers, not the page numbers printed on the sheet.
 
 A test that the system fails is a known failure. Its assertions stay strict.
 Each known failure has an issue in `henols/firestarter`, and its first line is
-`DS_KNOWN_FAILURE("#NNN", "reason")` (`_shared/ds_harness.h`). A switch
-controls these tests:
+`DS_KNOWN_FAILURE("#NNN", "reason")` (`_shared/ds_harness.h`). The part
+table of `test_ds_flash_nor_unlock` has a list `kNorKnown` instead: each
+entry gives the part, the operation, the issues, the rule keys and the
+reason. The suite skips the test of that entry in the same way, and the
+entry also makes its guard. A switch controls these tests:
 
 | Command | `DS_KNOWN_FAILURES` | Known failures |
 |---|---|---|
@@ -57,8 +60,9 @@ The guard does not replace the strict test.
 
 1. Fix the firmware (or the database row, or the shield).
 2. Run `pio test -e native_ds_strict` and make sure that the test passes.
-3. Remove the `DS_KNOWN_FAILURE` line and the row in the table below. Remove
-   the rule keys of the issue from the guard. Close the issue.
+3. Remove the `DS_KNOWN_FAILURE` line (or the `kNorKnown` entry) and the row
+   in the table below. Remove the rule keys of the issue from the guard.
+   Close the issue.
 
 Do not add `DS_KNOWN_FAILURE` to a test that passes. A new known failure
 needs an issue and a row in this table.
@@ -79,6 +83,13 @@ needs an issue and a row in this table.
 | [#272](https://github.com/henols/firestarter/issues/272) | `test_tms2716_write` | `Memory_Datasheets/28/TMS2716.pdf` p.1-3 | The TMS2716 has three supplies: VBB -5 V on pin 21 and VDD +12 V on pin 19. The row uses the 2716 pin map, so the rail goes to VBB. The supplies and the program levels are HARDWARE limits. |
 | [#249](https://github.com/henols/firestarter/issues/249) | `test_m27c512_write_at_the_datasheet_vcc`, `test_m27c1001_write_at_the_datasheet_vcc`, `test_2764a_write_at_the_datasheet_vcc`, `test_w27c512_erase_at_the_datasheet_vcc`, `test_nmc27c16b_write_at_the_datasheet_vcc`, `test_nmc27c32b_write_at_the_datasheet_vcc` | see the issue | HARDWARE: program and verify at VCC 6.25 V or 6.0 V, final check at 6 V and 4.2 V, erase verify at 3.75 V. The shield supplies 5 V. |
 | [#265](https://github.com/henols/firestarter/issues/265) | `test_am29f040b_chip_erase_that_takes_the_datasheet_maximum_succeeds`, `test_hy29f040a_sector_erase_that_takes_the_datasheet_maximum_succeeds` (guards: `test_am29f040b_slow_chip_erase_breaks_only_tracked_rules`, `test_hy29f040a_slow_sector_erase_breaks_only_tracked_rules`, key `command_during_erase`) | AM29F040B.pdf p.25; HY29F040A.pdf p.9-10, p.36 | Erase max is 64 s and 15 s. The firmware stops at 9 s (`FLASH_ERASE_TIMEOUT_MS`). After the timeout the firmware sends AA/55/F0. The HY29F040A takes a command in a running sector erase as a reset, and the data of the sectors is then not defined. |
+| [#265](https://github.com/henols/firestarter/issues/265) (part table) | the part table of `test_ds_flash_nor_unlock`: `test_<part>_slow_chip_erase` of 30 parts, `test_<part>_sector_erase` of 10 parts and `test_<part>_chip_erase` of 5 parts. `kNorKnown` lists them (guards `..._breaks_only_tracked_rules`, key `reset_wait` on the M29F002 and M29F040B) | the erase maximum of each part (see the issue) | The maximum is 10 s to 64 s. The firmware stops at 9 s. On the M29F002 and M29F040B it then reads 3 us after the reset, and a reset that ends an erase needs 10 us. |
+| [#279](https://github.com/henols/firestarter/issues/279) | every operation of `am29f002bt`, `at49f002`, `at49f002t`, `at49f002a`, `at49f002at`, `w49f002u`, `a29002t`, `a29002u`, `as29f002t`, `as29f002b`, `hy29f002t`, `m29f002t`, `m29f002b`, `mbm29f002t`, `mbm29f002b`, `mx29f002t`, `mx29f002b`, `mx29f022t`, `mx29f022b` (guards `..._breaks_only_tracked_rules`, key `reset_low`) | AM29F002B.pdf p.10, `Memory_Datasheets/12/AT49F002A.pdf` p.4, `Memory_Datasheets/13/W49F002U.pdf` p.3, and the /RESET page of each part | Pin 1 is /RESET. A low level stops the part and sets the outputs to high impedance. For a 256 KB row the host drives A0-A17 only, so pin 1 stays low. The erase then reports success, because the poll reads FFh. |
+| [#280](https://github.com/henols/firestarter/issues/280) | every operation of `sst29sf512`, `sst29sf010`, `sst29sf020`, `sst29sf040`, `a29002t`, `a29002u`, `a290021t`, `a290021u`, `a29010`, `a29512` (guards `..._breaks_only_tracked_rules`, no key) | `Memory_Datasheets/14/SST29SF512-010-020-040.pdf` p.7, `Memory_Datasheets/16/A29002.pdf` p.11 note 4, `Memory_Datasheets/17/A29010.pdf` p.11 note 4 | The parts decode 555h/2AAh on A14-A0 (SST) or A11-A0 (AMIC). The firmware sends 5555h/2AAAh, and the part sees no command. |
+| [#281](https://github.com/henols/firestarter/issues/281) | `test_<part>_sector_erase` of `sst29sf512`, `sst29sf010`, `sst29sf020`, `sst29sf040`, `w39f010`, `at49f040` (guards `..._breaks_only_tracked_rules`, key `no_sector_erase`) | `Memory_Datasheets/14/SST29SF512-010-020-040.pdf` p.7, `Memory_Datasheets/17/W39F010.pdf` p.8, p.10, `Memory_Datasheets/12/AT49F040.pdf` p.3 | The sector erase is SAX/20h (SST29SF) or PA/50h (W39F010). The AT49F040 has no sector erase. The firmware sends SA/30h. |
+| [#282](https://github.com/henols/firestarter/issues/282) | `test_en29f010_chip_id`, `test_en29f512_chip_id`, `test_en29f040_chip_id` (guards `..._breaks_only_tracked_rules`, no key) | `Memory_Datasheets/17/EN29F010.pdf` p.5 and the same page of the EN29F512 and EN29F040 | The Eon code 1Ch is at 100h, and 000h gives 7Fh. The rows have the chip ID 0x0000, and the firmware reads at 0 and 1. |
+| [#283](https://github.com/henols/firestarter/issues/283) | `test_<part>_lock_status` of the AT49F002 and AT49F002A parts, `at49f040`, `w49f002u`, `sst29sf512`-`040`, `f49b002ua`, `pm29f002t`, `pm39f010`-`040`, `s29c51002t`, `v29c51002t`, `w39f010` (guards `..._breaks_only_tracked_rules`, key `id_address`) | the lock status page of each part (see the issue) | The firmware reads 00002h and compares the whole byte to 01h. A top boot part has its status at 3C002h. Some parts have no lock status read. Some parts define only DQ0 (or DQ0 and DQ1). |
+| [#284](https://github.com/henols/firestarter/issues/284) | `test_w39f010_chip_id`, `test_w39f010_lock_status`, `test_w49f002u_chip_id`, `test_w49f002u_lock_status` (guards `..._breaks_only_tracked_rules`, key `id_pause`) | `Memory_Datasheets/17/W39F010.pdf` p.13, `Memory_Datasheets/13/W49F002U.pdf` p.10 | A 10 us pause after the product ID entry and exit. The firmware reads after about 7 us. #260 is the same defect in protocol 0x05. |
 | [#266](https://github.com/henols/firestarter/issues/266) | `test_am29f040b_polling_stops_when_dq5_reports_a_failure` (guard: `test_am29f040b_dq5_failure_breaks_only_tracked_rules`, no key) | AM29F040B.pdf p.13 Figure 3 | After DQ5 = 1 the algorithm reads DQ7 once more and fails. The firmware does not read DQ5 and polls until its own timeout. |
 | [#259](https://github.com/henols/firestarter/issues/259) | `test_w29c020c_lock_status_reports_a_locked_boot_block`, `test_at29c020_at29c040a_w29c040_lock_status_reports_a_locked_boot_block` (guards: `test_w29c020c_lock_status_breaks_only_tracked_rules`, `test_at29c020_at29c040a_w29c040_lock_status_breaks_only_tracked_rules`, key `id_pause` of #260) | W29C020C.pdf p.4 and p.8 note (4), AT29C010A.pdf p.4, `Memory_Datasheets/09/AT29C020.pdf` p.4, `Memory_Datasheets/09/AT29C040A.pdf` p.4, `Memory_Datasheets/10/W29C040.pdf` p.8 | FF means "locked" and FE means "can be programmed". The firmware decodes them the other way. |
 | [#260](https://github.com/henols/firestarter/issues/260) | `test_at29c010a_chip_id_waits_after_entry_and_exit`, `test_w29c020c_chip_id_waits_after_entry`, `test_w29c020c_lock_status_reports_a_locked_boot_block`, `test_<part>_check_chip_id` (`at29c020`, `at29c040a`, `at29c512`, `w29c040`, `at29c256`), `test_at29c020_at29c040a_w29c040_lock_status_reports_a_locked_boot_block` (guards: `test_at29c010a_chip_id_breaks_only_tracked_rules`, `test_w29c020c_chip_id_breaks_only_tracked_rules`, `test_<part>_check_chip_id_breaks_only_tracked_rules`, key `id_pause`) | AT29C010A.pdf p.12; W29C020C.pdf p.8, and the parts in `Memory_Datasheets/08`, `09` and `10` | 10 ms (the AT29 parts) or 10 us (the Winbond parts) after product ID entry and exit. The firmware reads at once. The lock status read (`flash_util_read_in_id_mode`) has the same defect. |
@@ -236,8 +247,16 @@ firmware tests that cover it, or "not used by the firmware".
   program, chip erase, sector erase with the time-out window, erase suspend
   and resume, DQ7, DQ6, DQ5, DQ3 and DQ2, the reset, the software and
   hardware autoselect, protected sectors, the HY29F040A sector protect pulse
-  and the SST39SF040 4 KB sectors. It has a negative test for each
-  `rule(...)` call.
+  and the SST39SF040 4 KB sectors. For the parts in `Memory_Datasheets/`
+  folders 12-17 it has eight reference tests per part (program, toggle bit,
+  chip erase, sector erase, software ID, lock query, hardware ID and the
+  /RESET pin), and tests for the AT49F002 blocks and boot block lockout,
+  the AT49F002A additional device code, the SST29SF 20h sector erase, the
+  MX29F001 chip protect with and without 12 V, the MX29F002 sector
+  protect, the PM29F002 lockout, the M29F040B unlock bypass and the reset
+  that ends an erase, the PM39F040 block erase, the S29C51002T boot block
+  lock, the W39F010 two lockout blocks, the EN29F040 configuration code and
+  the A29010 A11 decode. It has a negative test for each `rule(...)` call.
 - `intel28f.cpp` does the same for the 12 V Intel models. For the 28F001BX
   (`Wsm28F`): program, block erase, the status register latched at the fall
   of /OE or /CE, 70H during a program, erase suspend and resume, SR.3 to
@@ -279,7 +298,7 @@ make sure that a self-test fails.
 | Protocol | Suite | Parts and datasheets | What the model checks |
 |---|---|---|---|
 | models | `test_ds_models` | the socket and every model | Self-tests (see above) |
-| 0x06 | `test_ds_flash_nor_unlock` | Am29F040B, Am29F002BT, HY29F040A, SST39SF040 (specs in `nor_flash_parts.h`) | Unlock and command decode on the address bits that the part decodes. Program, chip erase and sector erase. The sector erase time-out window and erase suspend. Data# polling, DQ5 and the reset. Commands in a running HY29F040A erase. Sector protect verify and boot sectors. |
+| 0x06 | `test_ds_flash_nor_unlock` | Am29F040B, Am29F002BT, Am29F002NBT, HY29F040A, SST39SF040. From `Memory_Datasheets/` 12-17: AT49F002(N)(T), AT49F002A(N)(T), AT49F040, W49F002U, SST29SF512-040, Am29F010B. AMIC A29002T/U, A290021T/U, A29010, A29512, A29040. AS29F002T/B, F49B002UA, HY29F002T, M29F002T/B/NT, MBM29F002T/B, PM29F002T/B. MX29F001T/B, MX29F002(N)T/B, MX29F004T/B, MX29F022(N)T/B. EN29F010, EN29F512, EN29F040, M29F040B, M29F010B, NX29F010. PM39F010-040, S29C51002T/B, V29C51002T/B, W39F010. The specs are in `nor_flash_parts.h`. | Unlock and command decode on the address bits that the part decodes. Program, chip erase and sector erase. The sector erase time-out window and erase suspend. Data# polling, DQ5 and the reset. Commands in a running HY29F040A erase. Sector protect verify and boot sectors. In the part table, each part with a row has six operations. They are a write, a chip erase, a slow chip erase, a sector erase, the chip ID and the lock status. They use the bus that the host sends, with /RESET on pin 1. |
 | 0x05 | `test_ds_flash_5v_page` | AT29C010A, W29C020C, SST29EE010. From `Memory_Datasheets/` 08-10: AT29C256, AT29C020, AT29C040A, AT29C512, W29C040, W29EE011 (specs in `page_flash_parts.h`) | The SDP code before each page. One page per load and full AT29 sectors. t_BLC and t_WC. SDP on and off. The chip erase and the boot block lockout. Product ID entry and exit with their pauses. A cycle that does not end. The AT29C256 on the pins of its datasheet. |
 | 0x10 | `test_ds_flash_intel` | 28F001BX-T, 28F010. From `Memory_Datasheets/` 35 and 37: 28F020, 28F256A, 28F512, Am28F010, Am28F020, Am28F256, Am28F512, IS28F010, TMS28F010A, MBM28F010, M28F101, M28F201, HN28F101, M5M28F101A, CAT28F001P-T and -B. Other algorithms (34, 36, 37): Am28F010A, Am28F020A, MX28F1000P, MX28F2000P, MX28F2000T, SST28SF040A (specs in `intel28f_parts.h`) | 28F001BX and CAT28F001P: write state machine, commands while it is busy, the status register and its latch, block erase, boot block. 28F010 kind: Quick Pulse Programming and Quick Erase with their pulse limits, the reset, commands with VPP low, the VPP switch. M5M28F101A: the internal timer and the auto operations. Am28F0x0A and MX28F: the embedded or auto algorithm, DQ7 and DQ6, the block erase. SST28SF040A: SDP and the SuperFlash commands |
 | 0x0D | `test_ds_eeprom28c` | AT28C256, AT28C64B, CAT28C64B, X2864A, Atmel "Software Chip Erase" note | SDP disable and enable sequences with and without data, the page of each load (the CAT28C64B takes the page of the last byte), t_WC, t_BLC (from the /WE fall on the X2864A), t_BLC min and tPLW, DATA polling and the toggle bit, software chip erase and t_EC, the identification bytes and the chip erase with /OE at VH |
@@ -414,6 +433,48 @@ so they are not there. The suites are not in `native_nodevtools`.
   - TMS28F010A and the Am28F0x0 parts: the VPP rise and fall times are
     not modelled. The TMS28F010A gives a setup time for /E only (p.16), so
     the rule is for the rise.
+- **/RESET on pin 1** ([#279](https://github.com/henols/firestarter/issues/279), host
+  database): 19 rows of 256 KB parts with /RESET on pin 1 have no `nc`
+  pins. The host does not drive bus line 21, so the part stays in reset. The
+  N parts (`nc [1]`) have no /RESET and work.
+- **Eon rows** ([#282](https://github.com/henols/firestarter/issues/282), host database):
+  the EN29F512, EN29F010 and EN29F040 rows have the chip ID 0x0000.
+- **NOR flash IDs and rows** (note):
+  - The A29010 and the A29512 have the same codes 37h/A4h
+    (`Memory_Datasheets/17/A29010.pdf` p.6, `Memory_Datasheets/17/A29512.pdf`
+    p.7). The chip ID cannot tell them apart.
+  - The W49F002 row also names the W49F002 and W49F002B. The
+    `Memory_Datasheets/13/W49F002U.pdf` file gives the device code 0Bh for
+    the W49F002U only.
+  - No file gives the AT49F040T, AT49F040A, A29512A, EN29F040A,
+    A29040A/B/C and M29F002BNB. Those names have no test.
+  - The AT49F002A, MBM29F002 and W49F002U files give no DIP package. The
+    tests use the `DIP32_SST39SF040` map of the rows.
+- **NOR flash datasheet conflicts** (a rule takes the less strict value):
+  - AT49F002A: p.7 note 1 gives A11-A0 for the command cycles, and note 2
+    says that A11 is don't care. The model decodes A10-A0.
+  - AT49F002: p.3 says that the boot block cannot be erased by a sector
+    erase. p.5 note 4 says that a sector erase in MMB1 also erases PB1 and
+    PB2. The model takes both.
+  - Macronix MX29F002: the sector erase window is 30 us (p.8), and tBAL is
+    100 us min (p.20, p.21). The model takes 30 us.
+  - MX29F002: the absolute maximum table gives A9 only (p.16), but the chip
+    unprotect puts VID on /OE (p.15). The model takes 13.5 V on /OE.
+  - PM29F002: p.4 says read I/O0 for the lock status, Table 4 (p.7) gives
+    00h and 01h. The model takes the byte.
+  - The VID range and the A9 rating differ between the tables of some
+    parts (for example A29002 p.4 against p.16). The model takes the wider
+    range.
+- **NOR flash datasheet gaps** (no rule, or a value that the model must
+  have):
+  - The AS29F002 and MBM29F002 files give no chip erase time. The model
+    uses the sector erase time (8 s and 1 s).
+  - The Macronix files give no erase suspend latency. The model suspends
+    in 1 us.
+  - The Am29F010B, EN29F and PM39F files do not say which address bits the
+    command cycles decode. The model decodes A10-A0.
+  - The V29C51002 gives no chip erase maximum (p.5). The M29F002 gives no
+    block erase maximum (p.21).
 - **X2864A t_BLC** (bench): the maximum is 20 us (X2864A.pdf p.6). A bench
   run measured about 95 us per SDP byte on another part. The virtual clock
   cannot check this.
