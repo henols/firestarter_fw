@@ -10,7 +10,7 @@
  * the same specs.
  *
  * The PDFs are in firestarter_app/datasheets/ (2716, 2732A and 2764A are
- * Intel handbook extracts). A value is the datasheet value. No value is
+ * Intel handbook extracts) and in its Memory_Datasheets/ folders. A value is the datasheet value. No value is
  * chosen to match the firmware.
  *
  * FEATURE MATRIX. A row is a function of the part, the rule keys of the
@@ -208,6 +208,108 @@
  *                                                            tms2716_vpp_rail_on_vbb tms2716_write*
  *   Program levels             p.2, p.3          program_levels (HARDWARE)
  *                                                            tms2716_data_driven     tms2716_write
+ *
+ * Memory_Datasheets/ folders 18, 20, 21, 23, 24, 26. The self-tests are in
+ * test_ds_models/eprom27c.cpp. Every part also has the reference tests
+ * <part>_algorithm, _read, _program_inhibit, _no_final_check,
+ * _two_pulses_without_a_verify, _vpp_above_its_absolute_maximum and
+ * _program_at_5v_is_a_hardware_limit (rules final_check verify_between
+ * vpp_abs vcc_prog), and the firmware tests <part>_write and
+ * <part>_write_at_the_datasheet_vcc.
+ *
+ * AM27C256 (AMD, 28-pin, the 27256 kind: VPP pin 1, no /PGM)
+ *   Read (VPP X)               p.6, p.10         tACC        am27c256_read           all writes
+ *   Program (CE# pulse, OE# H) p.5, p.6          tPW (no range given) mode
+ *                                                            am27c256_algorithm      am27c256_write
+ *   CE# and OE# low, VPP on    p.6               (a read, no pulse)
+ *                                                            am27c256_read_with_vpp_on_programs_nothing
+ *   Verify (CE# H, OE# L, VPP) p.5, p.6          verify_mode am27c256_algorithm      am27c256_write
+ *   Flashrite (no pulse limit) p.5               verify_between final_check
+ *                                                            am27c256_no_pulse_limit_in_the_datasheet
+ *   Identifier (01h 10h)       p.5, p.6          id_lines a9_level
+ *                                                            am27c256_identifier     am27c256_check_chip_id
+ *
+ * AM27C128, AM27C64, AM27C020 (AMD, /PGM, the overlap of CE# and PGM# low)
+ *   Program (OE# X: 128, 64)   20/AM27C64 p.5, p.6 tPW tVCS mode
+ *                                                            am27c64_pulse_on_ce_with_pgm_low
+ *                                                            am27c64_pulse_with_oe_low
+ *                                                                                    am27c64_write am27c128_write
+ *                                                                                    am27c020_write
+ *   Verify (PGM# H, VPP)       p.5, p.6          verify_mode read_pgm
+ *   Identifier (16h, 15h, 97h) p.5, p.6          id_lines (A13 X on the AM27C128) a9_level
+ *                                                            am27c128_identifier_with_a13_high
+ *                                                            am27c128_identifier_with_a12_high
+ *                                                            am27c64_identifier am27c020_identifier
+ *                                                                                    <part>_check_chip_id
+ *
+ * AM27C080 (AMD, 32-pin, OE/VPP pin 24, A19 on pin 1)
+ *   Program, verify (G at VIL) p.6, p.7          tPW tVPH verify_g mode
+ *                                                            am27c080_algorithm      am27c080_write
+ *   Identifier (01h 1Ch)       p.6, p.7          id_lines a9_level
+ *                                                            am27c080_identifier     am27c080_check_chip_id
+ *
+ * M27C256B (ST, the 27256 kind, PRESTO II)
+ *   Read (VPP = VCC)           p.11 T2           vpp_level (also VPP = VCC at 6 V)
+ *                                                            m27c256b_read_with_vpp_at_vcc_6v
+ *                                                            m27c256b_read_with_vpp_at_3v
+ *   Program (/E pulse, /G H)   p.18 T11          tPW tAS tDS tDH tVPS tVCS
+ *                                                            m27c256b_pulse_right_after_vcc
+ *                                                                                    m27c256b_write
+ *   Verify (/E H, /G L, VPP)   p.10, p.11 T2     verify_ce verify_mode tQXGL
+ *                                                            m27c256b_verify_with_e_low
+ *                                                            m27c256b_g_low_right_after_the_data
+ *   PRESTO II (25, 6 V, 4.2 V) p.10 F4           max_pulses final_check final_vcc
+ *                                                            m27c256b_pulse_limit    m27c256b_write
+ *   Identifier (20h 8Dh)       p.10, p.11 T3     id_lines id_vpp a9_level
+ *                                                            m27c256b_identifier m27c256b_identifier_with_vpp_not_at_vcc
+ *                                                                                    m27c256b_check_chip_id
+ *                                                                                    m27c256b_2_check_chip_id
+ *
+ * M27C801 (ST, 32-pin, G/VPP pin 24, A19 on pin 1, PRESTO IIB)
+ *   Program (/E pulse 50 us)   p.8 T11, p.9 F8   tPW tVPS tVPH tVR tVCS
+ *                                                            m27c801_algorithm       m27c801_write
+ *   MARGIN MODE                p.7 T10, p.8 F6   margin margin_reset tA9HVPH tVPHEL tEXVPX tVPXA9X
+ *                                                            m27c801_program_without_margin_mode
+ *                                                            m27c801_margin_mode_not_reset
+ *   Pulse limit 25             p.9 F8            max_pulses  m27c801_pulse_limit     -
+ *   Identifier (20h 42h)       p.10              id_lines a9_level
+ *                                                            m27c801_identifier      m27c801_check_chip_id
+ *
+ * MX27C1000A (Macronix, /PGM, overlap), MX27C4000A (the 27256 kind, 32-pin)
+ *   Read (VPP = VCC)           p.3               vpp_level   mx27c1000a_read         <part>_write
+ *   Program (10-50 us)         p.7               tPW tCES (on /PGM only) tOES tVCS
+ *                                                            mx27c1000a_pulse_of_100us
+ *                                                            mx27c1000a_pgm_too_soon_after_ce
+ *                                                            mx27c4000a_oe_high_too_late
+ *   Fast programming (25)      p.4 F1            max_pulses final_check
+ *                                                            mx27c1000a_pulse_limit mx27c4000a_pulse_limit
+ *   Identifier (C2h CAh, C0h)  p.2, p.3          id_lines id_vpp a9_level
+ *                                                            mx27c1000a_identifier mx27c4000a_identifier
+ *                                                                                    <part>_check_chip_id
+ *
+ * 2764, 27128 (Intel, NMOS, VPP 21 V), uPD2764 (NEC)
+ *   Read (PGM H, VPP = VCC)    2764 p.6 T1       read_pgm vpp_level
+ *                                                            i2764_read              -
+ *   Standard programming (50 ms, VCC 5 V)
+ *                              2764 p.4, p.6     vcc_prog vcc_verify (std_vcc)
+ *                                                            2764_standard_programming
+ *                                                            2764_standard_pulse_at_6v
+ *                                                            2764_standard_verify_at_6v
+ *   inteligent Programming (1 ms, 15, 4X ms, VCC 6 V)
+ *                              2764 p.7 F3, p.8  tPW tCES tVCS overprogram tOPW max_pulses
+ *                                                            2764_overprogram_after_15_pulses
+ *                                                            2764_overprogram_of_4ms_after_15_pulses
+ *                                                            2764_device_failed_after_the_overprogram_pulse
+ *                                                            2764_no_overprogram_pulse
+ *                                                            2764_ce_rises_before_pgm
+ *                                                            2764_pulse_right_after_vcc
+ *                                                                                    2764_write_at_21v_*
+ *   VCC with or before VPP     2764 p.2 note 1   vcc_seq     2764_vpp_before_vcc
+ *                              uPD2764: no note  upd2764_vpp_before_vcc_has_no_rule_in_the_datasheet
+ *   Identifier (89h 02h)       2764 p.10         id_lines id_vpp a9_level a9_abs
+ *                                                            2764_identifier         2764_check_chip_id
+ *   No identifier              uPD2764 p.1       no_id a9_abs
+ *                                                            upd2764_has_no_identifier
  */
 
 #pragma once
@@ -983,6 +1085,471 @@ inline const EpromSpec& nmc27c32b() {
         e.id_other_lines_low = true;     /* p.8 */
         e.manufacturer_id = 0x8F;        /* p.8 */
         e.device_id = 0x01;
+        return e;
+    }();
+    return s;
+}
+
+/* ------------------------------------------------------------------------
+ * Memory_Datasheets/ folders 18, 20, 21, 23, 24 and 26. A page is a page of
+ * the file of the part. The firmware tests are in the part table of
+ * test_ds_eprom.
+ * ------------------------------------------------------------------------ */
+
+/* AMD Flashrite (AM27C64, AM27C128, AM27C256, AM27C020, AM27C080): the
+ * datasheets give no programming AC or DC table and no flowchart. They refer
+ * to the EPROM Products Data Book, which is not in the folder. The text gives
+ * 100 us pulses, a verify after each pulse, VCC 6.25 V and VPP 12.75 V
+ * +- 0.25 V, and the final verify at VCC = VPP = 5.25 V. The pulse width
+ * range, the pulse limit and the setup and hold times are gaps: the model
+ * has no rule for them (DATASHEET_TESTS.md). */
+inline EpromSpec amd_flashrite(const char* part, uint32_t size, PulseKind kind, bool vpp_on_oe) {
+    EpromSpec e{};
+    e.part = part;
+    e.size = size;
+    e.kind = kind;
+    e.vpp_on_oe = vpp_on_oe;
+    e.vpp = {12500, 13000};          /* "12.75 V +- 0.25 V" */
+    e.vpp_read = {0, 13500};         /* the read row: VPP X */
+    e.vpp_abs_max_mv = 13500;        /* "A9 and VPP ... -0.6 V to 13.5 V" */
+    e.vcc_read = {4500, 5500};
+    e.vcc_prog = {6250, 6250};       /* "done at VCC = 6.25 V" (no tolerance given) */
+    e.vid = {11500, 12500};          /* "VH = 12.0 V +- 0.5 V" */
+    e.a9_abs_max_mv = 13500;
+    e.vih_max_mv = 5500;             /* VIH max VCC + 0.5 V */
+    e.tpw_min_us = 0;                /* "100 us" pulses, no range given */
+    e.tpw_max_us = kNoMaxUs;
+    e.t_acc_us = 1;
+    e.max_pulses = kNoPulseLimit;    /* "until it verifies or the maximum pulses allowed is reached" */
+    e.verify_with_vpp = true;        /* the verify row: VPP at the program level */
+    e.final_vcc1_mv = 5250;          /* "verified at VCC = VPP = 5.25 V" */
+    e.id_other_lines_low = true;
+    e.manufacturer_id = 0x01;
+    return e;
+}
+
+/* Memory_Datasheets/18/AM27C256.pdf (AMD, Rev J, July 1999). The 27256
+ * kind: VPP on pin 1, the pulse is /CE low with /OE at VIH, the verify is
+ * /CE at VIH and /OE at VIL. */
+inline const EpromSpec& am27c256() {
+    static EpromSpec s = [] {
+        EpromSpec e = amd_flashrite("AM27C256", 0x8000, CE_LOW, false);
+        e.cite_modes = "Memory_Datasheets/18/AM27C256.pdf p.6";
+        e.cite_flow = "Memory_Datasheets/18/AM27C256.pdf p.5";
+        e.cite_dc = "Memory_Datasheets/18/AM27C256.pdf p.5";
+        e.cite_ac = "Memory_Datasheets/18/AM27C256.pdf p.5";
+        e.cite_abs = "Memory_Datasheets/18/AM27C256.pdf p.7";
+        e.cite_read = "Memory_Datasheets/18/AM27C256.pdf p.10";
+        e.cite_vcc_seq = "Memory_Datasheets/18/AM27C256.pdf p.8 note 1";
+        e.cite_id = "Memory_Datasheets/18/AM27C256.pdf p.5, p.6";
+        e.cite_verify = "Memory_Datasheets/18/AM27C256.pdf p.5, p.6";
+        e.verify_ce_high = true;         /* p.6: Program Verify CE# VIH, OE# VIL, VPP */
+        e.device_id = 0x10;
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/20/AM27C128.pdf (AMD, Rev E, 1998). PGM# on pin 27.
+ * The program row is CE# and PGM# at VIL with OE# X; the program inhibit
+ * text gives the pulse on CE#. */
+inline const EpromSpec& am27c128() {
+    static EpromSpec s = [] {
+        EpromSpec e = amd_flashrite("AM27C128", 0x4000, PGM_LOW, false);
+        e.cite_modes = "Memory_Datasheets/20/AM27C128.pdf p.6";
+        e.cite_flow = "Memory_Datasheets/20/AM27C128.pdf p.5";
+        e.cite_dc = "Memory_Datasheets/20/AM27C128.pdf p.5";
+        e.cite_ac = "Memory_Datasheets/20/AM27C128.pdf p.5";
+        e.cite_abs = "Memory_Datasheets/20/AM27C128.pdf p.7";
+        e.cite_read = "Memory_Datasheets/20/AM27C128.pdf p.10";
+        e.cite_vcc_seq = "Memory_Datasheets/20/AM27C128.pdf p.8 note 1";
+        e.cite_id = "Memory_Datasheets/20/AM27C128.pdf p.5, p.6";
+        e.cite_verify = "Memory_Datasheets/20/AM27C128.pdf p.5, p.6";
+        e.pgm_overlap = true;
+        e.pgm_oe_any = true;             /* p.6: Program OE# X */
+        e.id_any_mask = 1u << 13;        /* p.6 note: A13 = X (p.5 text: all other lines VIL) */
+        e.device_id = 0x16;
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/20/AM27C64.pdf (AMD, Rev E, 1998). PGM# on pin 27, pin
+ * 26 NC. */
+inline const EpromSpec& am27c64() {
+    static EpromSpec s = [] {
+        EpromSpec e = amd_flashrite("AM27C64", 0x2000, PGM_LOW, false);
+        e.cite_modes = "Memory_Datasheets/20/AM27C64.pdf p.6";
+        e.cite_flow = "Memory_Datasheets/20/AM27C64.pdf p.5";
+        e.cite_dc = "Memory_Datasheets/20/AM27C64.pdf p.5";
+        e.cite_ac = "Memory_Datasheets/20/AM27C64.pdf p.5";
+        e.cite_abs = "Memory_Datasheets/20/AM27C64.pdf p.7";
+        e.cite_read = "Memory_Datasheets/20/AM27C64.pdf p.10";
+        e.cite_vcc_seq = "Memory_Datasheets/20/AM27C64.pdf p.8 note 1";
+        e.cite_id = "Memory_Datasheets/20/AM27C64.pdf p.5, p.6";
+        e.cite_verify = "Memory_Datasheets/20/AM27C64.pdf p.5, p.6";
+        e.pgm_overlap = true;
+        e.pgm_oe_any = true;             /* p.6: Program OE# X */
+        e.device_id = 0x15;
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/24/AM27C020.pdf (AMD, Rev H, 1998). PGM# on pin 31,
+ * A17 on pin 30. The program row is CE# and PGM# at VIL with OE# at VIH. */
+inline const EpromSpec& am27c020() {
+    static EpromSpec s = [] {
+        EpromSpec e = amd_flashrite("AM27C020", 0x40000, PGM_LOW, false);
+        e.cite_modes = "Memory_Datasheets/24/AM27C020.pdf p.6";
+        e.cite_flow = "Memory_Datasheets/24/AM27C020.pdf p.5";
+        e.cite_dc = "Memory_Datasheets/24/AM27C020.pdf p.5";
+        e.cite_ac = "Memory_Datasheets/24/AM27C020.pdf p.5";
+        e.cite_abs = "Memory_Datasheets/24/AM27C020.pdf p.7";
+        e.cite_read = "Memory_Datasheets/24/AM27C020.pdf p.10";
+        e.cite_vcc_seq = "Memory_Datasheets/24/AM27C020.pdf p.8 note 1";
+        e.cite_id = "Memory_Datasheets/24/AM27C020.pdf p.5, p.6";
+        e.cite_verify = "Memory_Datasheets/24/AM27C020.pdf p.5, p.6";
+        e.pgm_overlap = true;
+        e.device_id = 0x97;
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/23/AM27C080.pdf (AMD, Preliminary, Rev B, July 1993).
+ * 1 MB, CE/PGM pin 22, OE/VPP pin 24, A19 on pin 1. The final verify "at
+ * VCC = VPP = 5.25 V" (p.6) and the verify with OE/VPP at VIL (p.7) disagree;
+ * the model takes the read with G at VIL at VCC 5.25 V. */
+inline const EpromSpec& am27c080() {
+    static EpromSpec s = [] {
+        EpromSpec e = amd_flashrite("AM27C080", 0x100000, CE_LOW, true);
+        e.cite_modes = "Memory_Datasheets/23/AM27C080.pdf p.7";
+        e.cite_flow = "Memory_Datasheets/23/AM27C080.pdf p.6";
+        e.cite_dc = "Memory_Datasheets/23/AM27C080.pdf p.6";
+        e.cite_ac = "Memory_Datasheets/23/AM27C080.pdf p.6";
+        e.cite_abs = "Memory_Datasheets/23/AM27C080.pdf p.8";
+        e.cite_read = "Memory_Datasheets/23/AM27C080.pdf p.10";
+        e.cite_vcc_seq = "Memory_Datasheets/23/AM27C080.pdf p.9 note 1";
+        e.cite_id = "Memory_Datasheets/23/AM27C080.pdf p.6, p.7";
+        e.cite_verify = "Memory_Datasheets/23/AM27C080.pdf p.6, p.7";
+        e.verify_with_vpp = false;       /* G/VPP: the verify is G at VIL */
+        e.device_id = 0x1C;
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/18/M27C256B.pdf (ST, Rev 2, May 2006). The 27256 kind
+ * with PRESTO II: 100 us /E pulses with /G at VIH, the verify with /E at VIH
+ * and /G at VIL, VPP 12.75 V, at most 25, then CHECK ALL BYTES at VCC 6 V and
+ * 4.2 V. The read row needs VPP = VCC. */
+inline const EpromSpec& m27c256b() {
+    static EpromSpec s = [] {
+        EpromSpec e{};
+        e.part = "M27C256B";
+        e.size = 0x8000;
+        e.kind = CE_LOW;
+        e.vpp_on_oe = false;
+        e.cite_modes = "Memory_Datasheets/18/M27C256B.pdf p.11 Table 2";
+        e.cite_flow = "Memory_Datasheets/18/M27C256B.pdf p.10 Figure 4";
+        e.cite_dc = "Memory_Datasheets/18/M27C256B.pdf p.15 Table 8";
+        e.cite_ac = "Memory_Datasheets/18/M27C256B.pdf p.18 Table 11";
+        e.cite_abs = "Memory_Datasheets/18/M27C256B.pdf p.12 Table 4";
+        e.cite_read = "Memory_Datasheets/18/M27C256B.pdf p.17 Table 10";
+        e.cite_vcc_seq = "Memory_Datasheets/18/M27C256B.pdf p.14 note 2";
+        e.cite_id = "Memory_Datasheets/18/M27C256B.pdf p.10";
+        e.cite_verify = "Memory_Datasheets/18/M27C256B.pdf p.10, p.11 Table 2";
+        e.vpp = {12500, 13000};          /* Table 8 note 1 */
+        e.vpp_read = {4500, 5500};       /* Table 2: VPP = VCC in read */
+        e.vpp_read_at_vcc = true;        /* also at CHECK ALL BYTES (6 V, 4.2 V): its VPP is not given */
+        e.vpp_abs_max_mv = 14000;        /* Table 4 */
+        e.vcc_read = {4500, 5500};
+        e.vcc_prog = {6000, 6500};       /* Table 8 note 1 */
+        e.vid = {11500, 12500};          /* Table 8 */
+        e.a9_abs_max_mv = 13500;         /* Table 4 */
+        e.vih_max_mv = 6000;             /* Table 7: VIH max VCC + 1 */
+        e.tpw_min_us = 95;               /* Table 11: tELEH 95-105 us */
+        e.tpw_max_us = 105;
+        e.t_as_us = 2;                   /* tAVEL */
+        e.t_ds_us = 2;                   /* tQVEL */
+        e.t_ah_us = 0;                   /* tGHAX */
+        e.t_dh_us = 2;                   /* tEHQX */
+        e.t_vps_us = 2;                  /* tVPHEL */
+        e.t_vcs_us = 2;                  /* tVCHEL */
+        e.t_qxgl_us = 2;                 /* tQXGL */
+        e.t_acc_us = 1;
+        e.max_pulses = 25;               /* Figure 4 */
+        e.verify_with_vpp = true;        /* p.10: verify with VPP at 12.75 V */
+        e.verify_ce_high = true;         /* Table 2: Verify /E VIH, /G VIL */
+        e.verify_needs_ce_high = true;   /* Table 2: Read needs VPP = VCC */
+        e.final_vcc1_mv = 6000;          /* Figure 4: CHECK ALL BYTES at 6 V and 4.2 V */
+        e.final_vcc2_mv = 4200;
+        e.id_other_lines_low = true;     /* p.10 */
+        e.id_vpp_at_vcc = true;          /* p.10: VCC = VPP = 5 V */
+        e.manufacturer_id = 0x20;        /* p.11 Table 3 */
+        e.device_id = 0x8D;
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/23/M27C801.pdf (ST, September 2000). The M27C512 kind
+ * with PRESTO IIB: MARGIN MODE, 50 us /E pulses with G/VPP at 12.75 V, at
+ * most 25, CHECK ALL BYTES at VCC 6 V and 4.2 V. A19 on pin 1. */
+inline const EpromSpec& m27c801() {
+    static EpromSpec s = [] {
+        EpromSpec e{};
+        e.part = "M27C801";
+        e.size = 0x100000;
+        e.kind = CE_LOW;
+        e.vpp_on_oe = true;
+        e.cite_modes = "Memory_Datasheets/23/M27C801.pdf p.3 Table 3";
+        e.cite_flow = "Memory_Datasheets/23/M27C801.pdf p.9 Figure 8";
+        e.cite_dc = "Memory_Datasheets/23/M27C801.pdf p.7 Table 9";
+        e.cite_ac = "Memory_Datasheets/23/M27C801.pdf p.8 Table 11";
+        e.cite_abs = "Memory_Datasheets/23/M27C801.pdf p.3 Table 2";
+        e.cite_read = "Memory_Datasheets/23/M27C801.pdf p.8 Table 11";
+        e.cite_vcc_seq = "Memory_Datasheets/23/M27C801.pdf p.7";
+        e.cite_id = "Memory_Datasheets/23/M27C801.pdf p.10";
+        e.cite_verify = "Memory_Datasheets/23/M27C801.pdf p.9";
+        e.vpp = {12500, 13000};          /* Table 9 */
+        e.vpp_abs_max_mv = 14000;        /* Table 2 */
+        e.vcc_read = {4500, 5500};
+        e.vcc_prog = {6000, 6500};       /* Table 9 */
+        e.vid = {11500, 12500};          /* Table 9 */
+        e.a9_abs_max_mv = 13500;         /* Table 2 */
+        e.vih_max_mv = 6000;             /* VIH max VCC + 1 (read) */
+        e.tpw_min_us = 45;               /* Table 11: tELEH 45-55 us (initial) */
+        e.tpw_max_us = 55;
+        e.t_as_us = 2;                   /* tAVEL */
+        e.t_ds_us = 2;                   /* tQVEL */
+        e.t_ah_us = 0;                   /* tEHAX */
+        e.t_dh_us = 2;                   /* tEHQX */
+        e.t_vps_us = 2;                  /* tVPHEL */
+        e.t_vph_us = 2;                  /* tEHVPX */
+        e.t_vr_us = 2;                   /* tVPLEL */
+        e.t_vcs_us = 2;                  /* tVCHEL */
+        e.t_acc_us = 1;                  /* tELQV 1 us max */
+        e.max_pulses = 25;               /* Figure 8 */
+        e.margin_mode = true;            /* Figure 8: SET / RESET MARGIN MODE */
+        e.cite_margin = "Memory_Datasheets/23/M27C801.pdf p.7 Table 10, p.8 Figure 6";
+        e.margin_select_bit = 8;         /* Figure 6: A8 high (5 V) */
+        e.margin_set_bit = 10;           /* A10 high SET, low RESET */
+        e.t_a9h_vph_us = 2;              /* Table 10 */
+        e.t_vph_el_us = 2;
+        e.t_a10_eh_us = 1;
+        e.t_exa10x_us = 1;
+        e.t_exvpx_us = 2;
+        e.t_vpxa9x_us = 2;
+        e.final_vcc1_mv = 6000;          /* Figure 8: CHECK ALL BYTES at 6 V and 4.2 V */
+        e.final_vcc2_mv = 4200;
+        e.id_other_lines_low = true;     /* p.10 */
+        e.manufacturer_id = 0x20;        /* p.3 Table 4 */
+        e.device_id = 0x42;
+        return e;
+    }();
+    return s;
+}
+
+/* Macronix fast programming (MX27C1000A, MX27C4000A): 10-50 us pulses at
+ * VCC 6.25 V and VPP 12.75 V, at most 25, no overprogram pulse, then VERIFY
+ * ALL BYTES at VCC = VPP = 5.25 V (p.4; the p.2 text says 5 V +- 10 %, which
+ * the 5.25 V +- 0.25 V of the model covers at 5 V). */
+inline EpromSpec mx_fast(const char* part, uint32_t size, PulseKind kind) {
+    EpromSpec e{};
+    e.part = part;
+    e.size = size;
+    e.kind = kind;
+    e.vpp = {12500, 13000};          /* p.7 VPP1 */
+    e.vpp_read = {4500, 5500};       /* p.3: VPP = VCC in read */
+    e.vpp_abs_max_mv = 13500;        /* p.6 */
+    e.vcc_read = {4500, 5500};
+    e.vcc_prog = {6000, 6500};       /* p.7 VCC1 */
+    e.vid = {11500, 12500};          /* p.7 VH */
+    e.a9_abs_max_mv = 13500;
+    e.vih_max_mv = 5500;             /* p.7: VIH max VCC + 0.5 V */
+    e.tpw_min_us = 10;               /* p.7: tPW 10-50 us */
+    e.tpw_max_us = 50;
+    e.t_as_us = 2;                   /* p.7 */
+    e.t_oes_us = 2;
+    e.t_ds_us = 2;
+    e.t_ah_us = 0;
+    e.t_dh_us = 2;
+    e.t_vps_us = 2;
+    e.t_vcs_us = 2;
+    e.t_acc_us = 1;
+    e.max_pulses = 25;               /* p.4 Figure 1 */
+    e.verify_with_vpp = true;        /* p.2: VPP at its programming voltage */
+    e.final_vcc1_mv = 5250;          /* p.4: VCC = VPP = 5.25 V */
+    e.id_other_lines_low = true;     /* p.3 note 3 */
+    e.id_vpp_at_vcc = true;          /* p.3: VPP = VCC */
+    e.manufacturer_id = 0xC2;
+    return e;
+}
+
+/* Memory_Datasheets/26/MX27C1000A.pdf (Macronix, PM0733 rev 1.1, July
+ * 2001). /PGM on pin 31. The p.2 program inhibit text gives the pulse on
+ * /CE, the flowchart on /PGM: the model takes both (the overlap). */
+inline const EpromSpec& mx27c1000a() {
+    static EpromSpec s = [] {
+        EpromSpec e = mx_fast("MX27C1000A", 0x20000, PGM_LOW);
+        e.cite_modes = "Memory_Datasheets/26/MX27C1000A.pdf p.3";
+        e.cite_flow = "Memory_Datasheets/26/MX27C1000A.pdf p.4";
+        e.cite_dc = "Memory_Datasheets/26/MX27C1000A.pdf p.7";
+        e.cite_ac = "Memory_Datasheets/26/MX27C1000A.pdf p.7";
+        e.cite_abs = "Memory_Datasheets/26/MX27C1000A.pdf p.6";
+        e.cite_read = "Memory_Datasheets/26/MX27C1000A.pdf p.7";
+        e.cite_vcc_seq = "Memory_Datasheets/26/MX27C1000A.pdf p.2";
+        e.cite_id = "Memory_Datasheets/26/MX27C1000A.pdf p.2, p.3";
+        e.cite_verify = "Memory_Datasheets/26/MX27C1000A.pdf p.2, p.3";
+        e.pgm_overlap = true;
+        e.t_ces_us = 2;                  /* p.7 tCES */
+        e.device_id = 0xCA;
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/26/MX27C4000A.pdf (Macronix, PM00694 rev 1.6, July
+ * 2001). The 27256 kind on 32 pins: the pulse is /CE low with /OE at VIH,
+ * VPP on pin 1, A18 on pin 31. The verify row has /CE at VIH (p.3), the p.2
+ * text /CE at VIL: the model takes both. */
+inline const EpromSpec& mx27c4000a() {
+    static EpromSpec s = [] {
+        EpromSpec e = mx_fast("MX27C4000A", 0x80000, CE_LOW);
+        e.vpp_on_oe = false;
+        e.cite_modes = "Memory_Datasheets/26/MX27C4000A.pdf p.3";
+        e.cite_flow = "Memory_Datasheets/26/MX27C4000A.pdf p.4";
+        e.cite_dc = "Memory_Datasheets/26/MX27C4000A.pdf p.7";
+        e.cite_ac = "Memory_Datasheets/26/MX27C4000A.pdf p.7";
+        e.cite_abs = "Memory_Datasheets/26/MX27C4000A.pdf p.6";
+        e.cite_read = "Memory_Datasheets/26/MX27C4000A.pdf p.7";
+        e.cite_vcc_seq = "Memory_Datasheets/26/MX27C4000A.pdf p.2";
+        e.cite_id = "Memory_Datasheets/26/MX27C4000A.pdf p.2, p.3";
+        e.cite_verify = "Memory_Datasheets/26/MX27C4000A.pdf p.2, p.3";
+        e.verify_ce_high = true;
+        e.device_id = 0xC0;              /* p.3 (41h before rev 1.5, p.14) */
+        return e;
+    }();
+    return s;
+}
+
+/* The NMOS 2764 kind (Intel 2764 and 27128, NEC uPD2764): VPP 21 V on pin
+ * 1, /PGM on pin 27. Two methods: the standard one, one 45-55 ms pulse per
+ * byte at VCC 5 V; and the inteligent one at VCC 6 V, 1 ms pulses with a
+ * verify after each, at most 15, an overprogram pulse of 4X ms, and after 15
+ * failed pulses one overprogram pulse and a verify; then all bytes at VCC =
+ * VPP = 5 V. */
+inline EpromSpec nmos2764(const char* part, uint32_t size) {
+    EpromSpec e{};
+    e.part = part;
+    e.size = size;
+    e.kind = PGM_LOW;
+    e.vpp = {20500, 21500};          /* 21 V +- 0.5 V */
+    e.vpp_read = {4750, 5250};       /* the read row: VPP = VCC */
+    e.vpp_abs_max_mv = 22000;        /* "Exceeding 22V on pin 1 (VPP) will permanently damage" */
+    e.vcc_read = {4750, 5250};
+    e.vcc_prog = {5750, 6250};       /* inteligent: 6.0 V +- 0.25 V */
+    e.vih_max_mv = 6000;             /* VIH max VCC + 1 */
+    e.tpw_min_us = 950;              /* inteligent: 1 ms +- 5 % */
+    e.tpw_max_us = 1050;
+    e.std_tpw_min_us = 45000;        /* standard: 45-55 ms */
+    e.std_tpw_max_us = 55000;
+    e.std_vcc = {4750, 5250};        /* standard: VCC 5 V +- 5 % */
+    e.t_as_us = 2;
+    e.t_oes_us = 2;
+    e.t_ds_us = 2;
+    e.t_ah_us = 0;
+    e.t_dh_us = 2;
+    e.t_vps_us = 2;                  /* tVS / tVPS */
+    e.t_ces_us = 2;
+    e.t_acc_us = 1;
+    e.max_pulses = 15;
+    e.verify_with_vpp = true;        /* the verify row: VPP at 21 V */
+    e.read_needs_pgm_high = true;    /* the read row: /PGM at VIH */
+    e.overprogram_factor = 4;        /* 4X ms */
+    e.overprogram_at_limit = true;
+    e.final_vcc1_mv = 5000;          /* all bytes at VCC = VPP = 5.0 V */
+    return e;
+}
+
+/* Memory_Datasheets/21/2764.pdf (Intel, November 1982). Only the 2764, not
+ * the 2764A. */
+inline const EpromSpec& i2764() {
+    static EpromSpec s = [] {
+        EpromSpec e = nmos2764("2764", 0x2000);
+        e.cite_modes = "Memory_Datasheets/21/2764.pdf p.6 Table 1";
+        e.cite_flow = "Memory_Datasheets/21/2764.pdf p.7 Figure 3, p.8";
+        e.cite_dc = "Memory_Datasheets/21/2764.pdf p.4, p.8";
+        e.cite_ac = "Memory_Datasheets/21/2764.pdf p.4, p.8";
+        e.cite_abs = "Memory_Datasheets/21/2764.pdf p.2";
+        e.cite_read = "Memory_Datasheets/21/2764.pdf p.2";
+        e.cite_vcc_seq = "Memory_Datasheets/21/2764.pdf p.2 note 1";
+        e.cite_id = "Memory_Datasheets/21/2764.pdf p.10";
+        e.cite_verify = "Memory_Datasheets/21/2764.pdf p.7";
+        e.vid = {11500, 12500};          /* p.4, p.8 */
+        e.a9_abs_max_mv = 13500;         /* p.2: pin 24 +13.5 V */
+        e.t_vcs_us = 2;                  /* p.8 tVCS */
+        e.id_other_lines_low = true;     /* p.10 */
+        e.id_vpp_at_vcc = true;          /* p.6 Table 1 */
+        e.manufacturer_id = 0x89;        /* p.10 Table 2 */
+        e.device_id = 0x02;
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/21/27128.pdf (Intel, November 1982). The extract has
+ * no identifier codes (it ends at p.9): the model has VID but no codes, and
+ * the suite has no chip ID test for it. */
+inline const EpromSpec& i27128() {
+    static EpromSpec s = [] {
+        EpromSpec e = nmos2764("27128", 0x4000);
+        e.cite_modes = "Memory_Datasheets/21/27128.pdf p.5 Table 1";
+        e.cite_flow = "Memory_Datasheets/21/27128.pdf p.7 Figure 3, p.8";
+        e.cite_dc = "Memory_Datasheets/21/27128.pdf p.4, p.8";
+        e.cite_ac = "Memory_Datasheets/21/27128.pdf p.4, p.8";
+        e.cite_abs = "Memory_Datasheets/21/27128.pdf p.2";
+        e.cite_read = "Memory_Datasheets/21/27128.pdf p.2";
+        e.cite_vcc_seq = "Memory_Datasheets/21/27128.pdf p.2";
+        e.cite_id = "Memory_Datasheets/21/27128.pdf p.4, p.8";
+        e.cite_verify = "Memory_Datasheets/21/27128.pdf p.7";
+        e.vid = {11500, 12500};          /* p.4, p.8 */
+        e.a9_abs_max_mv = 13500;
+        e.t_vcs_us = 2;
+        e.id_other_lines_low = true;
+        e.id_vpp_at_vcc = true;          /* p.5 Table 1 */
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/21/UPD2764.pdf (NEC, Revision 1, no date). No
+ * identifier (no A9 row; inputs 6.5 V absolute maximum). High-speed mode:
+ * 4 ms per pulse given as overprogram, 60 ms after 15 failed pulses; the
+ * document gives no tolerance for these, so the model checks no width for
+ * them. VCC 6 V is +- 0.25 V on p.3 and +- 5 % on p.2: the model takes
+ * +- 5 %. No VCC sequence note. */
+inline const EpromSpec& upd2764() {
+    static EpromSpec s = [] {
+        EpromSpec e = nmos2764("uPD2764", 0x2000);
+        e.cite_modes = "Memory_Datasheets/21/UPD2764.pdf p.1";
+        e.cite_flow = "Memory_Datasheets/21/UPD2764.pdf p.3";
+        e.cite_dc = "Memory_Datasheets/21/UPD2764.pdf p.2";
+        e.cite_ac = "Memory_Datasheets/21/UPD2764.pdf p.2";
+        e.cite_abs = "Memory_Datasheets/21/UPD2764.pdf p.1";
+        e.cite_read = "Memory_Datasheets/21/UPD2764.pdf p.2";
+        e.cite_vcc_seq = nullptr;
+        e.cite_id = "Memory_Datasheets/21/UPD2764.pdf p.1";
+        e.cite_verify = "Memory_Datasheets/21/UPD2764.pdf p.1, p.3";
+        e.vid = {0, 0};                  /* no identifier */
+        e.a9_abs_max_mv = 6500;          /* p.1: input voltage -0.6 to +6.5 V */
+        e.vcc_prog = {5700, 6300};       /* p.2 footnote: 6 V +- 5 % */
+        e.vpp_read = {4750, 5250};
+        e.overprogram_factor = 0;
+        e.topw_min_us = 0;               /* 4 ms per pulse, 60 ms: no tolerance given */
+        e.topw_max_us = kNoMaxUs;
         return e;
     }();
     return s;
