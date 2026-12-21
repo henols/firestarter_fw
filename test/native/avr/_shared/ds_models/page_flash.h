@@ -4,9 +4,9 @@
  *
  * Permission is hereby granted under MIT license.
  *
- * A 5 V page-write flash (protocol 0x05). The specs of the parts (AT29C010A,
- * W29C020C, SST29EE010), their pages and the feature matrix are in
- * page_flash_parts.h.
+ * A page-write flash with no VPP (protocol 0x05). The specs of the parts
+ * (the Atmel AT29C and AT29LV parts, the Winbond W29C and W29EE parts and the
+ * SST29EE010), their pages and the feature matrix are in page_flash_parts.h.
  *
  * Model rules (each key has a negative self-test in
  * test_ds_models/page_flash.cpp):
@@ -43,15 +43,26 @@
  *       runs its timers for t_WC, the SST29EE010 is busy for about 300 us,
  *       the W29C020C does not start a write.
  *       With SDP off, an unfinished prefix is a normal write.
- *   - Software chip erase AA/55/80/AA/55/10 (parts that document it): every
- *     byte goes to FFh. A locked boot block disables the chip erase.
+ *       The AT29LV256 has no disable code: SDP is always on.
+ *   - Software chip erase AA/55/80/AA/55/10 (parts that document it, the
+ *     AT29 parts through the Atmel "Software Chip Erase" note): every byte
+ *     goes to FFh. SDP does not change. A locked boot block disables the chip
+ *     erase.
+ *   - Chip erase with /OE at VH (AT29C256): /CE and /WE low with /OE at VH
+ *     erases every byte. The datasheet gives no time, so the model has no
+ *     time rule for it.
+ *     vh_level         /OE at a high voltage outside VH for the erase
+ *     hv_abs           /OE above its absolute maximum
  *   - Boot block lockout AA/55/80/AA/55/40, then 00 to 00000H (the lower
- *     8 KB) or FF to the last address (the upper 8 KB), then a pause. A page
- *     in a locked block does not change.
+ *     block) or FF to the last address (the upper block), then a pause. A
+ *     block is 8 KB or 16 KB (boot_block_size). A page in a locked block does
+ *     not change.
  *   - Software product ID: AA/55/90 (or AA/55/80/AA/55/60 where the part has
  *     it) enters the mode, AA/55/F0 exits it. Manufacturer code at A0 = 0,
  *     device code at A0 = 1. With boot blocks, 00002 and the address 14 below
  *     the top give FE (block can be programmed) or FF (locked).
+ *     id_entry_short   (W29C010M, W29EE011) AA/55/90: the datasheet gives
+ *                      only the 6-byte entry. The bytes are data.
  *     id_pause         an access before the pause after the entry or the
  *                      exit is over
  *     lockout_pause    an access before the pause after the lockout command
@@ -65,8 +76,14 @@
  *     vh_level         A9 at a high voltage outside VH for an ID read
  *     hw_id_address    A9 at VH and an address bit other than A0 and A9 high
  *     hv_abs           A9 above its absolute maximum
+ *   - Supply and levels, checked at each read and each write cycle:
+ *     vcc_range        (HARDWARE) VCC outside the operating range
+ *     io_level         (HARDWARE, AT29LV256) a 1 on D0..D7 above the I/O
+ *                      limit. bus_high_mv is the level of a 1 (the shield
+ *                      drives 5 V).
  *   The socket records stray_hv for a high voltage on a pin that has no
- *   high-voltage function (/OE on all three parts, A9 on the SST29EE010).
+ *   high-voltage function (/OE on the parts with no chip erase at VH, A9 on
+ *   the SST29EE010).
  */
 
 #pragma once
@@ -110,6 +127,17 @@ struct PageFlashSpec {
     uint64_t t_lockout_us;     /* the pause after the lockout command */
     Band vh;                   /* VH on A9 for the hardware product ID (none: no such mode) */
     uint16_t a9_abs_max_mv;    /* A9 absolute maximum */
+    const char* cite_vcc;      /* the VCC operating range */
+    Band vcc;                  /* VCC for a read or a write cycle (none: not checked) */
+    const char* cite_io;       /* the I/O input level limit */
+    uint16_t io_max_mv;        /* a 1 on D0..D7 must not be above this level (0: no limit) */
+    uint32_t boot_block_size;  /* each lockout block, at the bottom and at the top */
+    uint32_t upper_lock_alt;   /* a second address that the datasheet gives for the upper lockout byte (0: none) */
+    bool no_short_id_entry;    /* only AA/55/80/AA/55/60 enters product ID mode */
+    bool no_sdp_disable;       /* SDP is always on: the part has no disable code */
+    const char* cite_hv_erase; /* the chip erase with /OE at VH */
+    bool hv_erase;             /* /CE and /WE low with /OE at VH erase the part */
+    uint16_t oe_abs_max_mv;    /* /OE absolute maximum (parts with hv_erase) */
 };
 
 class PageFlash : public Chip {
@@ -122,8 +150,12 @@ public:
     bool upper_boot_block_locked = false;
     uint32_t write_cycles = 0;     /* internal write cycles (not the chip erase) */
     uint32_t pages_stored = 0;
-    uint32_t chip_erases = 0;
+    uint32_t chip_erases = 0;      /* software and /OE at VH */
+    uint32_t hv_erases = 0;        /* chip erases with /OE at VH */
     bool cycle_never_ends = false; /* fault: the internal write cycle does not end */
+    /* The level of a 1 on D0..D7. The shield drives 5 V. A self-test sets a
+     * lower level to drive the part as a 3.3 V system does. */
+    uint16_t bus_high_mv = kLogicHighMv;
 
     bool idle(uint64_t t) {
         settle(t);
@@ -131,14 +163,22 @@ public:
     }
     bool in_id_mode() const { return id_mode; }
 
-    uint8_t high_voltage_pins() const override { return s.vh.has() ? HV_A9 : 0; }
+    uint8_t high_voltage_pins() const override {
+        return (uint8_t)((s.vh.has() ? HV_A9 : 0) | (s.hv_erase ? HV_OE : 0));
+    }
 
     void pins(const Pins& p, uint64_t t) override {
         if (s.a9_abs_max_mv && p.a9_mv > s.a9_abs_max_mv) {
             rule(t, FIRMWARE, "hv_abs", "%s: A9 at %u mV; the absolute maximum is %u mV [%s]", s.part, p.a9_mv,
                  s.a9_abs_max_mv, s.cite_abs);
         }
+        if (s.oe_abs_max_mv && p.oe_mv > s.oe_abs_max_mv) {
+            rule(t, FIRMWARE, "hv_abs", "%s: /OE at %u mV; the absolute maximum is %u mV [%s]", s.part, p.oe_mv,
+                 s.oe_abs_max_mv, s.cite_abs);
+        }
         cur_a9_mv = p.a9_mv;
+        cur_oe_mv = p.oe_mv;
+        cur_vcc_mv = p.vcc_mv;
         /* The toggle bit: a fall of /OE or /CE into a read. */
         const bool en = outputs_enabled(p);
         if (en && !was_enabled) {
@@ -153,7 +193,16 @@ public:
         }
         address %= s.size;
         settle(start_us);
+        check_levels(start_us, "write");
+        if (s.io_max_mv && data != 0 && bus_high_mv > s.io_max_mv) {
+            rule(start_us, HARDWARE, "io_level", "%s: data 0x%02X at %u mV on D0..D7; the I/O limit is %u mV [%s]",
+                 s.part, data, bus_high_mv, s.io_max_mv, s.cite_io);
+        }
         check_pause(start_us, "write");
+        if (s.hv_erase && cur_oe_mv > kHighVoltageMv) {
+            hv_chip_erase(start_us);
+            return;
+        }
         if (phase == CYCLE || phase == ERASE) {
             rule(start_us, FIRMWARE, "t_wc_write",
                  "%s: write to 0x%05X during the internal cycle; the part does not take it [%s]", s.part,
@@ -182,7 +231,12 @@ public:
             return;
         }
         seq.push_back(c);
-        const int decoded = decode_sequence();
+        int decoded = decode_sequence();
+        if (decoded == SEQ_SHORT_ID) {
+            rule(start_us, FIRMWARE, "id_entry_short",
+                 "%s: AA/55/90 is not a command; the product ID entry is AA/55/80/AA/55/60 [%s]", s.part, s.cite_id);
+            decoded = SEQ_NONE;
+        }
         switch (decoded) {
             case SEQ_PREFIX:
                 return; /* a valid partial command: not data */
@@ -231,6 +285,7 @@ public:
     uint8_t read(uint32_t address, uint64_t t_us) override {
         address %= s.size;
         settle(t_us);
+        check_levels(t_us, "read");
         check_pause(t_us, "read");
         if (s.vh.has() && cur_a9_mv > kHighVoltageMv) {
             return hardware_id(address, t_us);
@@ -264,6 +319,7 @@ private:
         SEQ_DISABLE,
         SEQ_ERASE,
         SEQ_ID_ENTRY,
+        SEQ_SHORT_ID,
         SEQ_ID_EXIT,
         SEQ_LOCK_LOWER,
         SEQ_LOCK_UPPER
@@ -280,6 +336,8 @@ private:
     bool toggle = false;
     bool was_enabled = false;
     uint16_t cur_a9_mv = 0;
+    uint16_t cur_oe_mv = 0;
+    uint16_t cur_vcc_mv = kVccMv;
     std::vector<Cycle> buffer;
     std::vector<Cycle> seq;
     bool unlocked = false;  /* the load follows AA/55/A0 or the disable code */
@@ -311,6 +369,29 @@ private:
         rule(t, FIRMWARE, pause_key, "%s: %s %llu us after %s; the flow needs a pause of %llu us [%s]", s.part, access,
              ull(t - pause_start), pause_what, ull(pause_until - pause_start), pause_cite);
         pause_until = 0; /* one record per pause */
+    }
+
+    /* VCC must be in the operating range for each access. */
+    void check_levels(uint64_t t, const char* access) {
+        if (s.vcc.has() && !s.vcc.contains(cur_vcc_mv)) {
+            rule(t, HARDWARE, "vcc_range", "%s: %s at VCC %u mV; VCC is %u-%u mV [%s]", s.part, access, cur_vcc_mv,
+                 s.vcc.min_mv, s.vcc.max_mv, s.cite_vcc);
+        }
+    }
+
+    /* /CE and /WE low with /OE at VH: the chip erase of the mode table. */
+    void hv_chip_erase(uint64_t t) {
+        if (!s.vh.contains(cur_oe_mv)) {
+            rule(t, FIRMWARE, "vh_level", "%s: /OE at %u mV for the chip erase; VH is %u-%u mV [%s]", s.part,
+                 cur_oe_mv, s.vh.min_mv, s.vh.max_mv, s.cite_hv_erase);
+        }
+        end_load();
+        if (lower_boot_block_locked || upper_boot_block_locked) {
+            return;
+        }
+        chip_erases++;
+        hv_erases++;
+        memset(mem.data(), 0xFF, mem.size());
     }
 
     /* A read is a polling read: the cycle of a write, and the load on a part
@@ -369,7 +450,7 @@ private:
             return SEQ_WRITE_PREFIX;
         }
         if (at(2, 0x5555, 0x90)) {
-            return SEQ_ID_ENTRY;
+            return s.no_short_id_entry ? SEQ_SHORT_ID : SEQ_ID_ENTRY;
         }
         if (at(2, 0x5555, 0xF0)) {
             return SEQ_ID_EXIT;
@@ -387,7 +468,7 @@ private:
             return SEQ_PREFIX;
         }
         if (at(5, 0x5555, 0x20)) {
-            return SEQ_DISABLE;
+            return s.no_sdp_disable ? SEQ_NONE : SEQ_DISABLE;
         }
         if (at(5, 0x5555, 0x10)) {
             return s.t_erase_us > 0 ? SEQ_ERASE : SEQ_NONE;
@@ -404,7 +485,8 @@ private:
         if (seq[6].address == 0 && seq[6].data == 0x00) {
             return SEQ_LOCK_LOWER;
         }
-        if (seq[6].address == s.size - 1 && seq[6].data == 0xFF) {
+        if ((seq[6].address == s.size - 1 || (s.upper_lock_alt && seq[6].address == s.upper_lock_alt)) &&
+            seq[6].data == 0xFF) {
             return SEQ_LOCK_UPPER;
         }
         return SEQ_NONE;
@@ -435,10 +517,10 @@ private:
     }
 
     bool locked(uint32_t page_start) const {
-        if (lower_boot_block_locked && page_start < 0x2000) {
+        if (lower_boot_block_locked && page_start < s.boot_block_size) {
             return true;
         }
-        return upper_boot_block_locked && page_start >= s.size - 0x2000;
+        return upper_boot_block_locked && page_start >= s.size - s.boot_block_size;
     }
 
     /* The load ends with no write (a command that is not a write). */
