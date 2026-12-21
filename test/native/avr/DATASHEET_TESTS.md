@@ -74,7 +74,8 @@ The guard does not replace the strict test.
    Close the issue.
 
 Do not add `DS_KNOWN_FAILURE` to a test that passes. A new known failure
-needs an issue and a row in this table.
+needs an issue and a row in this table. A HARDWARE rule is not a known
+failure: it is a warning (see "Warnings" below).
 
 | Issue | Tests | Datasheet | Divergence |
 |---|---|---|---|
@@ -89,8 +90,7 @@ needs an issue and a row in this table.
 | [#257](https://github.com/henols/firestarter/issues/257) | `test_2732a_write_with_one_50_ms_pulse`, `test_m2732a_write` | 2732A.pdf p.2, p.4, p.6, and `Memory_Datasheets/30/M2732A.pdf` p.6 | VPP 21 V and one 20-55 ms pulse (M2732A: 45-55 ms). The Intel row gives VPP 25 V (abs max 22 V) and 500 us. The ST row gives 21 V and 500 us. |
 | [#270](https://github.com/henols/firestarter/issues/270) | `test_am2716_write`, `test_mbm2716_write`, `test_nmc27c16_write`, `test_etc2732_write`, `test_mbm2732_write`, `test_tms2732a_write`, `test_nmc27c32b_nsc_write`, `test_nmc27c32b_write`, `test_am2732b_write`, and the pulse of `test_nmc27c16b_write`, `test_am2716b_write` | the parts in `Memory_Datasheets/29` and `30` | The row VPP or pulse width is not the datasheet value. At 18 V or 12 V the pulse pins select no mode, and the part programs nothing. |
 | [#271](https://github.com/henols/firestarter/issues/271) | `test_nmc27c16b_write`, `test_am2716b_write`, `test_nmc27c32b_write`, `test_nmc27c32b_nsc_write`, `test_am2732b_write` | `Memory_Datasheets/29/NMC27C16B.pdf` p.6-7, `Memory_Datasheets/29/AM2716B-AM2732B.pdf` p.5, p.11, `Memory_Datasheets/30/NMC27C32B.pdf` p.6-7 | A fast algorithm: at most 25 (National) or 15 (AMD) pulses, the AMD overprogram pulse, and a verify of all bytes at VCC 5 V. Protocol 0x0B has no pulse limit for these parts, no overprogram pulse and no final check. |
-| [#272](https://github.com/henols/firestarter/issues/272) | `test_tms2716_write` | `Memory_Datasheets/28/TMS2716.pdf` p.1-3 | The TMS2716 has three supplies: VBB -5 V on pin 21 and VDD +12 V on pin 19. The row uses the 2716 pin map, so the rail goes to VBB. The supplies and the program levels are HARDWARE limits. |
-| [#249](https://github.com/henols/firestarter/issues/249) | `test_m27c512_write_at_the_datasheet_vcc`, `test_m27c1001_write_at_the_datasheet_vcc`, `test_2764a_write_at_the_datasheet_vcc`, `test_w27c512_erase_at_the_datasheet_vcc`, `test_nmc27c16b_write_at_the_datasheet_vcc`, `test_nmc27c32b_write_at_the_datasheet_vcc`, `test_<part>_write_at_the_datasheet_vcc` of the twelve 27C parts of `Memory_Datasheets/` 18, 20, 21, 23, 24 and 26, and of `27011`, `at27c011`, `mx26c4000` | see the issue | HARDWARE: program and verify at VCC 6.25 V or 6.0 V, final check at 6 V and 4.2 V, erase verify at 3.75 V. The shield supplies 5 V. |
+| [#272](https://github.com/henols/firestarter/issues/272) | `test_tms2716_write` | `Memory_Datasheets/28/TMS2716.pdf` p.1-3 | The TMS2716 has three supplies: VBB -5 V on pin 21 and VDD +12 V on pin 19. The row uses the 2716 pin map, so the rail goes to VBB. The supplies and the program levels are HARDWARE rules, so the test also prints them as a warning. |
 | [#265](https://github.com/henols/firestarter/issues/265) | `test_am29f040b_chip_erase_that_takes_the_datasheet_maximum_succeeds`, `test_hy29f040a_sector_erase_that_takes_the_datasheet_maximum_succeeds` (guards: `test_am29f040b_slow_chip_erase_breaks_only_tracked_rules`, `test_hy29f040a_slow_sector_erase_breaks_only_tracked_rules`, key `command_during_erase`) | AM29F040B.pdf p.25, HY29F040A.pdf p.9-10, p.36 | Erase max is 64 s and 15 s. The firmware stops at 9 s (`FLASH_ERASE_TIMEOUT_MS`). After the timeout the firmware sends AA/55/F0. The HY29F040A takes a command in a running sector erase as a reset, and the data of the sectors is then not defined. |
 | [#265](https://github.com/henols/firestarter/issues/265) (part table) | the part table of `test_ds_flash_nor_unlock`: `test_<part>_slow_chip_erase` of 30 parts, `test_<part>_sector_erase` of 10 parts and `test_<part>_chip_erase` of 5 parts. `kNorKnown` lists them (guards `..._breaks_only_tracked_rules`, key `reset_wait` on the M29F002 and M29F040B) | the erase maximum of each part (see the issue) | The maximum is 10 s to 64 s. The firmware stops at 9 s. On the M29F002 and M29F040B it then reads 3 us after the reset, and a reset that ends an erase needs 10 us. |
 | [#279](https://github.com/henols/firestarter/issues/279) | every operation of `am29f002bt`, `at49f002`, `at49f002t`, `at49f002a`, `at49f002at`, `w49f002u`, `a29002t`, `a29002u`, `as29f002t`, `as29f002b`, `hy29f002t`, `m29f002t`, `m29f002b`, `mbm29f002t`, `mbm29f002b`, `mx29f002t`, `mx29f002b`, `mx29f022t`, `mx29f022b` (guards `..._breaks_only_tracked_rules`, key `reset_low`) | AM29F002B.pdf p.10, `Memory_Datasheets/12/AT49F002A.pdf` p.4, `Memory_Datasheets/13/W49F002U.pdf` p.3, and the /RESET page of each part | Pin 1 is /RESET. A low level stops the part and sets the outputs to high impedance. For a 256 KB row the host drives A0-A17 only, so pin 1 stays low. The erase then reports success, because the poll reads FFh. |
@@ -214,7 +214,7 @@ the regulator to the value that the host shows.
 | Category | Meaning | Assertion |
 |---|---|---|
 | FIRMWARE | The firmware or the host database can meet the rule. | `DS_ASSERT_NO_VIOLATIONS` |
-| HARDWARE | Only a shield change can meet the rule (VCC 6.25 V, 6 V, 4.2 V, 3.75 V). | `DS_ASSERT_NO_HARDWARE_LIMITS`, in a separate known-failure test |
+| HARDWARE | Only a shield change can meet the rule (VCC 6.25 V, 6 V, 4.2 V, 3.75 V). | `DS_WARN_HARDWARE_LIMITS`: a warning, not a failure (see "Warnings") |
 
 A missing step does not hide a HARDWARE rule. For example, an erase with no
 verify breaks `erase_verify` (FIRMWARE) and `erase_vcc` (HARDWARE).
@@ -382,11 +382,33 @@ Run them with:
 pio test -e native -f native/avr/test_ds_eprom          # one suite, known failures skipped
 pio test -e native_ds_strict                             # known failures run
 pio test -e native_ds_strict -f native/avr/test_ds_eprom
+pio test -e native -v -f native/avr/test_ds_eprom | grep WARNING   # HARDWARE warnings
 ```
 
 The suites are in `[native_base]`. The suites that have a `DS_KNOWN_FAILURE`
 are also in `native_ds_strict`. `test_ds_models` has none, so it is not
 there. The suites are not in `native_nodevtools`.
+
+## Warnings
+
+A HARDWARE rule comes from the datasheet, so the model keeps it and the test
+runs it. But only a shield change can meet it, so it is a warning, not a
+failure. `DS_WARN_HARDWARE_LIMITS(chip, "#NNN")` prints each HARDWARE
+violation as a line that starts with `WARNING (henols/firestarter #NNN,
+HARDWARE)`, and the test passes. The line is a Unity `INFO` message:
+`pio test -v` shows it.
+
+```bash
+pio test -e native -v -f native/avr/test_ds_eprom | grep WARNING
+```
+
+| Issue | Tests | Datasheet | Warning |
+|---|---|---|---|
+| [#249](https://github.com/henols/firestarter/issues/249) | `test_m27c512_write_at_the_datasheet_vcc`, `test_m27c1001_write_at_the_datasheet_vcc`, `test_2764a_write_at_the_datasheet_vcc`, `test_w27c512_erase_at_the_datasheet_vcc`, `test_nmc27c16b_write_at_the_datasheet_vcc`, `test_nmc27c32b_write_at_the_datasheet_vcc`, `test_<part>_write_at_the_datasheet_vcc` of the twelve 27C parts of `Memory_Datasheets/` 18, 20, 21, 23, 24 and 26, and of `27011`, `at27c011`, `mx26c4000` | see the issue | Program and verify at VCC 5.7-6.75 V (by part), final check at 6 V and 4.2 V, erase verify at 3.75 V. The shield supplies 5 V. |
+| [#272](https://github.com/henols/firestarter/issues/272) | `test_tms2716_write` | `Memory_Datasheets/28/TMS2716.pdf` p.1-3 | VBB -5 V and VDD +12 V, and the program levels. The test is also a known failure (the table above). |
+
+`test_w27c512_erase_at_the_datasheet_vcc` is also a known failure for #268:
+at the database rail of 12 V the erase gives no pulse.
 
 ## Findings outside the firmware
 
