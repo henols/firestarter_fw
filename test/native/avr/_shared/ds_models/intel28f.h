@@ -533,6 +533,15 @@ struct QuickPulse28FSpec {
     const char* cite_auto;     /* the auto commands */
     const char* cite_vpp_switch;
     const char* cite_id_vpp;
+    /* MX26C2000B (Memory_Datasheets/25/MX26C2000B.pdf). */
+    bool erase_no_preprogram;   /* the erase needs no 00H program first */
+    /* A write with VPP above VPPL and below VPPH selects no mode ("vpp_level");
+     * 0: no rule. */
+    uint16_t vppl_max_mv;
+    uint16_t vcc_lockout_mv;    /* the part ignores a write below this VCC; 0: none */
+    uint64_t t_vpel_us;         /* VPP at VPPH before /CE falls; 0: none */
+    uint64_t t_vcs_us;          /* VCC set before /CE falls; 0: none */
+    const char* cite_vpp_level;
 };
 
 enum { VPP_SWITCH_CE = 1, VPP_SWITCH_OE = 2, VPP_SWITCH_WE = 4 };
@@ -560,6 +569,28 @@ public:
         cur_a9_mv = p.a9_mv;
         cur_vpp_mv = p.vpp_mv;
         const bool high = s.vpph.contains(p.vpp_mv);
+        if (high && !vpp_high) {
+            t_vpph_up = t;
+        }
+        if (have && p.vcc_mv != cur_vcc_mv) {
+            t_vcc = t;
+            vcc_changed = true;
+        }
+        cur_vcc_mv = p.vcc_mv;
+        if (have && p.ce_low && !ce_was_low) {
+            /* MX26C2000B p.11-12: tVCS and tVPEL before /CE falls. A VCC
+             * that did not change since power-up counts as set. */
+            if (s.t_vcs_us && vcc_changed && t < t_vcc + s.t_vcs_us) {
+                rule(t, FIRMWARE, "tVCS", "%s: /CE fell %llu us after VCC changed to %u mV; tVCS is %llu us [%s]",
+                     s.part, (unsigned long long)(t - t_vcc), p.vcc_mv, (unsigned long long)s.t_vcs_us, s.cite_ac);
+            }
+            if (s.t_vpel_us && high && t < t_vpph_up + s.t_vpel_us) {
+                rule(t, FIRMWARE, "tVPEL", "%s: /CE fell %llu us after VPP reached VPPH; tVPEL is %llu us [%s]",
+                     s.part, (unsigned long long)(t - t_vpph_up), (unsigned long long)s.t_vpel_us, s.cite_ac);
+            }
+        }
+        ce_was_low = p.ce_low;
+        have = true;
         if (high != vpp_high && s.vpp_switch_high && (high || !s.vpp_switch_rise_only)) {
             const uint8_t low = (p.ce_low ? VPP_SWITCH_CE : 0) | (p.oe_low ? VPP_SWITCH_OE : 0) |
                                 (p.we_low ? VPP_SWITCH_WE : 0);
@@ -584,7 +615,15 @@ public:
             return;
         }
         address %= s.size;
+        if (s.vcc_lockout_mv && cur_vcc_mv < s.vcc_lockout_mv) {
+            return; /* MX26C2000B p.4: a write is locked out below 4 V */
+        }
         if (!vpp_high) {
+            if (s.vppl_max_mv && cur_vpp_mv > s.vppl_max_mv) {
+                rule(end_us, FIRMWARE, "vpp_level", "%s: %02Xh written with VPP at %u mV; a command write needs VPPH "
+                     "%u-%u mV, and VPPL is up to %u mV [%s]", s.part, data, cur_vpp_mv, s.vpph.min_mv, s.vpph.max_mv,
+                     s.vppl_max_mv, s.cite_vpp_level);
+            }
             return; /* the command register is active only at VPPH */
         }
         if (auto_busy(end_us)) {
@@ -698,6 +737,12 @@ private:
     bool vpp_high = false;
     uint16_t cur_a9_mv = 0;
     uint16_t cur_vpp_mv = 0;
+    uint16_t cur_vcc_mv = 0;
+    bool have = false;
+    bool ce_was_low = false;
+    bool vcc_changed = false;
+    uint64_t t_vcc = 0;
+    uint64_t t_vpph_up = 0;
     uint8_t id_device = 0;
     uint32_t program_address = 0;
     uint8_t program_data = 0xFF;
@@ -769,7 +814,7 @@ private:
 
     void erase_second_write(uint8_t data, uint64_t t) {
         if (data == 0x20) {
-            for (uint32_t i = 0; i < s.size; i++) {
+            for (uint32_t i = 0; !s.erase_no_preprogram && i < s.size; i++) {
                 if (mem[i] != 0x00) {
                     rule(t, FIRMWARE, "erase_not_zeroed",
                          "%s: erase with 0x%05X = %02Xh; every byte must be 00H first [%s]", s.part, (unsigned)i,

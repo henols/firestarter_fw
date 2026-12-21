@@ -74,6 +74,32 @@
  *   M5M28F101A erase lockout   -                   qp_m5m28f101a_over_erase_protection     -
  *   M5M28F101A codes D0H, D9H  -                   qp_m5m28f101a_identifiers               test_m5m28f101a_check_chip_id
  *
+ * MX26C2000B (Memory_Datasheets/25/MX26C2000B.pdf, QuickPulse28F): an MTP
+ * EPROM with the 28F010 command set at VPPH. Its database row MX26C2000 uses
+ * the 27C protocol 0x08. The 28F010 rows above, with these values and rows:
+ *   Function                   Pages            Keys                Self-tests                              Firmware tests
+ *   Program (40H, PD, C0H)     p.3, p.7, p.13   program_pulses      qp_mx26c2000b_algorithms                test_mx26c2000_write
+ *   Erase, no 00H program      p.3, p.6, p.8    erase_pulses        qp_mx26c2000b_algorithms                test_mx26c2000_erase
+ *                                                                   qp_mx26c2000b_31_erase_pulses
+ *   Erase verify from the      p.8              -                   qp_mx26c2000b_erase_verify_resumes      -
+ *     failed byte
+ *   Commands only at VPPH      p.4, p.5         vpp_level           qp_mx26c2000b_write_with_vpp_at_12v     test_mx26c2000_write
+ *   Write lockout below 4 V    p.4              -                   qp_mx26c2000b_write_lockout             -
+ *   tVPEL, tVCS                p.11, p.12       tVPEL tVCS          qp_mx26c2000b_ce_low_right_after_vpp    -
+ *                                                                   qp_mx26c2000b_ce_low_right_after_vcc
+ *   Identifier, A9 at VID      p.4, p.5, p.11   vh_level id_vpp     qp_mx26c2000b_identifier_with_vpp_high  test_mx26c2000_check_chip_id
+ *   Identifier command (90H)   p.3              -                   qp_mx26c2000b_algorithms                -
+ *   Not modelled: tVPPR and tVPPF (VPP rise and fall 500 ns), and the ns
+ *   write times (tWP, tAS, tDS): the clock counts microseconds. VCC1 6.0-6.5 V
+ *   (p.10) has no use in the text, and the waveforms (p.15, p.16) give 5 V:
+ *   the model allows both. Conflicts (the model takes the less strict side):
+ *   Table 2 (p.13) has no identifier command, p.3 accesses the device ID
+ *   through the command register: 90H gives the codes. p.3 "no integrated
+ *   stop timer" vs p.12 note 2 "terminate the pulse widths internally":
+ *   tWHWH2 has a minimum only. The p.16 erase waveform shows C0H after 20H
+ *   20H, Table 2 and p.6 A0H: the model takes A0H. The p.15 and p.16 waveform
+ *   titles are swapped.
+ *
  * CAT28F001P-T and -B (Memory_Datasheets/37/CAT28F001P.pdf): the 28F001BX
  * rows above, with manufacturer 31H, and:
  *   Function                   Pages            Keys                Self-tests                              Firmware tests
@@ -813,6 +839,44 @@ inline const Sst28SFSpec& sst28sf040a() {
         e.cite_dc = "Memory_Datasheets/36/SST28SF040A.pdf p.8 Table 6";
         e.cite_abs = "Memory_Datasheets/36/SST28SF040A.pdf p.7";
         e.cite_id = "Memory_Datasheets/36/SST28SF040A.pdf p.4 Table 1, p.6 Table 3";
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/25/MX26C2000B.pdf (Macronix, PM0765 rev 0.7, October
+ * 2001, Advance Information; the MX26C2000 row). The 28F010 command set with
+ * VPP at VPPH: 25 program pulses of 10 us per byte, 100 ms erase pulses (at
+ * most 30) with no 00H program first. VPPH is not given: VPP1 12.5-13.0 V
+ * (p.10). VID 12.0 V +- 0.5 V (p.4). VPPL is not given: the read table has
+ * VPP = VCC (p.11), so up to 5.5 V. */
+inline const QuickPulse28FSpec& mx26c2000b() {
+    static QuickPulse28FSpec s = [] {
+        QuickPulse28FSpec e = qp_base("MX26C2000B", 0x40000, 0xC2, 0xC3); /* p.5 */
+        e.t_whwh1_us = 10;             /* p.12 */
+        e.t_whwh2_us = 100000;         /* p.12 */
+        e.t_whgl_us = 6;               /* p.12 */
+        e.vid = {11500, 12500};
+        e.vpph = {12500, 13000};
+        e.a9_abs_max_mv = 13500;       /* p.10 "A9 & VPP" */
+        e.vpp_abs_max_mv = 13500;
+        e.max_program_pulses = 25;     /* p.3, p.7 */
+        e.max_erase_pulses = 30;       /* p.3, p.6, p.8 */
+        e.a9_id_vpp = {0, 5500};
+        e.erase_no_preprogram = true;  /* p.3 */
+        e.vppl_max_mv = 5500;
+        e.vcc_lockout_mv = 4000;       /* p.4 */
+        e.t_vpel_us = 1;               /* p.12 */
+        e.t_vcs_us = 50;               /* p.11, p.12 */
+        e.cite_cmd = "Memory_Datasheets/25/MX26C2000B.pdf p.13 Table 2";
+        e.cite_program = "Memory_Datasheets/25/MX26C2000B.pdf p.3, p.7";
+        e.cite_erase = "Memory_Datasheets/25/MX26C2000B.pdf p.3, p.6, p.8";
+        e.cite_dc = "Memory_Datasheets/25/MX26C2000B.pdf p.4";
+        e.cite_ac = "Memory_Datasheets/25/MX26C2000B.pdf p.12";
+        e.cite_abs = "Memory_Datasheets/25/MX26C2000B.pdf p.10";
+        e.cite_id = "Memory_Datasheets/25/MX26C2000B.pdf p.4, p.5";
+        e.cite_id_vpp = "Memory_Datasheets/25/MX26C2000B.pdf p.5, p.11";
+        e.cite_vpp_level = "Memory_Datasheets/25/MX26C2000B.pdf p.4, p.5";
         return e;
     }();
     return s;

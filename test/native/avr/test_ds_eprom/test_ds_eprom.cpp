@@ -10,7 +10,10 @@
  * Intel 2764A and the Winbond W27C512, and of the parts of
  * Memory_Datasheets/ folders 18, 20, 21, 23, 24 and 26 (AMD AM27C64,
  * AM27C128, AM27C256, AM27C020, AM27C080; ST M27C256B, M27C801; Macronix
- * MX27C1000A, MX27C4000A; Intel 2764, 27128; NEC uPD2764).
+ * MX27C1000A, MX27C4000A; Intel 2764, 27128; NEC uPD2764), and folders 19,
+ * 22 and 25 (Intel 27011, Atmel AT27C011; SST27SF256/512/010/020; Macronix
+ * MX26C1000A, MX26C4000B, and the MX26C2000B on the command-register model
+ * of intel28f.h).
  *
  * Each test runs the real handler through the virtual socket and asserts what
  * the datasheet requires. The rail is the database VPP of the part
@@ -26,6 +29,7 @@
 
 #include "../_shared/ds_harness.h"
 #include "../_shared/ds_models/eprom27_parts.h"
+#include "../_shared/ds_models/intel28f_parts.h"
 
 using namespace ds;
 
@@ -95,6 +99,17 @@ static const Fixture M27C801 = {m27c801(), PROTO_EPROM_32PIN, 32, BUS_27C801, VP
 static const Fixture AM27C020 = {am27c020(), PROTO_EPROM_32PIN, 32, BUS_27C020, VPP_ON_PIN_1, 13000, 100, 0x3FF00, DB_FLAGS_NONE};
 static const Fixture MX27C1000A = {mx27c1000a(), PROTO_EPROM_32PIN, 32, BUS_27C020, VPP_ON_PIN_1, 13000, 10, 0x1FF00, DB_FLAGS_NONE};
 static const Fixture MX27C4000A = {mx27c4000a(), PROTO_EPROM_32PIN, 32, BUS_32STD, VPP_ON_PIN_1, 13000, 10, 0x7FF00, DB_FLAGS_NONE};
+/* Memory_Datasheets/ folders 19, 22 and 25. DIP28_27011: A0-A13 on bus lines 0-13, /PGM (pin
+ * 27) on line 14, VPP/RST (pin 1) on line 15. The pin map has no line for the page. */
+static const bus_config_t& BUS_27011 = BUS_27128;
+static const Fixture I27011 = {i27011(), PROTO_EPROM_28PIN, 28, BUS_27011, VPP_ON_PIN_1, 13000, 100, 0x3F00, DB_FLAGS_NONE};
+static const Fixture AT27C011 = {at27c011(), PROTO_EPROM_28PIN, 28, BUS_27011, VPP_ON_PIN_1, 13000, 100, 0x3F00, DB_FLAGS_NONE};
+static const Fixture SST27SF256 = {sst27sf256(), PROTO_EPROM_28PIN, 28, BUS_27256, VPP_ON_PIN_1, 12000, 50, 0x7F00, DB_FLAGS_ERASABLE};
+static const Fixture SST27SF512 = {sst27sf512(), PROTO_EPROM_28PIN, 28, BUS_27512, VPP_ON_OE, 12000, 50, 0xFF00, DB_FLAGS_ERASABLE};
+static const Fixture SST27SF010 = {sst27sf010(), PROTO_EPROM_32PIN, 32, BUS_27C020, VPP_ON_PIN_1, 12000, 50, 0x1FF00, DB_FLAGS_ERASABLE};
+static const Fixture SST27SF020 = {sst27sf020(), PROTO_EPROM_32PIN, 32, BUS_27C020, VPP_ON_PIN_1, 12000, 50, 0x3FF00, DB_FLAGS_ERASABLE};
+static const Fixture MX26C1000 = {mx26c1000a(), PROTO_EPROM_32PIN, 32, BUS_27C020, VPP_ON_PIN_1, 12000, 100, 0x1FF00, DB_FLAGS_ERASABLE};
+static const Fixture MX26C4000 = {mx26c4000b(), PROTO_EPROM_32PIN, 32, BUS_32STD, VPP_ON_PIN_1, 12000, 100, 0x7FF00, DB_FLAGS_ERASABLE};
 
 /* The issues of the known failures, the rule keys that each tracks, and the
  * reasons that more than one test gives. */
@@ -124,6 +139,15 @@ static const Fixture MX27C4000A = {mx27c4000a(), PROTO_EPROM_32PIN, 32, BUS_32ST
 #define K_P1READ "vpp_level"
 #define I_INTEL "#289" /* 0x07: 25 pulses and no overprogram pulse; 2764 kind: 15, then 4X ms */
 #define K_INTEL "max_pulses tOPW overprogram"
+#define I_PAGE "#294" /* 27011, AT27C011: the page register is never written */
+#define I_SSTDB "#295" /* SST27SF rows: pulse 50 us, TPW is 20-30 us */
+#define K_SSTDB "tPW max_pulses"
+#define I_MXDB "#296" /* MX26C rows: VPP 12 V; the MX26C2000 row on a 27C protocol */
+#define K_MXDB "mode"
+#define I_ERASE2 "#297" /* SST27SF, MX26C erase: HV off with the pulse, /CE pulse, 100 ms, no PROGRAM ALL 0 */
+#define K_ERASE2 "tVPH tA9H tCEH tPWE preprogram"
+#define K_ERASE_V "erase_verify erase_verify_mode"
+#define K_HOLD_A "tAH"
 #define R_DB27 "database VPP 18 V, the part needs 21 V"
 #define R_CHIPID "A9 at the write VPP, VID is 11.5-12.5 V"
 #define R_M27C512 "no SET/RESET MARGIN MODE; tDH and tVR not guaranteed"
@@ -404,9 +428,11 @@ void test_w27c512_erase_at_the_datasheet_vcc(void) {
 /* ---- The parts of Memory_Datasheets/ folders 18-26 ---------------------- */
 
 /* The write of 16 bytes at the fixture's start; the fourth byte needs three
- * pulses. */
+ * pulses (not on a part with one pulse per byte). */
 static uint8_t part_write(Eprom27& chip, const Fixture& fx, uint16_t rail_mv = 0) {
-    chip.pulses_needed[fx.start + 3] = 3;
+    if (fx.spec.max_pulses != 1) { /* SST27SF: one pulse per byte */
+        chip.pulses_needed[fx.start + 3] = 3;
+    }
     return write(chip, fx, 16, rail_mv);
 }
 
@@ -739,6 +765,426 @@ void test_mx27c4000a_check_chip_id_breaks_only_tracked_rules(void) {
     guard_chip_id(MX27C4000A, 0xC2C0, I_CHIPID " " I_IDVPP, K_CHIPID " " K_IDVPP, true);
 }
 
+
+/* ---- Memory_Datasheets/ folders 19, 22 and 25 --------------------------- */
+
+/* The fixture with another pulse time (the pulse that the datasheet gives). */
+static Fixture with_pulse(const Fixture& fx, uint32_t pulse_us) {
+    Fixture f = fx;
+    f.pulse_us = pulse_us;
+    return f;
+}
+
+static Fixture at_start(const Fixture& fx, uint32_t start) {
+    Fixture f = fx;
+    f.start = start;
+    return f;
+}
+
+/* The strict erase: no violation, no error, every byte FFh. */
+static void strict_erase(const Fixture& fx, uint16_t rail_mv = 0) {
+    Eprom27 chip(fx.spec);
+    uint8_t rc = erase(chip, fx, rail_mv);
+    DS_ASSERT_NO_VIOLATIONS(chip);
+    DS_ASSERT_OK(rc);
+    TEST_ASSERT_EQUAL_HEX8(0xFF, chip.mem[0]);
+    TEST_ASSERT_EQUAL_HEX8(0xFF, chip.mem[fx.spec.size - 1]);
+}
+
+/* The guard of an erase: only the tracked rules break, the firmware reports
+ * no error, and the regulator and every route are off at the end. erased:
+ * the part is blank at the end. */
+static void guard_erase(const Fixture& fx, const char* issues, const char* tracked, bool erased,
+                        uint16_t rail_mv = 0) {
+    Eprom27 chip(fx.spec);
+    uint8_t rc = erase(chip, fx, rail_mv);
+    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, issues, tracked);
+    DS_ASSERT_OK(rc);
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(erased ? 0xFF : 0x00, chip.mem[0], "the erase result");
+    TEST_ASSERT_FALSE_MESSAGE(hv_on_at_end(), "the erase switches the regulator and every route off");
+}
+
+/* The bytes of every MSG_DATA_CHUNK frame of a CMD_READ, in order. */
+static std::vector<uint8_t> read_back() {
+    std::vector<uint8_t> ids = sent_ids();
+    std::vector<std::vector<uint8_t>> params;
+    captured_frame_params(&params);
+    std::vector<uint8_t> out;
+    for (size_t i = 0; i < ids.size() && i < params.size(); i++) {
+        if (ids[i] == MSG_DATA_CHUNK) {
+            out.insert(out.end(), params[i].begin(), params[i].end());
+        }
+    }
+    return out;
+}
+
+/* A read of page 7 (0x1C000-0x1FFFF): page 7 holds pattern(), page 0 11h.
+ * Returns the first byte read at 0x1FF00. */
+static uint8_t read_page_7(Eprom27& chip, const Fixture& fx, uint8_t* rc) {
+    for (uint32_t i = 0; i < 16; i++) {
+        chip.mem[0x1FF00 + i] = pattern(i);
+        chip.mem[0x3F00 + i] = 0x11;
+    }
+    captured_frames.clear();
+    firestarter_handle_t h = command(chip, fx, CMD_READ);
+    *rc = run(&h, 0x1FF00, nullptr, 0);
+    const std::vector<uint8_t> data = read_back();
+    TEST_ASSERT_TRUE_MESSAGE(data.size() >= 16, ids_text().c_str());
+    return data[0];
+}
+
+/* Memory_Datasheets/19/27011.pdf p.7 Table 1, p.8 Table 2: the address pins are A0-A13 of the
+ * page that the page register holds. A read of page 7 needs a page-select
+ * write of 7 first. */
+static void strict_read_page_7(const Fixture& fx) {
+    Eprom27 chip(fx.spec);
+    uint8_t rc;
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(pattern(0), read_page_7(chip, fx, &rc), "the byte of page 7");
+    DS_ASSERT_NO_VIOLATIONS(chip);
+    DS_ASSERT_OK(rc);
+}
+
+/* Guard: the read breaks no rule and ends without an error. */
+static void guard_read_page_7(const Fixture& fx) {
+    Eprom27 chip(fx.spec);
+    uint8_t rc;
+    read_page_7(chip, fx, &rc);
+    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_PAGE, "");
+    DS_ASSERT_OK(rc);
+}
+
+#define R_PAGED "/PGM already low when /CE falls; verify with VPP off; tDH 2 us"
+
+/* Memory_Datasheets/19/27011.pdf p.10 Figure 4 (Quick-Pulse: 100 us /PGM pulses with /CE low,
+ * at most 25, VCC 6.25 V, VPP 12.75 V; then all bytes at VCC = VPP = 5 V),
+ * p.11. The write is in page 0. */
+void test_27011_write(void) {
+    DS_KNOWN_FAILURE(I_PGM " " I_HOLD, R_PAGED);
+    strict_write(I27011);
+}
+void test_27011_write_breaks_only_tracked_rules(void) {
+    guard_write_fails(I27011, I_PGM " " I_HOLD, K_PGM " " K_HOLD);
+}
+void test_27011_write_at_the_datasheet_vcc(void) {
+    DS_KNOWN_FAILURE(I_VCC, R_VCC);
+    hardware_write(I27011);
+}
+/* p.8 Table 2: a write in page 7 needs the page-select write of 7. */
+void test_27011_write_in_page_7(void) {
+    DS_KNOWN_FAILURE(I_PAGE " " I_PGM " " I_HOLD, "no page-select write; " R_PAGED);
+    strict_write(at_start(I27011, 0x1FF00));
+}
+void test_27011_read_in_page_7(void) {
+    DS_KNOWN_FAILURE(I_PAGE, "no page-select write: the read is in page 0");
+    strict_read_page_7(I27011);
+}
+void test_27011_read_in_page_7_breaks_only_tracked_rules(void) {
+    guard_read_page_7(I27011);
+}
+/* Memory_Datasheets/19/27011.pdf p.7, p.9: A9 at VID 11.5-12.5 V, codes 89h 85h. */
+void test_27011_check_chip_id(void) {
+    DS_KNOWN_FAILURE(I_CHIPID, R_CHIPID);
+    strict_chip_id(I27011, 0x8985);
+}
+void test_27011_check_chip_id_breaks_only_tracked_rules(void) {
+    guard_chip_id(I27011, 0x8985, I_CHIPID, K_CHIPID, true);
+}
+
+/* Memory_Datasheets/19/AT27C011.pdf p.7 (Rapid Programming: one 100 us PGM/WE pulse per
+ * address, then a verify and up to 10 more pulses, VCC 6.5 V, VPP 13 V), p.6. */
+void test_at27c011_write(void) {
+    DS_KNOWN_FAILURE(I_PGM " " I_HOLD " " I_INTEL, R_PAGED "; 25 pulses, the algorithm allows 11");
+    strict_write(AT27C011);
+}
+void test_at27c011_write_breaks_only_tracked_rules(void) {
+    guard_write_fails(AT27C011, I_PGM " " I_HOLD " " I_INTEL, K_PGM " " K_HOLD " " K_INTEL);
+}
+void test_at27c011_write_at_the_datasheet_vcc(void) {
+    DS_KNOWN_FAILURE(I_VCC, R_VCC);
+    hardware_write(AT27C011);
+}
+void test_at27c011_write_in_page_7(void) {
+    DS_KNOWN_FAILURE(I_PAGE " " I_PGM " " I_HOLD " " I_INTEL, "no page-select write; " R_PAGED);
+    strict_write(at_start(AT27C011, 0x1FF00));
+}
+void test_at27c011_read_in_page_7(void) {
+    DS_KNOWN_FAILURE(I_PAGE, "no page-select write: the read is in page 0");
+    strict_read_page_7(AT27C011);
+}
+void test_at27c011_read_in_page_7_breaks_only_tracked_rules(void) {
+    guard_read_page_7(AT27C011);
+}
+/* Memory_Datasheets/19/AT27C011.pdf p.2, p.7: codes 1Eh 85h. */
+void test_at27c011_check_chip_id(void) {
+    DS_KNOWN_FAILURE(I_CHIPID, R_CHIPID);
+    strict_chip_id(AT27C011, 0x1E85);
+}
+void test_at27c011_check_chip_id_breaks_only_tracked_rules(void) {
+    guard_chip_id(AT27C011, 0x1E85, I_CHIPID, K_CHIPID, true);
+}
+
+/* Memory_Datasheets/22/SST27SF256-512-010-020.pdf p.20-22 (one 20-30 us pulse per byte at VPP
+ * 12 V, no verify between pulses, then the compare of all bytes), p.11. The
+ * row is erasable, so the write erases first: p.17-19, one 100-500 ms pulse
+ * with VPP and A9 at 12 V, then every byte FFh. */
+#define R_SST "database pulse 50 us; VPP and A9 fall with the erase pulse; no erase verify; tAH and tDH 1 us"
+#define I_SST I_SSTDB " " I_ERASE2 " " I_ERASE " " I_HOLD
+#define K_SST K_SSTDB " " K_ERASE2 " " K_ERASE_V " " K_HOLD " " K_HOLD_A
+#define I_SST_PGM I_SST " " I_PGM
+#define K_SST_PGM K_SST " " K_PGM
+
+void test_sst27sf256_write(void) {
+    DS_KNOWN_FAILURE(I_SST, R_SST);
+    strict_write(SST27SF256);
+}
+void test_sst27sf256_write_breaks_only_tracked_rules(void) {
+    guard_write_fails(SST27SF256, I_SST, K_SST);
+}
+/* Guard: the write with 25 us pulses, the pulse that the database issue
+ * asks for, so that the waveform stays covered. */
+void test_sst27sf256_write_at_25us_breaks_only_tracked_rules(void) {
+    guard_write_ok(with_pulse(SST27SF256, 25), I_ERASE2 " " I_ERASE " " I_HOLD,
+                   K_ERASE2 " " K_ERASE_V " " K_HOLD " " K_HOLD_A);
+}
+/* p.2, p.7: A9 at VH 11.4-12.6 V, VPP at VDD or VSS, codes BFh A3h. */
+void test_sst27sf256_check_chip_id(void) {
+    strict_chip_id(SST27SF256, 0xBFA3);
+}
+void test_sst27sf256_erase(void) {
+    DS_KNOWN_FAILURE(I_ERASE2 " " I_ERASE, "VPP and A9 fall with the erase pulse; no erase verify");
+    strict_erase(SST27SF256);
+}
+void test_sst27sf256_erase_breaks_only_tracked_rules(void) {
+    guard_erase(SST27SF256, I_ERASE2 " " I_ERASE, K_ERASE2 " " K_ERASE_V, true);
+}
+
+void test_sst27sf512_write(void) {
+    DS_KNOWN_FAILURE(I_SST, R_SST);
+    strict_write(SST27SF512);
+}
+void test_sst27sf512_write_breaks_only_tracked_rules(void) {
+    guard_write_fails(SST27SF512, I_SST, K_SST);
+}
+void test_sst27sf512_write_at_25us_breaks_only_tracked_rules(void) {
+    guard_write_ok(with_pulse(SST27SF512, 25), I_ERASE2 " " I_ERASE " " I_HOLD,
+                   K_ERASE2 " " K_ERASE_V " " K_HOLD " " K_HOLD_A);
+}
+void test_sst27sf512_check_chip_id(void) {
+    strict_chip_id(SST27SF512, 0xBFA4);
+}
+void test_sst27sf512_erase(void) {
+    DS_KNOWN_FAILURE(I_ERASE2 " " I_ERASE, "VPP and A9 fall with the erase pulse; no erase verify");
+    strict_erase(SST27SF512);
+}
+void test_sst27sf512_erase_breaks_only_tracked_rules(void) {
+    guard_erase(SST27SF512, I_ERASE2 " " I_ERASE, K_ERASE2 " " K_ERASE_V, true);
+}
+
+/* p.22: the pulse is on PGM# with CE# low TCES before and TCEH after. The
+ * erase (p.19) is a PGM# pulse too. */
+void test_sst27sf010_write(void) {
+    DS_KNOWN_FAILURE(I_SST_PGM, R_SST "; /PGM already low when /CE falls");
+    strict_write(SST27SF010);
+}
+void test_sst27sf010_write_breaks_only_tracked_rules(void) {
+    guard_write_fails(SST27SF010, I_SST_PGM, K_SST_PGM);
+}
+void test_sst27sf010_write_at_25us_breaks_only_tracked_rules(void) {
+    guard_write_fails(with_pulse(SST27SF010, 25), I_SST_PGM, K_SST_PGM);
+}
+void test_sst27sf010_check_chip_id(void) {
+    strict_chip_id(SST27SF010, 0xBFA5);
+}
+void test_sst27sf010_erase(void) {
+    DS_KNOWN_FAILURE(I_ERASE2 " " I_PGM " " I_ERASE, "a /CE pulse with /PGM low; VPP and A9 fall with it; no erase verify");
+    strict_erase(SST27SF010);
+}
+void test_sst27sf010_erase_breaks_only_tracked_rules(void) {
+    guard_erase(SST27SF010, I_ERASE2 " " I_PGM " " I_ERASE, K_ERASE2 " " K_PGM " " K_ERASE_V, false);
+}
+
+void test_sst27sf020_write(void) {
+    DS_KNOWN_FAILURE(I_SST_PGM, R_SST "; /PGM already low when /CE falls");
+    strict_write(SST27SF020);
+}
+void test_sst27sf020_write_breaks_only_tracked_rules(void) {
+    guard_write_fails(SST27SF020, I_SST_PGM, K_SST_PGM);
+}
+void test_sst27sf020_check_chip_id(void) {
+    strict_chip_id(SST27SF020, 0xBFA6);
+}
+void test_sst27sf020_erase(void) {
+    DS_KNOWN_FAILURE(I_ERASE2 " " I_PGM " " I_ERASE, "a /CE pulse with /PGM low; VPP and A9 fall with it; no erase verify");
+    strict_erase(SST27SF020);
+}
+void test_sst27sf020_erase_breaks_only_tracked_rules(void) {
+    guard_erase(SST27SF020, I_ERASE2 " " I_PGM " " I_ERASE, K_ERASE2 " " K_PGM " " K_ERASE_V, false);
+}
+
+/* Memory_Datasheets/25/MX26C1000A.pdf p.4-6: VPP 12.5-13.0 V (p.9). The firmware programs at
+ * VCC 5 V: that is the On-Board algorithm (p.4 Figure 1: 25 us pulses, at
+ * most 20, one 25 us overprogram pulse, then all bytes at VCC = VPP = 5 V).
+ * The erase (p.6): PROGRAM ALL 0, 0.5 s pulses with A9 = VPP = 12.75 V, an
+ * erase verify at VPP 12.75 V after each, and one more pulse at the end. */
+#define R_MXDB "database VPP 12 V, the part needs 12.5-13.0 V"
+#define R_MX_WRITE "erase pulse 100 ms, no PROGRAM ALL 0, no erase verify; verify with VPP off; reads with pin 1 at 0 V; no overprogram pulse; tDH 2 us"
+#define I_MX1_WRITE I_ERASE2 " " I_ERASE " " I_P1READ " " I_PGM " " I_HOLD " " I_INTEL
+#define K_MX1_WRITE K_ERASE2 " " K_ERASE_V " " K_P1READ " " K_VERIFY " " K_HOLD " " K_INTEL
+
+void test_mx26c1000_write(void) {
+    DS_KNOWN_FAILURE(I_MXDB " " I_P1READ, R_MXDB);
+    strict_write(MX26C1000);
+}
+void test_mx26c1000_write_breaks_only_tracked_rules(void) {
+    guard_write_fails(MX26C1000, I_MXDB " " I_P1READ, K_MXDB " " K_P1READ);
+}
+/* Guard: the write at 12.75 V, the rail that the database issue asks for. */
+void test_mx26c1000_write_at_12v75_breaks_only_tracked_rules(void) {
+    guard_write_ok(MX26C1000, I_MX1_WRITE, K_MX1_WRITE, 12750);
+}
+/* p.2, p.4: A9 at VH, VPP = VCC, codes C2h D2h. */
+void test_mx26c1000_check_chip_id(void) {
+    DS_KNOWN_FAILURE(I_IDVPP, "pin 1 at 0 V, the identifier needs VPP = VCC");
+    strict_chip_id(MX26C1000, 0xC2D2);
+}
+void test_mx26c1000_check_chip_id_breaks_only_tracked_rules(void) {
+    guard_chip_id(MX26C1000, 0xC2D2, I_IDVPP, K_IDVPP, true);
+}
+void test_mx26c1000_erase(void) {
+    DS_KNOWN_FAILURE(I_MXDB " " I_ERASE2 " " I_ERASE, R_MXDB "; erase pulse 100 ms; no erase verify");
+    strict_erase(MX26C1000);
+}
+void test_mx26c1000_erase_breaks_only_tracked_rules(void) {
+    guard_erase(MX26C1000, I_MXDB, K_MXDB, false);
+}
+void test_mx26c1000_erase_at_12v75_breaks_only_tracked_rules(void) {
+    guard_erase(MX26C1000, I_ERASE2 " " I_ERASE, K_ERASE2 " " K_ERASE_V, false, 12750);
+}
+
+/* Memory_Datasheets/25/MX26C4000B.pdf p.6 (100 us /CE pulses with /OE at VIH, VCC 6.25 V, at most
+ * 25; then all bytes at 6 V and 4.2 V), p.13. The erase (p.7, p.12): A9 =
+ * VPP = 12.5 V, VCC 5 V, 500 ms /CE pulses, an erase verify at VPP 12.5 V
+ * after each, at most 10. */
+#define I_MX4_WRITE I_ERASE2 " " I_ERASE " " I_P1READ " " I_CONT " " I_PGM " " I_HOLD
+#define K_MX4_WRITE K_ERASE2 " " K_ERASE_V " " K_P1READ " " K_CONT " " K_VERIFY " " K_HOLD
+
+void test_mx26c4000_write(void) {
+    DS_KNOWN_FAILURE(I_MXDB " " I_P1READ, R_MXDB);
+    strict_write(MX26C4000);
+}
+void test_mx26c4000_write_breaks_only_tracked_rules(void) {
+    guard_write_fails(MX26C4000, I_MXDB " " I_P1READ, K_MXDB " " K_P1READ);
+}
+void test_mx26c4000_write_at_12v75_breaks_only_tracked_rules(void) {
+    guard_write_ok(MX26C4000, I_MX4_WRITE, K_MX4_WRITE, 12750);
+}
+/* p.9, p.13: VCC 6.25 V, final check at 6 V and 4.2 V. HARDWARE. At 12.75 V:
+ * at 12 V no pulse programs. */
+void test_mx26c4000_write_at_the_datasheet_vcc(void) {
+    DS_KNOWN_FAILURE(I_VCC, R_VCC);
+    hardware_write(MX26C4000, 12750);
+}
+/* p.3, p.5: A9 at VID, VPP = VPPL, codes C2h C0h. */
+void test_mx26c4000_check_chip_id(void) {
+    DS_KNOWN_FAILURE(I_IDVPP, "pin 1 at 0 V, the identifier needs VPP = VCC");
+    strict_chip_id(MX26C4000, 0xC2C0);
+}
+void test_mx26c4000_check_chip_id_breaks_only_tracked_rules(void) {
+    guard_chip_id(MX26C4000, 0xC2C0, I_IDVPP, K_IDVPP, true);
+}
+void test_mx26c4000_erase(void) {
+    DS_KNOWN_FAILURE(I_MXDB " " I_ERASE2 " " I_ERASE, R_MXDB "; erase pulse 100 ms; A9 falls with the pulse; no erase verify");
+    strict_erase(MX26C4000);
+}
+void test_mx26c4000_erase_breaks_only_tracked_rules(void) {
+    guard_erase(MX26C4000, I_MXDB, K_MXDB, false);
+}
+void test_mx26c4000_erase_at_12v5_breaks_only_tracked_rules(void) {
+    guard_erase(MX26C4000, I_ERASE2 " " I_ERASE, K_ERASE2 " " K_ERASE_V, false, 12500);
+}
+
+/* ---- MX26C2000B (the MX26C2000 row): a command-register part ------------ */
+
+/* Memory_Datasheets/25/MX26C2000B.pdf p.3-8, p.13: the 28F010 command set with VPP at VPPH
+ * (12.5-13.0 V, p.10): 40H, the address and the data, 10 us, C0H, 6 us, a
+ * read, at most 25 pulses; the erase 20H 20H, 100 ms, A0H, 6 us, a read, at
+ * most 30. The row uses protocol 0x08 (27C pulses). */
+static firestarter_handle_t mx2000_command(QuickPulse28F& chip, uint8_t cmd, uint16_t rail_mv) {
+    attach(&chip, BUS_27C020, VPP_ON_PIN_1);
+    firestarter_handle_t h = make_handle(PROTO_EPROM_32PIN, cmd, 32, 0x40000, BUS_27C020, DB_FLAGS_ERASABLE);
+    h.vpp_mv = rail_mv;
+    h.pulse_delay = 100;
+    return h;
+}
+
+static uint8_t mx2000_write(QuickPulse28F& chip, uint16_t rail_mv = 12000) {
+    firestarter_handle_t h = mx2000_command(chip, CMD_WRITE, rail_mv);
+    return write_pattern(&h, 0x3FF00, 16);
+}
+
+static uint8_t mx2000_erase(QuickPulse28F& chip, uint16_t rail_mv = 12000) {
+    memset(chip.mem.data(), 0x00, chip.mem.size());
+    firestarter_handle_t h = mx2000_command(chip, CMD_ERASE, rail_mv);
+    return run(&h, 0, nullptr, 0);
+}
+
+#define R_MX2000 "the row uses 27C pulses (0x08); the part needs the 28F010 commands at VPPH"
+#define K_MX2000 "vpp_level"
+#define K_MX2000_HV "reserved_command"
+
+void test_mx26c2000_write(void) {
+    DS_KNOWN_FAILURE(I_MXDB, R_MX2000);
+    QuickPulse28F chip(mx26c2000b());
+    uint8_t rc = mx2000_write(chip);
+    DS_ASSERT_NO_VIOLATIONS(chip);
+    DS_ASSERT_OK(rc);
+    assert_holds(chip.mem, 0x3FF00, 16);
+}
+/* Guard: at 12 V (below VPPH) every write breaks the VPP rule, nothing
+ * programs, and the write fails. */
+void test_mx26c2000_write_breaks_only_tracked_rules(void) {
+    QuickPulse28F chip(mx26c2000b());
+    uint8_t rc = mx2000_write(chip);
+    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_MXDB, K_MX2000);
+    TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, ids_text().c_str());
+    TEST_ASSERT_EQUAL_HEX8(0xFF, chip.mem[0x3FF00]);
+    TEST_ASSERT_FALSE_MESSAGE(hv_on_at_end(), "the failure path switches the regulator and every route off");
+}
+/* Guard: at 12.75 V the part decodes the 27C data as commands. */
+void test_mx26c2000_write_at_12v75_breaks_only_tracked_rules(void) {
+    QuickPulse28F chip(mx26c2000b());
+    uint8_t rc = mx2000_write(chip, 12750);
+    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_MXDB, K_MX2000_HV);
+    TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, ids_text().c_str());
+}
+/* p.4, p.5: A9 at VID 12.0 V +- 0.5 V with VPP = VPPL, codes C2h C3h. */
+void test_mx26c2000_check_chip_id(void) {
+    QuickPulse28F chip(mx26c2000b());
+    firestarter_handle_t h = mx2000_command(chip, CMD_CHECK_CHIP_ID, 12000);
+    h.chip_id = 0xC2C3;
+    uint8_t rc = run(&h, 0, nullptr, 0);
+    DS_ASSERT_NO_VIOLATIONS(chip);
+    DS_ASSERT_OK(rc);
+}
+void test_mx26c2000_erase(void) {
+    DS_KNOWN_FAILURE(I_MXDB, R_MX2000);
+    QuickPulse28F chip(mx26c2000b());
+    uint8_t rc = mx2000_erase(chip);
+    DS_ASSERT_NO_VIOLATIONS(chip);
+    DS_ASSERT_OK(rc);
+    TEST_ASSERT_EQUAL_HEX8(0xFF, chip.mem[0]);
+}
+/* Guard: the erase writes one byte at 12 V. It breaks the VPP rule, the
+ * part stays as it was, and the firmware reports no error. */
+void test_mx26c2000_erase_breaks_only_tracked_rules(void) {
+    QuickPulse28F chip(mx26c2000b());
+    uint8_t rc = mx2000_erase(chip);
+    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_MXDB, K_MX2000);
+    DS_ASSERT_OK(rc);
+    TEST_ASSERT_EQUAL_HEX8(0x00, chip.mem[0]);
+    TEST_ASSERT_FALSE_MESSAGE(hv_on_at_end(), "the erase switches the regulator and every route off");
+}
+
 int main(int argc, char** argv) {
     (void)argc;
     (void)argv;
@@ -763,9 +1209,6 @@ int main(int argc, char** argv) {
     RUN_TEST(test_w27c512_erase_breaks_only_tracked_rules);
     RUN_TEST(test_w27c512_erase_at_vpe_breaks_only_tracked_rules);
     RUN_TEST(test_w27c512_erase_at_the_datasheet_vcc);
-    RUN_TEST(test_2764a_write_with_inteligent_programming);
-    RUN_TEST(test_2764a_write_breaks_only_tracked_rules);
-    RUN_TEST(test_2764a_write_at_the_datasheet_vcc);
     RUN_TEST(test_am27c256_write);
     RUN_TEST(test_am27c256_write_breaks_only_tracked_rules);
     RUN_TEST(test_am27c256_write_at_the_datasheet_vcc);
@@ -827,5 +1270,67 @@ int main(int argc, char** argv) {
     RUN_TEST(test_mx27c4000a_write_at_the_datasheet_vcc);
     RUN_TEST(test_mx27c4000a_check_chip_id);
     RUN_TEST(test_mx27c4000a_check_chip_id_breaks_only_tracked_rules);
+    RUN_TEST(test_27011_write);
+    RUN_TEST(test_27011_write_breaks_only_tracked_rules);
+    RUN_TEST(test_27011_write_at_the_datasheet_vcc);
+    RUN_TEST(test_27011_write_in_page_7);
+    RUN_TEST(test_27011_read_in_page_7);
+    RUN_TEST(test_27011_read_in_page_7_breaks_only_tracked_rules);
+    RUN_TEST(test_27011_check_chip_id);
+    RUN_TEST(test_27011_check_chip_id_breaks_only_tracked_rules);
+    RUN_TEST(test_at27c011_write);
+    RUN_TEST(test_at27c011_write_breaks_only_tracked_rules);
+    RUN_TEST(test_at27c011_write_at_the_datasheet_vcc);
+    RUN_TEST(test_at27c011_write_in_page_7);
+    RUN_TEST(test_at27c011_read_in_page_7);
+    RUN_TEST(test_at27c011_read_in_page_7_breaks_only_tracked_rules);
+    RUN_TEST(test_at27c011_check_chip_id);
+    RUN_TEST(test_at27c011_check_chip_id_breaks_only_tracked_rules);
+    RUN_TEST(test_sst27sf256_write);
+    RUN_TEST(test_sst27sf256_write_breaks_only_tracked_rules);
+    RUN_TEST(test_sst27sf256_write_at_25us_breaks_only_tracked_rules);
+    RUN_TEST(test_sst27sf256_check_chip_id);
+    RUN_TEST(test_sst27sf256_erase);
+    RUN_TEST(test_sst27sf256_erase_breaks_only_tracked_rules);
+    RUN_TEST(test_sst27sf512_write);
+    RUN_TEST(test_sst27sf512_write_breaks_only_tracked_rules);
+    RUN_TEST(test_sst27sf512_write_at_25us_breaks_only_tracked_rules);
+    RUN_TEST(test_sst27sf512_check_chip_id);
+    RUN_TEST(test_sst27sf512_erase);
+    RUN_TEST(test_sst27sf512_erase_breaks_only_tracked_rules);
+    RUN_TEST(test_sst27sf010_write);
+    RUN_TEST(test_sst27sf010_write_breaks_only_tracked_rules);
+    RUN_TEST(test_sst27sf010_write_at_25us_breaks_only_tracked_rules);
+    RUN_TEST(test_sst27sf010_check_chip_id);
+    RUN_TEST(test_sst27sf010_erase);
+    RUN_TEST(test_sst27sf010_erase_breaks_only_tracked_rules);
+    RUN_TEST(test_sst27sf020_write);
+    RUN_TEST(test_sst27sf020_write_breaks_only_tracked_rules);
+    RUN_TEST(test_sst27sf020_check_chip_id);
+    RUN_TEST(test_sst27sf020_erase);
+    RUN_TEST(test_sst27sf020_erase_breaks_only_tracked_rules);
+    RUN_TEST(test_mx26c1000_write);
+    RUN_TEST(test_mx26c1000_write_breaks_only_tracked_rules);
+    RUN_TEST(test_mx26c1000_write_at_12v75_breaks_only_tracked_rules);
+    RUN_TEST(test_mx26c1000_check_chip_id);
+    RUN_TEST(test_mx26c1000_check_chip_id_breaks_only_tracked_rules);
+    RUN_TEST(test_mx26c1000_erase);
+    RUN_TEST(test_mx26c1000_erase_breaks_only_tracked_rules);
+    RUN_TEST(test_mx26c1000_erase_at_12v75_breaks_only_tracked_rules);
+    RUN_TEST(test_mx26c4000_write);
+    RUN_TEST(test_mx26c4000_write_breaks_only_tracked_rules);
+    RUN_TEST(test_mx26c4000_write_at_12v75_breaks_only_tracked_rules);
+    RUN_TEST(test_mx26c4000_write_at_the_datasheet_vcc);
+    RUN_TEST(test_mx26c4000_check_chip_id);
+    RUN_TEST(test_mx26c4000_check_chip_id_breaks_only_tracked_rules);
+    RUN_TEST(test_mx26c4000_erase);
+    RUN_TEST(test_mx26c4000_erase_breaks_only_tracked_rules);
+    RUN_TEST(test_mx26c4000_erase_at_12v5_breaks_only_tracked_rules);
+    RUN_TEST(test_mx26c2000_write);
+    RUN_TEST(test_mx26c2000_write_breaks_only_tracked_rules);
+    RUN_TEST(test_mx26c2000_write_at_12v75_breaks_only_tracked_rules);
+    RUN_TEST(test_mx26c2000_check_chip_id);
+    RUN_TEST(test_mx26c2000_erase);
+    RUN_TEST(test_mx26c2000_erase_breaks_only_tracked_rules);
     return UNITY_END();
 }

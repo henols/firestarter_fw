@@ -925,6 +925,120 @@ void test_qp_rule_auto_erase_setup(void) {
     ASSERT_ONLY_RULE(b.c, "erase_setup", "Memory_Datasheets/37/HN28F101.pdf p.6");
 }
 
+/* ------------------------------------------------------------- MX26C2000B */
+
+#define MX2_PAGE "Memory_Datasheets/25/MX26C2000B.pdf"
+const uint16_t kMxVpph = 12750; /* p.10 VPP1 12.5-13.0 V */
+
+/* p.3, p.7, p.8: 90H (p.3), the program algorithm on one byte, and the erase
+ * with no 00H program first, whose verify starts at 0000H. */
+void test_qp_mx26c2000b_algorithms(void) {
+    Qp b(mx26c2000b());
+    b.d.vpp(kMxVpph);
+    b.wait(2);
+    b.w(0, 0x90);
+    TEST_ASSERT_EQUAL_HEX8(0xC2, b.read(0));
+    TEST_ASSERT_EQUAL_HEX8(0xC3, b.read(1));
+    b.w(0, 0x00);
+    TEST_ASSERT_EQUAL_HEX8(0x5A, b.program_loop(0x100, 0x5A));
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.erase_loop(0));
+    b.w(0, 0x00);
+    b.d.vpp(5000);
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.read(0x100));
+    ASSERT_CLEAN(b.c);
+}
+
+/* p.8: after a failed byte the next pulse, then the verify again at that
+ * byte. */
+void test_qp_mx26c2000b_erase_verify_resumes(void) {
+    Qp b(mx26c2000b());
+    b.d.vpp(kMxVpph);
+    b.wait(2);
+    b.fill(0, b.s.size, 0x00);
+    b.w(0, 0x20);
+    b.w(0, 0x20);
+    b.wait(b.s.t_whwh2_us);
+    b.w(0x10, 0xA0);
+    b.wait(b.s.t_whgl_us);
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.read(0x10));
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.erase_loop(0x11));
+    ASSERT_CLEAN(b.c);
+}
+
+/* p.3, p.6, p.8: at most 30 erase pulses. */
+void test_qp_mx26c2000b_31_erase_pulses(void) {
+    Qp b(mx26c2000b());
+    b.d.vpp(kMxVpph);
+    b.wait(2);
+    for (int i = 0; i < 30; i++) {
+        b.erase_loop(0);
+    }
+    TEST_ASSERT_FALSE(b.c.has("erase_pulses"));
+    b.erase_loop(0);
+    ASSERT_ONLY_RULE(b.c, "erase_pulses", MX2_PAGE " p.3, p.6, p.8");
+}
+
+/* p.4, p.5: the command register is active only with VPP at VPPH. The
+ * database row gives 12.0 V: below VPP1 12.5 V and above VPPL. */
+void test_qp_mx26c2000b_write_with_vpp_at_12v(void) {
+    Qp b(mx26c2000b());
+    b.d.vpp(12000);
+    b.wait(2);
+    b.program_loop(0x100, 0x00);
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x100]);
+    ASSERT_ONLY_RULE(b.c, "vpp_level", MX2_PAGE " p.4, p.5");
+}
+
+/* p.4: "a write cycle is locked out for VCC less than 4V". */
+void test_qp_mx26c2000b_write_lockout(void) {
+    Qp b(mx26c2000b());
+    b.d.vpp(kMxVpph);
+    b.d.vcc(3500);
+    b.wait(100);
+    b.program_pulse(0x100, 0x00);
+    b.wait(b.s.t_whwh1_us);
+    b.w(0, 0xC0);
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x100]);
+    TEST_ASSERT_TRUE(b.c.in_read_mode());
+    ASSERT_CLEAN(b.c);
+}
+
+/* p.12 tVPEL 1 us. */
+void test_qp_mx26c2000b_ce_low_right_after_vpp(void) {
+    Qp b(mx26c2000b());
+    b.d.vpp(kMxVpph);
+    b.w(0, 0x00);
+    ASSERT_ONLY_RULE(b.c, "tVPEL", MX2_PAGE " p.12");
+}
+
+/* p.11, p.12 tVCS 50 us. */
+void test_qp_mx26c2000b_ce_low_right_after_vcc(void) {
+    Qp b(mx26c2000b());
+    b.d.vcc(4800);
+    b.wait(10);
+    b.read(0);
+    ASSERT_ONLY_RULE(b.c, "tVCS", MX2_PAGE " p.12");
+}
+
+/* p.5: the identifier with A9 at VID is a READ-ONLY row (VPP = VPPL). */
+void test_qp_mx26c2000b_identifier_with_vpp_high(void) {
+    Qp b(mx26c2000b());
+    b.d.vpp(kMxVpph);
+    b.d.a9(12000);
+    b.wait(2);
+    TEST_ASSERT_EQUAL_HEX8(0xC3, b.read(1));
+    ASSERT_ONLY_RULE(b.c, "id_vpp", MX2_PAGE " p.5, p.11");
+}
+
+void test_qp_mx26c2000b_identifier_with_a9_at_vid(void) {
+    Qp b(mx26c2000b());
+    b.d.a9(12000);
+    TEST_ASSERT_EQUAL_HEX8(0xC2, b.read(0));
+    TEST_ASSERT_EQUAL_HEX8(0xC3, b.read(1));
+    b.d.a9(0);
+    ASSERT_CLEAN(b.c);
+}
+
 void run_intel28f_tests(void) {
     RUN_TEST(test_wsm_read_array);
     RUN_TEST(test_wsm_program);
@@ -991,6 +1105,15 @@ void run_intel28f_tests(void) {
     RUN_TEST(test_qp_am28f010_identifier_with_a9_at_vid);
     RUN_TEST(test_qp_m28f201_identifier_with_80h);
     RUN_TEST(test_qp_m5m28f101a_identifiers);
+    RUN_TEST(test_qp_mx26c2000b_algorithms);
+    RUN_TEST(test_qp_mx26c2000b_erase_verify_resumes);
+    RUN_TEST(test_qp_mx26c2000b_31_erase_pulses);
+    RUN_TEST(test_qp_mx26c2000b_write_with_vpp_at_12v);
+    RUN_TEST(test_qp_mx26c2000b_write_lockout);
+    RUN_TEST(test_qp_mx26c2000b_ce_low_right_after_vpp);
+    RUN_TEST(test_qp_mx26c2000b_ce_low_right_after_vcc);
+    RUN_TEST(test_qp_mx26c2000b_identifier_with_vpp_high);
+    RUN_TEST(test_qp_mx26c2000b_identifier_with_a9_at_vid);
     RUN_TEST(test_qp_m5m28f101a_auto_program);
     RUN_TEST(test_qp_m5m28f101a_auto_erase);
     RUN_TEST(test_qp_m5m28f101a_over_erase_protection);
