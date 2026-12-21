@@ -178,7 +178,7 @@ void test_28f001bx_slow_erase_breaks_only_tracked_rules(void) {
 /* 28F001BX.pdf p. 12 Table 2 note 8: "Program or erase the boot block by
  * holding RP# at VHH or toggling OE# to VHH". p. 4 (revision -006): with RP#
  * at VIH a boot block program sets the program status bit. The shield can
- * put the regulated rail on /OE (CTRL_VPE_ENABLE). */
+ * put the regulated rail on /OE (VPE_ENABLE, Q2 of the control latch). */
 void test_28f001bx_write_in_the_boot_block(void) {
     DS_KNOWN_FAILURE(I_BOOT_BLOCK, "/OE is never raised to VHH");
     Wsm28F chip(P28F001BX_T);

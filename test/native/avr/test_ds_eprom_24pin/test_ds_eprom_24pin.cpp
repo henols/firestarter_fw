@@ -57,7 +57,7 @@ void tearDown(void) {}
 /* A write of 4 bytes of pattern() at start, as the host sends it for a row:
  * the database VPP and pulse. VPP_ON_PIN_1 is pin 21 through JP4. */
 template <class C>
-static uint8_t write_row(C& chip, const bus_config_t& bus, rurp_register_t vpp_route, uint32_t start, uint16_t vpp_mv,
+static uint8_t write_row(C& chip, const bus_config_t& bus, VppRoute vpp_route, uint32_t start, uint16_t vpp_mv,
                          uint32_t pulse_us) {
     attach(&chip, bus, vpp_route);
     firestarter_handle_t h = make_handle(PROTO_EPROM_24PIN, CMD_WRITE, 24, (uint32_t)chip.mem.size(), bus, DB_FLAGS_NONE);
@@ -67,7 +67,7 @@ static uint8_t write_row(C& chip, const bus_config_t& bus, rurp_register_t vpp_r
 }
 
 /* The INTEL 2716 and 2732A rows: VPP 25 V and 500 us pulses. */
-static uint8_t write(Eprom27& chip, const bus_config_t& bus, rurp_register_t vpp_route, uint32_t start) {
+static uint8_t write(Eprom27& chip, const bus_config_t& bus, VppRoute vpp_route, uint32_t start) {
     return write_row(chip, bus, vpp_route, start, DB_VPP, 500);
 }
 

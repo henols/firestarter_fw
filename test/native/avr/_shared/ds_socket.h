@@ -11,12 +11,31 @@
  * The suite's host_stubs.cpp includes ds_socket.inc. The socket owns the data
  * bus, the latch-enable pins and the CE/OE pins. The firmware's REAL register
  * code runs on top of it (include/rurp_register_utils.h: the register cache,
- * the latch strobe, the P1 settle delay and
- * rurp_map_ctrl_reg_for_hardware_revision()). The test file includes
- * ds_harness.h.
+ * the latch strobe, the P1 settle delay and the control-bit map). That code
+ * is under test. The test file includes ds_harness.h.
  *
- * The shield is a Rev 2.2 board (PINOUTS.md "Control register"). The socket
- * models:
+ * Sources. The ground truth of every test is the datasheet of each part. The
+ * socket only gives the part the levels that the shield puts on its pins.
+ * It takes the shield from its schematics, never from the firmware, and never
+ * from a bench result:
+ *   - document/rurp_ctrl_reg_rev2.png: the Rev 2.x control latch U4
+ *     (74HC573). Q0 VPE_TO_VPP, Q1 A9_VPP_ENABLE, Q2 VPE_ENABLE, Q3
+ *     P1_VPP_ENABLE and the A18 net (socket pin 1), Q4 A17 (socket pin 30),
+ *     Q5 A16 (socket pin 2), Q6 /RW (socket pin 31), Q7 REG_DISABLE.
+ *   - document/rurp_schematics_rev1.pdf: ~REG_DISABLE is the ~SHDN input of
+ *     the MIC2288 regulator U1, so a high Q7 switches the regulator on. With
+ *     the regulator off, +5 V feeds VPE through L1 and D1.
+ *   - The bus-line number of each socket pin: pin_conversions[32] in
+ *     firestarter_app firestarter/database.py, the host side of the pin-map
+ *     contract (socket pin 1 = line 21, 2 = 16, 30 = 20, 31 = 22).
+ *   - The jumpers are set as the host jumper rules say for the pin map
+ *     (firestarter_app firestarter/jumper_table.py, the "2.2 and later"
+ *     block). JP4 joins socket pin 1 to socket pin 3 when VPP is pin 1 of a
+ *     28-pin part, to socket pin 25 when VPP is pin 21 of a 24-pin part, and
+ *     has no jumper for any other part. JP5 is bridged, and is cut when chip
+ *     pin 1 carries A19 or higher ("Cut JP5.").
+ *
+ * The shield is a Rev 2.2 board. The socket models:
  *   - The data bus D0..D7: the last byte that the shield drove (a latch byte
  *     or a data byte), and whether the shield drives it.
  *     rurp_write_data_buffer() starts the drive, rurp_set_data_input() stops
@@ -40,15 +59,16 @@
  *     Chip::outputs_enabled(). Else the bus floats and reads FFh.
  *   - Voltages, in mV:
  *       VCC is always 5000. The shield has no VCC control.
- *       VPE (the regulated rail) is the value of set_rail_mv() while the
- *       regulator bit is on. When the regulator goes off, VPE falls to the
- *       4800 mV idle level with tau 27 ms (rurp_pinout.h at
- *       RURP_VPE_DISCHARGE_MS: measured on a Rev 2.0 board). The drop
- *       resistor bit does not change the value: the repository gives no value
- *       for the drop, so set_rail_mv() is the level on every routed pin.
+ *       VPE (the regulated rail) is the value of set_rail_mv() while Q7 is
+ *       high. While Q7 is low, VPE is 5000 mV at once: +5 V through L1 and
+ *       D1. No datasheet or schematic value gives the fall time of the rail
+ *       or the drop of D1, so the socket does not model them. The drop
+ *       resistor bit (Q0) does not change the value: no value for the drop
+ *       is given, so set_rail_mv() is the level on every routed pin.
  *       The OE/VPP pin of a part with VPP on /OE: VPE when bit 2 is on, else
  *       the /OE logic level (0 or 5000).
- *       The pin-1 VPP pin of a part wired to P1: VPE when bit 3 is on, else
+ *       The pin-1 VPP pin of a part wired to P1 (socket pin 1, or socket pin
+ *       3 or 25 through JP4): VPE when bit 3 is on, else
  *       the logic level of bus_config.vpp_line when it is a latch line (0-15,
  *       through a Schottky diode), else 0 (the shield does not drive it).
  *       A9: VPE when bit 1 is on, else the logic level of the part's A9.
@@ -277,17 +297,35 @@ private:
 static const uint8_t HV_A9 = 0x01; /* A9 at VID (identifier, margin mode, erase) */
 static const uint8_t HV_OE = 0x02; /* /OE at VHH, on a part whose VPP is not on /OE */
 
-/* The LOGICAL control-register bit that puts the programming voltage on the
- * part's VPP pin. */
-static const rurp_register_t NO_VPP = 0;                      /* no VPP pin */
-static const rurp_register_t VPP_ON_OE = CTRL_VPE_ENABLE;     /* the OE/VPP line */
-static const rurp_register_t VPP_ON_PIN_1 = CTRL_VPP_P1_ENABLE; /* socket pin 1, or pin 21 of a
-                                                                 * 24-pin part through JP4 */
+/* The PHYSICAL bits of the Rev 2.x control latch U4
+ * (document/rurp_ctrl_reg_rev2.png). */
+static const uint8_t kQ0VpeToVpp = 0x01; /* VPE_TO_VPP: the drop resistor */
+static const uint8_t kQ1A9Vpp = 0x02;    /* A9_VPP_ENABLE: VPE onto A9 */
+static const uint8_t kQ2VpeOe = 0x04;    /* VPE_ENABLE: VPE onto the OE/VPP line */
+static const uint8_t kQ3P1Vpp = 0x08;    /* P1_VPP_ENABLE: VPE onto the pin-1 node; the A18 net */
+static const uint8_t kQ4A17 = 0x10;      /* A17: socket pin 30, bus line 20 */
+static const uint8_t kQ5A16 = 0x20;      /* A16: socket pin 2, bus line 16 */
+static const uint8_t kQ6Rw = 0x40;       /* /RW: socket pin 31, bus line 22 */
+static const uint8_t kQ7RegOn = 0x80;    /* ~REG_DISABLE: high = the regulator is on */
+
+/* The bus line of socket pin 1 (the A18 net and the pin-1 VPP node). */
+static const uint8_t kSocketPin1Line = 21;
+/* The first address line that JP5 must not carry ("Cut JP5."). */
+static const uint8_t kJp5CutAddressBit = 19;
+
+/* The route of the part's VPP pin: the physical control bit that puts the
+ * programming voltage on it, with the jumpers set for the pin map. */
+typedef uint8_t VppRoute;
+static const VppRoute NO_VPP = 0;              /* no VPP pin */
+static const VppRoute VPP_ON_OE = kQ2VpeOe;    /* the OE/VPP line */
+static const VppRoute VPP_ON_PIN_1 = kQ3P1Vpp; /* the pin-1 node: socket pin 1, or socket pin 3
+                                                * or 25 through JP4 */
 
 /* The shield supplies VCC from the Arduino 5 V rail. */
 static const uint16_t kVccMv = 5000;
-/* VPE with the regulator off: +5 V through L1 and D1 (rurp_pinout.h). */
-static const uint16_t kVpeIdleMv = 4800;
+/* VPE with the regulator off: +5 V through L1 and D1
+ * (document/rurp_schematics_rev1.pdf). No value for the D1 drop is given. */
+static const uint16_t kVpeIdleMv = 5000;
 /* A logic high on a socket pin. */
 static const uint16_t kLogicHighMv = 5000;
 /* A pin above this level carries a high voltage (VCC + 0.5 V). */
@@ -296,7 +334,7 @@ static const uint16_t kHighVoltageMv = 5500;
 /* Connects a model and the handle's pin map to the socket, and resets the
  * clock, the register cache, every pin and the rail (to kVpeIdleMv). Call it
  * before ds::run(). */
-void attach(Chip* chip, const bus_config_t& bus, rurp_register_t vpp_route);
+void attach(Chip* chip, const bus_config_t& bus, VppRoute vpp_route);
 
 /* The rail voltage: the VPE level while the regulator is on, and the value
  * that rurp_read_voltage_mv() reports. ds::run() sets it to the handle's
