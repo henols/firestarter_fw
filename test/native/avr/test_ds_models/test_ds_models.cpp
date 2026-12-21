@@ -1,0 +1,35 @@
+/*
+ * Project Name: Firestarter
+ * Copyright (c) 2024 Henrik Olsson
+ *
+ * Permission is hereby granted under MIT license.
+ *
+ * Self-tests of the datasheet test bench: the virtual socket
+ * (_shared/ds_socket.inc, socket.cpp) and the datasheet models
+ * (_shared/ds_models/, one file per model). A firmware suite (test_ds_*) can
+ * only be as correct as its socket and its model, so each model rule has a
+ * reference test that a correct waveform passes and a negative test that
+ * makes the rule fire. DATASHEET_TESTS.md describes the method.
+ */
+
+#include <unity.h>
+
+#include "../_shared/ds_harness.h"
+
+void run_socket_tests(void);
+void run_eprom27_tests(void);
+
+void setUp(void) {
+    ds::install_fakes();
+}
+
+void tearDown(void) {}
+
+int main(int argc, char** argv) {
+    (void)argc;
+    (void)argv;
+    UNITY_BEGIN();
+    run_socket_tests();
+    run_eprom27_tests();
+    return UNITY_END();
+}

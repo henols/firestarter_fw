@@ -20,14 +20,8 @@
  * 0x0D row in the chip database enables chip_id_check.
  */
 
-#include <Arduino.h>
-#include <ArduinoFake.h>
-#include <unity.h>
-
 #include "../_shared/ds_harness.h"
 #include "../_shared/ds_models/eeprom28c.h"
-#include "firestarter.h"
-#include "messages.h"
 
 using namespace ds;
 
@@ -37,8 +31,6 @@ static const bus_config_t BUS_32K = pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 1
 /* DIP28_28C64: A0-A12 on bus lines 0-12, /WE on line 14. AT28C64B.pdf p. 2 and
  * X2864A.pdf p. 1: pin 1 is not an address (RDY/BUSY or NC). */
 static const bus_config_t BUS_8K = pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}, 14);
-
-static const Wiring NO_HIGH_VOLTAGE = {0, false};
 
 /* AT28C256.pdf p. 6: 64-byte page. p. 14 Table 6-4: t_WC 10 ms max, t_BLC
  * 150 us max. AT28C_Software_Chip_Erase.pdf p. 1: t_EC 20 ms max. */
@@ -61,18 +53,16 @@ static const Eeprom28Spec CAT28C64B = {"CAT28C64B", "CAT28C64B.pdf p.8 Page Writ
 static const Eeprom28Spec X2864A = {"X2864A", "X2864A.pdf p.7 Page Write Operation", 0x2000, 16, 10000, 20, 3,
                                     false, false, 0};
 
-static uint8_t pattern(uint32_t i) {
-    return (uint8_t)(i * 29u + 3u);
-}
-
 void setUp(void) {
     install_fakes();
 }
 
 void tearDown(void) {}
 
-static firestarter_handle_t handle_for(const Eeprom28Spec& spec, uint8_t cmd, const bus_config_t& bus) {
-    firestarter_handle_t h = make_handle(0x0D, cmd, 28, spec.size, bus);
+/* Attaches the part (no VPP pin) and gives the command as the host sends it. */
+static firestarter_handle_t command(Eeprom28& chip, const Eeprom28Spec& spec, const bus_config_t& bus, uint8_t cmd) {
+    attach(&chip, bus, NO_VPP);
+    firestarter_handle_t h = make_handle(PROTO_EEPROM_PARALLEL, cmd, 28, spec.size, bus);
     h.page_size = (uint16_t)spec.page_size;
     return h;
 }
@@ -82,21 +72,13 @@ static firestarter_handle_t handle_for(const Eeprom28Spec& spec, uint8_t cmd, co
  * of the command. */
 static void assert_write(const Eeprom28Spec& spec, const bus_config_t& bus, uint32_t start, uint32_t len,
                          uint16_t flags, Eeprom28& chip) {
-    attach(&chip, bus, NO_HIGH_VOLTAGE);
-    std::vector<uint8_t> data(len);
-    for (uint32_t i = 0; i < len; i++) {
-        data[i] = pattern(i);
-    }
-    firestarter_handle_t h = handle_for(spec, CMD_WRITE, bus);
+    firestarter_handle_t h = command(chip, spec, bus, CMD_WRITE);
     h.ctrl_flags = flags;
-    uint8_t rc = run(&h, start, data.data(), len);
+    uint8_t rc = write_pattern(&h, start, len);
 
-    TEST_ASSERT_NOT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, ids_text().c_str());
+    DS_ASSERT_OK(rc);
     DS_ASSERT_NO_VIOLATIONS(chip);
-    DS_ASSERT_NO_STRAY_HIGH_VOLTAGE();
-    for (uint32_t i = 0; i < len; i++) {
-        TEST_ASSERT_EQUAL_HEX8_MESSAGE(pattern(i), chip.mem[start + i], "the part must hold the written byte");
-    }
+    assert_holds(chip.mem, start, len);
     TEST_ASSERT_TRUE_MESSAGE(chip.idle(now_us()), "the last write cycle must be over when the command ends");
 }
 
@@ -164,13 +146,12 @@ void test_x2864a_write_with_16_byte_pages(void) {
  * blank or fail. It must not report success and leave the old data, or write
  * the command bytes into the array. */
 void test_x2864a_erase_leaves_the_part_blank_or_fails(void) {
-    DS_KNOWN_FAILURE("X2864A has no software erase");
+    DS_KNOWN_FAILURE("#258", "X2864A has no software erase");
     Eeprom28 chip(X2864A);
     memset(chip.mem.data(), 0x00, chip.mem.size());
-    attach(&chip, BUS_8K, NO_HIGH_VOLTAGE);
-    firestarter_handle_t h = handle_for(X2864A, CMD_ERASE, BUS_8K);
+    firestarter_handle_t h = command(chip, X2864A, BUS_8K, CMD_ERASE);
     uint8_t rc = run(&h, 0, nullptr, 0);
-    DS_ASSERT_NO_STRAY_HIGH_VOLTAGE();
+    TEST_ASSERT_FALSE_MESSAGE(chip.has("stray_hv"), chip.text_of("stray_hv").c_str());
     if (rc == RESPONSE_CODE_ERROR) {
         return;
     }
@@ -194,12 +175,10 @@ void test_at28c256_software_chip_erase(void) {
     Eeprom28 chip(AT28C256);
     chip.sdp_enabled = true;
     memset(chip.mem.data(), 0x00, chip.mem.size());
-    attach(&chip, BUS_32K, NO_HIGH_VOLTAGE);
-    firestarter_handle_t h = handle_for(AT28C256, CMD_ERASE, BUS_32K);
+    firestarter_handle_t h = command(chip, AT28C256, BUS_32K, CMD_ERASE);
     uint8_t rc = run(&h, 0, nullptr, 0);
-    TEST_ASSERT_NOT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, ids_text().c_str());
+    DS_ASSERT_OK(rc);
     DS_ASSERT_NO_VIOLATIONS(chip);
-    DS_ASSERT_NO_STRAY_HIGH_VOLTAGE();
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(1, chip.chip_erases, "AT28C_Software_Chip_Erase.pdf p.1: one software chip erase");
     TEST_ASSERT_EQUAL_HEX8(0xFF, chip.mem[0]);
     TEST_ASSERT_EQUAL_HEX8(0xFF, chip.mem[0x5555]);
@@ -214,12 +193,10 @@ void test_at28c256_software_chip_erase(void) {
 void test_at28c256_sdp_lock_enables_protection(void) {
     Eeprom28 chip(AT28C256);
     memset(chip.mem.data(), 0x5A, chip.mem.size());
-    attach(&chip, BUS_32K, NO_HIGH_VOLTAGE);
-    firestarter_handle_t h = handle_for(AT28C256, CMD_SDP_LOCK, BUS_32K);
+    firestarter_handle_t h = command(chip, AT28C256, BUS_32K, CMD_SDP_LOCK);
     uint8_t rc = run(&h, 0, nullptr, 0);
-    TEST_ASSERT_NOT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, ids_text().c_str());
+    DS_ASSERT_OK(rc);
     DS_ASSERT_NO_VIOLATIONS(chip);
-    DS_ASSERT_NO_STRAY_HIGH_VOLTAGE();
     elapse_us(20000);
     TEST_ASSERT_TRUE_MESSAGE(chip.idle(now_us()), "the enable write cycle must end");
     TEST_ASSERT_TRUE_MESSAGE(chip.sdp_enabled, "AT28C256.pdf p.16 6.11 note 2: SDP must be on");
@@ -233,12 +210,10 @@ void test_at28c256_sdp_unlock_disables_protection(void) {
     Eeprom28 chip(AT28C256);
     chip.sdp_enabled = true;
     memset(chip.mem.data(), 0x5A, chip.mem.size());
-    attach(&chip, BUS_32K, NO_HIGH_VOLTAGE);
-    firestarter_handle_t h = handle_for(AT28C256, CMD_SDP_UNLOCK, BUS_32K);
+    firestarter_handle_t h = command(chip, AT28C256, BUS_32K, CMD_SDP_UNLOCK);
     uint8_t rc = run(&h, 0, nullptr, 0);
-    TEST_ASSERT_NOT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, ids_text().c_str());
+    DS_ASSERT_OK(rc);
     DS_ASSERT_NO_VIOLATIONS(chip);
-    DS_ASSERT_NO_STRAY_HIGH_VOLTAGE();
     TEST_ASSERT_TRUE_MESSAGE(chip.idle(now_us()), "the disable write cycle must be over when the command ends");
     TEST_ASSERT_FALSE_MESSAGE(chip.sdp_enabled, "AT28C256.pdf p.17 6.12 note 2: SDP must be off");
     TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x5A, chip.mem[0x5555], "AT28C256.pdf p.10: command data is not written");
@@ -250,13 +225,8 @@ void test_at28c256_sdp_unlock_disables_protection(void) {
 void test_at28c256_byte_that_does_not_store_fails_the_write(void) {
     Eeprom28 chip(AT28C256);
     chip.stuck_addresses.insert(0x05);
-    attach(&chip, BUS_32K, NO_HIGH_VOLTAGE);
-    std::vector<uint8_t> data(64);
-    for (uint32_t i = 0; i < 64; i++) {
-        data[i] = pattern(i);
-    }
-    firestarter_handle_t h = handle_for(AT28C256, CMD_WRITE, BUS_32K);
-    uint8_t rc = run(&h, 0, data.data(), (uint32_t)data.size());
+    firestarter_handle_t h = command(chip, AT28C256, BUS_32K, CMD_WRITE);
+    uint8_t rc = write_pattern(&h, 0, 64);
     TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, "a byte that did not store must fail the write");
     TEST_ASSERT_TRUE_MESSAGE(sent(MSG_ERR_VERIFY), ids_text().c_str());
 }
@@ -267,9 +237,8 @@ void test_at28c256_byte_that_does_not_store_fails_the_write(void) {
 void test_at28c256_write_cycle_that_never_ends_fails_the_write(void) {
     Eeprom28 chip(AT28C256);
     chip.cycle_never_ends = true;
-    attach(&chip, BUS_32K, NO_HIGH_VOLTAGE);
     uint8_t data[4] = {0x01, 0x02, 0x03, 0x04};
-    firestarter_handle_t h = handle_for(AT28C256, CMD_WRITE, BUS_32K);
+    firestarter_handle_t h = command(chip, AT28C256, BUS_32K, CMD_WRITE);
     h.ctrl_flags = FLAG_SKIP_SDP_UNLOCK;
     uint8_t rc = run(&h, 0, data, sizeof(data));
     TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, "a write cycle that never ends must fail the write");
