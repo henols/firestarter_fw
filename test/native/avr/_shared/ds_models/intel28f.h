@@ -4,8 +4,11 @@
  *
  * Permission is hereby granted under MIT license.
  *
- * 12 V Intel flash (protocol 0x10). Two parts with two different algorithms,
- * from these datasheets in firestarter_app/datasheets/:
+ * 12 V Intel flash (protocol 0x10). Two models with two different
+ * algorithms, from these datasheets in firestarter_app/datasheets/. The
+ * parts in Memory_Datasheets/ folders 35 and 37 use the same models. Each
+ * spec in intel28f_parts.h gives the pages of its own datasheet (the cite_*
+ * fields).
  *
  *   28F001BX.pdf  Intel 28F001BX-T/28F001BX-B, Order Number 290406-008
  *     p. 7  RP#: low = deep power-down; OE# at VHH (pulsed) unlocks the
@@ -53,7 +56,7 @@
  *     p. 23 tWHWH1 10 us, tWHWH2 9.5 ms, tWHGL 6 us (all minimum). The text
  *           layer of the PDF shows "ms" for us; the rendered page shows us.
  *
- * The feature matrix of both parts is in intel28f_parts.h.
+ * The feature matrix of each part is in intel28f_parts.h.
  */
 
 #pragma once
@@ -92,6 +95,17 @@ struct Wsm28FSpec {
     /* The bus line of pin 30 (RP#), or -1: RP# is at VIH. The line depends
      * on the pin map, so the suite sets it. */
     int rp_line;
+    uint8_t manufacturer_id;
+    bool program_10h;          /* 10H is also Program Setup */
+    const char* cite_abs;
+    const char* cite_sequence; /* 20H, then not D0H: SR.5 and SR.4 */
+    const char* cite_reserved; /* other codes are reserved; nullptr: not given, the write is ignored */
+    const char* cite_busy;     /* the commands while the WSM runs */
+    const char* cite_suspend;  /* the commands in erase suspend; nullptr: not given, the write is ignored */
+    const char* cite_vpp;      /* VPP between VPPL and VPPH */
+    const char* cite_boot;     /* OE# at VHH for the boot block */
+    const char* cite_dc;       /* VID */
+    const char* cite_id;       /* the identifier addresses */
 };
 
 class Wsm28F : public Chip {
@@ -123,12 +137,12 @@ public:
     void pins(const Pins& p, uint64_t t) override {
         update(t);
         if (p.a9_mv > s.a9_abs_max_mv) {
-            rule(t, FIRMWARE, "hv_abs", "%s: A9 at %u mV; the absolute maximum is %u mV [28F001BX.pdf p.24]", s.part,
-                 p.a9_mv, s.a9_abs_max_mv);
+            rule(t, FIRMWARE, "hv_abs", "%s: A9 at %u mV; the absolute maximum is %u mV [%s]", s.part,
+                 p.a9_mv, s.a9_abs_max_mv, s.cite_abs);
         }
         if (p.oe_mv > s.oe_abs_max_mv) {
-            rule(t, FIRMWARE, "hv_abs", "%s: OE# at %u mV; the absolute maximum is %u mV [28F001BX.pdf p.24]", s.part,
-                 p.oe_mv, s.oe_abs_max_mv);
+            rule(t, FIRMWARE, "hv_abs", "%s: OE# at %u mV; the absolute maximum is %u mV [%s]", s.part,
+                 p.oe_mv, s.oe_abs_max_mv, s.cite_abs);
         }
         cur_a9_mv = p.a9_mv;
         cur_oe_mv = p.oe_mv;
@@ -191,8 +205,8 @@ public:
             } else {
                 rule(end_us, FIRMWARE, "command_sequence",
                      "%s: %02Xh after Erase Setup (20H); the next write must be Erase Confirm (D0H). The part sets "
-                     "SR.5 and SR.4 [28F001BX.pdf p.17]",
-                     s.part, data);
+                     "SR.5 and SR.4 [%s]",
+                     s.part, data, s.cite_sequence);
                 sr |= 0x30;
                 mode = STATUS;
             }
@@ -207,7 +221,12 @@ public:
                 mode = ERASE_SETUP;
                 setup_oe_mv = cur_oe_mv;
                 break;
+            case 0x10:
             case 0x40:
+                if (data == 0x10 && !s.program_10h) {
+                    reserved(data, end_us);
+                    break;
+                }
                 mode = PROGRAM_SETUP;
                 setup_oe_mv = cur_oe_mv;
                 break;
@@ -217,10 +236,16 @@ public:
                  * no erase. The model ignores the write. */
                 break;
             default:
-                rule(end_us, FIRMWARE, "reserved_command",
-                     "%s: %02Xh is not a command; other codes are reserved [28F001BX.pdf p.14 Table 3 note 5]",
-                     s.part, data);
+                reserved(data, end_us);
                 break;
+        }
+    }
+
+    /* A code that is not in the command table. */
+    void reserved(uint8_t data, uint64_t t) {
+        if (s.cite_reserved) {
+            rule(t, FIRMWARE, "reserved_command", "%s: %02Xh is not a command; other codes are reserved [%s]", s.part,
+                 data, s.cite_reserved);
         }
     }
 
@@ -234,7 +259,7 @@ public:
             case STATUS:
                 return latched;
             case IDENTIFIER:
-                return (address & 1) ? s.device_id : 0x89;
+                return (address & 1) ? s.device_id : s.manufacturer_id;
             case READ_ARRAY:
                 /* In erase suspend, a read of the suspended block is not in
                  * the datasheet (p.16 names reads of the other blocks). The
@@ -309,10 +334,9 @@ private:
             return;
         }
         rule(t, FIRMWARE, "command_while_busy",
-             "%s: %02Xh while the WSM runs the %s. Only 70H is valid during a program (p.17), FFH is not "
-             "recognized (p.14), and during an erase the datasheet gives an effect only for 70H and B0H (p.15) "
-             "[28F001BX.pdf p.14-17]",
-             s.part, data, op == PROGRAM ? "program" : "erase");
+             "%s: %02Xh while the WSM runs the %s. Only 70H is valid during a program, FFH is not recognized, "
+             "and during an erase the datasheet gives an effect only for 70H and B0H [%s]",
+             s.part, data, op == PROGRAM ? "program" : "erase", s.cite_busy);
     }
 
     /* A write in erase suspend. */
@@ -333,9 +357,11 @@ private:
             mode = STATUS;
             return;
         }
-        rule(t, FIRMWARE, "command_in_suspend",
-             "%s: %02Xh in erase suspend; the only valid commands are FFH, 70H and D0H [28F001BX.pdf p.16]", s.part,
-             data);
+        if (s.cite_suspend) {
+            rule(t, FIRMWARE, "command_in_suspend",
+                 "%s: %02Xh in erase suspend; the only valid commands are FFH, 70H and D0H [%s]", s.part, data,
+                 s.cite_suspend);
+        }
     }
 
     /* p.22: SR.3 set: the WSM sets the status bit of the operation and does
@@ -353,8 +379,8 @@ private:
         if (!s.vpph.contains(cur_vpp_mv)) {
             rule(t, FIRMWARE, "vpp_level",
                  "%s: VPP at %u mV for a program or erase; VPPH is %u-%u mV, and between VPPL and VPPH the result "
-                 "is not guaranteed [28F001BX.pdf p.17, p.26]",
-                 s.part, cur_vpp_mv, s.vpph.min_mv, s.vpph.max_mv);
+                 "is not guaranteed [%s]",
+                 s.part, cur_vpp_mv, s.vpph.min_mv, s.vpph.max_mv, s.cite_vpp);
         }
         return false;
     }
@@ -366,9 +392,8 @@ private:
         const bool now_hv = cur_oe_mv > kHighVoltageMv;
         if ((setup_hv && !s.vhh.contains(setup_oe_mv)) || (now_hv && !s.vhh.contains(cur_oe_mv))) {
             rule(t, FIRMWARE, "vh_level",
-                 "%s: OE# at %u mV (setup) and %u mV (confirm) for the boot block; VHH is %u-%u mV [28F001BX.pdf "
-                 "p.18, p.26]",
-                 s.part, setup_oe_mv, cur_oe_mv, s.vhh.min_mv, s.vhh.max_mv);
+                 "%s: OE# at %u mV (setup) and %u mV (confirm) for the boot block; VHH is %u-%u mV [%s]",
+                 s.part, setup_oe_mv, cur_oe_mv, s.vhh.min_mv, s.vhh.max_mv, s.cite_boot);
         }
         return s.vhh.contains(setup_oe_mv) && s.vhh.contains(cur_oe_mv);
     }
@@ -439,33 +464,78 @@ private:
     /* p.12 Table 2, p.13 3.5.1: A9 at VID, A0 selects the code. */
     uint8_t hardware_identifier(uint32_t address, uint64_t t) {
         if (!s.vid.contains(cur_a9_mv)) {
-            rule(t, FIRMWARE, "vh_level", "%s: A9 at %u mV for the identifier; VID is %u-%u mV [28F001BX.pdf p.25]",
-                 s.part, cur_a9_mv, s.vid.min_mv, s.vid.max_mv);
+            rule(t, FIRMWARE, "vh_level", "%s: A9 at %u mV for the identifier; VID is %u-%u mV [%s]",
+                 s.part, cur_a9_mv, s.vid.min_mv, s.vid.max_mv, s.cite_dc);
         }
         if ((address & ~(uint32_t)0x201) != 0) {
             rule(t, FIRMWARE, "hw_id_address",
-                 "%s: identifier read at 0x%05X; the codes are at 00000H and 00001H, other addresses VIL "
-                 "[28F001BX.pdf p.12 Table 2 note 4, p.13]",
-                 s.part, (unsigned)address);
+                 "%s: identifier read at 0x%05X; the codes are at 00000H and 00001H, other addresses VIL [%s]",
+                 s.part, (unsigned)address, s.cite_id);
         }
-        return (address & 1) ? s.device_id : 0x89;
+        return (address & 1) ? s.device_id : s.manufacturer_id;
     }
 };
 
 /* ------------------------------------------------------------------ 28F010 */
 
+/* The 28F010 kind: a command register, an operation that runs from the
+ * rising edge of a write to the rising edge of the next write, and a host
+ * algorithm (Quick Pulse Programming, Quick Erase). The fields after the
+ * timing describe the parts of other makers (intel28f_parts.h). Each rule
+ * cites the field of its source. */
 struct QuickPulse28FSpec {
     const char* part;
     uint32_t size;
     uint8_t manufacturer_id;
     uint8_t device_id;
-    uint64_t t_whwh1_us;   /* p.23: program operation, minimum */
-    uint64_t t_whwh2_us;   /* p.23: erase operation, minimum */
-    uint64_t t_whgl_us;    /* p.23: write recovery before read */
-    Band vid;              /* p.15 */
-    Band vpph;             /* p.15 */
-    uint16_t a9_abs_max_mv;  /* p.14 */
+    /* A second identifier command (80H), or 0. alt_device_id is the device
+     * code that it gives (0: device_id). */
+    uint8_t alt_id_command;
+    uint8_t alt_device_id;
+    /* One FFH resets to read, except after 40H (Am28F010 p.19). false: FFH,
+     * FFH (28F010 p.10). */
+    bool ff_resets;
+    uint64_t t_whwh1_us;      /* program operation, minimum */
+    uint64_t t_whwh2_us;      /* erase operation, minimum */
+    uint64_t t_whwh2_max_us;  /* erase operation, maximum; 0: a stop timer ends it */
+    uint64_t t_whgl_us;       /* write recovery before read */
+    /* The internal timer ends the program and the erase after t_whwh1 and
+     * t_whwh2, and the part ignores a write until then (M5M28F101A p.2-3). */
+    bool timer_ends_operation;
+    uint16_t max_program_pulses;  /* per byte */
+    uint16_t max_erase_pulses;    /* per erase */
+    /* 30H, 30H: an erase with its own 00H pre-program and verify; the
+     * duration that the model uses, or 0: no such command. */
+    uint64_t auto_erase_us;
+    /* 10H or 50H, then the address and the data: a program with its own
+     * verify; the duration that the model uses, or 0: no such command. */
+    uint64_t auto_program_us;
+    /* After power-up the part does not erase until a byte is programmed or
+     * an erase verify reads a byte that is not FFH (M5M28F101A p.2). */
+    bool erase_needs_arm;
+    Band vid;
+    Band vpph;
+    uint16_t a9_abs_max_mv;   /* 0xFFFF: no rating */
+    uint16_t vpp_abs_max_mv;
+    Band a9_id_vpp;           /* VPP for the identifier with A9 at VID; no band: no limit */
+    /* The pins that must be high while VPP switches between VPPL and VPPH
+     * (VPP_SWITCH_*), and if the rule is only for the rise. */
+    uint8_t vpp_switch_high;
+    bool vpp_switch_rise_only;
+    const char* cite_cmd;      /* the command table */
+    const char* cite_ops;      /* the start and the end of an operation */
+    const char* cite_program;  /* the program algorithm */
+    const char* cite_erase;    /* the erase algorithm */
+    const char* cite_dc;       /* VID */
+    const char* cite_ac;       /* tWHWH1, tWHWH2, tWHGL */
+    const char* cite_abs;
+    const char* cite_id;       /* the identifier codes and addresses */
+    const char* cite_auto;     /* the auto commands */
+    const char* cite_vpp_switch;
+    const char* cite_id_vpp;
 };
+
+enum { VPP_SWITCH_CE = 1, VPP_SWITCH_OE = 2, VPP_SWITCH_WE = 4 };
 
 class QuickPulse28F : public Chip {
 public:
@@ -473,21 +543,37 @@ public:
 
     std::vector<uint8_t> mem;
 
-    /* p. 7 Table 2: the intelligent identifier with A9 at VID. */
+    /* The intelligent identifier with A9 at VID. */
     uint8_t high_voltage_pins() const override { return HV_A9; }
 
     bool in_read_mode() const { return mode == READ; }
 
     void pins(const Pins& p, uint64_t t) override {
         if (p.a9_mv > s.a9_abs_max_mv) {
-            rule(t, FIRMWARE, "hv_abs", "%s: A9 at %u mV; the absolute maximum is %u mV [28F010.pdf p.14]", s.part,
-                 p.a9_mv, s.a9_abs_max_mv);
+            rule(t, FIRMWARE, "hv_abs", "%s: A9 at %u mV; the absolute maximum is %u mV [%s]", s.part, p.a9_mv,
+                 s.a9_abs_max_mv, s.cite_abs);
+        }
+        if (p.vpp_mv > s.vpp_abs_max_mv) {
+            rule(t, FIRMWARE, "hv_abs", "%s: VPP at %u mV; the absolute maximum is %u mV [%s]", s.part, p.vpp_mv,
+                 s.vpp_abs_max_mv, s.cite_abs);
         }
         cur_a9_mv = p.a9_mv;
+        cur_vpp_mv = p.vpp_mv;
         const bool high = s.vpph.contains(p.vpp_mv);
+        if (high != vpp_high && s.vpp_switch_high && (high || !s.vpp_switch_rise_only)) {
+            const uint8_t low = (p.ce_low ? VPP_SWITCH_CE : 0) | (p.oe_low ? VPP_SWITCH_OE : 0) |
+                                (p.we_low ? VPP_SWITCH_WE : 0);
+            if (low & s.vpp_switch_high) {
+                rule(t, FIRMWARE, "vpp_switch", "%s: VPP switched to %u mV with%s%s%s low; it must switch with them high [%s]",
+                     s.part, p.vpp_mv, (low & VPP_SWITCH_CE) ? " /CE" : "", (low & VPP_SWITCH_OE) ? " /OE" : "",
+                     (low & VPP_SWITCH_WE) ? " /WE" : "", s.cite_vpp_switch);
+            }
+        }
         if (vpp_high && !high) {
             end_operation(t);
-            mode = READ; /* p.8: with VPP low the register is 00H */
+            mode = READ; /* the command register is 00H with VPP low */
+            program_pulses = 0;
+            erase_pulses = 0;
         }
         vpp_high = high;
     }
@@ -499,58 +585,48 @@ public:
         }
         address %= s.size;
         if (!vpp_high) {
-            return; /* p.6: the command register is active only at VPPH */
+            return; /* the command register is active only at VPPH */
+        }
+        if (auto_busy(end_us)) {
+            /* M5M28F101A p.2: no write during an auto operation. Not given
+             * for the other parts: the model ignores the write. */
+            if (s.timer_ends_operation) {
+                rule(end_us, FIRMWARE, "write_while_busy",
+                     "%s: %02Xh written during the auto operation; the part ignores a write until the end [%s]",
+                     s.part, data, s.cite_ops);
+            }
+            return;
+        }
+        if (mode == AUTO_ERASING || mode == AUTO_PROGRAMMING) {
+            mode = READ;
         }
         if (mode == PROGRAMMING || mode == ERASING) {
             operation_write(address, data, end_us);
             return;
         }
         if (mode == PROGRAM_SETUP) {
-            mode = PROGRAMMING;
-            program_address = address;
-            program_data = data;
-            op_start = end_us;
+            start_program(address, data, end_us);
             return;
         }
         if (mode == ERASE_SETUP) {
-            if (data == 0x20) {
-                for (uint32_t i = 0; i < s.size; i++) {
-                    if (mem[i] != 0x00) {
-                        rule(end_us, FIRMWARE, "erase_not_zeroed",
-                             "%s: erase with 0x%05X = %02Xh; every byte must be 00H first [28F010.pdf p.10, p.12 "
-                             "Figure 6]",
-                             s.part, (unsigned)i, mem[i]);
-                        break;
-                    }
-                }
-                mode = ERASING;
-                op_start = end_us;
-                return;
-            }
-            if (data == 0xFF) {
-                mode = RESET_FIRST; /* p.10: FFH, FFH aborts the setup */
-                return;
-            }
-            rule(end_us, FIRMWARE, "erase_setup",
-                 "%s: %02Xh after Set-up Erase; the erase command is 20H then 20H [28F010.pdf p.8 Table 3]", s.part,
-                 data);
-            mode = READ;
+            erase_second_write(data, end_us);
             return;
         }
-        switch (data) {
-            case 0x00: mode = READ; break;
-            case 0x90: mode = IDENTIFIER; break;
-            case 0x20: mode = ERASE_SETUP; break;
-            case 0x40: mode = PROGRAM_SETUP; break;
-            case 0xA0: start_verify(ERASE_VERIFY, address, end_us); break;
-            case 0xC0: start_verify(PROGRAM_VERIFY, program_address, end_us); break;
-            case 0xFF: mode = (mode == RESET_FIRST) ? READ : RESET_FIRST; break;
-            default:
-                rule(end_us, FIRMWARE, "reserved_command", "%s: %02Xh is not a command [28F010.pdf p.8 Table 3]",
-                     s.part, data);
+        if (mode == AUTO_ERASE_SETUP) {
+            if (data == 0x30) {
+                start_auto_erase(end_us);
+            } else {
+                rule(end_us, FIRMWARE, "erase_setup",
+                     "%s: %02Xh after Set-up Auto Erase; the command is 30H then 30H [%s]", s.part, data, s.cite_auto);
                 mode = READ;
-                break;
+            }
+            return;
         }
+        if (mode == AUTO_PROGRAM_SETUP) {
+            start_auto_program(address, data, end_us);
+            return;
+        }
+        command(address, data, end_us);
     }
 
     uint8_t read(uint32_t address, uint64_t t_us) override {
@@ -560,39 +636,189 @@ public:
         }
         switch (mode) {
             case IDENTIFIER:
-                return (address & 1) ? s.device_id : s.manufacturer_id;
+                return (address & 1) ? id_device : s.manufacturer_id;
             case PROGRAMMING:
             case ERASING:
                 rule(t_us, FIRMWARE, "read_during_operation",
                      "%s: read during the %s operation; the part has no status register, and the algorithm reads "
-                     "only after the verify command [28F010.pdf p.11 Figure 5, p.12 Figure 6]",
-                     s.part, mode == PROGRAMMING ? "program" : "erase");
+                     "only after the verify command [%s]",
+                     s.part, mode == PROGRAMMING ? "program" : "erase",
+                     mode == PROGRAMMING ? s.cite_program : s.cite_erase);
                 return mem[address];
             case PROGRAM_VERIFY:
-            case ERASE_VERIFY:
+            case ERASE_VERIFY: {
                 if (t_us < verify_from) {
-                    rule(t_us, FIRMWARE, "t_whgl", "%s: verify read %llu us after the verify command; tWHGL is %llu us "
-                         "[28F010.pdf p.23]", s.part, (unsigned long long)(t_us - verify_cmd_us),
-                         (unsigned long long)s.t_whgl_us);
+                    rule(t_us, FIRMWARE, "t_whgl", "%s: verify read %llu us after the verify command; tWHGL is %llu us [%s]",
+                         s.part, (unsigned long long)(t_us - verify_cmd_us), (unsigned long long)s.t_whgl_us,
+                         s.cite_ac);
                 }
-                return mem[verify_address];
+                const uint8_t v = mem[verify_address];
+                if (mode == ERASE_VERIFY && v != 0xFF) {
+                    erase_armed = true; /* M5M28F101A p.2 */
+                }
+                return v;
+            }
+            case AUTO_ERASING:
+                if (t_us < auto_end) {
+                    /* DQ7 is 0 until the end. The datasheets do not give
+                     * the other bits: the model gives 0. */
+                    return 0x00;
+                }
+                mode = READ;
+                return mem[address];
+            case AUTO_PROGRAMMING:
+                if (t_us < auto_end) {
+                    return (uint8_t)~auto_data; /* the inverse of the data until the end */
+                }
+                mode = READ;
+                return mem[address];
             default:
                 return mem[address];
         }
     }
 
 private:
-    enum Mode { READ, IDENTIFIER, ERASE_SETUP, ERASING, ERASE_VERIFY, PROGRAM_SETUP, PROGRAMMING, PROGRAM_VERIFY, RESET_FIRST };
+    enum Mode {
+        READ,
+        IDENTIFIER,
+        ERASE_SETUP,
+        ERASING,
+        ERASE_VERIFY,
+        PROGRAM_SETUP,
+        PROGRAMMING,
+        PROGRAM_VERIFY,
+        RESET_FIRST,
+        AUTO_ERASE_SETUP,
+        AUTO_ERASING,
+        AUTO_PROGRAM_SETUP,
+        AUTO_PROGRAMMING
+    };
     const QuickPulse28FSpec& s;
     Mode mode = READ;
     bool vpp_high = false;
     uint16_t cur_a9_mv = 0;
+    uint16_t cur_vpp_mv = 0;
+    uint8_t id_device = 0;
     uint32_t program_address = 0;
     uint8_t program_data = 0xFF;
     uint32_t verify_address = 0;
     uint64_t verify_from = 0;
     uint64_t verify_cmd_us = 0;
     uint64_t op_start = 0;
+    bool erase_enabled = true;  /* false: an erase that the part does not run (erase_needs_arm) */
+    bool erase_armed = false;
+    uint32_t program_pulses = 0;
+    uint32_t pulse_address = 0;
+    uint32_t erase_pulses = 0;
+    uint64_t auto_end = 0;
+    uint8_t auto_data = 0xFF;
+
+    uint64_t op_length() const { return mode == PROGRAMMING ? s.t_whwh1_us : s.t_whwh2_us; }
+
+    bool auto_busy(uint64_t t) const { return (mode == AUTO_ERASING || mode == AUTO_PROGRAMMING) && t < auto_end; }
+
+    void command(uint32_t address, uint8_t data, uint64_t t) {
+        if (s.alt_id_command && data == s.alt_id_command) {
+            mode = IDENTIFIER;
+            id_device = s.alt_device_id ? s.alt_device_id : s.device_id;
+            return;
+        }
+        if (s.auto_erase_us && data == 0x30) {
+            mode = AUTO_ERASE_SETUP;
+            return;
+        }
+        if (s.auto_program_us && (data == 0x10 || data == 0x50)) {
+            mode = AUTO_PROGRAM_SETUP;
+            return;
+        }
+        switch (data) {
+            case 0x00: mode = READ; break;
+            case 0x90:
+                mode = IDENTIFIER;
+                id_device = s.device_id;
+                break;
+            case 0x20: mode = ERASE_SETUP; break;
+            case 0x40: mode = PROGRAM_SETUP; break;
+            case 0xA0: start_verify(ERASE_VERIFY, address, t); break;
+            case 0xC0: start_verify(PROGRAM_VERIFY, program_address, t); break;
+            case 0xFF: mode = (mode == RESET_FIRST || s.ff_resets) ? READ : RESET_FIRST; break;
+            default:
+                rule(t, FIRMWARE, "reserved_command", "%s: %02Xh is not a command [%s]", s.part, data, s.cite_cmd);
+                mode = READ;
+                break;
+        }
+    }
+
+    void start_program(uint32_t address, uint8_t data, uint64_t t) {
+        if (program_pulses && address == pulse_address) {
+            program_pulses++;
+        } else {
+            program_pulses = 1;
+            pulse_address = address;
+        }
+        if (program_pulses > s.max_program_pulses) {
+            rule(t, FIRMWARE, "program_pulses", "%s: program pulse %u on 0x%05X; the algorithm allows %u per byte [%s]",
+                 s.part, (unsigned)program_pulses, (unsigned)address, (unsigned)s.max_program_pulses, s.cite_program);
+        }
+        erase_pulses = 0; /* the erase algorithm starts after the 00H program */
+        mode = PROGRAMMING;
+        program_address = address;
+        program_data = data;
+        op_start = t;
+    }
+
+    void erase_second_write(uint8_t data, uint64_t t) {
+        if (data == 0x20) {
+            for (uint32_t i = 0; i < s.size; i++) {
+                if (mem[i] != 0x00) {
+                    rule(t, FIRMWARE, "erase_not_zeroed",
+                         "%s: erase with 0x%05X = %02Xh; every byte must be 00H first [%s]", s.part, (unsigned)i,
+                         mem[i], s.cite_erase);
+                    break;
+                }
+            }
+            erase_pulses++;
+            if (erase_pulses > s.max_erase_pulses) {
+                rule(t, FIRMWARE, "erase_pulses", "%s: erase pulse %u; the algorithm allows %u [%s]", s.part,
+                     (unsigned)erase_pulses, (unsigned)s.max_erase_pulses, s.cite_erase);
+            }
+            program_pulses = 0;
+            erase_enabled = erase_armed || !s.erase_needs_arm;
+            mode = ERASING;
+            op_start = t;
+            return;
+        }
+        if (data == 0xFF) {
+            /* FFH, FFH aborts the setup. With ff_resets, one FFH. */
+            mode = s.ff_resets ? READ : RESET_FIRST;
+            return;
+        }
+        rule(t, FIRMWARE, "erase_setup", "%s: %02Xh after Set-up Erase; the erase command is 20H then 20H [%s]",
+             s.part, data, s.cite_cmd);
+        mode = READ;
+    }
+
+    void start_auto_erase(uint64_t t) {
+        program_pulses = 0;
+        erase_pulses = 0;
+        if (s.erase_needs_arm && !erase_armed) {
+            mode = READ; /* M5M28F101A p.2: the part does not run the erase */
+            return;
+        }
+        memset(mem.data(), 0xFF, mem.size());
+        mode = AUTO_ERASING;
+        auto_end = t + s.auto_erase_us;
+    }
+
+    void start_auto_program(uint32_t address, uint8_t data, uint64_t t) {
+        program_pulses = 0;
+        erase_pulses = 0;
+        mem[address] &= data;
+        erase_armed = true;
+        auto_data = data;
+        mode = AUTO_PROGRAMMING;
+        auto_end = t + s.auto_program_us;
+    }
 
     void start_verify(Mode m, uint32_t address, uint64_t t) {
         mode = m;
@@ -601,21 +827,28 @@ private:
         verify_from = t + s.t_whgl_us;
     }
 
-    /* The write that ends a program or erase operation (p.9-10). */
+    /* The write that ends a program or erase operation. */
     void operation_write(uint32_t address, uint8_t data, uint64_t t) {
         const bool program = mode == PROGRAMMING;
         if (program && data == 0xFF && program_data == 0xFF) {
-            /* p.10: 40H, then FFH, FFH: the setup is aborted, and the memory
-             * does not change. */
+            /* 40H, then FFH, FFH: the setup is aborted, and the memory does
+             * not change. */
+            program_pulses = 0;
             mode = READ;
+            return;
+        }
+        if (s.timer_ends_operation && t < op_start + op_length()) {
+            rule(t, FIRMWARE, "write_while_busy",
+                 "%s: %02Xh written %llu us into the %s operation; the part ignores a write until the internal "
+                 "timer ends it [%s]",
+                 s.part, data, (unsigned long long)(t - op_start), program ? "program" : "erase", s.cite_ops);
             return;
         }
         const bool verify = (program && data == 0xC0) || (!program && data == 0xA0);
         if (!verify) {
-            rule(t, FIRMWARE, "operation_end",
-                 "%s: %02Xh ends the %s operation; the next write must be %s [28F010.pdf %s]", s.part, data,
-                 program ? "program" : "erase", program ? "C0H (Program Verify)" : "A0H (Erase Verify)",
-                 program ? "p.11 Figure 5" : "p.12 Figure 6");
+            rule(t, FIRMWARE, "operation_end", "%s: %02Xh ends the %s operation; the next write must be %s [%s]",
+                 s.part, data, program ? "program" : "erase", program ? "C0H (Program Verify)" : "A0H (Erase Verify)",
+                 program ? s.cite_program : s.cite_erase);
         }
         end_operation(t);
         if (verify) {
@@ -625,38 +858,49 @@ private:
         }
     }
 
-    /* p. 23: tWHWH1 and tWHWH2 are the minimum durations. A shorter
-     * operation changes nothing. */
+    /* tWHWH1 and tWHWH2 are the minimum durations. A shorter operation
+     * changes nothing. With timer_ends_operation the timer ends it at the
+     * minimum. */
     void end_operation(uint64_t t) {
         if (mode == PROGRAMMING) {
             if (t - op_start >= s.t_whwh1_us) {
                 mem[program_address] &= program_data;
+                erase_armed = true;
             } else {
-                rule(t, FIRMWARE, "t_whwh1", "%s: program operation of %llu us; tWHWH1 is %llu us [28F010.pdf p.23]",
-                     s.part, (unsigned long long)(t - op_start), (unsigned long long)s.t_whwh1_us);
+                rule(t, FIRMWARE, "t_whwh1", "%s: program operation of %llu us; tWHWH1 is %llu us [%s]", s.part,
+                     (unsigned long long)(t - op_start), (unsigned long long)s.t_whwh1_us, s.cite_ac);
             }
         } else if (mode == ERASING) {
-            if (t - op_start >= s.t_whwh2_us) {
-                memset(mem.data(), 0xFF, mem.size());
+            const uint64_t d = t - op_start;
+            if (s.t_whwh2_max_us && d > s.t_whwh2_max_us) {
+                rule(t, FIRMWARE, "t_whwh2_max", "%s: erase operation of %llu us; the maximum is %llu us [%s]", s.part,
+                     (unsigned long long)d, (unsigned long long)s.t_whwh2_max_us, s.cite_ac);
+            }
+            if (d >= s.t_whwh2_us) {
+                if (erase_enabled) {
+                    memset(mem.data(), 0xFF, mem.size());
+                }
             } else {
-                rule(t, FIRMWARE, "t_whwh2", "%s: erase operation of %llu us; tWHWH2 is %llu us [28F010.pdf p.23]",
-                     s.part, (unsigned long long)(t - op_start), (unsigned long long)s.t_whwh2_us);
+                rule(t, FIRMWARE, "t_whwh2", "%s: erase operation of %llu us; tWHWH2 is %llu us [%s]", s.part,
+                     (unsigned long long)d, (unsigned long long)s.t_whwh2_us, s.cite_ac);
             }
         }
     }
 
-    /* p.7 Table 2, p.8: A9 at VID, A0 selects the code, other addresses
-     * low (p.7 note 2). */
+    /* A9 at VID, A0 selects the code, the other addresses low. */
     uint8_t hardware_identifier(uint32_t address, uint64_t t) {
         if (!s.vid.contains(cur_a9_mv)) {
-            rule(t, FIRMWARE, "vh_level", "%s: A9 at %u mV for the identifier; VID is %u-%u mV [28F010.pdf p.15]",
-                 s.part, cur_a9_mv, s.vid.min_mv, s.vid.max_mv);
+            rule(t, FIRMWARE, "vh_level", "%s: A9 at %u mV for the identifier; VID is %u-%u mV [%s]", s.part,
+                 cur_a9_mv, s.vid.min_mv, s.vid.max_mv, s.cite_dc);
+        }
+        if (s.a9_id_vpp.has() && !s.a9_id_vpp.contains(cur_vpp_mv)) {
+            rule(t, FIRMWARE, "id_vpp", "%s: identifier with A9 at VID and VPP at %u mV; VPP must be %u-%u mV [%s]",
+                 s.part, cur_vpp_mv, s.a9_id_vpp.min_mv, s.a9_id_vpp.max_mv, s.cite_id_vpp);
         }
         if ((address & ~(uint32_t)0x201) != 0) {
             rule(t, FIRMWARE, "hw_id_address",
-                 "%s: identifier read at 0x%05X; the codes are at 0000H and 0001H, all other addresses low "
-                 "[28F010.pdf p.7 Table 2 note 2, p.8]",
-                 s.part, (unsigned)address);
+                 "%s: identifier read at 0x%05X; the codes are at 0000H and 0001H, all other addresses low [%s]",
+                 s.part, (unsigned)address, s.cite_id);
         }
         return (address & 1) ? s.device_id : s.manufacturer_id;
     }

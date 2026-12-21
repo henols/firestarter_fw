@@ -82,10 +82,11 @@ needs an issue and a row in this table.
 | [#266](https://github.com/henols/firestarter/issues/266) | `test_am29f040b_polling_stops_when_dq5_reports_a_failure` (guard: `test_am29f040b_dq5_failure_breaks_only_tracked_rules`, no key) | AM29F040B.pdf p.13 Figure 3 | After DQ5 = 1 the algorithm reads DQ7 once more and fails. The firmware does not read DQ5 and polls until its own timeout. |
 | [#259](https://github.com/henols/firestarter/issues/259) | `test_w29c020c_lock_status_reports_a_locked_boot_block` (guard: `test_w29c020c_lock_status_breaks_only_tracked_rules`, key `id_pause` of #260) | W29C020C.pdf p.4 and p.8 note (4), AT29C010A.pdf p.4 | FF means "locked" and FE means "can be programmed". The firmware decodes them the other way. |
 | [#260](https://github.com/henols/firestarter/issues/260) | `test_at29c010a_chip_id_waits_after_entry_and_exit`, `test_w29c020c_chip_id_waits_after_entry`, `test_w29c020c_lock_status_reports_a_locked_boot_block` (guards: `test_at29c010a_chip_id_breaks_only_tracked_rules`, `test_w29c020c_chip_id_breaks_only_tracked_rules`, key `id_pause`) | AT29C010A.pdf p.12; W29C020C.pdf p.8 | 10 ms (AT29C010A) or 10 us (W29C020C) after product ID entry and exit. The firmware reads at once. The lock status read (`flash_util_read_in_id_mode`) has the same defect. |
-| [#261](https://github.com/henols/firestarter/issues/261) | `test_28f001bx_erase_leaves_the_part_blank` (guard: `test_28f001bx_erase_breaks_only_tracked_rules`, no key) | 28F001BX.pdf p.15 | Erase works on one block at a time. The firmware erases only the block at address 0. |
+| [#261](https://github.com/henols/firestarter/issues/261) | `test_28f001bx_erase_leaves_the_part_blank`, `test_cat28f001p_t_erase_leaves_the_part_blank` (guards: `test_28f001bx_erase_breaks_only_tracked_rules`, `test_cat28f001p_t_erase_breaks_only_tracked_rules`, no key) | 28F001BX.pdf p.15, `Memory_Datasheets/37/CAT28F001P.pdf` p.9 | Erase works on one block at a time. The firmware erases only the block at address 0. |
 | [#262](https://github.com/henols/firestarter/issues/262) | `test_28f001bx_main_block_erase_that_takes_the_datasheet_maximum_succeeds` (guard: `test_28f001bx_slow_erase_breaks_only_tracked_rules`, key `command_while_busy`) | 28F001BX.pdf p.14, p.32 | Main block erase max is 20.9 s. The firmware stops at 15 s. Then it writes FFH while the WSM erases, and the part does not recognize it. |
-| [#263](https://github.com/henols/firestarter/issues/263) | `test_28f001bx_write_in_the_boot_block` (guard: `test_28f001bx_boot_block_write_breaks_only_tracked_rules`, no key) | 28F001BX.pdf p.12 note 8, p.18 | The boot block needs RP# or /OE at VHH. The firmware never raises /OE (the shield can, with `CTRL_VPE_ENABLE`). |
-| [#264](https://github.com/henols/firestarter/issues/264) | `test_28f010_write_with_quick_pulse_programming`, `test_28f010_erase_with_quick_erase`, `test_28f010_check_chip_id` (guards: `test_28f010_write_breaks_only_tracked_rules`, `test_28f010_erase_breaks_only_tracked_rules`, `test_28f010_check_chip_id_breaks_only_tracked_rules`, keys `erase_setup` and `reserved_command`) | 28F010.pdf p.8 Table 3, p.11 Figure 5, p.12 Figure 6 | The 28F010 has no status register. The firmware uses the 28F001BX algorithm, sends 20H D0H for erase, and sends 90H with VPP off. |
+| [#263](https://github.com/henols/firestarter/issues/263) | `test_28f001bx_write_in_the_boot_block`, `test_cat28f001p_b_write_in_the_boot_block` (guards: `test_28f001bx_boot_block_write_breaks_only_tracked_rules`, `test_cat28f001p_b_boot_block_write_breaks_only_tracked_rules`, no key) | 28F001BX.pdf p.12 note 8, p.18, `Memory_Datasheets/37/CAT28F001P.pdf` p.10 | The boot block needs RP# or /OE at VHH. The firmware never raises /OE (the shield can, with `CTRL_VPE_ENABLE`). |
+| [#264](https://github.com/henols/firestarter/issues/264) | `test_28f010_write_with_quick_pulse_programming`, `test_28f010_erase_with_quick_erase`, `test_28f010_check_chip_id` (guards: `test_28f010_write_breaks_only_tracked_rules`, `test_28f010_erase_breaks_only_tracked_rules`, `test_28f010_check_chip_id_breaks_only_tracked_rules`, keys `erase_setup` and `reserved_command`). Each part in `Memory_Datasheets/35` and `37` has the same tests: `test_<part>_write`, `test_<part>_erase`, `test_<part>_check_chip_id` and their three guards. The parts are `p28f020`, `p28f256a`, `p28f512`, `am28f010`, `am28f020`, `am28f256`, `am28f512`, `is28f010`, `tms28f010a`, `mbm28f010`, `m28f101`, `m28f201`, `hn28f101`, `m5m28f101a`. The M5M28F101A write has the key `erase_setup` only. | 28F010.pdf p.8 Table 3, p.11 Figure 5, p.12 Figure 6, and the command table and flowcharts of each part | The 28F010 has no status register. The firmware uses the 28F001BX algorithm, sends 20H D0H for erase, and sends 90H with VPP off. On the M5M28F101A, 50H is Auto Program (p.3). |
+| [#273](https://github.com/henols/firestarter/issues/273) | `test_hn28f101_write`, `test_hn28f101_erase` (guards: `test_hn28f101_write_breaks_only_tracked_rules`, `test_hn28f101_erase_breaks_only_tracked_rules`, key `vpp_switch`) | `Memory_Datasheets/37/HN28F101.pdf` p.12 note 1 | CE, OE and WE must be high while VPP switches. The firmware switches VPP with /WE low. |
 | [#258](https://github.com/henols/firestarter/issues/258) | `test_x2864a_erase_leaves_the_part_blank_or_fails` (guard: `test_x2864a_erase_breaks_only_tracked_rules`, key `page_leave`) | X2864A.pdf p.6-7 | The part has no software erase. The firmware writes the command bytes as data and reports success. The code bytes at 1555H and 0AAAH are one load in two pages. |
 | [#269](https://github.com/henols/firestarter/issues/269) | `test_at28c256_sdp_lock_enables_protection` (guard: `test_at28c256_sdp_lock_breaks_only_tracked_rules`) | AT28C256.pdf p.10, p.14 Table 6-4 | The write cycle starts when t_BLC (150 us max) passes with no byte, and lasts t_WC (10 ms). The SDP lock waits 10 ms from the last byte, so the command can end in the write cycle. |
 
@@ -232,8 +233,14 @@ firmware tests that cover it, or "not used by the firmware".
   SR.6, a VPP drop, the boot block with /OE at VHH, the identifier by
   command and with A9 at VID, and deep power-down. For the 28F010
   (`QuickPulse28F`): Quick Pulse Programming, Quick Erase, the FFH FFH
-  reset, and the identifier. It has a negative test for each `rule(...)`
-  call.
+  reset, and the identifier. For the parts in `Memory_Datasheets/` folders
+  35 and 37 it has one reference test per part, and tests for the pulse
+  limits per byte and per erase, the AMD 80H identifier and its one-FFH
+  reset, the TMS28F010A and HN28F101 VPP switch, the identifier VPP of each
+  part, the HN28F101 erase pulse maximum and auto erase, the M5M28F101A
+  internal timer, auto program, auto erase and erase lockout, and the
+  CAT28F001P 31H code and 10H program. It has a negative test for each
+  `rule(...)` call.
 - `sram.cpp` does the same for the SRAM model (`Sram`): HM6264A reads,
   /CE- and /WE-controlled writes, a write with /OE low, CS2 low, and
   FM16W08 address latch at the fall of /CE and its two write cycles. It also
@@ -254,7 +261,7 @@ make sure that a self-test fails.
 | models | `test_ds_models` | the socket and every model | Self-tests (see above) |
 | 0x06 | `test_ds_flash_nor_unlock` | Am29F040B, Am29F002BT, HY29F040A, SST39SF040 (specs in `nor_flash_parts.h`) | Unlock and command decode on the address bits that the part decodes. Program, chip erase and sector erase. The sector erase time-out window and erase suspend. Data# polling, DQ5 and the reset. Commands in a running HY29F040A erase. Sector protect verify and boot sectors. |
 | 0x05 | `test_ds_flash_5v_page` | AT29C010A, W29C020C, SST29EE010 (specs in `page_flash_parts.h`) | The SDP code before each page. One page per load and full AT29C010A sectors. t_BLC and t_WC. SDP on and off. The chip erase and the boot block lockout. Product ID entry and exit with their pauses. A cycle that does not end. |
-| 0x10 | `test_ds_flash_intel` | 28F001BX-T, 28F010 (specs in `intel28f_parts.h`) | 28F001BX: write state machine, commands while it is busy, the status register and its latch, block erase, boot block. 28F010: Quick Pulse Programming and Quick Erase, commands with VPP low |
+| 0x10 | `test_ds_flash_intel` | 28F001BX-T, 28F010. From `Memory_Datasheets/` 35 and 37: 28F020, 28F256A, 28F512, Am28F010, Am28F020, Am28F256, Am28F512, IS28F010, TMS28F010A, MBM28F010, M28F101, M28F201, HN28F101, M5M28F101A, CAT28F001P-T and -B (specs in `intel28f_parts.h`) | 28F001BX and CAT28F001P: write state machine, commands while it is busy, the status register and its latch, block erase, boot block. 28F010 kind: Quick Pulse Programming and Quick Erase with their pulse limits, the reset, commands with VPP low, the VPP switch. M5M28F101A: the internal timer and the auto operations |
 | 0x0D | `test_ds_eeprom28c` | AT28C256, AT28C64B, CAT28C64B, X2864A, Atmel "Software Chip Erase" note | SDP disable and enable sequences with and without data, the page of each load (the CAT28C64B takes the page of the last byte), t_WC, t_BLC (from the /WE fall on the X2864A), t_BLC min and tPLW, DATA polling and the toggle bit, software chip erase and t_EC, the identification bytes and the chip erase with /OE at VH |
 | 0x07, 0x08 | `test_ds_eprom` | M27C512, M27C1001, 2764A, W27C512 | Every mode of the part, the program pulse on its pin, the AC programming times, a verify between pulses in the verify mode of the part, the pulse limit, margin mode, the overprogram pulse, the final check, the electronic signature, the electrical erase and erase verify, the voltage ranges |
 | 0x0B | `test_ds_eprom_24pin` | 2716, 2732A, and from `Memory_Datasheets/` 27-30: TMS2516, AM2716, MBM2716, NMC27C16, NMC27C16B, AM2716B, TMS2716, 2732, ETC2732, M2732A, MBM2732, TMS2732A, NMC27C32B, AM2732B | The same model: the program pulse per byte, its polarity and width, VPP on the correct pin and its level. For the fast parts: the pulse limit, the overprogram pulse and the final check |
@@ -277,7 +284,13 @@ so they are not there. The suites are not in `native_nodevtools`.
 - **P28F001BX-T/-B pin map** ([#267](https://github.com/henols/firestarter/issues/267), host): pin 30 is RP# (28F001BX.pdf
   p.7 and p.8). RP# low puts the part in deep power-down. `DIP32_28F020` does
   not hold bus line 20 high, so the part does not respond.
-  `test_ds_flash_intel` adds the static-high line itself.
+  `test_ds_flash_intel` adds the static-high line itself. The CAT28F001P-T
+  and -B rows have the same defect (`Memory_Datasheets/37/CAT28F001P.pdf`
+  p.7, p.10).
+- **M28F201 and M5M28F101A packages** (host database, note): the M28F201
+  datasheet has no DIP package (`Memory_Datasheets/37/M28F201.pdf`). The
+  M5M28F101AFP file gives the SOP, PLCC and TSOP parts, and the row is the
+  DIP M5M28F101. The tests use the `DIP32_28F020` map of the rows.
 - **W27C512 erase voltage** ([#268](https://github.com/henols/firestarter/issues/268), host
   database): VPE is 14 V (W27C512.pdf p.4). The row has no `erase_mv`, so the erase gets 12 V.
   `test_ds_eprom` uses the database rail. A second guard runs the erase at 14 V, so that the
@@ -302,6 +315,27 @@ so they are not there. The suites are not in `native_nodevtools`.
   - Intel 2732 (`Memory_Datasheets/30/2732.pdf`): the file gives VPP 25 V
     with no tolerance, no minimum pulse width and no VPP absolute maximum.
     The model has no rule for a value that the file does not give.
+  - IS28F010 (`Memory_Datasheets/37/IS28F010.pdf` p.8): the flowchart box
+    "Apply VPPL" before the erase is a misprint. The comment column says
+    that VPP ramps to VPPH. The model takes VPPH.
+  - MBM28F010: p.8 rates VPP at 14.0 V, p.9 note 2 gives 13.5 V with
+    overshoot. The model takes 14.0 V.
+  - M28F101: the erase limit is 1000 pulses for grade 1 and 6000 for
+    grades 3 and 6 (p.17). The chip ID does not give the grade. The model
+    takes 6000.
+- **Datasheet gaps** (no rule):
+  - HN28F101: no A9 rating apart from "all inputs 7 V" (p.7), and the
+    identifier needs 11.5-12.5 V on A9 (p.5). The model has no A9 rating.
+  - CAT28F001P: no block map (p.1 gives the block sizes only). The model
+    uses the 28F001BX map. The file does not say that other codes are
+    reserved, or which commands erase suspend takes. The model ignores
+    such a write.
+  - HN28F101 and M5M28F101A: no typical auto erase or auto program time
+    for each poll. The model uses 1 s typical (HN28F101 p.12) and the
+    M5M28F101A maximums (p.6).
+  - TMS28F010A and the Am28F0x0 parts: the VPP rise and fall times are
+    not modelled. The TMS28F010A gives a setup time for /E only (p.16), so
+    the rule is for the rise.
 - **X2864A t_BLC** (bench): the maximum is 20 us (X2864A.pdf p.6). A bench
   run measured about 95 us per SDP byte on another part. The virtual clock
   cannot check this.

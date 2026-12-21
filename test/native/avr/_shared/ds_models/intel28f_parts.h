@@ -49,6 +49,40 @@
  *   Reserved codes             p.8 Table 3      reserved_command    -                                       -
  *   Absolute maximum           p.14             hv_abs              -                                       -
  *
+ * The 28F010 kind in Memory_Datasheets/ folders 35 and 37 (28F020, 28F256A,
+ * 28F512, Am28F010/020/256/512, IS28F010, TMS28F010A, MBM28F010, M28F101,
+ * M28F201, HN28F101, M5M28F101A). The pages are in the spec of each part.
+ * Each part also has the 28F010 rows above, in test_qp_<part>_algorithms.
+ *   Function                   Keys                Self-tests                              Firmware tests
+ *   Program pulse limit        program_pulses      qp_25_program_pulses                    test_<part>_write
+ *   Erase pulse limit          erase_pulses        qp_1000_erase_pulses                    test_<part>_erase
+ *                                                  qp_mbm28f010_3000_erase_pulses
+ *   VPP absolute maximum       hv_abs              qp_rule_hv_abs_vpp                      -
+ *   Identifier VPP (A9 at VID) id_vpp              qp_am28f010_identifier_with_a9_at_vid   -
+ *   80H identifier (AMD, M28F201, M5M) -           qp_am28f010_identifier_with_80h         -
+ *                                                  qp_m28f201_identifier_with_80h
+ *   One FFH reset (AMD)        -                   qp_am28f010_reset                       -
+ *   VPP switch (TMS28F010A /E, vpp_switch          qp_rule_vpp_switch                      test_hn28f101_write
+ *     HN28F101 CE, OE, WE)                         qp_hn28f101_rule_vpp_switch_down        test_hn28f101_erase
+ *   HN28F101 erase pulse max   t_whwh2_max         qp_rule_t_whwh2_max                     test_hn28f101_erase
+ *   HN28F101 auto erase (30H 30H) erase_setup      qp_hn28f101_auto_erase                  -
+ *                              write_while_busy    qp_rule_auto_erase_setup
+ *   M5M28F101A internal timer  write_while_busy    qp_rule_write_while_busy                test_m5m28f101a_write
+ *   M5M28F101A auto program    write_while_busy    qp_m5m28f101a_auto_program              -
+ *     (10H, 50H)                                   qp_rule_write_while_busy_auto
+ *   M5M28F101A auto erase      erase_setup         qp_m5m28f101a_auto_erase                -
+ *   M5M28F101A erase lockout   -                   qp_m5m28f101a_over_erase_protection     -
+ *   M5M28F101A codes D0H, D9H  -                   qp_m5m28f101a_identifiers               test_m5m28f101a_check_chip_id
+ *
+ * CAT28F001P-T and -B (Memory_Datasheets/37/CAT28F001P.pdf): the 28F001BX
+ * rows above, with manufacturer 31H, and:
+ *   Function                   Pages            Keys                Self-tests                              Firmware tests
+ *   10H program setup          p.7              -                   wsm_cat28f001p_program_with_10h         test_cat28f001p_t_write_programs_each_byte
+ *   Codes not in the table     p.7              -                   wsm_cat28f001p_code_not_in_the_table    -
+ *   Block erase                p.9              command_sequence    wsm_block_erase                         test_cat28f001p_t_erase_leaves_the_part_blank
+ *   Boot block, OE# at VHH     p.10             vh_level            wsm_boot_block_with_oe_at_vhh           test_cat28f001p_b_write_in_the_boot_block
+ *   Identifier command (90H)   p.7-8            -                   wsm_identifier_command                  test_cat28f001p_t_check_chip_id
+ *
  * Each key has a negative self-test (intel28f.cpp, wsm_rule_* and qp_rule_*).
  *
  * Not in the datasheet, so not a rule:
@@ -59,10 +93,16 @@
  *   28F010: what a VPP fall does to a running operation (the model ends it),
  *   and the identifier with A9 at VID while VPP is high (Table 2 lists it
  *   only for VPPL; the model gives the codes).
+ *   Folders 35 and 37: see the comment of each spec. The gaps are the
+ *   HN28F101 A9 rating, the CAT28F001P block map, reserved codes and
+ *   commands in erase suspend, and the typical auto times of the HN28F101
+ *   and M5M28F101A.
  *
  * Not modelled:
  *   28F001BX RP# at VHH (the shield cannot put a high voltage on pin 30) and
  *   the ns timings of the write cycle (the clock checks microseconds).
+ *   The VPP rise and fall times of the 28F010 kind. CAT28F001P RP# (pin 30
+ *   is held high, as on the 28F001BX).
  */
 
 #pragma once
@@ -92,6 +132,17 @@ inline const Wsm28FSpec& p28f001bx_t() {
         e.a9_abs_max_mv = 13500;       /* p.24 */
         e.oe_abs_max_mv = 13500;       /* p.24 */
         e.rp_line = -1;
+        e.manufacturer_id = 0x89;      /* p.12 Table 2 */
+        e.program_10h = false;         /* p.14 Table 3: 40H only */
+        e.cite_abs = "28F001BX.pdf p.24";
+        e.cite_sequence = "28F001BX.pdf p.17";
+        e.cite_reserved = "28F001BX.pdf p.14 Table 3 note 5";
+        e.cite_busy = "28F001BX.pdf p.14-17";
+        e.cite_suspend = "28F001BX.pdf p.16";
+        e.cite_vpp = "28F001BX.pdf p.17, p.26";
+        e.cite_boot = "28F001BX.pdf p.18, p.26";
+        e.cite_dc = "28F001BX.pdf p.25";
+        e.cite_id = "28F001BX.pdf p.12 Table 2 note 4, p.13";
         return e;
     }();
     return s;
@@ -121,6 +172,405 @@ inline const QuickPulse28FSpec& p28f010() {
         e.vid = {11500, 13000};        /* p.15 */
         e.vpph = {11400, 12600};       /* p.15 */
         e.a9_abs_max_mv = 13500;       /* p.14 */
+        e.vpp_abs_max_mv = 14000;      /* p.14 */
+        e.max_program_pulses = 25;     /* p.11 Figure 5: PLSCNT = 25 */
+        e.max_erase_pulses = 1000;     /* p.12 Figure 6: PLSCNT = 1000 */
+        e.cite_cmd = "28F010.pdf p.8 Table 3";
+        e.cite_ops = "28F010.pdf p.9-10";
+        e.cite_program = "28F010.pdf p.11 Figure 5";
+        e.cite_erase = "28F010.pdf p.10, p.12 Figure 6";
+        e.cite_dc = "28F010.pdf p.15";
+        e.cite_ac = "28F010.pdf p.23";
+        e.cite_abs = "28F010.pdf p.14";
+        e.cite_id = "28F010.pdf p.7 Table 2 note 2, p.8";
+        return e;
+    }();
+    return s;
+}
+
+/* ------------------------------------------------------------------------
+ * The parts in Memory_Datasheets/ folders 35 and 37 (the 28F010 kind and the
+ * CAT28F001P). A page is a page of the file of the part.
+ * ------------------------------------------------------------------------ */
+
+/* The values that most 28F010-kind parts share: tWHWH1 10 us, tWHWH2 9.5 ms,
+ * tWHGL 6 us, VID 11.5-13.0 V, VPPH 11.4-12.6 V, A9 13.5 V and VPP 14.0 V
+ * absolute maximum, 25 program pulses per byte and 1000 erase pulses. Each
+ * spec cites the pages of its own datasheet for them. */
+inline QuickPulse28FSpec qp_base(const char* part, uint32_t size, uint8_t manufacturer_id, uint8_t device_id) {
+    QuickPulse28FSpec e{};
+    e.part = part;
+    e.size = size;
+    e.manufacturer_id = manufacturer_id;
+    e.device_id = device_id;
+    e.t_whwh1_us = 10;
+    e.t_whwh2_us = 9500;
+    e.t_whgl_us = 6;
+    e.vid = {11500, 13000};
+    e.vpph = {11400, 12600};
+    e.a9_abs_max_mv = 13500;
+    e.vpp_abs_max_mv = 14000;
+    e.max_program_pulses = 25;
+    e.max_erase_pulses = 1000;
+    e.cite_ops = ""; /* used only with timer_ends_operation */
+    e.cite_auto = "";
+    e.cite_vpp_switch = "";
+    e.cite_id_vpp = "";
+    return e;
+}
+
+/* Memory_Datasheets/35/28F020.pdf (Intel 290245-008, December 1996). */
+inline const QuickPulse28FSpec& p28f020() {
+    static QuickPulse28FSpec s = [] {
+        QuickPulse28FSpec e = qp_base("28F020", 0x40000, 0x89, 0xBD); /* p.1; p.6 Table 2, p.7 */
+        e.cite_cmd = "Memory_Datasheets/35/28F020.pdf p.7 Table 3";
+        e.cite_program = "Memory_Datasheets/35/28F020.pdf p.10 Figure 4";
+        e.cite_erase = "Memory_Datasheets/35/28F020.pdf p.9, p.11 Figure 5";
+        e.cite_dc = "Memory_Datasheets/35/28F020.pdf p.14";
+        e.cite_ac = "Memory_Datasheets/35/28F020.pdf p.21";
+        e.cite_abs = "Memory_Datasheets/35/28F020.pdf p.13";
+        e.cite_id = "Memory_Datasheets/35/28F020.pdf p.6 Table 2, p.7";
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/35/28F256A.pdf (Intel). Pins 2, 3 and 30 are NC (p.3). */
+inline const QuickPulse28FSpec& p28f256a() {
+    static QuickPulse28FSpec s = [] {
+        QuickPulse28FSpec e = qp_base("28F256A", 0x8000, 0x89, 0xB9); /* p.6 Table 2, p.7 */
+        e.cite_cmd = "Memory_Datasheets/35/28F256A.pdf p.7 Table 3";
+        e.cite_program = "Memory_Datasheets/35/28F256A.pdf p.10 Figure 4";
+        e.cite_erase = "Memory_Datasheets/35/28F256A.pdf p.11 Figure 5"; /* p.25: the maximum is 1000, not 3000 */
+        e.cite_dc = "Memory_Datasheets/35/28F256A.pdf p.14";
+        e.cite_ac = "Memory_Datasheets/35/28F256A.pdf p.18";
+        e.cite_abs = "Memory_Datasheets/35/28F256A.pdf p.13";
+        e.cite_id = "Memory_Datasheets/35/28F256A.pdf p.6 Table 2, p.7";
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/35/28F512.pdf (Intel). Pins 2 and 30 are NC (p.3). */
+inline const QuickPulse28FSpec& p28f512() {
+    static QuickPulse28FSpec s = [] {
+        QuickPulse28FSpec e = qp_base("28F512", 0x10000, 0x89, 0xB8); /* p.6 Table 2, p.7 */
+        e.cite_cmd = "Memory_Datasheets/35/28F512.pdf p.7 Table 3";
+        e.cite_program = "Memory_Datasheets/35/28F512.pdf p.10 Figure 4";
+        e.cite_erase = "Memory_Datasheets/35/28F512.pdf p.11 Figure 5";
+        e.cite_dc = "Memory_Datasheets/35/28F512.pdf p.14";
+        e.cite_ac = "Memory_Datasheets/35/28F512.pdf p.21";
+        e.cite_abs = "Memory_Datasheets/35/28F512.pdf p.13";
+        e.cite_id = "Memory_Datasheets/35/28F512.pdf p.6 Table 2, p.7";
+        return e;
+    }();
+    return s;
+}
+
+/* The AMD Am28F010 family (Flashrite, Flasherase): the 28F010 commands, and
+ * also 80H for the identifier, one FFH to reset except after 40H (p.19),
+ * and VPP at most VCC + 2.0 V for the identifier with A9 at VID (p.9). A9
+ * and VPP are rated 14.0 V (p.21). */
+inline QuickPulse28FSpec amd28f(const char* part, uint32_t size, uint8_t device_id) {
+    QuickPulse28FSpec e = qp_base(part, size, 0x01, device_id);
+    e.alt_id_command = 0x80;
+    e.ff_resets = true;
+    e.a9_abs_max_mv = 14000;
+    e.a9_id_vpp = {0, 7000};
+    return e;
+}
+
+/* Memory_Datasheets/35/AM28F010.pdf (AMD 11559, Rev H+1). Pin 30 is NC. */
+inline const QuickPulse28FSpec& am28f010() {
+    static QuickPulse28FSpec s = [] {
+        QuickPulse28FSpec e = amd28f("AM28F010", 0x20000, 0xA7); /* p.9 Table 2 */
+        e.cite_cmd = "Memory_Datasheets/35/AM28F010.pdf p.10 Table 3, p.19";
+        e.cite_program = "Memory_Datasheets/35/AM28F010.pdf p.16 Figure 3";
+        e.cite_erase = "Memory_Datasheets/35/AM28F010.pdf p.11, p.13 Figure 1";
+        e.cite_dc = "Memory_Datasheets/35/AM28F010.pdf p.23";
+        e.cite_ac = "Memory_Datasheets/35/AM28F010.pdf p.27";
+        e.cite_abs = "Memory_Datasheets/35/AM28F010.pdf p.21";
+        e.cite_id = "Memory_Datasheets/35/AM28F010.pdf p.9 Table 2";
+        e.cite_id_vpp = "Memory_Datasheets/35/AM28F010.pdf p.9";
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/35/AM28F020.pdf (AMD 14727, Rev F+2). The erase
+ * flowchart is on p.12. */
+inline const QuickPulse28FSpec& am28f020() {
+    static QuickPulse28FSpec s = [] {
+        QuickPulse28FSpec e = amd28f("AM28F020", 0x40000, 0x2A); /* p.9 Table 2 */
+        e.cite_cmd = "Memory_Datasheets/35/AM28F020.pdf p.10 Table 3, p.19";
+        e.cite_program = "Memory_Datasheets/35/AM28F020.pdf p.16 Figure 3";
+        e.cite_erase = "Memory_Datasheets/35/AM28F020.pdf p.11, p.12 Figure 1";
+        e.cite_dc = "Memory_Datasheets/35/AM28F020.pdf p.23";
+        e.cite_ac = "Memory_Datasheets/35/AM28F020.pdf p.27";
+        e.cite_abs = "Memory_Datasheets/35/AM28F020.pdf p.21";
+        e.cite_id = "Memory_Datasheets/35/AM28F020.pdf p.9 Table 2";
+        e.cite_id_vpp = "Memory_Datasheets/35/AM28F020.pdf p.9";
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/35/AM28F256.pdf (AMD 11560, Rev G+2). Pins 2, 3 and 30
+ * are NC. */
+inline const QuickPulse28FSpec& am28f256() {
+    static QuickPulse28FSpec s = [] {
+        QuickPulse28FSpec e = amd28f("AM28F256", 0x8000, 0xA1); /* p.9 Table 2 */
+        e.cite_cmd = "Memory_Datasheets/35/AM28F256.pdf p.10 Table 3, p.19";
+        e.cite_program = "Memory_Datasheets/35/AM28F256.pdf p.16 Figure 3";
+        e.cite_erase = "Memory_Datasheets/35/AM28F256.pdf p.11, p.12 Figure 1";
+        e.cite_dc = "Memory_Datasheets/35/AM28F256.pdf p.23";
+        e.cite_ac = "Memory_Datasheets/35/AM28F256.pdf p.27";
+        e.cite_abs = "Memory_Datasheets/35/AM28F256.pdf p.21";
+        e.cite_id = "Memory_Datasheets/35/AM28F256.pdf p.9 Table 2";
+        e.cite_id_vpp = "Memory_Datasheets/35/AM28F256.pdf p.9";
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/35/AM28F512.pdf (AMD 11561, Rev G+2). Pins 2 and 30 are
+ * NC. */
+inline const QuickPulse28FSpec& am28f512() {
+    static QuickPulse28FSpec s = [] {
+        QuickPulse28FSpec e = amd28f("AM28F512", 0x10000, 0x25); /* p.9 Table 2 */
+        e.cite_cmd = "Memory_Datasheets/35/AM28F512.pdf p.10 Table 3, p.19";
+        e.cite_program = "Memory_Datasheets/35/AM28F512.pdf p.16 Figure 3";
+        e.cite_erase = "Memory_Datasheets/35/AM28F512.pdf p.11, p.12 Figure 1";
+        e.cite_dc = "Memory_Datasheets/35/AM28F512.pdf p.23";
+        e.cite_ac = "Memory_Datasheets/35/AM28F512.pdf p.27";
+        e.cite_abs = "Memory_Datasheets/35/AM28F512.pdf p.21";
+        e.cite_id = "Memory_Datasheets/35/AM28F512.pdf p.9 Table 2";
+        e.cite_id_vpp = "Memory_Datasheets/35/AM28F512.pdf p.9";
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/37/IS28F010.pdf (ISSI, Rev. F). The p.8 flowchart box
+ * "Apply VPPL" before the erase is a misprint: the comment column says VPP
+ * ramps to VPPH. Pin 30 is NC. */
+inline const QuickPulse28FSpec& is28f010() {
+    static QuickPulse28FSpec s = [] {
+        QuickPulse28FSpec e = qp_base("IS28F010", 0x20000, 0xD5, 0xB4); /* p.4 Table 2 */
+        e.cite_cmd = "Memory_Datasheets/37/IS28F010.pdf p.4 Table 2";
+        e.cite_program = "Memory_Datasheets/37/IS28F010.pdf p.7 Figure 1";
+        e.cite_erase = "Memory_Datasheets/37/IS28F010.pdf p.8 Figure 2";
+        e.cite_dc = "Memory_Datasheets/37/IS28F010.pdf p.10";
+        e.cite_ac = "Memory_Datasheets/37/IS28F010.pdf p.13";
+        e.cite_abs = "Memory_Datasheets/37/IS28F010.pdf p.9";
+        e.cite_id = "Memory_Datasheets/37/IS28F010.pdf p.4";
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/37/TMS28F010A.pdf (TI). The Intel codes 89H and B4H
+ * (p.8). /E must be high before VPP ramps (p.16 tEHVP). The datasheet gives
+ * a setup time only, so the rule is for the rise. The identifier with A9
+ * at VID needs VPP = VPPL, and VPPL is at most VCC + 2 V (p.6). */
+inline const QuickPulse28FSpec& tms28f010a() {
+    static QuickPulse28FSpec s = [] {
+        QuickPulse28FSpec e = qp_base("TMS28F010A", 0x20000, 0x89, 0xB4); /* p.6, p.8 */
+        e.vpp_switch_high = VPP_SWITCH_CE;
+        e.vpp_switch_rise_only = true;
+        e.a9_id_vpp = {0, 7000};
+        e.cite_cmd = "Memory_Datasheets/37/TMS28F010A.pdf p.7";
+        e.cite_program = "Memory_Datasheets/37/TMS28F010A.pdf p.10 Figure 1";
+        e.cite_erase = "Memory_Datasheets/37/TMS28F010A.pdf p.8, p.11 Figure 2";
+        e.cite_dc = "Memory_Datasheets/37/TMS28F010A.pdf p.13";
+        e.cite_ac = "Memory_Datasheets/37/TMS28F010A.pdf p.16";
+        e.cite_abs = "Memory_Datasheets/37/TMS28F010A.pdf p.13";
+        e.cite_id = "Memory_Datasheets/37/TMS28F010A.pdf p.6, p.8";
+        e.cite_vpp_switch = "Memory_Datasheets/37/TMS28F010A.pdf p.16";
+        e.cite_id_vpp = "Memory_Datasheets/37/TMS28F010A.pdf p.6";
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/37/MBM28F010.pdf (Fujitsu). 3000 erase pulses (p.19
+ * X = 3000, p.11). The identifier with A9 at VID needs VPP = VPPL (p.6),
+ * and VPPL is 0-6.5 V (p.9). p.8 rates VPP at 14.0 V and p.9 note 2 says
+ * 13.5 V with overshoot: the model takes 14.0 V. */
+inline const QuickPulse28FSpec& mbm28f010() {
+    static QuickPulse28FSpec s = [] {
+        QuickPulse28FSpec e = qp_base("MBM28F010", 0x20000, 0x04, 0x8F); /* p.6 */
+        e.max_erase_pulses = 3000;
+        e.a9_id_vpp = {0, 6500};
+        e.cite_cmd = "Memory_Datasheets/37/MBM28F010.pdf p.5";
+        e.cite_program = "Memory_Datasheets/37/MBM28F010.pdf p.18";
+        e.cite_erase = "Memory_Datasheets/37/MBM28F010.pdf p.19";
+        e.cite_dc = "Memory_Datasheets/37/MBM28F010.pdf p.6, p.9";
+        e.cite_ac = "Memory_Datasheets/37/MBM28F010.pdf p.10";
+        e.cite_abs = "Memory_Datasheets/37/MBM28F010.pdf p.8";
+        e.cite_id = "Memory_Datasheets/37/MBM28F010.pdf p.6";
+        e.cite_id_vpp = "Memory_Datasheets/37/MBM28F010.pdf p.6, p.9";
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/37/M28F101.pdf (SGS-THOMSON). The erase limit is 1000
+ * for grade 1 and 6000 for grades 3 and 6 (p.17). The grade is not in the
+ * chip ID, so the model takes 6000. tWHWH1 is 9.5 us (p.11). The clock
+ * counts whole microseconds, so 10 us is the same limit. */
+inline const QuickPulse28FSpec& m28f101() {
+    static QuickPulse28FSpec s = [] {
+        QuickPulse28FSpec e = qp_base("M28F101", 0x20000, 0x20, 0x07); /* p.4 */
+        e.max_erase_pulses = 6000;
+        e.cite_cmd = "Memory_Datasheets/37/M28F101.pdf p.4";
+        e.cite_program = "Memory_Datasheets/37/M28F101.pdf p.17";
+        e.cite_erase = "Memory_Datasheets/37/M28F101.pdf p.17";
+        e.cite_dc = "Memory_Datasheets/37/M28F101.pdf p.6";
+        e.cite_ac = "Memory_Datasheets/37/M28F101.pdf p.11";
+        e.cite_abs = "Memory_Datasheets/37/M28F101.pdf p.3";
+        e.cite_id = "Memory_Datasheets/37/M28F101.pdf p.4";
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/37/M28F201.pdf (SGS-THOMSON). 80H or 90H for the
+ * identifier (p.4). The datasheet has no DIP package. */
+inline const QuickPulse28FSpec& m28f201() {
+    static QuickPulse28FSpec s = [] {
+        QuickPulse28FSpec e = qp_base("M28F201", 0x40000, 0x20, 0xF4); /* p.4 */
+        e.alt_id_command = 0x80;
+        e.cite_cmd = "Memory_Datasheets/37/M28F201.pdf p.4";
+        e.cite_program = "Memory_Datasheets/37/M28F201.pdf p.16";
+        e.cite_erase = "Memory_Datasheets/37/M28F201.pdf p.16";
+        e.cite_dc = "Memory_Datasheets/37/M28F201.pdf p.6";
+        e.cite_ac = "Memory_Datasheets/37/M28F201.pdf p.10";
+        e.cite_abs = "Memory_Datasheets/37/M28F201.pdf p.3";
+        e.cite_id = "Memory_Datasheets/37/M28F201.pdf p.4";
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/37/HN28F101.pdf (Hitachi, no date). No stop timer: the
+ * erase pulse tET is 9-11 ms (p.11). The program pulse tPPW is at least
+ * 25 us (p.11), up to 20 per byte (p.14). Up to 3000 erase pulses (p.16).
+ * 30H, 30H is an auto erase with status polling (p.6, p.13). The model uses
+ * the typical auto erase time, 1 s (p.12). CE, OE and WE must be high
+ * while VPP switches (p.12 note 1). The A9 identifier needs VPP = VCC
+ * (p.18 notes 1 and 3). The datasheet has no A9 rating apart from "all
+ * inputs 7 V" (p.7), and the identifier needs 11.5-12.5 V on A9 (p.5): the
+ * model has no A9 rating. */
+inline const QuickPulse28FSpec& hn28f101() {
+    static QuickPulse28FSpec s = [] {
+        QuickPulse28FSpec e = qp_base("HN28F101", 0x20000, 0x07, 0x19); /* p.18 */
+        e.t_whwh1_us = 25;
+        e.t_whwh2_us = 9000;
+        e.t_whwh2_max_us = 11000;
+        e.max_program_pulses = 20;
+        e.max_erase_pulses = 3000;
+        e.auto_erase_us = 1000000ULL;
+        e.vid = {11500, 12500};
+        e.a9_abs_max_mv = 0xFFFF;
+        e.a9_id_vpp = {4500, 5500};
+        e.vpp_switch_high = VPP_SWITCH_CE | VPP_SWITCH_OE | VPP_SWITCH_WE;
+        e.cite_cmd = "Memory_Datasheets/37/HN28F101.pdf p.6";
+        e.cite_program = "Memory_Datasheets/37/HN28F101.pdf p.14";
+        e.cite_erase = "Memory_Datasheets/37/HN28F101.pdf p.16";
+        e.cite_dc = "Memory_Datasheets/37/HN28F101.pdf p.5";
+        e.cite_ac = "Memory_Datasheets/37/HN28F101.pdf p.11";
+        e.cite_abs = "Memory_Datasheets/37/HN28F101.pdf p.7, p.10";
+        e.cite_id = "Memory_Datasheets/37/HN28F101.pdf p.18";
+        e.cite_auto = "Memory_Datasheets/37/HN28F101.pdf p.6, p.13";
+        e.cite_vpp_switch = "Memory_Datasheets/37/HN28F101.pdf p.12";
+        e.cite_id_vpp = "Memory_Datasheets/37/HN28F101.pdf p.18";
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/37/M5M28F101AFP.pdf (Mitsubishi, (970407)). The SOP, PLCC
+ * and TSOP parts; the database row is the DIP M5M28F101. The internal timer
+ * ends a program after 10 us and an erase after 9.5 ms, and the part
+ * ignores a write until then (p.2, p.3). 10H or 50H is an auto program with
+ * data polling, 30H, 30H an auto erase with status polling (p.3). 80H gives
+ * the device code D9H, 90H and A9 at VID give D0H (p.3, p.4). After
+ * power-up the part runs no erase until a byte is programmed or an erase
+ * verify reads a byte that is not FFH (p.2). The datasheet gives no typical
+ * auto times: the model uses the maximum, 400 us and 12.5 s (p.6). The A9
+ * identifier needs VCC = VPP = 5 V +- 0.5 V (p.4 note 3). */
+inline const QuickPulse28FSpec& m5m28f101a() {
+    static QuickPulse28FSpec s = [] {
+        QuickPulse28FSpec e = qp_base("M5M28F101A", 0x20000, 0x1C, 0xD0); /* p.3, p.4 */
+        e.alt_id_command = 0x80;
+        e.alt_device_id = 0xD9;
+        e.timer_ends_operation = true;
+        e.auto_program_us = 400;
+        e.auto_erase_us = 12500000ULL;
+        e.erase_needs_arm = true;
+        e.a9_id_vpp = {4500, 5500};
+        e.cite_cmd = "Memory_Datasheets/37/M5M28F101AFP.pdf p.3, p.4";
+        e.cite_ops = "Memory_Datasheets/37/M5M28F101AFP.pdf p.2, p.3";
+        e.cite_program = "Memory_Datasheets/37/M5M28F101AFP.pdf p.9";
+        e.cite_erase = "Memory_Datasheets/37/M5M28F101AFP.pdf p.9";
+        e.cite_dc = "Memory_Datasheets/37/M5M28F101AFP.pdf p.4";
+        e.cite_ac = "Memory_Datasheets/37/M5M28F101AFP.pdf p.6";
+        e.cite_abs = "Memory_Datasheets/37/M5M28F101AFP.pdf p.4";
+        e.cite_id = "Memory_Datasheets/37/M5M28F101AFP.pdf p.4";
+        e.cite_auto = "Memory_Datasheets/37/M5M28F101AFP.pdf p.3, p.10";
+        e.cite_id_vpp = "Memory_Datasheets/37/M5M28F101AFP.pdf p.4";
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/37/CAT28F001P.pdf (Catalyst MD-1078 Rev. K), a "Licensed
+ * Intel second source" (p.1) of the 28F001BX: manufacturer code 31H, the
+ * Intel device codes (p.7, p.8), and 10H as a second Program Setup code
+ * (p.7). The document has no block map (p.1 gives one 8 KB boot block, two
+ * 4 KB parameter blocks and one 112 KB main block). The model uses the
+ * 28F001BX map (28F001BX.pdf p.11). The document does not say that other
+ * codes are reserved, or which commands are valid in erase suspend: the
+ * model ignores such a write. The WSM times are the typical values of p.7.
+ * Pin 30 is RP#, as on the 28F001BX. */
+inline const Wsm28FSpec& cat28f001p_t() {
+    static Wsm28FSpec s = [] {
+        Wsm28FSpec e = p28f001bx_t();
+        e.part = "CAT28F001P-T";
+        e.manufacturer_id = 0x31;      /* p.7 */
+        e.device_id = 0x94;            /* p.7, p.8 */
+        e.program_10h = true;          /* p.7 */
+        e.program_us = 15;             /* p.6 tWHQV1 */
+        e.boot_erase_us = 2100000ULL;  /* p.7 typical */
+        e.parameter_erase_us = 2100000ULL;
+        e.main_erase_us = 3800000ULL;
+        e.vid = {11500, 13000};        /* p.4 */
+        e.vhh = {11400, 12600};        /* p.5 */
+        e.vpph = {11400, 12600};       /* p.5 */
+        e.vppl_max_mv = 6500;          /* p.5 */
+        e.a9_abs_max_mv = 13500;       /* p.3 */
+        e.oe_abs_max_mv = 13500;       /* p.3 */
+        e.cite_abs = "Memory_Datasheets/37/CAT28F001P.pdf p.3";
+        e.cite_sequence = "Memory_Datasheets/37/CAT28F001P.pdf p.10";
+        e.cite_reserved = nullptr;
+        e.cite_busy = "Memory_Datasheets/37/CAT28F001P.pdf p.9";
+        e.cite_suspend = nullptr;
+        e.cite_vpp = "Memory_Datasheets/37/CAT28F001P.pdf p.10";
+        e.cite_boot = "Memory_Datasheets/37/CAT28F001P.pdf p.5, p.6, p.10";
+        e.cite_dc = "Memory_Datasheets/37/CAT28F001P.pdf p.4";
+        e.cite_id = "Memory_Datasheets/37/CAT28F001P.pdf p.8";
+        return e;
+    }();
+    return s;
+}
+
+inline const Wsm28FSpec& cat28f001p_b() {
+    static Wsm28FSpec s = [] {
+        Wsm28FSpec e = cat28f001p_t();
+        e.part = "CAT28F001P-B";
+        e.top_boot = false;
+        e.device_id = 0x95;            /* p.7, p.8 */
         return e;
     }();
     return s;
