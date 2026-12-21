@@ -839,6 +839,9 @@ inline const Sst28SFSpec& sst28sf040a() {
         e.cite_dc = "Memory_Datasheets/36/SST28SF040A.pdf p.8 Table 6";
         e.cite_abs = "Memory_Datasheets/36/SST28SF040A.pdf p.7";
         e.cite_id = "Memory_Datasheets/36/SST28SF040A.pdf p.4 Table 1, p.6 Table 3";
+        e.t_pur_us = 10000;
+        e.t_puw_us = 10000;
+        e.cite_pu = "Memory_Datasheets/36/SST28SF040A.pdf p.9 TPU-READ, TPU-WRITE";
         return e;
     }();
     return s;

@@ -74,6 +74,17 @@ jobs:
         continue-on-error: true
         run: pio test -e native_ds_strict
 
+      # The datasheet suites on a Rev 0/1 shield. The known failures are
+      # IGNORED, so this step must pass. release.yml does not run it.
+      - name: Run the datasheet suites on a Rev 0/1 shield
+        run: pio test -e native_ds_rev01
+
+      - name: Run the Rev 0/1 datasheet suites with the known failures (informational)
+        continue-on-error: true
+        env:
+          PLATFORMIO_BUILD_FLAGS: -DDS_KNOWN_FAILURES=1
+        run: pio test -e native_ds_rev01
+
       - name: Run the Python test tree
         run: pytest tests/ -v
 

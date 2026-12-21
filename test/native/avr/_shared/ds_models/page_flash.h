@@ -136,6 +136,12 @@ struct PageFlashSpec {
     bool no_short_id_entry;    /* only AA/55/80/AA/55/60 enters product ID mode */
     bool no_sdp_disable;       /* SDP is always on: the part has no disable code */
     const char* cite_hv_erase; /* the chip erase with /OE at VH */
+    /* The power-up times: no read before t_pur_us and no write before
+     * t_puw_us after VCC rises (0: none). The part ignores a write before
+     * t_puw_us. */
+    uint64_t t_pur_us;
+    uint64_t t_puw_us;
+    const char* cite_pu;
     bool hv_erase;             /* /CE and /WE low with /OE at VH erase the part */
     uint16_t oe_abs_max_mv;    /* /OE absolute maximum (parts with hv_erase) */
 };
@@ -194,6 +200,9 @@ public:
         address %= s.size;
         settle(start_us);
         check_levels(start_us, "write");
+        if (before_power_up(start_us, s.t_puw_us, "tPUW", "a write", s.part, s.cite_pu)) {
+            return; /* the write is inhibited */
+        }
         if (s.io_max_mv && data != 0 && bus_high_mv > s.io_max_mv) {
             rule(start_us, HARDWARE, "io_level", "%s: data 0x%02X at %u mV on D0..D7; the I/O limit is %u mV [%s]",
                  s.part, data, bus_high_mv, s.io_max_mv, s.cite_io);
@@ -287,6 +296,7 @@ public:
         settle(t_us);
         check_levels(t_us, "read");
         check_pause(t_us, "read");
+        before_power_up(t_us, s.t_pur_us, "tPUR", "a read", s.part, s.cite_pu);
         if (s.vh.has() && cur_a9_mv > kHighVoltageMv) {
             return hardware_id(address, t_us);
         }

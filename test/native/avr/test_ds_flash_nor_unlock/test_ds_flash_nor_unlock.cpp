@@ -58,7 +58,7 @@ void tearDown(void) {}
 
 /* Attaches the part (no VPP pin) and gives the command as the host sends it. */
 static firestarter_handle_t command(NorFlash& chip, const bus_config_t& bus, uint8_t cmd) {
-    attach(&chip, bus, NO_VPP);
+    attach(&chip, bus, NO_VPP, 32);
     return make_handle(PROTO_FLASH_NOR_UNLOCK, cmd, 32, (uint32_t)chip.mem.size(), bus, DB_FLAGS_ERASABLE);
 }
 
@@ -744,7 +744,7 @@ static const NorSpec& spec_for(const NorFwPart& p, NorOp op) {
 static void test_part_op(void) {
     if (g_known && !(DS_KNOWN_FAILURES)) {
         static char msg[320];
-        snprintf(msg, sizeof(msg), "known datasheet divergence (henols/firestarter %s): %s (run pio test -e native_ds_strict)",
+        snprintf(msg, sizeof(msg), "known datasheet divergence (henols/firestarter %s): %s (run " DS_STRICT_RUN ")",
                  g_known->issues, g_known->reason);
         TEST_IGNORE_MESSAGE(msg);
     }

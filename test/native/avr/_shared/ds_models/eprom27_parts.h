@@ -1853,6 +1853,9 @@ inline EpromSpec sst27sf(const char* part, uint32_t size, PulseKind kind, bool v
     e.t_a9s_us = 1;
     e.t_a9h_us = 1;
     e.t_vph_erase_us = 1;
+    e.t_pur_us = 100;
+    e.t_puw_us = 100;
+    e.cite_pu = "Memory_Datasheets/22/SST27SF256-512-010-020.pdf p.10 TPU-READ, TPU-WRITE";
     return e;
 }
 

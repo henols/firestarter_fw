@@ -1082,6 +1082,39 @@ void test_at28c010_chip_erase_with_a_short_th(void) {
     ASSERT_ONLY_RULE(b.c, "erase_th", "Memory_Datasheets/31/AT28C010.pdf p.7");
 }
 
+/* Memory_Datasheets/06/X28C256.pdf p.11: tPUR 100 us and tPUW 5 ms after VCC
+ * rises. A write before tPUW is inhibited. */
+void test_x28c256_power_up_times(void) {
+    Bench b(x28c256());
+    b.c.vcc_switched(false, b.d.t);
+    b.c.vcc_switched(true, b.d.t);
+    b.read(0x0040);
+    ASSERT_RULE(b.c, "tPUR", "X28C256.pdf p.11");
+    b.byte(0x0040, 0x12);
+    ASSERT_RULE(b.c, "tPUW", "X28C256.pdf p.11");
+    b.wait_cycle();
+    TEST_ASSERT_EQUAL_UINT32(0, b.c.write_cycles);
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x0040]);
+}
+
+/* After tPUW a write is normal. A part with VCC on from the start has no
+ * power-up time. */
+void test_x28c256_write_after_t_puw(void) {
+    Bench b(x28c256());
+    b.c.vcc_switched(false, b.d.t);
+    b.c.vcc_switched(true, b.d.t);
+    b.d.wait(b.s.t_puw_us);
+    b.byte(0x0040, 0x12);
+    b.wait_cycle();
+    TEST_ASSERT_EQUAL_HEX8(0x12, b.read(0x0040));
+    ASSERT_CLEAN(b.c);
+    Bench on(x28c256());
+    on.byte(0x0040, 0x34);
+    on.wait_cycle();
+    TEST_ASSERT_EQUAL_HEX8(0x34, on.read(0x0040));
+    ASSERT_CLEAN(on.c);
+}
+
 void run_eeprom28c_tests(void) {
     RUN_TEST(test_at28c256_read);
     RUN_TEST(test_at28c256_byte_write_we_controlled);
@@ -1168,4 +1201,6 @@ void run_eeprom28c_tests(void) {
     RUN_TEST(test_at28c17_write_during_the_write_cycle);
     RUN_TEST(test_28c16a_identification_address_outside_the_bytes);
     RUN_TEST(test_at28c010_chip_erase_with_a_short_th);
+    RUN_TEST(test_x28c256_power_up_times);
+    RUN_TEST(test_x28c256_write_after_t_puw);
 }

@@ -121,6 +121,12 @@ struct Eeprom28Spec {
     uint64_t t_wph2_us;        /* /WE high after the A0 byte, before the first data byte */
     uint64_t t_dw_us;          /* the read that found the end of the cycle to the next write */
     const char* cite_ac;       /* tWPH2 and tDW */
+    /* The power-up times: no read before t_pur_us and no write before
+     * t_puw_us after VCC rises (0: none). The part ignores a write before
+     * t_puw_us. */
+    uint64_t t_pur_us;
+    uint64_t t_puw_us;
+    const char* cite_pu;
 };
 
 class Eeprom28 : public Chip {
@@ -207,6 +213,9 @@ public:
         }
         if (write_oe_hv) {
             return; /* the chip erase with /OE at VH (pins) */
+        }
+        if (before_power_up(start_us, s.t_puw_us, "tPUW", "a write", s.part, s.cite_pu)) {
+            return; /* the write is inhibited */
         }
         address %= s.size;
         if (s.t_wp_max_ns && (end_us - start_us) * 1000 > s.t_wp_max_ns) {
@@ -306,6 +315,7 @@ public:
     uint8_t read(uint32_t address, uint64_t t_us) override {
         address %= s.size;
         settle(t_us);
+        before_power_up(t_us, s.t_pur_us, "tPUR", "a read", s.part, s.cite_pu);
         if (phase == IDLE && cycle_over && !end_seen) {
             end_seen = true; /* the status read that finds the end of the cycle */
             end_seen_t = t_us;

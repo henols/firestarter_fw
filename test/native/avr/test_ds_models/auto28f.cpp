@@ -683,6 +683,18 @@ void test_sst_rule_hw_id_address(void) {
     ASSERT_ONLY_RULE(b.c, "hw_id_address", "Memory_Datasheets/36/SST28SF040A.pdf p.4");
 }
 
+/* Memory_Datasheets/36/SST28SF040A.pdf p.9: TPU-READ and TPU-WRITE 10 ms
+ * after VCC rises. */
+void test_sst_power_up_times(void) {
+    Sst b;
+    b.c.vcc_switched(false, b.d.t);
+    b.c.vcc_switched(true, b.d.t);
+    b.read(0x0000);
+    ASSERT_RULE(b.c, "tPUR", "SST28SF040A.pdf p.9");
+    b.w(0x0000, 0xFF);
+    ASSERT_RULE(b.c, "tPUW", "SST28SF040A.pdf p.9");
+}
+
 void run_auto28f_tests(void) {
     RUN_TEST(test_auto_amd_read_only_with_vpp_low);
     RUN_TEST(test_auto_amd_embedded_program);
@@ -731,4 +743,5 @@ void run_auto28f_tests(void) {
     RUN_TEST(test_sst_rule_hv_abs);
     RUN_TEST(test_sst_rule_vh_level);
     RUN_TEST(test_sst_rule_hw_id_address);
+    RUN_TEST(test_sst_power_up_times);
 }

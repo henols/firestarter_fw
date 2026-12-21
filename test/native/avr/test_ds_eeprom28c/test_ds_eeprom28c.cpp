@@ -49,6 +49,21 @@ static const Eeprom28Spec& X2864A = x2864a();
 #define K_X2864A_ERASE "page_leave" /* the code bytes are data in two pages */
 #define I_LOCK_TWC "#269"
 #define K_LOCK_TWC ""               /* the defect is the end time, not a rule of the load */
+/* Rev 2.x only: the latch switches the VCC pin of a 24-pin and a 28-pin part
+ * (DATASHEET_TESTS.md "Shield revisions"). */
+#define I_VCC24 "#302"
+#define R_VCC24 "the DIP24_2816 row has no static-high pin 24, so on Rev 2.x the part has no VCC"
+#define I_PWR "#303"
+#define R_PWR "VCC rises with the first address of the command, and the first write comes before tPUW"
+
+/* The part without its power-up times (#303): the spec of a guard. On a
+ * Rev 0/1 shield VCC is on from the start, so the times have no effect. */
+static Eeprom28Spec no_power_up(const Eeprom28Spec& spec) {
+    Eeprom28Spec s = spec;
+    s.t_pur_us = 0;
+    s.t_puw_us = 0;
+    return s;
+}
 
 void setUp(void) {
     install_fakes();
@@ -58,7 +73,7 @@ void tearDown(void) {}
 
 /* Attaches the part (no VPP pin) and gives the command as the host sends it. */
 static firestarter_handle_t command(Eeprom28& chip, const Eeprom28Spec& spec, const bus_config_t& bus, uint8_t cmd) {
-    attach(&chip, bus, NO_VPP);
+    attach(&chip, bus, NO_VPP, 28);
     firestarter_handle_t h = make_handle(PROTO_EEPROM_PARALLEL, cmd, 28, spec.size, bus, DB_FLAGS_ERASABLE);
     h.page_size = (uint16_t)spec.page_size;
     return h;
@@ -95,10 +110,10 @@ static void assert_cycles(const Eeprom28& chip, uint32_t pages, bool sdp_code) {
 /* AT28C256.pdf p. 10 "Software Data Protection" and p. 17 6.12: with SDP
  * enabled, the part stores nothing until the six-byte disable sequence runs.
  * Note 4: the data after the code in the same load is written. */
-void test_at28c256_write_disables_sdp_and_writes_two_pages(void) {
-    Eeprom28 chip(AT28C256);
+static void write_disables_sdp_and_writes_two_pages(const Eeprom28Spec& spec) {
+    Eeprom28 chip(spec);
     chip.sdp_enabled = true;
-    assert_write(AT28C256, BUS_32K, 0, 128, 0, chip);
+    assert_write(spec, BUS_32K, 0, 128, 0, chip);
     TEST_ASSERT_FALSE_MESSAGE(chip.sdp_enabled, "AT28C256.pdf p.17 6.12: the disable sequence must leave SDP off");
     assert_cycles(chip, 2, true);
 }
@@ -106,37 +121,37 @@ void test_at28c256_write_disables_sdp_and_writes_two_pages(void) {
 /* AT28C256.pdf p. 10 "Page Write": all bytes of one load must have the same
  * A14-A6. A write that starts in the middle of a page must end each load at
  * the page boundary. */
-void test_at28c256_unaligned_write_keeps_each_load_in_one_page(void) {
-    Eeprom28 chip(AT28C256);
-    assert_write(AT28C256, BUS_32K, 0x30, 100, 0, chip);
+static void unaligned_write_keeps_each_load_in_one_page(const Eeprom28Spec& spec) {
+    Eeprom28 chip(spec);
+    assert_write(spec, BUS_32K, 0x30, 100, 0, chip);
     assert_cycles(chip, 3, true); /* AT28C256.pdf p.10: 0x30-0x3F, 0x40-0x7F, 0x80-0x93 */
 }
 
 /* AT28C256.pdf p. 4: pin 1 is A14 (bus line 15 in DIP28_28C256). A write of
  * two host blocks at the top of the part checks the A14 line and the page
  * loads that cross a host block. */
-void test_at28c256_write_of_two_host_blocks_at_the_top_of_the_part(void) {
-    Eeprom28 chip(AT28C256);
+static void write_of_two_host_blocks_at_the_top_of_the_part(const Eeprom28Spec& spec) {
+    Eeprom28 chip(spec);
     memset(chip.mem.data(), 0x00, 0x4000);  /* old data in the lower half */
-    assert_write(AT28C256, BUS_32K, 0x8000 - 1024, 1024, 0, chip);
+    assert_write(spec, BUS_32K, 0x8000 - 1024, 1024, 0, chip);
     TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x00, chip.mem[0x3C00], "A14 must select the upper half, not the lower");
 }
 
 /* AT28C64B.pdf p. 10 "Software Data Protection Algorithm": 1555H/0AAAH on
  * A12-A0. The firmware sends 5555/2AAA; the part decodes only A12-A0. */
-void test_at28c64b_write_disables_sdp_on_13_address_bits(void) {
-    Eeprom28 chip(AT28C64B);
+static void write_disables_sdp_on_13_address_bits(const Eeprom28Spec& spec) {
+    Eeprom28 chip(spec);
     chip.sdp_enabled = true;
-    assert_write(AT28C64B, BUS_8K, 0x100, 256, 0, chip);
+    assert_write(spec, BUS_8K, 0x100, 256, 0, chip);
     TEST_ASSERT_FALSE_MESSAGE(chip.sdp_enabled, "AT28C64B.pdf p.10: the disable sequence must leave SDP off");
 }
 
 /* CAT28C64B.pdf p. 8: "from 1 to 32 bytes" per page write, A5-A12 select the
  * page. p. 6: t_WC 5 ms, t_BLC 100 us. p. 11 Figure 10: SDP disable. */
-void test_cat28c64b_write_with_32_byte_pages(void) {
-    Eeprom28 chip(CAT28C64B);
+static void write_with_32_byte_pages(const Eeprom28Spec& spec) {
+    Eeprom28 chip(spec);
     chip.sdp_enabled = true;
-    assert_write(CAT28C64B, BUS_8K, 0x1F00, 256, 0, chip);
+    assert_write(spec, BUS_8K, 0x1F00, 256, 0, chip);
     assert_cycles(chip, 8, true); /* CAT28C64B.pdf p.8: 8 pages of 32 */
 }
 
@@ -190,11 +205,11 @@ void test_x2864a_erase_breaks_only_tracked_rules(void) {
  * 5555/2AAA erases every byte to FFH in t_EC (20 ms max), and note 2: no byte
  * load is allowed until the erase cycle ends. AT28C256.pdf p. 11 "Optional
  * Chip Erase Mode" refers to this note. */
-void test_at28c256_software_chip_erase(void) {
-    Eeprom28 chip(AT28C256);
+static void software_chip_erase(const Eeprom28Spec& spec) {
+    Eeprom28 chip(spec);
     chip.sdp_enabled = true;
     memset(chip.mem.data(), 0x00, chip.mem.size());
-    firestarter_handle_t h = command(chip, AT28C256, BUS_32K, CMD_ERASE);
+    firestarter_handle_t h = command(chip, spec, BUS_32K, CMD_ERASE);
     uint8_t rc = run(&h, 0, nullptr, 0);
     DS_ASSERT_OK(rc);
     DS_ASSERT_NO_VIOLATIONS(chip);
@@ -210,7 +225,7 @@ void test_at28c256_software_chip_erase(void) {
  * at the end of the write cycle, even with no data loaded. The lock must not
  * write data. */
 void test_at28c256_sdp_lock_enables_protection(void) {
-    DS_KNOWN_FAILURE(I_LOCK_TWC, "the lock waits t_WC from the last byte, not from the end of t_BLC");
+    DS_KNOWN_FAILURE(I_LOCK_TWC DS_ON_REV2(I_PWR), "the lock waits t_WC from the last byte, not from the end of t_BLC");
     Eeprom28 chip(AT28C256);
     memset(chip.mem.data(), 0x5A, chip.mem.size());
     firestarter_handle_t h = command(chip, AT28C256, BUS_32K, CMD_SDP_LOCK);
@@ -225,11 +240,13 @@ void test_at28c256_sdp_lock_enables_protection(void) {
 }
 
 /* Guard of #269: the lock breaks no rule, turns SDP on and writes no command
- * byte. Only the end of the write cycle comes after the end of the command. */
+ * byte. Only the end of the write cycle comes after the end of the command.
+ * The part has no power-up time (#303). */
 void test_at28c256_sdp_lock_breaks_only_tracked_rules(void) {
-    Eeprom28 chip(AT28C256);
+    const Eeprom28Spec spec = no_power_up(AT28C256);
+    Eeprom28 chip(spec);
     memset(chip.mem.data(), 0x5A, chip.mem.size());
-    firestarter_handle_t h = command(chip, AT28C256, BUS_32K, CMD_SDP_LOCK);
+    firestarter_handle_t h = command(chip, spec, BUS_32K, CMD_SDP_LOCK);
     uint8_t rc = run(&h, 0, nullptr, 0);
     DS_ASSERT_OK(rc);
     DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_LOCK_TWC, K_LOCK_TWC);
@@ -242,11 +259,11 @@ void test_at28c256_sdp_lock_breaks_only_tracked_rules(void) {
 
 /* AT28C256.pdf p. 17 6.12 note 2: the six-byte sequence turns SDP off at the
  * end of the write period, even with no data loaded. */
-void test_at28c256_sdp_unlock_disables_protection(void) {
-    Eeprom28 chip(AT28C256);
+static void sdp_unlock_disables_protection(const Eeprom28Spec& spec) {
+    Eeprom28 chip(spec);
     chip.sdp_enabled = true;
     memset(chip.mem.data(), 0x5A, chip.mem.size());
-    firestarter_handle_t h = command(chip, AT28C256, BUS_32K, CMD_SDP_UNLOCK);
+    firestarter_handle_t h = command(chip, spec, BUS_32K, CMD_SDP_UNLOCK);
     uint8_t rc = run(&h, 0, nullptr, 0);
     DS_ASSERT_OK(rc);
     DS_ASSERT_NO_VIOLATIONS(chip);
@@ -254,6 +271,28 @@ void test_at28c256_sdp_unlock_disables_protection(void) {
     TEST_ASSERT_FALSE_MESSAGE(chip.sdp_enabled, "AT28C256.pdf p.17 6.12 note 2: SDP must be off");
     TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x5A, chip.mem[0x5555], "AT28C256.pdf p.10: command data is not written");
 }
+
+/* Each scenario above on its part. On Rev 2.x the scenario is a known failure
+ * of #303 (a write before tPUW). Its guard runs the same scenario on the part
+ * with no power-up time, with every assertion. So the guard shows that the
+ * firmware does everything else correctly. */
+#define PWR_TESTS(id, scenario, SPEC)                                     \
+    void test_##id(void) {                                                \
+        DS_KNOWN_FAILURE_ON(DS_REV2, I_PWR, R_PWR);                       \
+        scenario(SPEC);                                                   \
+    }                                                                     \
+    void test_##id##_breaks_only_tracked_rules(void) {                    \
+        const Eeprom28Spec spec = no_power_up(SPEC);                      \
+        scenario(spec);                                                   \
+    }
+PWR_TESTS(at28c256_write_disables_sdp_and_writes_two_pages, write_disables_sdp_and_writes_two_pages, AT28C256)
+PWR_TESTS(at28c256_unaligned_write_keeps_each_load_in_one_page, unaligned_write_keeps_each_load_in_one_page, AT28C256)
+PWR_TESTS(at28c256_write_of_two_host_blocks_at_the_top_of_the_part, write_of_two_host_blocks_at_the_top_of_the_part,
+          AT28C256)
+PWR_TESTS(at28c64b_write_disables_sdp_on_13_address_bits, write_disables_sdp_on_13_address_bits, AT28C64B)
+PWR_TESTS(cat28c64b_write_with_32_byte_pages, write_with_32_byte_pages, CAT28C64B)
+PWR_TESTS(at28c256_software_chip_erase, software_chip_erase, AT28C256)
+PWR_TESTS(at28c256_sdp_unlock_disables_protection, sdp_unlock_disables_protection, AT28C256)
 
 /* AT28C256.pdf p. 10 "DATA Polling": when the write cycle ends, true data is
  * on all outputs. A byte that did not store reads back its old value, and the
@@ -317,8 +356,23 @@ static const Fx28 X2816A_FX = {"X2816A", x2816a(), BUS_2K24, 24, 1, FLAG_SKIP_SD
 static const Fx28 AT28C17_FX = {"AT28C17", at28c17(), BUS_2K28, 28, 1, FLAG_SKIP_SDP_UNLOCK};
 static const Fx28 AT28C64_FX = {"AT28C64", at28c64(), BUS_8K, 28, 1, FLAG_SKIP_SDP_UNLOCK};
 
+/* The fixture of a guard: the scenario without the two Rev 2.x supply defects.
+ * The part has no power-up time (#303). A 24-pin row also drives bus line 13
+ * high (#302): socket pin 28, the VCC pin 24 of the part, as the DIP24_2716
+ * row of the host does. On a Rev 0/1 shield both changes have no effect. */
+struct Repaired {
+    Eeprom28Spec spec;
+    Fx28 fx;
+    explicit Repaired(const Fx28& f)
+        : spec(no_power_up(f.spec)), fx{f.name, spec, f.bus, f.pins, f.page, f.flags} {
+        if (f.pins == 24) {
+            fx.bus.static_high_mask |= 1ul << 13;
+        }
+    }
+};
+
 static firestarter_handle_t command(Eeprom28& chip, const Fx28& fx, uint8_t cmd) {
-    attach(&chip, fx.bus, NO_VPP);
+    attach(&chip, fx.bus, NO_VPP, fx.pins);
     firestarter_handle_t h = make_handle(PROTO_EEPROM_PARALLEL, cmd, fx.pins, fx.spec.size, fx.bus, DB_FLAGS_ERASABLE);
     h.page_size = fx.page;
     h.ctrl_flags |= fx.flags;
@@ -344,7 +398,9 @@ static void strict_write(const Fx28& fx) {
     TEST_ASSERT_TRUE_MESSAGE(chip.idle(now_us()), "the last write cycle must be over when the command ends");
 }
 
-static void guard_write(const Fx28& fx, const char* issues, const char* keys) {
+static void guard_write(const Fx28& given, const char* issues, const char* keys) {
+    const Repaired r(given);
+    const Fx28& fx = r.fx;
     Eeprom28 chip(fx.spec);
     uint32_t start;
     uint8_t rc = write_top(chip, fx, &start);
@@ -378,7 +434,9 @@ static void strict_erase(const Fx28& fx) {
     TEST_ASSERT_TRUE_MESSAGE(chip.idle(now_us()), "the erase cycle must be over when the command ends");
 }
 
-static void guard_erase(const Fx28& fx, const char* issues, const char* keys) {
+static void guard_erase(const Fx28& given, const char* issues, const char* keys) {
+    const Repaired r(given);
+    const Fx28& fx = r.fx;
     Eeprom28 chip(fx.spec);
     erase_part(chip, fx);
     DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, issues, keys);
@@ -397,7 +455,9 @@ static void strict_lock(const Fx28& fx) {
     TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x5A, chip.mem[0x5555 % fx.spec.size], "command data is not written");
 }
 
-static void guard_lock(const Fx28& fx, const char* issues, const char* keys) {
+static void guard_lock(const Fx28& given, const char* issues, const char* keys) {
+    const Repaired r(given);
+    const Fx28& fx = r.fx;
     Eeprom28 chip(fx.spec);
     memset(chip.mem.data(), 0x5A, chip.mem.size());
     firestarter_handle_t h = command(chip, fx, CMD_SDP_LOCK);
@@ -427,11 +487,21 @@ static void strict_unlock(const Fx28& fx) {
 #define I_SWERASE I_X2864A_ERASE /* the 6-byte software erase on a part that has none */
 #define R_SWERASE "the part has no AA/55/80/AA/55/10 software erase; the code bytes are data"
 
-void test_cat28c256_write(void) {
-    strict_write(CAT28C256_FX);
-}
+/* A strict test that is a known failure on Rev 2.x only (#302, #303), and its
+ * guard: the strict assertions on the repaired fixture. */
+#define REV2_TESTS(id, strict, FX, issues, reason)                        \
+    void test_##id(void) {                                                \
+        DS_KNOWN_FAILURE_ON(DS_REV2, issues, reason);                     \
+        strict(FX);                                                       \
+    }                                                                     \
+    void test_##id##_breaks_only_tracked_rules(void) {                    \
+        const Repaired r(FX);                                             \
+        strict(r.fx);                                                     \
+    }
+
+REV2_TESTS(cat28c256_write, strict_write, CAT28C256_FX, I_PWR, R_PWR)
 void test_x28c256_write(void) {
-    DS_KNOWN_FAILURE(I_TDW, "the next page load starts 5 us after the poll that found the end of the cycle");
+    DS_KNOWN_FAILURE(I_TDW DS_ON_REV2(I_PWR), "the next page load starts 5 us after the poll that found the end of the cycle");
     strict_write(X28C256_FX);
 }
 void test_x28c256_write_breaks_only_tracked_rules(void) {
@@ -443,32 +513,25 @@ void test_at28c010_write(void) {
 void test_at28c040_write(void) {
     strict_write(AT28C040_FX);
 }
-void test_28c16a_write(void) {
-    strict_write(MC28C16A_FX);
-}
-void test_at28c16_write(void) {
-    strict_write(AT28C16_FX);
-}
+REV2_TESTS(28c16a_write, strict_write, MC28C16A_FX, I_VCC24, R_VCC24)
+REV2_TESTS(at28c16_write, strict_write, AT28C16_FX, I_VCC24 " " I_PWR, R_VCC24)
 void test_x2816a_write(void) {
-    DS_KNOWN_FAILURE(I_NO_POLL, "the DQ7 poll reads the floating bus (FFh) during the cycle");
+    DS_KNOWN_FAILURE(I_NO_POLL DS_ON_REV2(I_VCC24), "the DQ7 poll reads the floating bus (FFh) during the cycle");
     strict_write(X2816A_FX);
 }
 /* Guard of #299: no rule breaks. The poll of a byte with bit 7 set ends at
  * once, the read-back sees FFh, and the firmware reports a verify error. */
 void test_x2816a_write_breaks_only_tracked_rules(void) {
-    Eeprom28 chip(X2816A_FX.spec);
+    const Repaired r(X2816A_FX);
+    Eeprom28 chip(r.fx.spec);
     uint32_t start;
-    uint8_t rc = write_top(chip, X2816A_FX, &start);
+    uint8_t rc = write_top(chip, r.fx, &start);
     DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_NO_POLL, "");
     TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, "the read-back during the cycle fails the write");
     TEST_ASSERT_TRUE_MESSAGE(sent(MSG_ERR_VERIFY), ids_text().c_str());
 }
-void test_at28c17_write(void) {
-    strict_write(AT28C17_FX);
-}
-void test_at28c64_write(void) {
-    strict_write(AT28C64_FX);
-}
+REV2_TESTS(at28c17_write, strict_write, AT28C17_FX, I_PWR, R_PWR)
+REV2_TESTS(at28c64_write, strict_write, AT28C64_FX, I_PWR, R_PWR)
 
 /* The erase: AT28C_Software_Chip_Erase.pdf p.1 on the AT28C010 and AT28C040.
  * The other parts have no software erase (#258). */
@@ -478,44 +541,38 @@ void test_at28c010_erase(void) {
 void test_at28c040_erase(void) {
     strict_erase(AT28C040_FX);
 }
-#define SWERASE_TESTS(id, FX, keys)                                \
+#define SWERASE_TESTS(id, FX, keys, rev2)                          \
     void test_##id##_erase(void) {                                 \
-        DS_KNOWN_FAILURE(I_SWERASE, R_SWERASE);                    \
+        DS_KNOWN_FAILURE(I_SWERASE DS_ON_REV2(rev2), R_SWERASE);   \
         strict_erase(FX);                                          \
     }                                                              \
     void test_##id##_erase_breaks_only_tracked_rules(void) {       \
         guard_erase(FX, I_SWERASE, keys);                          \
     }
-SWERASE_TESTS(cat28c256, CAT28C256_FX, "")
-SWERASE_TESTS(x28c256, X28C256_FX, "page_leave")
-SWERASE_TESTS(28c16a, MC28C16A_FX, "t_wc_write")
-SWERASE_TESTS(at28c16, AT28C16_FX, "t_wc_write")
-SWERASE_TESTS(x2816a, X2816A_FX, "t_wc_write")
-SWERASE_TESTS(at28c17, AT28C17_FX, "t_wc_write")
-SWERASE_TESTS(at28c64, AT28C64_FX, "t_wc_write")
+SWERASE_TESTS(cat28c256, CAT28C256_FX, "", I_PWR)
+SWERASE_TESTS(x28c256, X28C256_FX, "page_leave", I_PWR)
+SWERASE_TESTS(28c16a, MC28C16A_FX, "t_wc_write", I_VCC24)
+SWERASE_TESTS(at28c16, AT28C16_FX, "t_wc_write", I_VCC24 " " I_PWR)
+SWERASE_TESTS(x2816a, X2816A_FX, "t_wc_write", I_VCC24)
+SWERASE_TESTS(at28c17, AT28C17_FX, "t_wc_write", I_PWR)
+SWERASE_TESTS(at28c64, AT28C64_FX, "t_wc_write", I_PWR)
 
 /* SDP lock and unlock of the SDP parts. The lock of the 10 ms parts ends
  * before the write cycle (#269). */
-void test_cat28c256_sdp_lock(void) {
-    strict_lock(CAT28C256_FX);
-}
-#define LOCK_TWC_TESTS(id, FX)                                     \
+REV2_TESTS(cat28c256_sdp_lock, strict_lock, CAT28C256_FX, I_PWR, R_PWR)
+#define LOCK_TWC_TESTS(id, FX, rev2)                               \
     void test_##id##_sdp_lock(void) {                              \
-        DS_KNOWN_FAILURE(I_LOCK_TWC, "the lock waits t_WC from the last byte, not from the end of t_BLC"); \
+        DS_KNOWN_FAILURE(I_LOCK_TWC rev2, "the lock waits t_WC from the last byte, not from the end of t_BLC"); \
         strict_lock(FX);                                           \
     }                                                              \
     void test_##id##_sdp_lock_breaks_only_tracked_rules(void) {    \
         guard_lock(FX, I_LOCK_TWC, K_LOCK_TWC);                    \
     }
-LOCK_TWC_TESTS(x28c256, X28C256_FX)
-LOCK_TWC_TESTS(at28c010, AT28C010_FX)
-LOCK_TWC_TESTS(at28c040, AT28C040_FX)
-void test_cat28c256_sdp_unlock(void) {
-    strict_unlock(CAT28C256_FX);
-}
-void test_x28c256_sdp_unlock(void) {
-    strict_unlock(X28C256_FX);
-}
+LOCK_TWC_TESTS(x28c256, X28C256_FX, DS_ON_REV2(I_PWR))
+LOCK_TWC_TESTS(at28c010, AT28C010_FX, "")
+LOCK_TWC_TESTS(at28c040, AT28C040_FX, "")
+REV2_TESTS(cat28c256_sdp_unlock, strict_unlock, CAT28C256_FX, I_PWR, R_PWR)
+REV2_TESTS(x28c256_sdp_unlock, strict_unlock, X28C256_FX, I_PWR, R_PWR)
 void test_at28c010_sdp_unlock(void) {
     strict_unlock(AT28C010_FX);
 }
@@ -528,30 +585,42 @@ int main(int argc, char** argv) {
     (void)argv;
     UNITY_BEGIN();
     RUN_TEST(test_at28c256_write_disables_sdp_and_writes_two_pages);
+    RUN_TEST(test_at28c256_write_disables_sdp_and_writes_two_pages_breaks_only_tracked_rules);
     RUN_TEST(test_at28c256_unaligned_write_keeps_each_load_in_one_page);
+    RUN_TEST(test_at28c256_unaligned_write_keeps_each_load_in_one_page_breaks_only_tracked_rules);
     RUN_TEST(test_at28c256_write_of_two_host_blocks_at_the_top_of_the_part);
+    RUN_TEST(test_at28c256_write_of_two_host_blocks_at_the_top_of_the_part_breaks_only_tracked_rules);
     RUN_TEST(test_at28c64b_write_disables_sdp_on_13_address_bits);
+    RUN_TEST(test_at28c64b_write_disables_sdp_on_13_address_bits_breaks_only_tracked_rules);
     RUN_TEST(test_cat28c64b_write_with_32_byte_pages);
+    RUN_TEST(test_cat28c64b_write_with_32_byte_pages_breaks_only_tracked_rules);
     RUN_TEST(test_x2864a_write_with_16_byte_pages);
     RUN_TEST(test_x2864a_erase_leaves_the_part_blank_or_fails);
     RUN_TEST(test_x2864a_erase_breaks_only_tracked_rules);
     RUN_TEST(test_at28c256_software_chip_erase);
+    RUN_TEST(test_at28c256_software_chip_erase_breaks_only_tracked_rules);
     RUN_TEST(test_at28c256_sdp_lock_enables_protection);
     RUN_TEST(test_at28c256_sdp_lock_breaks_only_tracked_rules);
     RUN_TEST(test_at28c256_sdp_unlock_disables_protection);
+    RUN_TEST(test_at28c256_sdp_unlock_disables_protection_breaks_only_tracked_rules);
     RUN_TEST(test_at28c256_byte_that_does_not_store_fails_the_write);
     RUN_TEST(test_at28c256_write_cycle_that_never_ends_fails_the_write);
     RUN_TEST(test_cat28c256_write);
+    RUN_TEST(test_cat28c256_write_breaks_only_tracked_rules);
     RUN_TEST(test_x28c256_write);
     RUN_TEST(test_x28c256_write_breaks_only_tracked_rules);
     RUN_TEST(test_at28c010_write);
     RUN_TEST(test_at28c040_write);
     RUN_TEST(test_28c16a_write);
+    RUN_TEST(test_28c16a_write_breaks_only_tracked_rules);
     RUN_TEST(test_at28c16_write);
+    RUN_TEST(test_at28c16_write_breaks_only_tracked_rules);
     RUN_TEST(test_x2816a_write);
     RUN_TEST(test_x2816a_write_breaks_only_tracked_rules);
     RUN_TEST(test_at28c17_write);
+    RUN_TEST(test_at28c17_write_breaks_only_tracked_rules);
     RUN_TEST(test_at28c64_write);
+    RUN_TEST(test_at28c64_write_breaks_only_tracked_rules);
     RUN_TEST(test_at28c010_erase);
     RUN_TEST(test_at28c040_erase);
     RUN_TEST(test_cat28c256_erase);
@@ -569,6 +638,7 @@ int main(int argc, char** argv) {
     RUN_TEST(test_at28c64_erase);
     RUN_TEST(test_at28c64_erase_breaks_only_tracked_rules);
     RUN_TEST(test_cat28c256_sdp_lock);
+    RUN_TEST(test_cat28c256_sdp_lock_breaks_only_tracked_rules);
     RUN_TEST(test_x28c256_sdp_lock);
     RUN_TEST(test_x28c256_sdp_lock_breaks_only_tracked_rules);
     RUN_TEST(test_at28c010_sdp_lock);
@@ -576,7 +646,9 @@ int main(int argc, char** argv) {
     RUN_TEST(test_at28c040_sdp_lock);
     RUN_TEST(test_at28c040_sdp_lock_breaks_only_tracked_rules);
     RUN_TEST(test_cat28c256_sdp_unlock);
+    RUN_TEST(test_cat28c256_sdp_unlock_breaks_only_tracked_rules);
     RUN_TEST(test_x28c256_sdp_unlock);
+    RUN_TEST(test_x28c256_sdp_unlock_breaks_only_tracked_rules);
     RUN_TEST(test_at28c010_sdp_unlock);
     RUN_TEST(test_at28c040_sdp_unlock);
     return UNITY_END();

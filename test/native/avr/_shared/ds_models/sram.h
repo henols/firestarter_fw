@@ -45,7 +45,8 @@
  *              is the VCC minimum, so the part can protect itself there),
  *              after the delay wpt_us (BQ401x tWPT max, M48T08 tPFX max).
  *              After VCC is back above VPFD max, the part stays deselected
- *              for trec_us (tREC, tCER). The battery keeps the data.
+ *              for trec_us (tREC, tCER). The battery keeps the data. /CE
+ *              low in that time breaks "tREC" (FIRMWARE).
  *   Clock      the M48T TIMEKEEPER registers at the top of the address
  *              space: 8 bytes (control, seconds .. year), 16 on the M48T59
  *              (plus flags, alarm, interrupts, watchdog). The registers are
@@ -244,6 +245,12 @@ public:
         open_drain(p, t);
 
         const bool sel = selected(p);
+        /* NV SRAM: "CE at VIH after power-up" for tREC (DS12xx, BQ401x tCER,
+         * M48T tREC). The part ignores the access. */
+        if (sel && s.trec_us && t < recover_until) {
+            rule(t, FIRMWARE, "tREC", "%s: /CE low %llu us before the end of tREC (%u us) after VCC rose above VPFD [%s]",
+                 s.part, ull(recover_until - t), s.trec_us, s.cite_pf);
+        }
         const bool ce_fall = p.ce_low && !was_ce_low;
         if (ce_fall) {
             ce_fall_t = t;

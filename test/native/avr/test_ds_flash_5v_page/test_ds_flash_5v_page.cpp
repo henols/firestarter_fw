@@ -74,6 +74,8 @@ static const PageFlashSpec& W29EE011 = w29ee011();
 #define I_SHORT_ID "#278"
 #define K_SHORT_ID "id_entry_short page_leave"
 #define I_AT29C256_PINS "#277"
+/* Rev 2.x only: VCC rises with the first address of the command (#303). */
+#define I_PWR "#303"
 
 void setUp(void) {
     install_fakes();
@@ -85,9 +87,15 @@ void tearDown(void) {}
  * The database clears FLAG_CAN_ERASE for algorithm 5. Only the `erase` command
  * sets it, for that one command (firestarter_app firestarter/flash4_erase_gate.py
  * with_erase_flag). */
+/* The package of the row: the AT29C256 row is DIP28_28C256, the others are
+ * DIP32 maps. */
+static uint8_t row_pins(const PageFlashSpec& spec) {
+    return strcmp(spec.part, AT29C256.part) == 0 ? 28 : 32;
+}
+
 static firestarter_handle_t command(PageFlash& chip, const PageFlashSpec& spec, const bus_config_t& bus, uint8_t cmd) {
-    attach(&chip, bus, NO_VPP);
-    firestarter_handle_t h = make_handle(PROTO_FLASH_5V_PAGE, cmd, 32, spec.size, bus,
+    attach(&chip, bus, NO_VPP, row_pins(spec));
+    firestarter_handle_t h = make_handle(PROTO_FLASH_5V_PAGE, cmd, row_pins(spec), spec.size, bus,
                                          cmd == CMD_ERASE ? DB_FLAGS_ERASABLE : DB_FLAGS_NONE);
     h.page_size = (uint16_t)spec.page_size;
     return h;
@@ -98,7 +106,7 @@ static firestarter_handle_t command(PageFlash& chip, const PageFlashSpec& spec, 
 static firestarter_handle_t command_wired(PageFlash& chip, const PageFlashSpec& spec, const bus_config_t& part_bus,
                                           const bus_config_t& row_bus, uint8_t cmd) {
     firestarter_handle_t h = command(chip, spec, row_bus, cmd);
-    attach(&chip, part_bus, NO_VPP);
+    attach(&chip, part_bus, NO_VPP, row_pins(spec));
     return h;
 }
 
@@ -420,7 +428,7 @@ static uint8_t at29c256_write_on_the_part_pins(PageFlash& chip) {
 }
 
 void test_at29c256_write(void) {
-    DS_KNOWN_FAILURE(I_AT29C256_PINS, "the row swaps /WE (pin 1) and A14 (pin 27)");
+    DS_KNOWN_FAILURE(I_AT29C256_PINS DS_ON_REV2(I_PWR), "the row swaps /WE (pin 1) and A14 (pin 27)");
     PageFlash chip(AT29C256);
     uint8_t rc = at29c256_write_on_the_part_pins(chip);
     DS_ASSERT_OK(rc);
@@ -428,16 +436,27 @@ void test_at29c256_write(void) {
     assert_holds(chip.mem, 0x8000 - 128, 128);
 }
 
+/* The part without its power-up times (#303): the spec of a guard. On a
+ * Rev 0/1 shield VCC is on from the start, so the times have no effect. */
+static PageFlashSpec no_power_up(const PageFlashSpec& spec) {
+    PageFlashSpec s = spec;
+    s.t_pur_us = 0;
+    s.t_puw_us = 0;
+    return s;
+}
+
 /* The guard: with the pins as the row gives them on both sides, the write is
- * correct. So only the pin map is wrong. */
+ * correct. So only the pin map is wrong. The guard part has no power-up time
+ * (#303). */
 void test_at29c256_write_breaks_only_tracked_rules(void) {
-    PageFlash chip(AT29C256);
-    assert_write(AT29C256, BUS_AT29C256_ROW, 0x8000 - 128, 128, chip);
+    const PageFlashSpec spec = no_power_up(AT29C256);
+    PageFlash chip(spec);
+    assert_write(spec, BUS_AT29C256_ROW, 0x8000 - 128, 128, chip);
 }
 
 /* Memory_Datasheets/08/AT29C256.pdf p. 3 and note 0550B p. 1. */
 void test_at29c256_chip_erase(void) {
-    DS_KNOWN_FAILURE(I_AT29C256_PINS, "the row swaps /WE (pin 1) and A14 (pin 27)");
+    DS_KNOWN_FAILURE(I_AT29C256_PINS DS_ON_REV2(I_PWR), "the row swaps /WE (pin 1) and A14 (pin 27)");
     PageFlash chip(AT29C256);
     memset(chip.mem.data(), 0x00, chip.mem.size());
     firestarter_handle_t h = command_wired(chip, AT29C256, BUS_AT29C256_PART, BUS_AT29C256_ROW, CMD_ERASE);
@@ -447,14 +466,14 @@ void test_at29c256_chip_erase(void) {
     TEST_ASSERT_EQUAL_UINT32(1, chip.chip_erases);
 }
 
-/* The guard: the erase is correct on the row pins. */
+/* The guard: the erase is correct on the row pins (no power-up time, #303). */
 void test_at29c256_chip_erase_breaks_only_tracked_rules(void) {
-    assert_chip_erase(AT29C256, BUS_AT29C256_ROW);
+    assert_chip_erase(no_power_up(AT29C256), BUS_AT29C256_ROW);
 }
 
 /* Memory_Datasheets/08/AT29C256.pdf p. 10: AA/55/90, PAUSE 10 mS, 1F/DC. */
 void test_at29c256_check_chip_id(void) {
-    DS_KNOWN_FAILURE(I_AT29C256_PINS " " I_ID_PAUSE, "the row swaps /WE and A14; no 10 ms t_IDA wait");
+    DS_KNOWN_FAILURE(I_AT29C256_PINS " " I_ID_PAUSE DS_ON_REV2(I_PWR), "the row swaps /WE and A14; no 10 ms t_IDA wait");
     PageFlash chip(AT29C256);
     firestarter_handle_t h = command_wired(chip, AT29C256, BUS_AT29C256_PART, BUS_AT29C256_ROW, CMD_CHECK_CHIP_ID);
     h.chip_id = 0x1FDC;
@@ -463,10 +482,12 @@ void test_at29c256_check_chip_id(void) {
     DS_ASSERT_OK(rc);
 }
 
-/* The guard: on the row pins only the pauses are missing (#260). */
+/* The guard: on the row pins only the pauses are missing (#260). The guard
+ * part has no power-up time (#303). */
 void test_at29c256_check_chip_id_breaks_only_tracked_rules(void) {
-    PageFlash chip(AT29C256);
-    uint8_t rc = check_chip_id(chip, AT29C256, BUS_AT29C256_ROW);
+    const PageFlashSpec spec = no_power_up(AT29C256);
+    PageFlash chip(spec);
+    uint8_t rc = check_chip_id(chip, spec, BUS_AT29C256_ROW);
     DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_ID_PAUSE, K_ID_PAUSE);
     DS_ASSERT_OK(rc);
 }

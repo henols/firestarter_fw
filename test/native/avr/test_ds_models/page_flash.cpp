@@ -1287,6 +1287,28 @@ void test_page_flash_rule_id_entry_short(void) {
     TEST_ASSERT_EQUAL_UINT32(2, (uint32_t)b.c.violations.size());
 }
 
+/* Memory_Datasheets/08/AT29C256.pdf p.3: once VCC reaches the sense level,
+ * the part times out 5 ms (typical) before a program. A page in that time
+ * writes nothing. */
+void test_at29c256_power_up_write_inhibit(void) {
+    Bench b(at29c256());
+    b.c.vcc_switched(false, b.d.t);
+    b.c.vcc_switched(true, b.d.t);
+    b.page(0x0000, 0x10);
+    b.wait_cycle();
+    ASSERT_RULE(b.c, "tPUW", "AT29C256.pdf p.3");
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x0000]);
+}
+
+/* Memory_Datasheets/10/W29C512A.pdf p.10: TPU.READ 100 us. */
+void test_w29c512a_power_up_read(void) {
+    Bench b(w29c512a());
+    b.c.vcc_switched(false, b.d.t);
+    b.c.vcc_switched(true, b.d.t);
+    b.read(0x0000);
+    ASSERT_RULE(b.c, "tPUR", "W29C512A.pdf p.10");
+}
+
 void run_page_flash_tests(void) {
     RUN_TEST(test_at29c010a_read);
     RUN_TEST(test_at29c010a_sector_write_we_controlled);
@@ -1399,4 +1421,6 @@ void run_page_flash_tests(void) {
     RUN_TEST(test_page_flash_rule_vcc_range_at_5v);
     RUN_TEST(test_page_flash_rule_io_level);
     RUN_TEST(test_page_flash_rule_id_entry_short);
+    RUN_TEST(test_at29c256_power_up_write_inhibit);
+    RUN_TEST(test_w29c512a_power_up_read);
 }

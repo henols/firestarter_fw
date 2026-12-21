@@ -86,7 +86,7 @@ void tearDown(void) {}
  * it, with the database VPP of 12 V. */
 template <class Part>
 static firestarter_handle_t command(Part& chip, const bus_config_t& bus, uint8_t cmd) {
-    attach(&chip, bus, VPP_ON_PIN_1);
+    attach(&chip, bus, VPP_ON_PIN_1, 32);
     firestarter_handle_t h = make_handle(PROTO_FLASH_INTEL, cmd, 32, (uint32_t)chip.mem.size(), bus, DB_FLAGS_ERASABLE);
     h.vpp_mv = 12000;
     return h;
@@ -591,7 +591,7 @@ static const bus_config_t BUS_SST28SF040 =
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21}, 22);
 
 static firestarter_handle_t sst_command(Sst28SF& chip, uint8_t cmd) {
-    attach(&chip, BUS_SST28SF040, NO_VPP);
+    attach(&chip, BUS_SST28SF040, NO_VPP, 32);
     firestarter_handle_t h = make_handle(PROTO_FLASH_INTEL, cmd, 32, (uint32_t)chip.mem.size(), BUS_SST28SF040,
                                          DB_FLAGS_ERASABLE);
     h.vpp_mv = 0;

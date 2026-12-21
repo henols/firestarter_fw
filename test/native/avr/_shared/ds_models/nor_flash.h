@@ -153,6 +153,12 @@ struct NorSpec {
     const char* cite_reset;     /* the /RESET pin */
     const char* cite_lockout;   /* the boot block lockout */
     const char* cite_cycle;     /* the time between command cycles */
+    /* The power-up times: no read before t_pur_us and no write before
+     * t_puw_us after VCC rises (0: none). The part ignores a write before
+     * t_puw_us. */
+    uint64_t t_pur_us;
+    uint64_t t_puw_us;
+    const char* cite_pu;
     uint32_t size;
     uint32_t cmd_mask;          /* address bits decoded in unlock and command cycles */
     uint32_t unlock1;           /* already masked, e.g. 0x555 or 0x5555 */
@@ -316,9 +322,11 @@ public:
     }
 
     void strobe(uint32_t address, uint8_t data, bool we_low, uint64_t start_us, uint64_t end_us) override {
-        (void)start_us;
         if (!we_low || write_hv || reset_held) {
             return; /* a /CE pulse with /WE high, the protect pulse, or /RESET low */
+        }
+        if (before_power_up(start_us, s.t_puw_us, "tPUW", "a write", s.part, s.cite_pu)) {
+            return; /* the write is inhibited */
         }
         address %= s.size;
         update(end_us);
@@ -380,6 +388,7 @@ public:
         address %= s.size;
         update(t_us);
         pause_check(t_us, "read");
+        before_power_up(t_us, s.t_pur_us, "tPUR", "a read", s.part, s.cite_pu);
         if (reset_wait_end && t_us < reset_wait_end) {
             rule(t_us, FIRMWARE, "reset_wait", "%s: read %llu us after the reset that ended the erase; wait %llu us [%s]",
                  s.part, ull(t_us - (reset_wait_end - s.reset_abort_us)), ull(s.reset_abort_us), s.cite_erase);

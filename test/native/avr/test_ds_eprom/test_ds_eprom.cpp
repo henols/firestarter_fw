@@ -122,8 +122,7 @@ static const Fixture MX26C4000 = {mx26c4000b(), PROTO_EPROM_32PIN, 32, BUS_32STD
 #define K_PGM "tCES verify_mode"
 #define I_CHIPID "#253" /* chip ID at the write VPP: A9 above VID */
 #define K_CHIPID "a9_level"
-#define I_IDVPP "#254" /* M27C1001 identifier with VPP not at VCC */
-#define K_IDVPP "id_vpp"
+#define I_IDVPP "#254" /* identifier with VPP not at VCC: the Rev 2.x pin-1 node (HARDWARE) */
 #define I_ERASE "#255" /* W27C512 erase pins and erase verify */
 #define K_ERASE "erase_pins erase_verify"
 #define I_ERASE_MV "#268" /* W27C512 erase at the database VPP 12 V, VPE is 14 V */
@@ -161,7 +160,7 @@ void tearDown(void) {}
 /* ---- Scenarios. Each runs the real handler once. ------------------------ */
 
 static firestarter_handle_t command(Eprom27& chip, const Fixture& fx, uint8_t cmd) {
-    attach(&chip, fx.bus, fx.vpp_route);
+    attach(&chip, fx.bus, fx.vpp_route, fx.pins);
     firestarter_handle_t h = make_handle(fx.protocol, cmd, fx.pins, fx.spec.size, fx.bus, fx.db_flags);
     h.vpp_mv = fx.vpp_mv;
     h.pulse_delay = fx.pulse_us;
@@ -322,9 +321,10 @@ void test_m27c1001_write_at_the_datasheet_vcc(void) {
 
 /* M27C1001.pdf p.10 2.9: A9 at VID 11.5-12.5 V with VPP = VCC. */
 void test_m27c1001_check_chip_id(void) {
-    DS_KNOWN_FAILURE(I_CHIPID " " I_IDVPP, "A9 at the write VPP (13 V); the VPP pin is not at VCC");
+    DS_KNOWN_FAILURE(I_CHIPID, "A9 at the write VPP (13 V)");
     Eprom27 chip(m27c1001());
     uint8_t rc = chip_id(chip, M27C1001, 0x2005);
+    DS_WARN_HARDWARE_LIMITS(chip, I_IDVPP); /* Rev 2.x: pin 1 is VPE or 0 V */
     DS_ASSERT_NO_VIOLATIONS(chip);
     DS_ASSERT_OK(rc);
 }
@@ -333,7 +333,7 @@ void test_m27c1001_check_chip_id(void) {
 void test_m27c1001_check_chip_id_breaks_only_tracked_rules(void) {
     Eprom27 chip(m27c1001());
     chip_id(chip, M27C1001, 0x2005);
-    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_CHIPID " " I_IDVPP, K_CHIPID " " K_IDVPP);
+    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_CHIPID, K_CHIPID);
 }
 
 /* ---- 2764A (0x07, inteligent Programming) ------------------------------- */
@@ -472,6 +472,7 @@ static void hardware_write(const Fixture& fx, uint16_t rail_mv = 0) {
 static void strict_chip_id(const Fixture& fx, uint16_t id) {
     Eprom27 chip(fx.spec);
     uint8_t rc = chip_id(chip, fx, id);
+    DS_WARN_HARDWARE_LIMITS(chip, I_IDVPP); /* the only HARDWARE rule of an identifier read: id_vpp */
     DS_ASSERT_NO_VIOLATIONS(chip);
     DS_ASSERT_OK(rc);
 }
@@ -717,11 +718,11 @@ void test_mx27c1000a_write_at_the_datasheet_vcc(void) {
 }
 /* Memory_Datasheets/26/MX27C1000A.pdf p.2, p.3: A9 at VH, VPP = VCC, codes C2h CAh. */
 void test_mx27c1000a_check_chip_id(void) {
-    DS_KNOWN_FAILURE(I_CHIPID " " I_IDVPP, "A9 at the write VPP; pin 1 at 0 V, the identifier needs VPP = VCC");
+    DS_KNOWN_FAILURE(I_CHIPID, "A9 at the write VPP (13 V)");
     strict_chip_id(MX27C1000A, 0xC2CA);
 }
 void test_mx27c1000a_check_chip_id_breaks_only_tracked_rules(void) {
-    guard_chip_id(MX27C1000A, 0xC2CA, I_CHIPID " " I_IDVPP, K_CHIPID " " K_IDVPP, true);
+    guard_chip_id(MX27C1000A, 0xC2CA, I_CHIPID, K_CHIPID, true);
 }
 
 /* Memory_Datasheets/26/MX27C4000A.pdf p.4 Figure 1, p.3 (the 27256 kind on 32 pins), p.7. */
@@ -738,11 +739,11 @@ void test_mx27c4000a_write_at_the_datasheet_vcc(void) {
     hardware_write(MX27C4000A);
 }
 void test_mx27c4000a_check_chip_id(void) {
-    DS_KNOWN_FAILURE(I_CHIPID " " I_IDVPP, "A9 at the write VPP; pin 1 at 0 V, the identifier needs VPP = VCC");
+    DS_KNOWN_FAILURE(I_CHIPID, "A9 at the write VPP (13 V)");
     strict_chip_id(MX27C4000A, 0xC2C0);
 }
 void test_mx27c4000a_check_chip_id_breaks_only_tracked_rules(void) {
-    guard_chip_id(MX27C4000A, 0xC2C0, I_CHIPID " " I_IDVPP, K_CHIPID " " K_IDVPP, true);
+    guard_chip_id(MX27C4000A, 0xC2C0, I_CHIPID, K_CHIPID, true);
 }
 
 
@@ -1022,11 +1023,9 @@ void test_mx26c1000_write_at_12v75_breaks_only_tracked_rules(void) {
 }
 /* p.2, p.4: A9 at VH, VPP = VCC, codes C2h D2h. */
 void test_mx26c1000_check_chip_id(void) {
-    DS_KNOWN_FAILURE(I_IDVPP, "pin 1 at 0 V, the identifier needs VPP = VCC");
+    /* Rev 2.x: pin 1 is VPE or 0 V, a HARDWARE warning (#254). On Rev 0/1
+     * the read-high of A18 puts pin 1 at VCC through D33. */
     strict_chip_id(MX26C1000, 0xC2D2);
-}
-void test_mx26c1000_check_chip_id_breaks_only_tracked_rules(void) {
-    guard_chip_id(MX26C1000, 0xC2D2, I_IDVPP, K_IDVPP, true);
 }
 void test_mx26c1000_erase(void) {
     DS_KNOWN_FAILURE(I_MXDB " " I_ERASE2 " " I_ERASE, R_MXDB "; erase pulse 100 ms; no erase verify");
@@ -1063,11 +1062,9 @@ void test_mx26c4000_write_at_the_datasheet_vcc(void) {
 }
 /* p.3, p.5: A9 at VID, VPP = VPPL, codes C2h C0h. */
 void test_mx26c4000_check_chip_id(void) {
-    DS_KNOWN_FAILURE(I_IDVPP, "pin 1 at 0 V, the identifier needs VPP = VCC");
+    /* Rev 2.x: pin 1 is VPE or 0 V, a HARDWARE warning (#254). On Rev 0/1
+     * the read-high of A18 puts pin 1 at VCC through D33. */
     strict_chip_id(MX26C4000, 0xC2C0);
-}
-void test_mx26c4000_check_chip_id_breaks_only_tracked_rules(void) {
-    guard_chip_id(MX26C4000, 0xC2C0, I_IDVPP, K_IDVPP, true);
 }
 void test_mx26c4000_erase(void) {
     DS_KNOWN_FAILURE(I_MXDB " " I_ERASE2 " " I_ERASE, R_MXDB "; erase pulse 100 ms; A9 falls with the pulse; no erase verify");
@@ -1087,7 +1084,7 @@ void test_mx26c4000_erase_at_12v5_breaks_only_tracked_rules(void) {
  * read, at most 25 pulses; the erase 20H 20H, 100 ms, A0H, 6 us, a read, at
  * most 30. The row uses protocol 0x08 (27C pulses). */
 static firestarter_handle_t mx2000_command(QuickPulse28F& chip, uint8_t cmd, uint16_t rail_mv) {
-    attach(&chip, BUS_27C020, VPP_ON_PIN_1);
+    attach(&chip, BUS_27C020, VPP_ON_PIN_1, 32);
     firestarter_handle_t h = make_handle(PROTO_EPROM_32PIN, cmd, 32, 0x40000, BUS_27C020, DB_FLAGS_ERASABLE);
     h.vpp_mv = rail_mv;
     h.pulse_delay = 100;
@@ -1289,7 +1286,6 @@ int main(int argc, char** argv) {
     RUN_TEST(test_mx26c1000_write_breaks_only_tracked_rules);
     RUN_TEST(test_mx26c1000_write_at_12v75_breaks_only_tracked_rules);
     RUN_TEST(test_mx26c1000_check_chip_id);
-    RUN_TEST(test_mx26c1000_check_chip_id_breaks_only_tracked_rules);
     RUN_TEST(test_mx26c1000_erase);
     RUN_TEST(test_mx26c1000_erase_breaks_only_tracked_rules);
     RUN_TEST(test_mx26c1000_erase_at_12v75_breaks_only_tracked_rules);
@@ -1298,7 +1294,6 @@ int main(int argc, char** argv) {
     RUN_TEST(test_mx26c4000_write_at_12v75_breaks_only_tracked_rules);
     RUN_TEST(test_mx26c4000_write_at_the_datasheet_vcc);
     RUN_TEST(test_mx26c4000_check_chip_id);
-    RUN_TEST(test_mx26c4000_check_chip_id_breaks_only_tracked_rules);
     RUN_TEST(test_mx26c4000_erase);
     RUN_TEST(test_mx26c4000_erase_breaks_only_tracked_rules);
     RUN_TEST(test_mx26c4000_erase_at_12v5_breaks_only_tracked_rules);

@@ -49,6 +49,9 @@ void setUp(void) {
 void tearDown(void) {}
 
 /* The issues of the known failures, and the rule keys that each tracks. */
+/* The 2716-type parts have VPP on pin 21 (socket pin 25). On a Rev 0/1 shield
+ * that needs an adapter, and the socket prints a HARDWARE warning and does not
+ * run the test. So their known failures are DS_KNOWN_FAILURE_ON(DS_REV2). */
 #define I_2716 "#256"   /* 2716: 500 us /CE-low pulses, not one 50 ms CE high pulse */
 #define K_2716 "vpp_standby tOES tDH tAH tPW vpp_drop"
 #define I_2732A "#257" /* 2732A row: VPP 25 V and 500 us pulses */
@@ -59,7 +62,7 @@ void tearDown(void) {}
 template <class C>
 static uint8_t write_row(C& chip, const bus_config_t& bus, VppRoute vpp_route, uint32_t start, uint16_t vpp_mv,
                          uint32_t pulse_us) {
-    attach(&chip, bus, vpp_route);
+    attach(&chip, bus, vpp_route, 24);
     firestarter_handle_t h = make_handle(PROTO_EPROM_24PIN, CMD_WRITE, 24, (uint32_t)chip.mem.size(), bus, DB_FLAGS_NONE);
     h.vpp_mv = vpp_mv;
     h.pulse_delay = pulse_us;
@@ -75,7 +78,7 @@ static uint8_t write(Eprom27& chip, const bus_config_t& bus, VppRoute vpp_route,
  * low with VPP on is Program Inhibit. The host sends 500 us (INTEL M2716
  * row). */
 void test_2716_write_with_one_50_ms_active_high_pulse(void) {
-    DS_KNOWN_FAILURE(I_2716, "500 us CE-low pulses, 2716 needs one 50 ms CE-high pulse");
+    DS_KNOWN_FAILURE_ON(DS_REV2, I_2716, "500 us CE-low pulses, 2716 needs one 50 ms CE-high pulse");
     Eprom27 chip(i2716());
     uint8_t rc = write(chip, BUS_2716, VPP_ON_PIN_1, 0x100);
     DS_ASSERT_NO_VIOLATIONS(chip);
@@ -136,7 +139,7 @@ void test_2732a_write_breaks_only_tracked_rules(void) {
 /* TI 2516 row (25 V, 500 us). Memory_Datasheets/27/TMS2516.pdf p.2, p.5: one
  * 45-55 ms high pulse on PD/PGM with /CS high, the JEDEC 2716 pins. */
 void test_tms2516_write(void) {
-    DS_KNOWN_FAILURE(I_2716, "500 us CE-low pulses, the TMS2516 needs one 50 ms PD/PGM-high pulse");
+    DS_KNOWN_FAILURE_ON(DS_REV2, I_2716, "500 us CE-low pulses, the TMS2516 needs one 50 ms PD/PGM-high pulse");
     Eprom27 chip(tms2516());
     uint8_t rc = write_row(chip, BUS_2716, VPP_ON_PIN_1, 0x100, 25000, 500);
     ASSERT_ROW_WRITE(chip, rc, 0x100);
@@ -151,7 +154,7 @@ void test_tms2516_write_breaks_only_tracked_rules(void) {
 /* AMD AM2716 row (18 V, 500 us). Memory_Datasheets/29/AM2716.pdf p.1, p.4:
  * VPP 25 V +- 1 V. */
 void test_am2716_write(void) {
-    DS_KNOWN_FAILURE(I_DB24 " " I_2716, "database VPP 18 V, the AM2716 needs 25 V");
+    DS_KNOWN_FAILURE_ON(DS_REV2, I_DB24 " " I_2716, "database VPP 18 V, the AM2716 needs 25 V");
     Eprom27 chip(am2716());
     uint8_t rc = write_row(chip, BUS_2716, VPP_ON_PIN_1, 0x100, 18000, 500);
     ASSERT_ROW_WRITE(chip, rc, 0x100);
@@ -166,7 +169,7 @@ void test_am2716_write_breaks_only_tracked_rules(void) {
 /* FUJITSU MBM2716 row (12 V, 500 us). Memory_Datasheets/29/MBM2716.pdf p.2,
  * p.5: VPP 25 V +- 1 V. */
 void test_mbm2716_write(void) {
-    DS_KNOWN_FAILURE(I_DB24 " " I_2716, "database VPP 12 V, the MBM2716 needs 25 V");
+    DS_KNOWN_FAILURE_ON(DS_REV2, I_DB24 " " I_2716, "database VPP 12 V, the MBM2716 needs 25 V");
     Eprom27 chip(mbm2716());
     uint8_t rc = write_row(chip, BUS_2716, VPP_ON_PIN_1, 0x100, 12000, 500);
     ASSERT_ROW_WRITE(chip, rc, 0x100);
@@ -181,7 +184,7 @@ void test_mbm2716_write_breaks_only_tracked_rules(void) {
 /* FAIRCHILD and NSC NMC27C16 rows (18 V, 500 us).
  * Memory_Datasheets/29/NMC27C16.pdf p.5, p.7: VPP 25 V +- 1 V. */
 void test_nmc27c16_write(void) {
-    DS_KNOWN_FAILURE(I_DB24 " " I_2716, "database VPP 18 V, the NMC27C16 needs 25 V");
+    DS_KNOWN_FAILURE_ON(DS_REV2, I_DB24 " " I_2716, "database VPP 18 V, the NMC27C16 needs 25 V");
     Eprom27 chip(nmc27c16());
     uint8_t rc = write_row(chip, BUS_2716, VPP_ON_PIN_1, 0x100, 18000, 500);
     ASSERT_ROW_WRITE(chip, rc, 0x100);
@@ -197,7 +200,7 @@ void test_nmc27c16_write_breaks_only_tracked_rules(void) {
  * Memory_Datasheets/29/NMC27C16B.pdf p.5-7: 100 us high pulses on CE/PGM,
  * up to 25, at VCC 6.25 V; then a verify of all bytes at 5 V. */
 void test_nmc27c16b_write(void) {
-    DS_KNOWN_FAILURE(I_2716 " " I_FAST24 " " I_DB24, "CE-low pulses of 500 us and no pulse limit, the NMC27C16B "
+    DS_KNOWN_FAILURE_ON(DS_REV2, I_2716 " " I_FAST24 " " I_DB24, "CE-low pulses of 500 us and no pulse limit, the NMC27C16B "
                      "needs 100 us high pulses, at most 25, and a final check");
     Eprom27 chip(nmc27c16b());
     uint8_t rc = write_row(chip, BUS_2716, VPP_ON_PIN_1, 0x100, 13000, 500);
@@ -221,7 +224,7 @@ void test_nmc27c16b_write_at_the_datasheet_vcc(void) {
  * p.5, p.11-12: 1 ms high pulses on CE/PGM, up to 15, one overprogram pulse
  * per byte (tOPW 1.9-55 ms), a verify of all bytes at 5 V. */
 void test_am2716b_write(void) {
-    DS_KNOWN_FAILURE(I_2716 " " I_FAST24 " " I_DB24, "CE-low pulses of 500 us and no pulse limit, the AM2716B "
+    DS_KNOWN_FAILURE_ON(DS_REV2, I_2716 " " I_FAST24 " " I_DB24, "CE-low pulses of 500 us and no pulse limit, the AM2716B "
                      "needs 1 ms high pulses, at most 15, an overprogram pulse and a final check");
     Eprom27 chip(am2716b());
     uint8_t rc = write_row(chip, BUS_2716, VPP_ON_PIN_1, 0x100, 13000, 500);
@@ -237,7 +240,7 @@ void test_am2716b_write_breaks_only_tracked_rules(void) {
 /* TI TMS2716 row (18 V, 1000 us). Memory_Datasheets/28/TMS2716.pdf p.1-3: a
  * three-supply part (VBB -5 V on pin 21, VDD +12 V on pin 19). */
 void test_tms2716_write(void) {
-    DS_KNOWN_FAILURE(I_TMS2716, "the TMS2716 needs VBB -5 V and VDD +12 V; the row puts VPP on VBB");
+    DS_KNOWN_FAILURE_ON(DS_REV2, I_TMS2716, "the TMS2716 needs VBB -5 V and VDD +12 V; the row puts VPP on VBB");
     Tms2716 chip;
     uint8_t rc = write_row(chip, BUS_2716, VPP_ON_PIN_1, 0x100, 18000, 1000);
     ASSERT_ROW_WRITE(chip, rc, 0x100);

@@ -27,7 +27,8 @@ Page numbers are PDF page numbers, not the page numbers printed on the sheet.
    socket take no value from the firmware under test. They take no result
    from a bench run or a `dev test`, and it is not important which parts
    were tested on hardware. The socket takes the shield from its schematics
-   in `document/`, the bus line of each socket pin from the host pin-map
+   in `document/` and from the KiCad files of each revision (see "Shield
+   revisions"), the bus line of each socket pin from the host pin-map
    contract (`pin_conversions` in `firestarter_app`), and the jumpers from
    the host jumper rules (`jumper_table.py`). Each part has its jumpers set
    as those rules say.
@@ -47,10 +48,24 @@ entry also makes its guard. A switch controls these tests:
 |---|---|---|
 | `pio test -e native` (CI and release CI) | 0 (default) | Reported as `IGNORED`, with the issue and the reason. The run passes. |
 | `pio test -e native_ds_strict` | 1 | Run, and fail until the fix. |
+| `pio test -e native_ds_rev01` (CI) | 0 (default) | The suites on a Rev 0/1 shield. Reported as `IGNORED`. |
+| `PLATFORMIO_BUILD_FLAGS=-DDS_KNOWN_FAILURES=1 pio test -e native_ds_rev01` | 1 | Run on a Rev 0/1 shield, and fail until the fix. |
 
 So a release is possible while a protocol is broken, and the work on the
-firmware continues. `build.yml` runs `native_ds_strict` as an informational
-step that does not fail the job. `release.yml` does not run it.
+firmware continues. `build.yml` runs `native_ds_strict` and the strict Rev
+0/1 run as informational steps that do not fail the job. `release.yml` does
+not run them.
+
+Some known failures occur on one shield revision only:
+
+- `DS_KNOWN_FAILURE_ON(DS_REV2, "#NNN", "reason")` skips the test on a Rev
+  2.x build only. Use it for a defect that software can fix. A limit that
+  only a shield change can remove is a warning (see "Warnings"). On a Rev 0/1 build the test runs as a normal test.
+- `DS_ON_REV2("#NNN")` adds an issue to the list of a `DS_KNOWN_FAILURE` on
+  a Rev 2.x build only.
+- The `shields` field of a `kSramKnown` entry (`DS_REV2`, `DS_REV01`, 0 for
+  every shield) does the same in the SRAM part table. The first entry that
+  matches wins.
 
 ### Guard tests
 
@@ -64,6 +79,13 @@ guard runs the same scenario and asserts:
   (`DS_ASSERT_ONLY_TRACKED_VIOLATIONS`). A new violation fails the guard.
 
 The guard does not replace the strict test.
+
+The guards of #302 and #303 (the chip VCC on Rev 2.x) in `test_ds_eeprom28c`
+and `test_ds_flash_5v_page` run the scenario again without the supply
+defect: the part has no power-up time, and a 24-pin row also drives bus line
+13 high. Then they make every assertion of the strict test. So a guard shows
+that the firmware does all other steps correctly. The SRAM guards of these
+issues check the rule keys `vcc_off` and `tREC`.
 
 ### To fix a known failure
 
@@ -83,7 +105,6 @@ failure: it is a warning (see "Warnings" below).
 | [#251](https://github.com/henols/firestarter/issues/251) | the M27C512 writes, `test_m27c1001_write_with_presto_ii`, `test_2764a_write_with_inteligent_programming`, `test_m2732a_write`, `test_nmc27c32b_write`, `test_am2732b_write`, `test_m27c256b_write`, `test_m27c801_write`, `test_mx27c1000a_write`, `test_mx27c4000a_write`, `test_<part>_write_at_21v_breaks_only_tracked_rules` of `2764`, `27128`, `upd2764`. Also `test_<part>_write` and `test_<part>_write_in_page_7` of `27011`, `at27c011`, `test_<part>_write` of `sst27sf256`-`020`, and `test_<part>_write_at_12v75_breaks_only_tracked_rules` of `mx26c1000`, `mx26c4000` (the SST27SF parts also key `tAH`) | `Memory_Datasheets/19/27011.pdf` p.11, `Memory_Datasheets/19/AT27C011.pdf` p.6, `Memory_Datasheets/22/SST27SF256-512-010-020.pdf` p.11, `Memory_Datasheets/25/MX26C1000A.pdf` p.10, `Memory_Datasheets/25/MX26C4000B.pdf` p.13. Also `Memory_Datasheets/18/M27C256B.pdf` p.18 Table 11, `Memory_Datasheets/23/M27C801.pdf` p.8 Table 11, `Memory_Datasheets/26/MX27C1000A.pdf` p.7, `Memory_Datasheets/21/2764.pdf` p.8, M27C512.pdf p.16 Table 13, M27C1001.pdf p.17 Table 11, 2764A.pdf p.8, `Memory_Datasheets/30/M2732A.pdf` p.6, `Memory_Datasheets/30/NMC27C32B.pdf` p.5, `Memory_Datasheets/29/AM2716B-AM2732B.pdf` p.12 | tDH and tVR are 2 us. The next latch write changes the data pins 1 us after the pulse, and no delay guarantees 2 us. The SST27SF parts have tAH and tDH 1 us. The firmware changes the address and the data pins less than 1 us after the pulse. |
 | [#252](https://github.com/henols/firestarter/issues/252) | `test_m27c1001_write_with_presto_ii`, `test_2764a_write_with_inteligent_programming`, key `verify_mode` only: `test_<part>_write` of `am27c256`, `m27c256b`, `am27c128`, `am27c64`, `am27c020`, `mx27c1000a`, `mx27c4000a`, both keys: the 21 V guards of `2764`, `27128`, `upd2764`. Both keys also: `test_<part>_write` and `test_<part>_write_in_page_7` of `27011`, `at27c011`, `test_<part>_write` and `test_<part>_erase` of `sst27sf010`, `sst27sf020`. Key `verify_mode` only: `test_<part>_write_at_12v75_breaks_only_tracked_rules` of `mx26c1000`, `mx26c4000` | M27C1001.pdf p.9, p.10, p.17 Table 11, 2764A.pdf p.5, p.8, p.9, the verify row of each part in `Memory_Datasheets/18`, `19`, `20`, `21`, `22`, `24`, `25`, `26` | The pulse must be on /PGM with /CE already low (2 us). The firmware holds /PGM low and pulses /CE, so no byte programs. The verify needs VPP at the program level, the firmware switches VPP off. The 2764A also needs a 3X ms overprogram pulse (#289). The AMD and Macronix /PGM parts accept the pulse on /CE with PGM# low, because the program row is CE# and PGM# at VIL. So they break only `verify_mode`. The 27011, the AT27C011 and the SST27SF010/020 need the pulse on /PGM (tCES 2 us or 1 us). On the SST27SF010/020 the erase pulse is on /PGM too, so the erase does not erase. The MX26C parts break only `verify_mode`. |
 | [#253](https://github.com/henols/firestarter/issues/253) | `test_m27c512_check_chip_id`, `test_m27c1001_check_chip_id`, and `test_<part>_check_chip_id` of `am27c256`, `m27c256b`, `m27c256b_2`, `am27c128`, `am27c64`, `2764`, `am27c080`, `m27c801`, `am27c020`, `mx27c1000a`, `mx27c4000a`, `27011`, `at27c011` | M27C512.pdf p.8 2.9, M27C1001.pdf p.10 2.9, the identifier page of each part | A9 must be at VID 11.5-12.5 V. No row has `chip_id_mv`, so A9 gets the write VPP of 13 V. The 2764 row has 18 V (#290), above the A9 absolute maximum of 13.5 V (key `a9_abs`). |
-| [#254](https://github.com/henols/firestarter/issues/254) | `test_m27c1001_check_chip_id`, `test_mx27c1000a_check_chip_id`, `test_mx27c4000a_check_chip_id`, `test_mx26c1000_check_chip_id`, `test_mx26c4000_check_chip_id` | M27C1001.pdf p.10 2.9, `Memory_Datasheets/26/MX27C1000A.pdf` p.2, p.3, `Memory_Datasheets/25/MX26C1000A.pdf` p.2, p.4, `Memory_Datasheets/25/MX26C4000B.pdf` p.3, p.5 | The identifier needs VPP = VCC. On Rev 2.x pin 1 is the VPP rail or 0 V, and A9 needs the rail at VID. |
 | [#255](https://github.com/henols/firestarter/issues/255) | `test_w27c512_electrical_erase`, `test_<part>_erase` of `sst27sf256`-`020`, `mx26c1000`, `mx26c4000` (keys `erase_verify`, `erase_verify_mode`), the SST27SF writes, the MX26C 12.75 V write guards | W27C512.pdf p.2, p.12, `Memory_Datasheets/22/SST27SF256-512-010-020.pdf` p.7, p.20-22, `Memory_Datasheets/25/MX26C1000A.pdf` p.6, `Memory_Datasheets/25/MX26C4000B.pdf` p.7 | The data pins must be high during the erase pulse, and an erase verify reads every byte. The firmware leaves the control-latch byte on the bus and does not verify. Smart Erase also gives a pulse only after a failed verify, and ends with a compare of all bytes to FF at 5 V. The SST27SF and MX26C erases also end with a read of every byte (the MX26C parts in the erase verify mode). The waveform of their erase pulse is #297. |
 | [#268](https://github.com/henols/firestarter/issues/268) | `test_w27c512_electrical_erase`, `test_w27c512_erase_at_the_datasheet_vcc` | W27C512.pdf p.3, p.4 | The erase needs VPE 14 V on OE/VPP and A9. No row has `erase_mv`, so the host shows the VPP 12 V for the erase, and at 12 V CE low selects no mode. |
 | [#256](https://github.com/henols/firestarter/issues/256) | `test_2716_write_with_one_50_ms_active_high_pulse`, `test_tms2516_write`, `test_am2716_write`, `test_mbm2716_write`, `test_nmc27c16_write`, `test_nmc27c16b_write`, `test_am2716b_write` | 2716.pdf p.2, p.6, and the parts in `Memory_Datasheets/27` and `29` | The program pulse is CE high (PD/PGM high on the TMS2516). CE low is "program inhibit". The firmware pulses CE low for 500 us, so the part programs in the short CE-high gaps. |
@@ -101,7 +122,7 @@ failure: it is a warning (see "Warnings" below).
 | [#284](https://github.com/henols/firestarter/issues/284) | `test_w39f010_chip_id`, `test_w39f010_lock_status`, `test_w49f002u_chip_id`, `test_w49f002u_lock_status` (guards `..._breaks_only_tracked_rules`, key `id_pause`) | `Memory_Datasheets/17/W39F010.pdf` p.13, `Memory_Datasheets/13/W49F002U.pdf` p.10 | A 10 us pause after the product ID entry and exit. The firmware reads after about 7 us. #260 is the same defect in protocol 0x05. |
 | [#285](https://github.com/henols/firestarter/issues/285) | `test_<part>_write_read` and `test_<part>_ram_test` of `m48t02`, `m48t12`, `m48t08`, `m48t18`, `m48t59`, `m48t59y`, `m48t128y`, `m48t512y` (guards `..._breaks_only_tracked_rules`, key `clock_reserved_bit`) | `Memory_Datasheets/39/M48T02.pdf` p.12, and Table 11 of each part | The top 8 bytes (16 on the M48T59) are the TIMEKEEPER registers. The row size includes them, so the write and the RAM test put pattern bytes there. The pattern sets bits that must be 0, stops or starts the clock, and the bytes do not read back. |
 | [#286](https://github.com/henols/firestarter/issues/286) | `test_m48t59_write_read`, `test_m48t59_ram_test`, `test_m48t59y_write_read`, `test_m48t59y_ram_test` (guards, keys `clock_reserved_bit` with #285, `open_drain_driven`) | `Memory_Datasheets/39/M48T59.pdf` p.2, p.12 | `DIP28_6264` holds pin 26 high. On the M48T59, pin 26 is /IRQ/FT, an open-drain output that needs a pull-up resistor. |
-| [#287](https://github.com/henols/firestarter/issues/287) | `test_hm628128d_write_read`, `test_hm628128d_ram_test` (guards, no key) | `Memory_Datasheets/03/HM628128D.pdf` p.3, p.5, p.8 | Pin 30 is CS2 (active high). The `628128` row does not drive bus line 20, so the part is never selected and reads FFh. |
+| [#287](https://github.com/henols/firestarter/issues/287) | `test_hm628128d_ram_test` (guard, no key) | `Memory_Datasheets/03/HM628128D.pdf` p.3, p.5, p.8 | Pin 30 is CS2 (active high). The `628128` row does not drive bus line 20, so the part is never selected and reads FFh. |
 | [#288](https://github.com/henols/firestarter/issues/288) | `test_fm1208_write_read`, `test_fm1208_ram_test` (guards, key `dynamic_refresh`) | `Memory_Datasheets/40/FM1208.pdf` p.1-3, p.7-8 | The row gives 2048 bytes. The part is 512 x 8, and pin 22 (A9 on `DIP24_6116`) is D/NV. The writes above 1FFh wrap, and half of them go to the dynamic store, which needs a refresh every 1 ms. |
 | [#289](https://github.com/henols/firestarter/issues/289) | `test_2764_write_at_21v_breaks_only_tracked_rules`, `test_27128_write_at_21v_breaks_only_tracked_rules`, `test_upd2764_write_at_21v_breaks_only_tracked_rules` (keys `max_pulses`, `tOPW`, `overprogram`), `test_at27c011_write`, `test_at27c011_write_in_page_7` (key `max_pulses`), `test_mx26c1000_write_at_12v75_breaks_only_tracked_rules` (key `overprogram`) | `Memory_Datasheets/21/2764.pdf` p.7 Figure 3, p.8, `Memory_Datasheets/21/27128.pdf` p.7, p.8, `Memory_Datasheets/21/UPD2764.pdf` p.3, `Memory_Datasheets/19/AT27C011.pdf` p.7, `Memory_Datasheets/25/MX26C1000A.pdf` p.2, p.4 | At most 15 pulses of 1 ms, and a 4X ms overprogram pulse after a good verify. After 15 pulses, one 60 ms pulse and a verify. Protocol 0x07 gives 25 pulses (`eprom_rows.toml`) of the database width and no overprogram pulse. The AT27C011 algorithm gives at most 11 pulses. At VCC 5 V the MX26C1000A uses the On-Board algorithm, which ends with one 25 us overprogram pulse. |
 | [#290](https://github.com/henols/firestarter/issues/290) | `test_2764_write`, `test_27128_write`, `test_upd2764_write` (guards, key `mode`), `test_2764_check_chip_id`, `test_m27c256b_2_check_chip_id` (guards, no key) | `Memory_Datasheets/21/2764.pdf` p.4, p.6, p.10, `Memory_Datasheets/21/UPD2764.pdf` p.1, p.2, `Memory_Datasheets/18/M27C256B.pdf` p.11 Table 3 | VPP 21 V. The rows give 18 V, and at 18 V the /PGM pulse selects no mode. The 2764 row has the chip ID 8908h (the datasheet gives 89h 02h). The M27C256B(2) row has 158Ch (the datasheet gives 20h 8Dh). |
@@ -128,6 +149,8 @@ failure: it is a warning (see "Warnings" below).
 | [#269](https://github.com/henols/firestarter/issues/269) | `test_at28c256_sdp_lock_enables_protection` (guard: `test_at28c256_sdp_lock_breaks_only_tracked_rules`). `test_<part>_sdp_lock` of `x28c256`, `at28c010`, `at28c040` (guards `..._breaks_only_tracked_rules`) | AT28C256.pdf p.10, p.14 Table 6-4, `Memory_Datasheets/06/X28C256.pdf` p.3, p.13, `Memory_Datasheets/31/AT28C010.pdf` p.3, p.7, `Memory_Datasheets/31/AT28C040.pdf` p.3, p.7 | The write cycle starts when t_BLC (150 us max, 100 us on the X28C256) passes with no byte, and lasts t_WC (10 ms). The SDP lock waits 10 ms from the last byte, so the command can end in the write cycle. The CAT28C256 lock passes: its t_WC is 5 ms. |
 | [#298](https://github.com/henols/firestarter/issues/298) | `test_x28c256_write` (guard: `test_x28c256_write_breaks_only_tracked_rules`, key `t_dw`) | `Memory_Datasheets/06/X28C256.pdf` p.13, p.15 | tDW (10 us min) starts at the status read that shows the end of the cycle, and ends at the next /WE fall. The firmware starts the next page load 5 us after that read. |
 | [#299](https://github.com/henols/firestarter/issues/299) | `test_x2816a_write` (guard: `test_x2816a_write_breaks_only_tracked_rules`, no key) | `Memory_Datasheets/32/X2816A.pdf` p.1, p.4, p.6 | The part has no DATA polling. During the cycle the outputs are high Z. The DQ7 poll reads FFh, so a byte with bit 7 set matches at once. The read-back during the cycle fails, and the firmware reports `MSG_ERR_VERIFY`. |
+| [#302](https://github.com/henols/firestarter/issues/302) | Rev 2.x only. `test_28c16a_write`, `test_at28c16_write`, also in the list of `test_x2816a_write` and of `test_<part>_erase` of `28c16a`, `at28c16`, `x2816a`. The SRAM part table: `test_hm6116_ram_test`, `test_<part>_write_read` and `test_<part>_ram_test` of `ds1220ab`, `ds1220y`, and in the lists of `fm1208`, `m48t02`, `m48t12` (guards, key `vcc_off`) | The mode table of each part: VCC at its operating level in every mode | `DIP24_2816` and `DIP24_6116` have no static-high pin 24. On Rev 2.x socket pin 28 (pin 24, VCC) is +5 V only while bus line 13 is high, so the part has no VCC. |
+| [#303](https://github.com/henols/firestarter/issues/303) | Rev 2.x only. 0x0D: the write, erase and unlock tests of the AT28C256, AT28C64B and CAT28C64B, `test_<part>_write` of `cat28c256`, `at28c16`, `at28c17`, `at28c64`, `test_cat28c256_sdp_lock`, `test_<part>_sdp_unlock` of `cat28c256`, `x28c256` (each with a guard that runs without the power-up time). Also in the lists of `test_x28c256_write`, `test_at28c256_sdp_lock_enables_protection`, `test_x28c256_sdp_lock` and of `test_<part>_erase` of `cat28c256`, `x28c256`, `at28c16`, `at28c17`, `at28c64`. The AT29C256 tests (0x05). The SRAM part table: `ds1225ab`, `ds1225y`, `bq4010y`, `ds1230ab`, `ds1230y`, `bq4011y`, and in the lists of `m48t08`, `m48t18`, `m48t59`, `m48t59y` (key `tREC`), the data loss of `test_hm62256b_write_read` is a warning (see "Warnings") | AT28C256.pdf p.10, AT28C64B.pdf p.4, CAT28C64B.pdf p.6, `Memory_Datasheets/06/X28C256.pdf` p.11, `Memory_Datasheets/06/CAT28C256.pdf` p.5, `Memory_Datasheets/08/AT29C256.pdf` p.3, the tREC of each NV SRAM | On Rev 2.x the VCC of a 28-pin part follows A17 (line 20). The firmware sets A17 with the first address of a command, and writes at once: before tPUW or tINIT, or with /CE low in tREC. The firmware can wait for these times. |
 
 ## How a suite works
 
@@ -156,17 +179,20 @@ failure: it is a warning (see "Warnings" below).
      gives the shield's own byte (PIND on the Uno). When the shield and the
      part drive D0..D7 at the same time, the socket records the FIRMWARE rule
      `bus_contention`.
-2. `ds::attach(chip, bus, vpp_route)` puts a model in the socket. The VPP
-   route is `NO_VPP`, `VPP_ON_OE` or `VPP_ON_PIN_1` (`_shared/ds_socket.h`).
-   `VPP_ON_PIN_1` is the pin-1 node: socket pin 1, or socket pin 3 or 25
-   through JP4. `attach()` sets the jumpers from the pin map: JP5 is cut when
-   chip pin 1 carries A19 or higher, and JP4 joins socket pin 1 only to the
-   VPP pin of the part. It also resets the clock, the latches, every pin and
-   the rail.
+2. `ds::attach(chip, bus, vpp_route, pins)` puts a model in the socket. The
+   VPP route is `NO_VPP`, `VPP_ON_OE` or `VPP_ON_PIN_1`
+   (`_shared/ds_socket.h`). `pins` is the package of the row (24, 28 or 32).
+   A fifth argument gives the shield. The default is the shield of the
+   build (see "Shield revisions"). `VPP_ON_PIN_1` is the pin-1 node: socket
+   pin 1, or socket pin 3 or 25 through JP4. `attach()` sets the jumpers from
+   the pin map: JP5 is cut when chip pin 1 carries A19 or higher, and JP4
+   joins socket pin 1 only to the VPP pin of the part. It also resets the
+   clock, the latches, every pin and the rail.
 3. VPE is the rail while Q7 (the regulator) is on. While Q7 is off, VPE is
    5 V at once: +5 V through L1 and D1. No datasheet or schematic value gives
    the fall time of the rail or the drop of D1, so the socket does not model
-   them. VCC is always 5 V.
+   them. The VCC pin of the part is 5 V or 0 V as the shield revision
+   supplies it (see "Shield revisions").
 4. The part, not the test, gives the pins that can have a high voltage
    (`Chip::high_voltage_pins()`: `HV_A9`, `HV_OE`). For example, the M27C512
    allows A9 at VID for its identifier and for margin mode. When the rail is
@@ -209,6 +235,38 @@ failure: it is a warning (see "Warnings" below).
 The rail of a test is the database VPP of the part, because the operator sets
 the regulator to the value that the host shows.
 
+### Shield revisions
+
+The socket models two shield revisions. The source is the KiCad files of
+AndersBNielsen/Relatively-Universal-ROM-Programmer: rev0 `486f3d12`, rev1
+`b84e9e0e`, rev2 `28e0239f`, rev21 `50a6ea4b` and rev23 `c2bd1116`. The
+repository has only gerbers for Rev 2.2, so the socket takes the Rev 2.x nets
+for Rev 2.2.
+
+| | Rev 2.2 (`SHIELD_REV_2_2`, default) | Rev 0/1 (`SHIELD_REV_1`, `-D DS_SHIELD_REV01`) |
+|---|---|---|
+| Bus line 16 (A16) | latch bit 5 | latch bit 0, also the VPE drop |
+| Bus line 20 (A17) | latch bit 4 | latch bit 4 |
+| Bus line 21 (A18) | latch bit 3, also the pin-1 VPP switch | latch bit 5, through D33 to socket pin 1 |
+| Bus line 22 (/RW) | latch bit 6 | latch bit 6 |
+| Pin-1 VPP switch | bit 3, through JP4 | bit 3, through JP3: "32pin" to socket pin 1, "28pin" to socket pin 3, no jumper for other parts |
+| VPP on socket pin 25 (DIP24) | JP4 | "Adapter required." A warning: no schematic of the adapter. |
+| VCC of a 28-pin part (socket pin 30) | +5 V while bus line 20 is high, else 0 V | +5 V (JP2) |
+| VCC of a 24-pin part (socket pin 28) | +5 V while bus line 13 is high, else 0 V | +5 V (JP1) |
+| VCC of a 32-pin part (socket pin 32) | +5 V | +5 V |
+
+Rev 0 and Rev 1 differ only in the voltage ladder of the VPP measurement.
+The socket does not model the measurement, so one env runs both.
+
+When the VCC pin of a part goes from 0 V to 5 V, the model gets
+`Chip::vcc_switched()`. A model with a power-up time (tPUW, tINIT, tPUR,
+TPU-READ, TPU-WRITE, tREC) records a FIRMWARE rule for an access in that
+time. A model that loses data at VCC 0 V (a volatile SRAM) loses it. The
+socket records the FIRMWARE rule `vcc_off` when /CE is low, or VPE is on a
+route of the part, while the VCC pin is at 0 V: every mode in the mode table
+of a part has VCC at its operating level. With VCC at 0 V the part does not
+drive D0..D7.
+
 ### Rule categories
 
 | Category | Meaning | Assertion |
@@ -244,7 +302,8 @@ firmware tests that cover it, or "not used by the firmware".
 
 - `socket.cpp` drives the latches with physical bytes and checks the
   control-latch bits of the schematic, the VPP routes, the jumpers, the VPE
-  rail, the stray-voltage check, the
+  rail, the bus lines and JP3 of the Rev 0/1 shield, the VCC of each
+  revision and package, the `vcc_off` rule, the stray-voltage check, the
   high-voltage pins of each part, the read gating (also with /WE low and with
   the bus driven), `bus_contention`, the /CE-controlled and /WE-controlled
   write cycles, the bus lines in `Pins`, that `ds::run()` sets the rail and
@@ -345,7 +404,8 @@ firmware tests that cover it, or "not used by the firmware".
   sequences on A12-A0, program, sector and chip erase, Reset, and Read-ID.
   It has a negative test for each `rule(...)` call.
 - `sram.cpp` does the same for the SRAM model (`Sram`): HM6264A reads,
-  /CE- and /WE-controlled writes, a write with /OE low, CS2 low, and
+  /CE- and /WE-controlled writes, a write with /OE low, CS2 low, the data
+  retention, and
   FM16W08 address latch at the fall of /CE and its two write cycles. It also
   checks the stuck bit and the open address line. `SRAM_PART_SELFTESTS` gives
   each part of `Memory_Datasheets/` 01-03 and 38-40 the tests of its
@@ -374,7 +434,7 @@ make sure that a self-test fails.
 | 0x0D | `test_ds_eeprom28c` | AT28C256, AT28C64B, CAT28C64B, X2864A, Atmel "Software Chip Erase" note. From `Memory_Datasheets/` 05, 06 and 31-33: X2864A and AT28C256 (other revisions), CAT28C256, X28C256, AT28C010, AT28C040, 28C16A, AT28C16, X2816A, AT28C17, AT28C64 | SDP disable and enable sequences with and without data, the page of each load (the CAT28C64B takes the page of the last byte), t_WC, t_BLC (from the /WE fall on the X2864A), t_BLC min and tPLW, DATA polling and the toggle bit, software chip erase and t_EC, the identification bytes and the chip erase with /OE at VH. For 05, 06 and 31-33: the byte write, t_WP max and t_DV. Also t_WPH2 and t_DW, the protected write, RDY/BUSY and the parts with no DATA polling. In the part table, each part has a write and an erase, and each SDP part a lock and an unlock. They use the bus that the host sends for the row. |
 | 0x07, 0x08 | `test_ds_eprom` | M27C512, M27C1001, 2764A, W27C512. From `Memory_Datasheets/` 18, 20, 21, 23, 24 and 26: AMD AM27C64, AM27C128, AM27C256, AM27C020, AM27C080. ST M27C256B, M27C801. Macronix MX27C1000A, MX27C4000A. Intel 2764, 27128. NEC uPD2764. From 19, 22 and 25: Intel 27011, Atmel AT27C011, SST27SF256, SST27SF512, SST27SF010, SST27SF020, Macronix MX26C1000A, MX26C4000B, MX26C2000B (the 28F010 command model, `intel28f.h`) | Every mode of the part, the program pulse on its pin, the AC programming times, a verify between pulses in the verify mode of the part, the pulse limit, margin mode, the overprogram pulse, the final check, the electronic signature, the electrical erase and erase verify, the voltage ranges. For the parts of folders 18-26: the 27256 kind (a /CE pulse with /OE at VIH, the verify with /CE at VIH). The overlap pulse of the AMD and Macronix /PGM parts. The NMOS standard and inteligent methods. The 1 MB parts with OE/VPP and A19 on pin 1. In the part table, each part has a write, the write at the datasheet VCC and the chip ID. For 19, 22 and 25: the 27011 page register (a write and a read in page 7) and the one-pulse SST27SF algorithm. Also the MX26C1000A On-Board algorithm, the SST27SF and MX26C erase with its erase verify, and the MX26C2000B commands |
 | 0x0B | `test_ds_eprom_24pin` | 2716, 2732A, and from `Memory_Datasheets/` 27-30: TMS2516, AM2716, MBM2716, NMC27C16, NMC27C16B, AM2716B, TMS2716, 2732, ETC2732, M2732A, MBM2732, TMS2732A, NMC27C32B, AM2732B | The same model: the program pulse per byte, its polarity and width, VPP on the correct pin and its level. For the fast parts: the pulse limit, the overprogram pulse and the final check |
-| 0x0E, 0x27, 0x28, 0x29 | `test_ds_sram` | HM6264A, FM16W08. From `Memory_Datasheets/` 01-03 and 38-40: HM6116, HM62256B, HM628128D. DS1245AB/Y, DS1220AB/Y, DS1225AB/Y, DS1230AB/Y/W. BQ4010(Y), BQ4011(Y), BQ4013(Y), BQ4014(Y). M48T02/12, M48T08/18, M48T35(Y), M48T59(Y), M48T128Y/V, M48T512Y/V. FM1208, FM1608, FM1808. The specs are in `sram_parts.h`. | Write and read cycles. The write is the overlap of /CE, CS2 and /WE for any /OE. The F-RAM parts latch the address at the fall of /CE. A read must send the written data to the host. The March C- RAM test against a good part, a stuck bit and an open address line. In the part table, each part with a row has two operations: a write and read of the row, and the RAM test. They use the bus that the host sends for the row. |
+| 0x0E, 0x27, 0x28, 0x29 | `test_ds_sram` | HM6264A, FM16W08. From `Memory_Datasheets/` 01-03 and 38-40: HM6116, HM62256B, HM628128D. DS1245AB/Y, DS1220AB/Y, DS1225AB/Y, DS1230AB/Y/W. BQ4010(Y), BQ4011(Y), BQ4013(Y), BQ4014(Y). M48T02/12, M48T08/18, M48T35(Y), M48T59(Y), M48T128Y/V, M48T512Y/V. FM1208, FM1608, FM1808. The specs are in `sram_parts.h`. | Write and read cycles. The write is the overlap of /CE, CS2 and /WE for any /OE. The F-RAM parts latch the address at the fall of /CE. A read must send the written data to the host. The March C- RAM test against a good part, a stuck bit and an open address line. In the part table, each non-volatile part with a row has two operations: a write and read of the row, and the RAM test. A volatile part (HM6264A, HM6116, HM62256B, HM628128D) has only the RAM test: a write and a read are two commands, and the part keeps its data only while VCC is on ([#304](https://github.com/henols/firestarter/issues/304)). They use the bus that the host sends for the row. |
 
 Run them with:
 
@@ -383,17 +443,20 @@ pio test -e native -f native/avr/test_ds_eprom          # one suite, known failu
 pio test -e native_ds_strict                             # known failures run
 pio test -e native_ds_strict -f native/avr/test_ds_eprom
 pio test -e native -v -f native/avr/test_ds_eprom | grep WARNING   # HARDWARE warnings
+pio test -e native_ds_rev01                              # Rev 0/1 shield, known failures skipped
+PLATFORMIO_BUILD_FLAGS=-DDS_KNOWN_FAILURES=1 pio test -e native_ds_rev01   # Rev 0/1, known failures run
 ```
 
 The suites are in `[native_base]`. The suites that have a `DS_KNOWN_FAILURE`
-are also in `native_ds_strict`. `test_ds_models` has none, so it is not
-there. The suites are not in `native_nodevtools`.
+are also in `native_ds_strict` and `native_ds_rev01`. `test_ds_models` has
+none, so it is not there. It tests both shields in one build. The suites are
+not in `native_nodevtools`.
 
 ## Warnings
 
 A HARDWARE rule comes from the datasheet, so the model keeps it and the test
 runs it. But only a shield change can meet it, so it is a warning, not a
-failure. `DS_WARN_HARDWARE_LIMITS(chip, "#NNN")` prints each HARDWARE
+failure. A limit of one shield revision is a warning too. `DS_WARN_HARDWARE_LIMITS(chip, "#NNN")` prints each HARDWARE
 violation as a line that starts with `WARNING (henols/firestarter #NNN,
 HARDWARE)`, and the test passes. The line is a Unity `INFO` message:
 `pio test -v` shows it.
@@ -406,6 +469,8 @@ pio test -e native -v -f native/avr/test_ds_eprom | grep WARNING
 |---|---|---|---|
 | [#249](https://github.com/henols/firestarter/issues/249) | `test_m27c512_write_at_the_datasheet_vcc`, `test_m27c1001_write_at_the_datasheet_vcc`, `test_2764a_write_at_the_datasheet_vcc`, `test_w27c512_erase_at_the_datasheet_vcc`, `test_nmc27c16b_write_at_the_datasheet_vcc`, `test_nmc27c32b_write_at_the_datasheet_vcc`, `test_<part>_write_at_the_datasheet_vcc` of the twelve 27C parts of `Memory_Datasheets/` 18, 20, 21, 23, 24 and 26, and of `27011`, `at27c011`, `mx26c4000` | see the issue | Program and verify at VCC 5.7-6.75 V (by part), final check at 6 V and 4.2 V, erase verify at 3.75 V. The shield supplies 5 V. |
 | [#272](https://github.com/henols/firestarter/issues/272) | `test_tms2716_write` | `Memory_Datasheets/28/TMS2716.pdf` p.1-3 | VBB -5 V and VDD +12 V, and the program levels. The test is also a known failure (the table above). |
+| [#254](https://github.com/henols/firestarter/issues/254) | Rev 2.x only. `test_mx26c1000_check_chip_id`, `test_mx26c4000_check_chip_id`, also `test_m27c1001_check_chip_id`, `test_mx27c1000a_check_chip_id`, `test_mx27c4000a_check_chip_id` (known failures of #253) | M27C1001.pdf p.10 2.9, `Memory_Datasheets/26/MX27C1000A.pdf` p.2, p.3, `Memory_Datasheets/25/MX26C1000A.pdf` p.2, p.4, `Memory_Datasheets/25/MX26C4000B.pdf` p.3, p.5 | The identifier needs VPP = VCC on pin 1 (key `id_vpp`). On Rev 2.x pin 1 of a 32-pin part is the P1 switch output: the VPP rail or 0 V. On Rev 0/1 pin 1 follows A18 through D33, so the rule is FIRMWARE there and the tests pass. |
+| (none) | Rev 0/1 only. The 24-pin tests with VPP on pin 21 (socket pin 25) | the jumper rules, "Adapter required." | No schematic of the adapter is given. The test prints `WARNING (HARDWARE, Rev 0/1)` and does not run. So the known failures of these tests (#256, #270, #271, #272) are Rev 2.x only. |
 
 `test_w27c512_erase_at_the_datasheet_vcc` is also a known failure for #268:
 at the database rail of 12 V the erase gives no pulse.
@@ -511,8 +576,6 @@ at the database rail of 12 V the erase gives no pulse.
   - Am28F0x0A: the erase time limit of DQ5 (p.31 gives 10 s without the
     pre-program). MX28F: tET of the 20H 20H erase, the data of the block
     address loads, the duration of the 60H erase.
-  - SST28SF040A: TPU-READ and TPU-WRITE 10 ms (p.9) are not modelled. The
-    virtual socket has VCC on from the start.
   - HN28F101: no A9 rating apart from "all inputs 7 V" (p.7), and the
     identifier needs 11.5-12.5 V on A9 (p.5). The model has no A9 rating.
   - CAT28F001P: no block map (p.1 gives the block sizes only). The model
@@ -575,11 +638,16 @@ at the database rail of 12 V the erase gives no pulse.
   - The database names the M48T35AY, not the M48T35 or M48T35Y of
     `Memory_Datasheets/39/M48T35.pdf`. Those two have self-tests only. The
     BQ401x rows name the Y parts only.
+  - The host allows `write`, `read` and `verify` on a volatile SRAM row
+    ([#304](https://github.com/henols/firestarter/issues/304)). Only the
+    RAM test keeps the data, so the tests run only the RAM test on these
+    parts.
   - The rows `DS1220`, `DS1225` and `DS1230AB,DS1230Y` do not tell the AB
     and the Y parts apart. Their VCC ranges and trip points differ. The
     tests run both specs on each row.
-  - `DIP24_6116` has no static-high pin. Socket pin 28 (VCC of a 24-pin
-    part) comes from JP1 at 5 V.
+  - `DIP24_6116` has no static-high pin. On Rev 0/1 socket pin 28 (VCC of a
+    24-pin part) comes from JP1 at 5 V. On Rev 2.x the part has no VCC
+    ([#302](https://github.com/henols/firestarter/issues/302)).
 - **SRAM and NV SRAM datasheet conflicts** (a rule takes the less strict
   value):
   - M48T08, M48T35, M48T512Y: the write protection ends at "VPFD (min)
@@ -599,7 +667,7 @@ at the database rail of 12 V the erase gives no pulse.
   - M48T59: no page says what clears WDF, or which flag bits a write
     changes.
   - The VCC slew rates and the battery-backup alarm are not modelled: the
-    socket keeps VCC at 5 V.
+    socket switches VCC between 0 V and 5 V at once.
 - **X2864A t_BLC** (not checked): the maximum is 20 us (X2864A.pdf p.6).
   The virtual clock cannot check a maximum time.
 - **SST29EE010 chip erase** (note): during the erase only the Toggle Bit is
@@ -686,7 +754,7 @@ at the database rail of 12 V the erase gives no pulse.
     no rule checks them.
   - SST27SF: TVR of the SST27SF256 and the SST27SF010/020 is 1 us. Each
     read of the test driver (`bench27.h`) comes 1 us or more after a pin
-    change, so a rule can not fail. The VPP and A9 rise times (TPRT, TART, 50 ns) and TPU-WRITE
+    change, so a rule can not fail. The VPP and A9 rise times (TPRT, TART, 50 ns)
     have no rule. The file has no VCC-before-VPP note.
   - MX26C1000A: no VCC-before-VPP note, and no tOEH, tVR or tVPH. VCC
     5.5-6.0 V is in no algorithm, so the model reports it as a hardware
@@ -739,8 +807,10 @@ at the database rail of 12 V the erase gives no pulse.
 - **28C datasheet gaps** (no rule, or a value that the model must have):
   - The times in ns (tWP min, tAS, tAH, tDS, tDH, tOEH, tDB 50 ns) have no
     rule. The virtual clock counts microseconds.
-  - The VCC sense, the power-up delays (tPUW, tINIT, 5 ms) and the /WE
-    noise filters have no rule. The socket keeps VCC at 5 V.
+  - The VCC sense and the /WE noise filters have no rule. The power-up
+    delays (tPUW, tINIT) are rules. Most datasheets give them as typical
+    values (5 ms typical), and the model uses the typical value as the
+    minimum. The 28C16A and the X2816A give no power-up delay.
   - The RDY/BUSY pull-up value and its release time are not given.
   - A write during the cycle is not given on several parts. The model
     applies the `t_wc_write` rule of the AT28C256 (p.10) to them.
@@ -751,6 +821,20 @@ at the database rail of 12 V the erase gives no pulse.
     gives none.
   - The SDP of the AT28C010 and AT28C040 names A0-A14 (p.8). A15-A18 are
     not given. The firmware sends 0 on them.
+
+## Shield model gaps
+
+- The VPE drop (latch bit 0) has no value on either revision (RV1 is a
+  trimpot). The socket gives the rail value on every routed pin.
+- The drop of the VCC switch transistors (MMBT3906) on Rev 2.x is not given.
+  The socket gives 5 V.
+- The adapter for VPP on socket pin 25 of a Rev 0/1 shield has no
+  schematic. The tests of the 24-pin parts with VPP on pin 21 print a
+  warning on Rev 0/1 and do not run.
+- The firmware measures VPP with a different voltage ladder on Rev 0. The
+  socket does not model the measurement, so the Rev 0 ladder is not tested.
+- The repository has no KiCad file for Rev 2.2. The socket takes the nets
+  of Rev 2.0, 2.1 and 2.3, which are the same.
 
 ## Add a suite or a part
 
@@ -770,6 +854,7 @@ at the database rail of 12 V the erase gives no pulse.
 6. Copy `host_stubs.cpp` from an existing `test_ds_*` suite.
 7. Add the suite to `test_filter` and to `shared_build_flags` (`-I`) in
    `[native_base]` in `platformio.ini`. When the suite has a
-   `DS_KNOWN_FAILURE`, also add it to `[env:native_ds_strict]`.
+   `DS_KNOWN_FAILURE`, also add it to `[env:native_ds_strict]` and
+   `[env:native_ds_rev01]`.
 8. Break the handler on purpose in one place and make sure that a test
    fails. Then undo the change.

@@ -958,6 +958,18 @@ void test_mx26c4000b_verify_with_ce_low(void) {
     ASSERT_CLEAN(b.c);
 }
 
+/* Memory_Datasheets/22/SST27SF256-512-010-020.pdf p.10: TPU-READ and
+ * TPU-WRITE 100 us after VCC rises. */
+void test_sst27sf256_power_up_times(void) {
+    Bench b(sst27sf256());
+    b.c.vcc_switched(false, b.d.t);
+    b.c.vcc_switched(true, b.d.t);
+    read_at(b, 0x0123);
+    assert_rule(b.c, "tPUR", "SST27SF256-512-010-020.pdf p.10");
+    algorithm(b, 0x0040, 1);
+    assert_rule(b.c, "tPUW", "SST27SF256-512-010-020.pdf p.10");
+}
+
 void run_eprom27e_tests(void) {
 #define EPROM27E_RUN(name, spec, flow, abs)                      \
     RUN_TEST(test_##name##_read);                                \
@@ -1035,4 +1047,5 @@ void run_eprom27e_tests(void) {
     RUN_TEST(test_mx26c4000b_erase_verify_with_vpp_at_5v);
     RUN_TEST(test_mx26c4000b_erase_at_vcc_6v);
     RUN_TEST(test_mx26c4000b_verify_with_ce_low);
+    RUN_TEST(test_sst27sf256_power_up_times);
 }
