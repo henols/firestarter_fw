@@ -16,6 +16,8 @@
  * The specs and the feature matrix are in _shared/ds_models/nor_flash_parts.h.
  */
 
+#include <deque>
+
 #include "../_shared/ds_harness.h"
 #include "../_shared/ds_models/nor_flash_parts.h"
 
@@ -29,7 +31,7 @@ static const bus_config_t BUS_512K = pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 
 static const bus_config_t BUS_256K = pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20}, 22);
 
 static const NorSpec& AM29F040B = am29f040b();
-static const NorSpec& AM29F002BT = am29f002bt();
+static const NorSpec& AM29F002NBT = am29f002nbt();
 static const NorSpec& HY29F040A = hy29f040a();
 static const NorSpec& SST39SF040 = sst39sf040();
 
@@ -39,6 +41,12 @@ static const NorSpec& SST39SF040 = sst39sf040();
  * firmware sends after its timeout comes while the erase still runs
  * (HY29F040A.pdf p.9-10). */
 #define K_ERASE_TIMEOUT "command_during_erase"
+#define I_RESET "#279"       /* /RESET on pin 1 is not held high (database) */
+#define I_UNLOCK "#280"      /* 5555h/2AAAh on a part that decodes 555h/2AAh on more bits */
+#define I_ERASE_CMD "#281"   /* SA/30h on a part with another sector erase or none */
+#define I_EON "#282"         /* the Eon manufacturer code is at 100h */
+#define I_LOCK "#283"        /* the lock status read at 00002h, whole byte */
+#define I_ID_PAUSE_06 "#284" /* no 10 us pause after the ID entry */
 #define I_DQ5 "#266"
 #define K_DQ5 ""           /* the defect is the number of status reads */
 
@@ -200,9 +208,11 @@ void test_am29f040b_lock_status_reads_sector_protect_verify(void) {
 }
 
 /* AM29F002B.pdf p. 10 Table 2: SA4 is the 8 KB sector 38000h-39FFFh of the
- * top boot block part. A sector erase there erases those 8 KB only. */
-void test_am29f002bt_sector_erase_of_an_8k_boot_sector(void) {
-    NorFlash chip(AM29F002BT);
+ * top boot block part. A sector erase there erases those 8 KB only. The
+ * Am29F002NBT has no RESET# (p.6), so the row's bus (no pin 1) fits it. The
+ * Am29F002BT has RESET# on pin 1: its tests are in the part table. */
+void test_am29f002nbt_sector_erase_of_an_8k_boot_sector(void) {
+    NorFlash chip(AM29F002NBT);
     memset(chip.mem.data(), 0x00, chip.mem.size());
     firestarter_handle_t h = command(chip, BUS_256K, CMD_ERASE);
     uint8_t rc = run(&h, 0x38000, nullptr, 0);
@@ -216,8 +226,8 @@ void test_am29f002bt_sector_erase_of_an_8k_boot_sector(void) {
 
 /* AM29F002B.pdf p. 17 Table 5 note 4: A17-A11 are don't care in command
  * cycles, so a write at the top of the 256 KB part still decodes. */
-void test_am29f002bt_write_in_the_boot_block(void) {
-    NorFlash chip(AM29F002BT);
+void test_am29f002nbt_write_in_the_boot_block(void) {
+    NorFlash chip(AM29F002NBT);
     assert_write(chip, BUS_256K, 0x3C000, 64, 0);
 }
 
@@ -283,6 +293,506 @@ void test_sst39sf040_write_at_the_top_of_the_part(void) {
     assert_write(chip, BUS_512K, 0x7FF00, 64, 0);
 }
 
+/* ------------------------------------------------------------------------
+ * The parts of Memory_Datasheets folders 12-17 (and the Am29F002BT) that
+ * have a row in the chip database. Each part gets the same operations, as
+ * the host sends them on DIP32_SST39SF040:
+ *
+ *   write             64 bytes at the top of the part, without erase
+ *   chip_erase        an erase at address 0 (the 6-cycle Chip Erase)
+ *   slow_chip_erase   the same, on a part that takes the datasheet maximum
+ *                     (only where the maximum is more than the model time)
+ *   sector_erase      an erase at the start of sector `sec`
+ *   chip_id           the chip ID with the codes of the datasheet
+ *   lock_status       the lock status, with the part protected or locked
+ *
+ * A part operation that the firmware does not do as the datasheet shows is
+ * in kNorKnown. That operation is a known failure, and it gets a guard
+ * (_breaks_only_tracked_rules) that runs in every CI.
+ * ---------------------------------------------------------------------- */
+
+enum NorOp { OP_WRITE, OP_CHIP_ERASE, OP_SLOW_CHIP_ERASE, OP_SECTOR_ERASE, OP_CHIP_ID, OP_LOCK_STATUS, OP_COUNT };
+static const char* const kNorOpName[OP_COUNT] = {"write",        "chip_erase", "slow_chip_erase",
+                                                 "sector_erase", "chip_id",    "lock_status"};
+
+struct NorFwPart {
+    const char* name;
+    const NorSpec& (*spec)();
+    int sec;                    /* the sector of the sector_erase test */
+    uint64_t chip_erase_max_us; /* the datasheet maximum (0: not given or not more than the model time) */
+    const char* cite_max;
+};
+
+struct NorKnown {
+    const char* name;
+    NorOp op;
+    const char* issues;
+    const char* keys; /* the rule keys the issues track ("": the defect is not a rule of the model) */
+    const char* reason;
+};
+
+#define ERASE_MAX(us, cite) us, cite
+#define NO_ERASE_MAX 0, nullptr
+
+static const NorFwPart kNorParts[] = {
+    {"am29f002bt", am29f002bt, 4, NO_ERASE_MAX},
+    {"at49f002", at49f002, 3, NO_ERASE_MAX},
+    {"at49f002n", at49f002n, 1, NO_ERASE_MAX},
+    {"at49f002t", at49f002t, 1, NO_ERASE_MAX},
+    {"at49f002nt", at49f002nt, 3, NO_ERASE_MAX},
+    {"at49f002a", at49f002a, 3, ERASE_MAX(8000000ULL, "Memory_Datasheets/12/AT49F002A.pdf p.12: tEC max 8 s")},
+    {"at49f002an", at49f002an, 5, ERASE_MAX(8000000ULL, "Memory_Datasheets/12/AT49F002A.pdf p.12: tEC max 8 s")},
+    {"at49f002at", at49f002at, 4, ERASE_MAX(8000000ULL, "Memory_Datasheets/12/AT49F002A.pdf p.12: tEC max 8 s")},
+    {"at49f002ant", at49f002ant, 2, ERASE_MAX(8000000ULL, "Memory_Datasheets/12/AT49F002A.pdf p.12: tEC max 8 s")},
+    {"at49f040", at49f040, 1, NO_ERASE_MAX},
+    {"w49f002u", w49f002u, 1, ERASE_MAX(1000000ULL, "Memory_Datasheets/13/W49F002U.pdf p.14: TEC max 1 s")},
+    {"sst29sf512", sst29sf512, 100, ERASE_MAX(100000ULL, "Memory_Datasheets/14/SST29SF512-010-020-040.pdf p.10: TSCE max 100 ms")},
+    {"sst29sf010", sst29sf010, 513, ERASE_MAX(100000ULL, "Memory_Datasheets/14/SST29SF512-010-020-040.pdf p.10: TSCE max 100 ms")},
+    {"sst29sf020", sst29sf020, 2047, ERASE_MAX(100000ULL, "Memory_Datasheets/14/SST29SF512-010-020-040.pdf p.10: TSCE max 100 ms")},
+    {"sst29sf040", sst29sf040, 4000, ERASE_MAX(100000ULL, "Memory_Datasheets/14/SST29SF512-010-020-040.pdf p.10: TSCE max 100 ms")},
+    {"am29f010b", am29f010b, 5, ERASE_MAX(15000000ULL, "Memory_Datasheets/15/AM29F010B.pdf p.29: chip erase max 15 s")},
+    {"a29002t", a29002t, 4, ERASE_MAX(64000000ULL, "Memory_Datasheets/16/A29002.pdf p.25: chip erase max 64 s")},
+    {"a29002u", a29002u, 1, ERASE_MAX(64000000ULL, "Memory_Datasheets/16/A29002.pdf p.25: chip erase max 64 s")},
+    {"a290021t", a290021t, 2, ERASE_MAX(64000000ULL, "Memory_Datasheets/16/A290021.pdf p.25: chip erase max 64 s")},
+    {"a290021u", a290021u, 6, ERASE_MAX(64000000ULL, "Memory_Datasheets/16/A290021.pdf p.25: chip erase max 64 s")},
+    {"as29f002t", as29f002t, 5, NO_ERASE_MAX},
+    {"as29f002b", as29f002b, 2, NO_ERASE_MAX},
+    {"f49b002ua", f49b002ua, 2, ERASE_MAX(35000000ULL, "Memory_Datasheets/16/F49B002UA.pdf p.21: chip erase max 35 s")},
+    {"hy29f002t", hy29f002t, 3, ERASE_MAX(55000000ULL, "Memory_Datasheets/16/HY29F002T.pdf p.25: chip erase max 55 s")},
+    {"m29f002t", m29f002t, 4, ERASE_MAX(30000000ULL, "Memory_Datasheets/16/M29F002B.pdf p.19: chip erase max 30 s")},
+    {"m29f002b", m29f002b, 3, ERASE_MAX(30000000ULL, "Memory_Datasheets/16/M29F002B.pdf p.19: chip erase max 30 s")},
+    {"m29f002nt", m29f002nt, 1, ERASE_MAX(30000000ULL, "Memory_Datasheets/16/M29F002B.pdf p.19: chip erase max 30 s")},
+    {"mbm29f002t", mbm29f002t, 6, NO_ERASE_MAX},
+    {"mbm29f002b", mbm29f002b, 4, NO_ERASE_MAX},
+    {"mx29f001t", mx29f001t, 4, ERASE_MAX(24000000ULL, "Memory_Datasheets/16/MX29F001.pdf p.37: chip erase max 24 s")},
+    {"mx29f001b", mx29f001b, 2, ERASE_MAX(24000000ULL, "Memory_Datasheets/16/MX29F001.pdf p.37: chip erase max 24 s")},
+    {"mx29f002t", mx29f002t, 5, ERASE_MAX(24000000ULL, "Memory_Datasheets/16/MX29F002-002N.pdf p.44: chip erase max 24 s")},
+    {"mx29f002b", mx29f002b, 1, ERASE_MAX(24000000ULL, "Memory_Datasheets/16/MX29F002-002N.pdf p.44: chip erase max 24 s")},
+    {"mx29f002nt", mx29f002nt, 6, ERASE_MAX(24000000ULL, "Memory_Datasheets/16/MX29F002-002N.pdf p.44: chip erase max 24 s")},
+    {"mx29f002nb", mx29f002nb, 3, ERASE_MAX(24000000ULL, "Memory_Datasheets/16/MX29F002-002N.pdf p.44: chip erase max 24 s")},
+    {"mx29f004t", mx29f004t, 9, ERASE_MAX(32000000ULL, "Memory_Datasheets/16/MX29F004.pdf p.34: chip erase max 32 s")},
+    {"mx29f004b", mx29f004b, 2, ERASE_MAX(32000000ULL, "Memory_Datasheets/16/MX29F004.pdf p.34: chip erase max 32 s")},
+    {"mx29f022t", mx29f022t, 4, ERASE_MAX(24000000ULL, "Memory_Datasheets/16/MX29F022.pdf p.41: chip erase max 24 s")},
+    {"mx29f022b", mx29f022b, 1, ERASE_MAX(24000000ULL, "Memory_Datasheets/16/MX29F022.pdf p.41: chip erase max 24 s")},
+    {"mx29f022nt", mx29f022nt, 1, ERASE_MAX(24000000ULL, "Memory_Datasheets/16/MX29F022.pdf p.41: chip erase max 24 s")},
+    {"mx29f022nb", mx29f022nb, 6, ERASE_MAX(24000000ULL, "Memory_Datasheets/16/MX29F022.pdf p.41: chip erase max 24 s")},
+    {"pm29f002t", pm29f002t, 1, ERASE_MAX(500000ULL, "Memory_Datasheets/16/PM29F002.pdf p.17: chip erase max 500 ms")},
+    {"pm29f002b", pm29f002b, 3, ERASE_MAX(500000ULL, "Memory_Datasheets/16/PM29F002.pdf p.17: chip erase max 500 ms")},
+    {"a29010", a29010, 2, ERASE_MAX(64000000ULL, "Memory_Datasheets/17/A29010.pdf p.24: chip erase max 64 s")},
+    {"a29512", a29512, 1, ERASE_MAX(64000000ULL, "Memory_Datasheets/17/A29512.pdf p.25: chip erase max 64 s")},
+    {"a29040", a29040, 6, ERASE_MAX(64000000ULL, "Memory_Datasheets/17/A29040.pdf p.24: chip erase max 64 s")},
+    {"en29f010", en29f010, 3, ERASE_MAX(35000000ULL, "Memory_Datasheets/17/EN29F010.pdf p.23: chip erase max 35 s")},
+    {"en29f512", en29f512, 2, ERASE_MAX(17500000ULL, "Memory_Datasheets/17/EN29F512.pdf p.23: chip erase max 17.5 s")},
+    {"en29f040", en29f040, 7, ERASE_MAX(35000000ULL, "Memory_Datasheets/17/EN29F040.pdf p.23: chip erase max 35 s")},
+    {"m29f040b", m29f040b, 4, ERASE_MAX(20000000ULL, "Memory_Datasheets/17/M29F040B.pdf p.8: chip erase max 20 s")},
+    {"m29f010b", m29f010b, 7, ERASE_MAX(6000000ULL, "Memory_Datasheets/17/M29F010B.pdf p.8: chip erase max 6 s")},
+    {"nx29f010", nx29f010, 2, ERASE_MAX(15000000ULL, "Memory_Datasheets/17/NX29F010.pdf p.20: chip erase max 15 s")},
+    {"pm39f010", pm39f010, 17, ERASE_MAX(100000ULL, "Memory_Datasheets/17/PM39F010-020-040.pdf p.19: chip erase max 100 ms")},
+    {"pm39f020", pm39f020, 40, ERASE_MAX(100000ULL, "Memory_Datasheets/17/PM39F010-020-040.pdf p.19: chip erase max 100 ms")},
+    {"pm39f040", pm39f040, 120, ERASE_MAX(100000ULL, "Memory_Datasheets/17/PM39F010-020-040.pdf p.19: chip erase max 100 ms")},
+    {"s29c51002t", s29c51002t, 300, NO_ERASE_MAX},
+    {"s29c51002b", s29c51002b, 40, NO_ERASE_MAX},
+    {"v29c51002t", v29c51002t, 100, NO_ERASE_MAX},
+    {"v29c51002b", v29c51002b, 500, NO_ERASE_MAX},
+    {"w39f010", w39f010, 9, ERASE_MAX(100000ULL, "Memory_Datasheets/17/W39F010.pdf p.16: TEC max 100 ms")},
+};
+
+#undef ERASE_MAX
+#undef NO_ERASE_MAX
+
+static const NorKnown kNorKnown[] = {
+    {"am29f002bt", OP_WRITE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"am29f002bt", OP_CHIP_ERASE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"am29f002bt", OP_SECTOR_ERASE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"am29f002bt", OP_CHIP_ID, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"am29f002bt", OP_LOCK_STATUS, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"at49f002", OP_WRITE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"at49f002", OP_CHIP_ERASE, I_RESET " " I_ERASE_TIMEOUT, "reset_low", "/RESET (pin 1) is not held high; erase timeout 9 s, below the datasheet maximum"},
+    {"at49f002", OP_SECTOR_ERASE, I_RESET " " I_ERASE_TIMEOUT, "reset_low", "/RESET (pin 1) is not held high; erase timeout 9 s, below the datasheet maximum"},
+    {"at49f002", OP_CHIP_ID, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"at49f002", OP_LOCK_STATUS, I_RESET " " I_LOCK, "id_address reset_low", "/RESET (pin 1) is not held high; lock status at 00002h, whole byte"},
+    {"at49f002n", OP_CHIP_ERASE, I_ERASE_TIMEOUT, "", "erase timeout 9 s, below the datasheet maximum"},
+    {"at49f002n", OP_SECTOR_ERASE, I_ERASE_TIMEOUT, "", "erase timeout 9 s, below the datasheet maximum"},
+    {"at49f002n", OP_LOCK_STATUS, I_LOCK, "id_address", "lock status at 00002h, whole byte"},
+    {"at49f002t", OP_WRITE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"at49f002t", OP_CHIP_ERASE, I_RESET " " I_ERASE_TIMEOUT, "reset_low", "/RESET (pin 1) is not held high; erase timeout 9 s, below the datasheet maximum"},
+    {"at49f002t", OP_SECTOR_ERASE, I_RESET " " I_ERASE_TIMEOUT, "reset_low", "/RESET (pin 1) is not held high; erase timeout 9 s, below the datasheet maximum"},
+    {"at49f002t", OP_CHIP_ID, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"at49f002t", OP_LOCK_STATUS, I_RESET " " I_LOCK, "id_address reset_low", "/RESET (pin 1) is not held high; lock status at 00002h, whole byte"},
+    {"at49f002nt", OP_CHIP_ERASE, I_ERASE_TIMEOUT, "", "erase timeout 9 s, below the datasheet maximum"},
+    {"at49f002nt", OP_SECTOR_ERASE, I_ERASE_TIMEOUT, "", "erase timeout 9 s, below the datasheet maximum"},
+    {"at49f002nt", OP_LOCK_STATUS, I_LOCK, "id_address", "lock status at 00002h, whole byte"},
+    {"at49f002a", OP_WRITE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"at49f002a", OP_CHIP_ERASE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"at49f002a", OP_SLOW_CHIP_ERASE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"at49f002a", OP_SECTOR_ERASE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"at49f002a", OP_CHIP_ID, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"at49f002a", OP_LOCK_STATUS, I_RESET " " I_LOCK, "id_address reset_low", "/RESET (pin 1) is not held high; lock status at 00002h, whole byte"},
+    {"at49f002an", OP_LOCK_STATUS, I_LOCK, "id_address", "lock status at 00002h, whole byte"},
+    {"at49f002at", OP_WRITE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"at49f002at", OP_CHIP_ERASE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"at49f002at", OP_SLOW_CHIP_ERASE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"at49f002at", OP_SECTOR_ERASE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"at49f002at", OP_CHIP_ID, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"at49f002at", OP_LOCK_STATUS, I_RESET " " I_LOCK, "id_address reset_low", "/RESET (pin 1) is not held high; lock status at 00002h, whole byte"},
+    {"at49f002ant", OP_LOCK_STATUS, I_LOCK, "id_address", "lock status at 00002h, whole byte"},
+    {"at49f040", OP_CHIP_ERASE, I_ERASE_TIMEOUT, "", "erase timeout 9 s, below the datasheet maximum"},
+    {"at49f040", OP_SECTOR_ERASE, I_ERASE_CMD, "no_sector_erase", "SA/30h is not the sector erase of the part"},
+    {"at49f040", OP_LOCK_STATUS, I_LOCK, "id_address", "lock status at 00002h, whole byte"},
+    {"w49f002u", OP_WRITE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"w49f002u", OP_CHIP_ERASE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"w49f002u", OP_SLOW_CHIP_ERASE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"w49f002u", OP_SECTOR_ERASE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"w49f002u", OP_CHIP_ID, I_RESET " " I_ID_PAUSE_06, "id_pause reset_low", "/RESET (pin 1) is not held high; no 10 us pause after the ID entry"},
+    {"w49f002u", OP_LOCK_STATUS, I_RESET " " I_LOCK " " I_ID_PAUSE_06, "id_address id_pause reset_low", "/RESET (pin 1) is not held high; lock status at 00002h, whole byte; no 10 us pause after the ID entry"},
+    {"sst29sf512", OP_WRITE, I_UNLOCK, "", "unlock at 5555h/2AAAh, the part decodes 555h/2AAh"},
+    {"sst29sf512", OP_CHIP_ERASE, I_UNLOCK, "", "unlock at 5555h/2AAAh, the part decodes 555h/2AAh"},
+    {"sst29sf512", OP_SLOW_CHIP_ERASE, I_UNLOCK, "", "unlock at 5555h/2AAAh, the part decodes 555h/2AAh"},
+    {"sst29sf512", OP_SECTOR_ERASE, I_UNLOCK " " I_ERASE_CMD, "no_sector_erase", "unlock at 5555h/2AAAh, the part decodes 555h/2AAh; SA/30h is not the sector erase of the part"},
+    {"sst29sf512", OP_CHIP_ID, I_UNLOCK, "", "unlock at 5555h/2AAAh, the part decodes 555h/2AAh"},
+    {"sst29sf512", OP_LOCK_STATUS, I_UNLOCK " " I_LOCK, "id_address", "unlock at 5555h/2AAAh, the part decodes 555h/2AAh; lock status at 00002h, whole byte"},
+    {"sst29sf010", OP_WRITE, I_UNLOCK, "", "unlock at 5555h/2AAAh, the part decodes 555h/2AAh"},
+    {"sst29sf010", OP_CHIP_ERASE, I_UNLOCK, "", "unlock at 5555h/2AAAh, the part decodes 555h/2AAh"},
+    {"sst29sf010", OP_SLOW_CHIP_ERASE, I_UNLOCK, "", "unlock at 5555h/2AAAh, the part decodes 555h/2AAh"},
+    {"sst29sf010", OP_SECTOR_ERASE, I_UNLOCK " " I_ERASE_CMD, "no_sector_erase", "unlock at 5555h/2AAAh, the part decodes 555h/2AAh; SA/30h is not the sector erase of the part"},
+    {"sst29sf010", OP_CHIP_ID, I_UNLOCK, "", "unlock at 5555h/2AAAh, the part decodes 555h/2AAh"},
+    {"sst29sf010", OP_LOCK_STATUS, I_UNLOCK " " I_LOCK, "id_address", "unlock at 5555h/2AAAh, the part decodes 555h/2AAh; lock status at 00002h, whole byte"},
+    {"sst29sf020", OP_WRITE, I_UNLOCK, "", "unlock at 5555h/2AAAh, the part decodes 555h/2AAh"},
+    {"sst29sf020", OP_CHIP_ERASE, I_UNLOCK, "", "unlock at 5555h/2AAAh, the part decodes 555h/2AAh"},
+    {"sst29sf020", OP_SLOW_CHIP_ERASE, I_UNLOCK, "", "unlock at 5555h/2AAAh, the part decodes 555h/2AAh"},
+    {"sst29sf020", OP_SECTOR_ERASE, I_UNLOCK " " I_ERASE_CMD, "no_sector_erase", "unlock at 5555h/2AAAh, the part decodes 555h/2AAh; SA/30h is not the sector erase of the part"},
+    {"sst29sf020", OP_CHIP_ID, I_UNLOCK, "", "unlock at 5555h/2AAAh, the part decodes 555h/2AAh"},
+    {"sst29sf020", OP_LOCK_STATUS, I_UNLOCK " " I_LOCK, "id_address", "unlock at 5555h/2AAAh, the part decodes 555h/2AAh; lock status at 00002h, whole byte"},
+    {"sst29sf040", OP_WRITE, I_UNLOCK, "", "unlock at 5555h/2AAAh, the part decodes 555h/2AAh"},
+    {"sst29sf040", OP_CHIP_ERASE, I_UNLOCK, "", "unlock at 5555h/2AAAh, the part decodes 555h/2AAh"},
+    {"sst29sf040", OP_SLOW_CHIP_ERASE, I_UNLOCK, "", "unlock at 5555h/2AAAh, the part decodes 555h/2AAh"},
+    {"sst29sf040", OP_SECTOR_ERASE, I_UNLOCK " " I_ERASE_CMD, "no_sector_erase", "unlock at 5555h/2AAAh, the part decodes 555h/2AAh; SA/30h is not the sector erase of the part"},
+    {"sst29sf040", OP_CHIP_ID, I_UNLOCK, "", "unlock at 5555h/2AAAh, the part decodes 555h/2AAh"},
+    {"sst29sf040", OP_LOCK_STATUS, I_UNLOCK " " I_LOCK, "id_address", "unlock at 5555h/2AAAh, the part decodes 555h/2AAh; lock status at 00002h, whole byte"},
+    {"am29f010b", OP_SLOW_CHIP_ERASE, I_ERASE_TIMEOUT, "", "erase timeout 9 s, below the datasheet maximum"},
+    {"am29f010b", OP_SECTOR_ERASE, I_ERASE_TIMEOUT, "", "erase timeout 9 s, below the datasheet maximum"},
+    {"a29002t", OP_WRITE, I_RESET " " I_UNLOCK, "reset_low", "/RESET (pin 1) is not held high; unlock at 5555h/2AAAh, the part decodes 555h/2AAh"},
+    {"a29002t", OP_CHIP_ERASE, I_RESET " " I_UNLOCK, "reset_low", "/RESET (pin 1) is not held high; unlock at 5555h/2AAAh, the part decodes 555h/2AAh"},
+    {"a29002t", OP_SLOW_CHIP_ERASE, I_RESET " " I_UNLOCK " " I_ERASE_TIMEOUT, "reset_low", "/RESET (pin 1) is not held high; unlock at 5555h/2AAAh, the part decodes 555h/2AAh; erase timeout 9 s, below the datasheet maximum"},
+    {"a29002t", OP_SECTOR_ERASE, I_RESET " " I_UNLOCK, "reset_low", "/RESET (pin 1) is not held high; unlock at 5555h/2AAAh, the part decodes 555h/2AAh"},
+    {"a29002t", OP_CHIP_ID, I_RESET " " I_UNLOCK, "reset_low", "/RESET (pin 1) is not held high; unlock at 5555h/2AAAh, the part decodes 555h/2AAh"},
+    {"a29002t", OP_LOCK_STATUS, I_RESET " " I_UNLOCK, "reset_low", "/RESET (pin 1) is not held high; unlock at 5555h/2AAAh, the part decodes 555h/2AAh"},
+    {"a29002u", OP_WRITE, I_RESET " " I_UNLOCK, "reset_low", "/RESET (pin 1) is not held high; unlock at 5555h/2AAAh, the part decodes 555h/2AAh"},
+    {"a29002u", OP_CHIP_ERASE, I_RESET " " I_UNLOCK, "reset_low", "/RESET (pin 1) is not held high; unlock at 5555h/2AAAh, the part decodes 555h/2AAh"},
+    {"a29002u", OP_SLOW_CHIP_ERASE, I_RESET " " I_UNLOCK " " I_ERASE_TIMEOUT, "reset_low", "/RESET (pin 1) is not held high; unlock at 5555h/2AAAh, the part decodes 555h/2AAh; erase timeout 9 s, below the datasheet maximum"},
+    {"a29002u", OP_SECTOR_ERASE, I_RESET " " I_UNLOCK, "reset_low", "/RESET (pin 1) is not held high; unlock at 5555h/2AAAh, the part decodes 555h/2AAh"},
+    {"a29002u", OP_CHIP_ID, I_RESET " " I_UNLOCK, "reset_low", "/RESET (pin 1) is not held high; unlock at 5555h/2AAAh, the part decodes 555h/2AAh"},
+    {"a29002u", OP_LOCK_STATUS, I_RESET " " I_UNLOCK, "reset_low", "/RESET (pin 1) is not held high; unlock at 5555h/2AAAh, the part decodes 555h/2AAh"},
+    {"a290021t", OP_WRITE, I_UNLOCK, "", "unlock at 5555h/2AAAh, the part decodes 555h/2AAh"},
+    {"a290021t", OP_CHIP_ERASE, I_UNLOCK, "", "unlock at 5555h/2AAAh, the part decodes 555h/2AAh"},
+    {"a290021t", OP_SLOW_CHIP_ERASE, I_UNLOCK " " I_ERASE_TIMEOUT, "", "unlock at 5555h/2AAAh, the part decodes 555h/2AAh; erase timeout 9 s, below the datasheet maximum"},
+    {"a290021t", OP_SECTOR_ERASE, I_UNLOCK, "", "unlock at 5555h/2AAAh, the part decodes 555h/2AAh"},
+    {"a290021t", OP_CHIP_ID, I_UNLOCK, "", "unlock at 5555h/2AAAh, the part decodes 555h/2AAh"},
+    {"a290021t", OP_LOCK_STATUS, I_UNLOCK, "", "unlock at 5555h/2AAAh, the part decodes 555h/2AAh"},
+    {"a290021u", OP_WRITE, I_UNLOCK, "", "unlock at 5555h/2AAAh, the part decodes 555h/2AAh"},
+    {"a290021u", OP_CHIP_ERASE, I_UNLOCK, "", "unlock at 5555h/2AAAh, the part decodes 555h/2AAh"},
+    {"a290021u", OP_SLOW_CHIP_ERASE, I_UNLOCK " " I_ERASE_TIMEOUT, "", "unlock at 5555h/2AAAh, the part decodes 555h/2AAh; erase timeout 9 s, below the datasheet maximum"},
+    {"a290021u", OP_SECTOR_ERASE, I_UNLOCK, "", "unlock at 5555h/2AAAh, the part decodes 555h/2AAh"},
+    {"a290021u", OP_CHIP_ID, I_UNLOCK, "", "unlock at 5555h/2AAAh, the part decodes 555h/2AAh"},
+    {"a290021u", OP_LOCK_STATUS, I_UNLOCK, "", "unlock at 5555h/2AAAh, the part decodes 555h/2AAh"},
+    {"as29f002t", OP_WRITE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"as29f002t", OP_CHIP_ERASE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"as29f002t", OP_SECTOR_ERASE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"as29f002t", OP_CHIP_ID, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"as29f002t", OP_LOCK_STATUS, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"as29f002b", OP_WRITE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"as29f002b", OP_CHIP_ERASE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"as29f002b", OP_SECTOR_ERASE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"as29f002b", OP_CHIP_ID, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"as29f002b", OP_LOCK_STATUS, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"f49b002ua", OP_SLOW_CHIP_ERASE, I_ERASE_TIMEOUT, "", "erase timeout 9 s, below the datasheet maximum"},
+    {"f49b002ua", OP_LOCK_STATUS, I_LOCK, "id_address", "lock status at 00002h, whole byte"},
+    {"hy29f002t", OP_WRITE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"hy29f002t", OP_CHIP_ERASE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"hy29f002t", OP_SLOW_CHIP_ERASE, I_RESET " " I_ERASE_TIMEOUT, "reset_low", "/RESET (pin 1) is not held high; erase timeout 9 s, below the datasheet maximum"},
+    {"hy29f002t", OP_SECTOR_ERASE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"hy29f002t", OP_CHIP_ID, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"hy29f002t", OP_LOCK_STATUS, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"m29f002t", OP_WRITE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"m29f002t", OP_CHIP_ERASE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"m29f002t", OP_SLOW_CHIP_ERASE, I_RESET " " I_ERASE_TIMEOUT, "reset_low reset_wait", "/RESET (pin 1) is not held high; erase timeout 9 s, below the datasheet maximum"},
+    {"m29f002t", OP_SECTOR_ERASE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"m29f002t", OP_CHIP_ID, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"m29f002t", OP_LOCK_STATUS, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"m29f002b", OP_WRITE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"m29f002b", OP_CHIP_ERASE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"m29f002b", OP_SLOW_CHIP_ERASE, I_RESET " " I_ERASE_TIMEOUT, "reset_low reset_wait", "/RESET (pin 1) is not held high; erase timeout 9 s, below the datasheet maximum"},
+    {"m29f002b", OP_SECTOR_ERASE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"m29f002b", OP_CHIP_ID, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"m29f002b", OP_LOCK_STATUS, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"m29f002nt", OP_SLOW_CHIP_ERASE, I_ERASE_TIMEOUT, "reset_wait", "erase timeout 9 s, below the datasheet maximum"},
+    {"mbm29f002t", OP_WRITE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"mbm29f002t", OP_CHIP_ERASE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"mbm29f002t", OP_SECTOR_ERASE, I_RESET " " I_ERASE_TIMEOUT, "reset_low", "/RESET (pin 1) is not held high; erase timeout 9 s, below the datasheet maximum"},
+    {"mbm29f002t", OP_CHIP_ID, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"mbm29f002t", OP_LOCK_STATUS, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"mbm29f002b", OP_WRITE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"mbm29f002b", OP_CHIP_ERASE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"mbm29f002b", OP_SECTOR_ERASE, I_RESET " " I_ERASE_TIMEOUT, "reset_low", "/RESET (pin 1) is not held high; erase timeout 9 s, below the datasheet maximum"},
+    {"mbm29f002b", OP_CHIP_ID, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"mbm29f002b", OP_LOCK_STATUS, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"mx29f001t", OP_SLOW_CHIP_ERASE, I_ERASE_TIMEOUT, "", "erase timeout 9 s, below the datasheet maximum"},
+    {"mx29f001b", OP_SLOW_CHIP_ERASE, I_ERASE_TIMEOUT, "", "erase timeout 9 s, below the datasheet maximum"},
+    {"mx29f002t", OP_WRITE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"mx29f002t", OP_CHIP_ERASE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"mx29f002t", OP_SLOW_CHIP_ERASE, I_RESET " " I_ERASE_TIMEOUT, "reset_low", "/RESET (pin 1) is not held high; erase timeout 9 s, below the datasheet maximum"},
+    {"mx29f002t", OP_SECTOR_ERASE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"mx29f002t", OP_CHIP_ID, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"mx29f002t", OP_LOCK_STATUS, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"mx29f002b", OP_WRITE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"mx29f002b", OP_CHIP_ERASE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"mx29f002b", OP_SLOW_CHIP_ERASE, I_RESET " " I_ERASE_TIMEOUT, "reset_low", "/RESET (pin 1) is not held high; erase timeout 9 s, below the datasheet maximum"},
+    {"mx29f002b", OP_SECTOR_ERASE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"mx29f002b", OP_CHIP_ID, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"mx29f002b", OP_LOCK_STATUS, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"mx29f002nt", OP_SLOW_CHIP_ERASE, I_ERASE_TIMEOUT, "", "erase timeout 9 s, below the datasheet maximum"},
+    {"mx29f002nb", OP_SLOW_CHIP_ERASE, I_ERASE_TIMEOUT, "", "erase timeout 9 s, below the datasheet maximum"},
+    {"mx29f004t", OP_SLOW_CHIP_ERASE, I_ERASE_TIMEOUT, "", "erase timeout 9 s, below the datasheet maximum"},
+    {"mx29f004t", OP_SECTOR_ERASE, I_ERASE_TIMEOUT, "", "erase timeout 9 s, below the datasheet maximum"},
+    {"mx29f004b", OP_SLOW_CHIP_ERASE, I_ERASE_TIMEOUT, "", "erase timeout 9 s, below the datasheet maximum"},
+    {"mx29f004b", OP_SECTOR_ERASE, I_ERASE_TIMEOUT, "", "erase timeout 9 s, below the datasheet maximum"},
+    {"mx29f022t", OP_WRITE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"mx29f022t", OP_CHIP_ERASE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"mx29f022t", OP_SLOW_CHIP_ERASE, I_RESET " " I_ERASE_TIMEOUT, "reset_low", "/RESET (pin 1) is not held high; erase timeout 9 s, below the datasheet maximum"},
+    {"mx29f022t", OP_SECTOR_ERASE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"mx29f022t", OP_CHIP_ID, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"mx29f022t", OP_LOCK_STATUS, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"mx29f022b", OP_WRITE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"mx29f022b", OP_CHIP_ERASE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"mx29f022b", OP_SLOW_CHIP_ERASE, I_RESET " " I_ERASE_TIMEOUT, "reset_low", "/RESET (pin 1) is not held high; erase timeout 9 s, below the datasheet maximum"},
+    {"mx29f022b", OP_SECTOR_ERASE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"mx29f022b", OP_CHIP_ID, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"mx29f022b", OP_LOCK_STATUS, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"mx29f022nt", OP_SLOW_CHIP_ERASE, I_ERASE_TIMEOUT, "", "erase timeout 9 s, below the datasheet maximum"},
+    {"mx29f022nb", OP_SLOW_CHIP_ERASE, I_ERASE_TIMEOUT, "", "erase timeout 9 s, below the datasheet maximum"},
+    {"pm29f002t", OP_LOCK_STATUS, I_LOCK, "id_address", "lock status at 00002h, whole byte"},
+    {"a29010", OP_WRITE, I_UNLOCK, "", "unlock at 5555h/2AAAh, the part decodes 555h/2AAh"},
+    {"a29010", OP_CHIP_ERASE, I_UNLOCK, "", "unlock at 5555h/2AAAh, the part decodes 555h/2AAh"},
+    {"a29010", OP_SLOW_CHIP_ERASE, I_UNLOCK " " I_ERASE_TIMEOUT, "", "unlock at 5555h/2AAAh, the part decodes 555h/2AAh; erase timeout 9 s, below the datasheet maximum"},
+    {"a29010", OP_SECTOR_ERASE, I_UNLOCK, "", "unlock at 5555h/2AAAh, the part decodes 555h/2AAh"},
+    {"a29010", OP_CHIP_ID, I_UNLOCK, "", "unlock at 5555h/2AAAh, the part decodes 555h/2AAh"},
+    {"a29010", OP_LOCK_STATUS, I_UNLOCK, "", "unlock at 5555h/2AAAh, the part decodes 555h/2AAh"},
+    {"a29512", OP_WRITE, I_UNLOCK, "", "unlock at 5555h/2AAAh, the part decodes 555h/2AAh"},
+    {"a29512", OP_CHIP_ERASE, I_UNLOCK, "", "unlock at 5555h/2AAAh, the part decodes 555h/2AAh"},
+    {"a29512", OP_SLOW_CHIP_ERASE, I_UNLOCK " " I_ERASE_TIMEOUT, "", "unlock at 5555h/2AAAh, the part decodes 555h/2AAh; erase timeout 9 s, below the datasheet maximum"},
+    {"a29512", OP_SECTOR_ERASE, I_UNLOCK, "", "unlock at 5555h/2AAAh, the part decodes 555h/2AAh"},
+    {"a29512", OP_CHIP_ID, I_UNLOCK, "", "unlock at 5555h/2AAAh, the part decodes 555h/2AAh"},
+    {"a29512", OP_LOCK_STATUS, I_UNLOCK, "", "unlock at 5555h/2AAAh, the part decodes 555h/2AAh"},
+    {"a29040", OP_SLOW_CHIP_ERASE, I_ERASE_TIMEOUT, "", "erase timeout 9 s, below the datasheet maximum"},
+    {"en29f010", OP_SLOW_CHIP_ERASE, I_ERASE_TIMEOUT, "", "erase timeout 9 s, below the datasheet maximum"},
+    {"en29f010", OP_CHIP_ID, I_EON, "", "the Eon code 1Ch is at 100h"},
+    {"en29f512", OP_SLOW_CHIP_ERASE, I_ERASE_TIMEOUT, "", "erase timeout 9 s, below the datasheet maximum"},
+    {"en29f512", OP_CHIP_ID, I_EON, "", "the Eon code 1Ch is at 100h"},
+    {"en29f040", OP_SLOW_CHIP_ERASE, I_ERASE_TIMEOUT, "", "erase timeout 9 s, below the datasheet maximum"},
+    {"en29f040", OP_CHIP_ID, I_EON, "", "the Eon code 1Ch is at 100h"},
+    {"m29f040b", OP_SLOW_CHIP_ERASE, I_ERASE_TIMEOUT, "reset_wait", "erase timeout 9 s, below the datasheet maximum"},
+    {"nx29f010", OP_SLOW_CHIP_ERASE, I_ERASE_TIMEOUT, "", "erase timeout 9 s, below the datasheet maximum"},
+    {"nx29f010", OP_SECTOR_ERASE, I_ERASE_TIMEOUT, "", "erase timeout 9 s, below the datasheet maximum"},
+    {"pm39f010", OP_LOCK_STATUS, I_LOCK, "id_address", "lock status at 00002h, whole byte"},
+    {"pm39f020", OP_LOCK_STATUS, I_LOCK, "id_address", "lock status at 00002h, whole byte"},
+    {"pm39f040", OP_LOCK_STATUS, I_LOCK, "id_address", "lock status at 00002h, whole byte"},
+    {"s29c51002t", OP_LOCK_STATUS, I_LOCK, "id_address", "lock status at 00002h, whole byte"},
+    {"v29c51002t", OP_LOCK_STATUS, I_LOCK, "id_address", "lock status at 00002h, whole byte"},
+    {"w39f010", OP_SECTOR_ERASE, I_ERASE_CMD, "no_sector_erase", "SA/30h is not the sector erase of the part"},
+    {"w39f010", OP_CHIP_ID, I_ID_PAUSE_06, "id_pause", "no 10 us pause after the ID entry"},
+    {"w39f010", OP_LOCK_STATUS, I_LOCK " " I_ID_PAUSE_06, "id_address id_pause", "lock status at 00002h, whole byte; no 10 us pause after the ID entry"},
+};
+
+static const NorFwPart* g_part;
+static NorOp g_op;
+static const NorKnown* g_known;
+
+static const NorKnown* known_failure(const char* name, NorOp op) {
+    for (const NorKnown& k : kNorKnown) {
+        if (k.name && strcmp(k.name, name) == 0 && k.op == op) {
+            return &k;
+        }
+    }
+    return nullptr;
+}
+
+/* The bus of DIP32_SST39SF040 for the size of the row: A16 on line 16, A17
+ * on line 20, A18 on line 21. The host drives only the address lines of the
+ * part, so bus line 21 (pin 1) stays low on a part of 256 KB or less. */
+static const bus_config_t BUS_64K = pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15}, 22);
+static const bus_config_t BUS_128K = pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}, 22);
+
+static const bus_config_t& bus_for(uint32_t size) {
+    return size <= 0x10000 ? BUS_64K : size <= 0x20000 ? BUS_128K : size <= 0x40000 ? BUS_256K : BUS_512K;
+}
+
+/* The status the part gives: the sector, the boot block or the chip that the
+ * part's lock query reads is protected. */
+static void protect_for_lock_status(NorFlash& chip, const NorSpec& s) {
+    switch (s.lock_query) {
+        case NOR_LQ_SECTOR: chip.protected_sectors.insert(0); break;
+        case NOR_LQ_CHIP: chip.chip_protected = true; break;
+        case NOR_LQ_BOOT: chip.boot_locked = true; break;
+        default: break;
+    }
+}
+
+struct NorRun {
+    uint8_t rc;
+    std::vector<uint8_t> status;
+};
+
+/* Runs operation `op` of part `p` on `chip`. */
+static NorRun run_op(NorFlash& chip, const NorSpec& s, const NorFwPart& p, NorOp op) {
+    NorRun r{};
+    const bus_config_t& bus = bus_for(s.size);
+    switch (op) {
+        case OP_WRITE: {
+            firestarter_handle_t h = command(chip, bus, CMD_WRITE);
+            h.address = s.size - 64; /* the command frame carries the start address (command_decoder.c) */
+            r.rc = write_pattern(&h, s.size - 64, 64);
+            break;
+        }
+        case OP_CHIP_ERASE:
+        case OP_SLOW_CHIP_ERASE: {
+            memset(chip.mem.data(), 0x00, chip.mem.size());
+            firestarter_handle_t h = command(chip, bus, CMD_ERASE);
+            r.rc = run(&h, 0, nullptr, 0);
+            break;
+        }
+        case OP_SECTOR_ERASE: {
+            memset(chip.mem.data(), 0x00, chip.mem.size());
+            firestarter_handle_t h = command(chip, bus, CMD_ERASE);
+            r.rc = run(&h, s.sector_starts[p.sec], nullptr, 0);
+            break;
+        }
+        case OP_CHIP_ID: {
+            firestarter_handle_t h = command(chip, bus, CMD_CHECK_CHIP_ID);
+            h.chip_id = (uint16_t)(s.manufacturer_id << 8 | s.device_id);
+            r.rc = run(&h, 0, nullptr, 0);
+            break;
+        }
+        case OP_LOCK_STATUS: {
+            protect_for_lock_status(chip, s);
+            firestarter_handle_t h = command(chip, bus, CMD_LOCK_STATUS);
+            r.rc = run(&h, 0, nullptr, 0);
+            sent_params(MSG_DATA_PROTECTION_STATUS, &r.status);
+            break;
+        }
+        default: break;
+    }
+    elapse_us(1); /* the next command: one read after this one */
+    chip.read(0, now_us());
+    return r;
+}
+
+/* The bytes of sector `sec` (and of the sectors that its erase also erases)
+ * are FFh. The other sectors keep their 00h. */
+static void assert_sector_erase(const NorFlash& chip, const NorSpec& s, int sec) {
+    for (int i = 0; i < s.sector_count; i++) {
+        const bool erased = i == sec || (s.erase_groups && ((s.erase_groups[sec] >> i) & 1u));
+        const uint32_t first = s.sector_starts[i];
+        const uint32_t last = (i + 1 < s.sector_count ? s.sector_starts[i + 1] : s.size) - 1;
+        char msg[160];
+        snprintf(msg, sizeof(msg), "%s: sector %d (0x%05X) after the erase of sector %d", s.cite_erase, i,
+                 (unsigned)first, sec);
+        TEST_ASSERT_EQUAL_HEX8_MESSAGE(erased ? 0xFF : 0x00, chip.mem[first], msg);
+        TEST_ASSERT_EQUAL_HEX8_MESSAGE(erased ? 0xFF : 0x00, chip.mem[last], msg);
+    }
+}
+
+/* The datasheet result of each operation. */
+static void assert_datasheet_result(const NorFlash& chip, const NorSpec& s, const NorFwPart& p, NorOp op,
+                                    const NorRun& r) {
+    DS_ASSERT_OK(r.rc);
+    DS_ASSERT_NO_VIOLATIONS(chip);
+    switch (op) {
+        case OP_WRITE:
+            assert_holds(chip.mem, s.size - 64, 64);
+            TEST_ASSERT_EQUAL_UINT32_MESSAGE(64, chip.programs_started, s.cite_cmd);
+            break;
+        case OP_CHIP_ERASE:
+        case OP_SLOW_CHIP_ERASE:
+            TEST_ASSERT_EQUAL_UINT32_MESSAGE(1, chip.chip_erases, s.cite_cmd);
+            TEST_ASSERT_EQUAL_HEX8(0xFF, chip.mem[0]);
+            TEST_ASSERT_EQUAL_HEX8(0xFF, chip.mem[s.size - 1]);
+            break;
+        case OP_SECTOR_ERASE:
+            TEST_ASSERT_EQUAL_UINT32_MESSAGE(1, chip.sector_erases, s.cite_cmd);
+            assert_sector_erase(chip, s, p.sec);
+            break;
+        case OP_LOCK_STATUS:
+            TEST_ASSERT_TRUE_MESSAGE(r.status.size() >= 2, ids_text().c_str());
+            TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x01, r.status[1], s.cite_id);
+            break;
+        default: break;
+    }
+    TEST_ASSERT_TRUE_MESSAGE(chip.in_read_mode(), "the part must be back in read mode");
+}
+
+static NorSpec g_spec; /* the spec of the running test: the chip keeps a reference */
+
+static const NorSpec& spec_for(const NorFwPart& p, NorOp op) {
+    g_spec = p.spec();
+    if (op == OP_SLOW_CHIP_ERASE) {
+        g_spec.chip_erase_us = p.chip_erase_max_us;
+    }
+    return g_spec;
+}
+
+/* The test of one part operation: the datasheet result. */
+static void test_part_op(void) {
+    if (g_known && !(DS_KNOWN_FAILURES)) {
+        static char msg[320];
+        snprintf(msg, sizeof(msg), "known datasheet divergence (henols/firestarter %s): %s (run pio test -e native_ds_strict)",
+                 g_known->issues, g_known->reason);
+        TEST_IGNORE_MESSAGE(msg);
+    }
+    const NorSpec& s = spec_for(*g_part, g_op);
+    NorFlash chip(s);
+    const NorRun r = run_op(chip, s, *g_part, g_op);
+    if (g_op == OP_SLOW_CHIP_ERASE) {
+        TEST_ASSERT_NOT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, r.rc, g_part->cite_max);
+    }
+    assert_datasheet_result(chip, s, *g_part, g_op, r);
+}
+
+/* The guard of a known failure: every firmware violation is one that the
+ * issues track. When the time limit (#265) is the only defect, the firmware
+ * also starts the erase as the datasheet shows and reports the timeout. */
+static void test_part_op_guard(void) {
+    const NorSpec& s = spec_for(*g_part, g_op);
+    NorFlash chip(s);
+    const NorRun r = run_op(chip, s, *g_part, g_op);
+    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, g_known->issues, g_known->keys);
+    if (strcmp(g_known->issues, I_ERASE_TIMEOUT) == 0) {
+        const uint32_t erases = g_op == OP_SECTOR_ERASE ? chip.sector_erases : chip.chip_erases;
+        TEST_ASSERT_EQUAL_UINT32_MESSAGE(1, erases, s.cite_cmd);
+        TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, r.rc, "a timeout must fail the erase");
+        TEST_ASSERT_TRUE_MESSAGE(sent(MSG_ERR_OP_TIMEOUT), ids_text().c_str());
+    }
+}
+
+static void run_part_tests(void) {
+    static std::deque<std::string> names; /* Unity keeps the name pointers: a deque does not move them */
+    for (const NorFwPart& p : kNorParts) {
+        for (int op = 0; op < OP_COUNT; op++) {
+            if (op == OP_SLOW_CHIP_ERASE && p.chip_erase_max_us == 0) {
+                continue;
+            }
+            g_part = &p;
+            g_op = (NorOp)op;
+            g_known = known_failure(p.name, g_op);
+            names.push_back(std::string("test_") + p.name + "_" + kNorOpName[op]);
+            UnityDefaultTestRun(test_part_op, names.back().c_str(), __LINE__);
+            if (g_known) {
+                names.push_back(std::string("test_") + p.name + "_" + kNorOpName[op] + "_breaks_only_tracked_rules");
+                UnityDefaultTestRun(test_part_op_guard, names.back().c_str(), __LINE__);
+            }
+        }
+    }
+}
+
 int main(int argc, char** argv) {
     (void)argc;
     (void)argv;
@@ -295,13 +805,14 @@ int main(int argc, char** argv) {
     RUN_TEST(test_am29f040b_polling_stops_when_dq5_reports_a_failure);
     RUN_TEST(test_am29f040b_dq5_failure_breaks_only_tracked_rules);
     RUN_TEST(test_am29f040b_lock_status_reads_sector_protect_verify);
-    RUN_TEST(test_am29f002bt_sector_erase_of_an_8k_boot_sector);
-    RUN_TEST(test_am29f002bt_write_in_the_boot_block);
+    RUN_TEST(test_am29f002nbt_sector_erase_of_an_8k_boot_sector);
+    RUN_TEST(test_am29f002nbt_write_in_the_boot_block);
     RUN_TEST(test_hy29f040a_sector_erase_that_takes_the_datasheet_maximum_succeeds);
     RUN_TEST(test_hy29f040a_slow_sector_erase_breaks_only_tracked_rules);
     RUN_TEST(test_hy29f040a_write);
     RUN_TEST(test_sst39sf040_write_from_0_erases_the_chip_and_programs);
     RUN_TEST(test_sst39sf040_sector_erase_erases_one_4k_sector);
     RUN_TEST(test_sst39sf040_write_at_the_top_of_the_part);
+    run_part_tests();
     return UNITY_END();
 }
