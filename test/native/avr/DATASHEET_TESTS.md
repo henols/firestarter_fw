@@ -29,7 +29,8 @@ Page numbers are PDF page numbers, not the page numbers printed on the sheet.
 A test that the system fails is a known failure. Its assertions stay strict.
 Each known failure has an issue in `henols/firestarter`, and its first line is
 `DS_KNOWN_FAILURE("#NNN", "reason")` (`_shared/ds_harness.h`). The part
-table of `test_ds_flash_nor_unlock` has a list `kNorKnown` instead: each
+tables of `test_ds_flash_nor_unlock` and `test_ds_sram` have a list
+(`kNorKnown`, `kSramKnown`) instead: each
 entry gives the part, the operation, the issues, the rule keys and the
 reason. The suite skips the test of that entry in the same way, and the
 entry also makes its guard. A switch controls these tests:
@@ -90,6 +91,10 @@ needs an issue and a row in this table.
 | [#282](https://github.com/henols/firestarter/issues/282) | `test_en29f010_chip_id`, `test_en29f512_chip_id`, `test_en29f040_chip_id` (guards `..._breaks_only_tracked_rules`, no key) | `Memory_Datasheets/17/EN29F010.pdf` p.5 and the same page of the EN29F512 and EN29F040 | The Eon code 1Ch is at 100h, and 000h gives 7Fh. The rows have the chip ID 0x0000, and the firmware reads at 0 and 1. |
 | [#283](https://github.com/henols/firestarter/issues/283) | `test_<part>_lock_status` of the AT49F002 and AT49F002A parts, `at49f040`, `w49f002u`, `sst29sf512`-`040`, `f49b002ua`, `pm29f002t`, `pm39f010`-`040`, `s29c51002t`, `v29c51002t`, `w39f010` (guards `..._breaks_only_tracked_rules`, key `id_address`) | the lock status page of each part (see the issue) | The firmware reads 00002h and compares the whole byte to 01h. A top boot part has its status at 3C002h. Some parts have no lock status read. Some parts define only DQ0 (or DQ0 and DQ1). |
 | [#284](https://github.com/henols/firestarter/issues/284) | `test_w39f010_chip_id`, `test_w39f010_lock_status`, `test_w49f002u_chip_id`, `test_w49f002u_lock_status` (guards `..._breaks_only_tracked_rules`, key `id_pause`) | `Memory_Datasheets/17/W39F010.pdf` p.13, `Memory_Datasheets/13/W49F002U.pdf` p.10 | A 10 us pause after the product ID entry and exit. The firmware reads after about 7 us. #260 is the same defect in protocol 0x05. |
+| [#285](https://github.com/henols/firestarter/issues/285) | `test_<part>_write_read` and `test_<part>_ram_test` of `m48t02`, `m48t12`, `m48t08`, `m48t18`, `m48t59`, `m48t59y`, `m48t128y`, `m48t512y` (guards `..._breaks_only_tracked_rules`, key `clock_reserved_bit`) | `Memory_Datasheets/39/M48T02.pdf` p.12, and Table 11 of each part | The top 8 bytes (16 on the M48T59) are the TIMEKEEPER registers. The row size includes them, so the write and the RAM test put pattern bytes there. The pattern sets bits that must be 0, stops or starts the clock, and the bytes do not read back. |
+| [#286](https://github.com/henols/firestarter/issues/286) | `test_m48t59_write_read`, `test_m48t59_ram_test`, `test_m48t59y_write_read`, `test_m48t59y_ram_test` (guards, keys `clock_reserved_bit` with #285, `open_drain_driven`) | `Memory_Datasheets/39/M48T59.pdf` p.2, p.12 | `DIP28_6264` holds pin 26 high. On the M48T59, pin 26 is /IRQ/FT, an open-drain output that needs a pull-up resistor. |
+| [#287](https://github.com/henols/firestarter/issues/287) | `test_hm628128d_write_read`, `test_hm628128d_ram_test` (guards, no key) | `Memory_Datasheets/03/HM628128D.pdf` p.3, p.5, p.8 | Pin 30 is CS2 (active high). The `628128` row does not drive bus line 20, so the part is never selected and reads FFh. |
+| [#288](https://github.com/henols/firestarter/issues/288) | `test_fm1208_write_read`, `test_fm1208_ram_test` (guards, key `dynamic_refresh`) | `Memory_Datasheets/40/FM1208.pdf` p.1-3, p.7-8 | The row gives 2048 bytes. The part is 512 x 8, and pin 22 (A9 on `DIP24_6116`) is D/NV. The writes above 1FFh wrap, and half of them go to the dynamic store, which needs a refresh every 1 ms. |
 | [#266](https://github.com/henols/firestarter/issues/266) | `test_am29f040b_polling_stops_when_dq5_reports_a_failure` (guard: `test_am29f040b_dq5_failure_breaks_only_tracked_rules`, no key) | AM29F040B.pdf p.13 Figure 3 | After DQ5 = 1 the algorithm reads DQ7 once more and fails. The firmware does not read DQ5 and polls until its own timeout. |
 | [#259](https://github.com/henols/firestarter/issues/259) | `test_w29c020c_lock_status_reports_a_locked_boot_block`, `test_at29c020_at29c040a_w29c040_lock_status_reports_a_locked_boot_block` (guards: `test_w29c020c_lock_status_breaks_only_tracked_rules`, `test_at29c020_at29c040a_w29c040_lock_status_breaks_only_tracked_rules`, key `id_pause` of #260) | W29C020C.pdf p.4 and p.8 note (4), AT29C010A.pdf p.4, `Memory_Datasheets/09/AT29C020.pdf` p.4, `Memory_Datasheets/09/AT29C040A.pdf` p.4, `Memory_Datasheets/10/W29C040.pdf` p.8 | FF means "locked" and FE means "can be programmed". The firmware decodes them the other way. |
 | [#260](https://github.com/henols/firestarter/issues/260) | `test_at29c010a_chip_id_waits_after_entry_and_exit`, `test_w29c020c_chip_id_waits_after_entry`, `test_w29c020c_lock_status_reports_a_locked_boot_block`, `test_<part>_check_chip_id` (`at29c020`, `at29c040a`, `at29c512`, `w29c040`, `at29c256`), `test_at29c020_at29c040a_w29c040_lock_status_reports_a_locked_boot_block` (guards: `test_at29c010a_chip_id_breaks_only_tracked_rules`, `test_w29c020c_chip_id_breaks_only_tracked_rules`, `test_<part>_check_chip_id_breaks_only_tracked_rules`, key `id_pause`) | AT29C010A.pdf p.12; W29C020C.pdf p.8, and the parts in `Memory_Datasheets/08`, `09` and `10` | 10 ms (the AT29 parts) or 10 us (the Winbond parts) after product ID entry and exit. The firmware reads at once. The lock status read (`flash_util_read_in_id_mode`) has the same defect. |
@@ -283,8 +288,14 @@ firmware tests that cover it, or "not used by the firmware".
 - `sram.cpp` does the same for the SRAM model (`Sram`): HM6264A reads,
   /CE- and /WE-controlled writes, a write with /OE low, CS2 low, and
   FM16W08 address latch at the fall of /CE and its two write cycles. It also
-  checks the stuck bit and the open address line. It has a negative test for
-  each `rule(...)` call.
+  checks the stuck bit and the open address line. `SRAM_PART_SELFTESTS` gives
+  each part of `Memory_Datasheets/` 01-03 and 38-40 the tests of its
+  functions: the read and the writes, the VCC range, the data retention, the
+  power-fail protection and tREC. The M48T parts also get the clock tests,
+  and the F-RAM parts the /CE low time. Other tests check the M48T02 BOK, the
+  M48T08 /INT and E2, the M48T59 watchdog, alarm, FT, BL and power-on
+  defaults, the FM1208 D/NV modes, and the FM1608 and FM1808 power cycle. It
+  has a negative test for each `rule(...)` call.
 - `selftest.h` has the assertions (`ASSERT_CLEAN`, `ASSERT_RULE`,
   `ASSERT_ONLY_RULE`). `_shared/ds_pins.h` gives write cycles to the model as
   the socket does.
@@ -304,7 +315,7 @@ make sure that a self-test fails.
 | 0x0D | `test_ds_eeprom28c` | AT28C256, AT28C64B, CAT28C64B, X2864A, Atmel "Software Chip Erase" note | SDP disable and enable sequences with and without data, the page of each load (the CAT28C64B takes the page of the last byte), t_WC, t_BLC (from the /WE fall on the X2864A), t_BLC min and tPLW, DATA polling and the toggle bit, software chip erase and t_EC, the identification bytes and the chip erase with /OE at VH |
 | 0x07, 0x08 | `test_ds_eprom` | M27C512, M27C1001, 2764A, W27C512 | Every mode of the part, the program pulse on its pin, the AC programming times, a verify between pulses in the verify mode of the part, the pulse limit, margin mode, the overprogram pulse, the final check, the electronic signature, the electrical erase and erase verify, the voltage ranges |
 | 0x0B | `test_ds_eprom_24pin` | 2716, 2732A, and from `Memory_Datasheets/` 27-30: TMS2516, AM2716, MBM2716, NMC27C16, NMC27C16B, AM2716B, TMS2716, 2732, ETC2732, M2732A, MBM2732, TMS2732A, NMC27C32B, AM2732B | The same model: the program pulse per byte, its polarity and width, VPP on the correct pin and its level. For the fast parts: the pulse limit, the overprogram pulse and the final check |
-| 0x0E, 0x27, 0x28, 0x29 | `test_ds_sram` | HM6264A, FM16W08 (specs in `sram_parts.h`) | Write and read cycles: the write is the overlap of /CE, CS2 and /WE for any /OE. The FM16W08 latches the address at the fall of /CE. A read must send the written data to the host. The March C- RAM test against a good part, a stuck bit and an open address line. |
+| 0x0E, 0x27, 0x28, 0x29 | `test_ds_sram` | HM6264A, FM16W08. From `Memory_Datasheets/` 01-03 and 38-40: HM6116, HM62256B, HM628128D. DS1245AB/Y, DS1220AB/Y, DS1225AB/Y, DS1230AB/Y/W. BQ4010(Y), BQ4011(Y), BQ4013(Y), BQ4014(Y). M48T02/12, M48T08/18, M48T35(Y), M48T59(Y), M48T128Y/V, M48T512Y/V. FM1208, FM1608, FM1808. The specs are in `sram_parts.h`. | Write and read cycles. The write is the overlap of /CE, CS2 and /WE for any /OE. The F-RAM parts latch the address at the fall of /CE. A read must send the written data to the host. The March C- RAM test against a good part, a stuck bit and an open address line. In the part table, each part with a row has two operations: a write and read of the row, and the RAM test. They use the bus that the host sends for the row. |
 
 Run them with:
 
@@ -315,8 +326,8 @@ pio test -e native_ds_strict -f native/avr/test_ds_eprom
 ```
 
 The suites are in `[native_base]`. The suites that have a `DS_KNOWN_FAILURE`
-are also in `native_ds_strict`. `test_ds_sram` and `test_ds_models` have none,
-so they are not there. The suites are not in `native_nodevtools`.
+are also in `native_ds_strict`. `test_ds_models` has none, so it is not
+there. The suites are not in `native_nodevtools`.
 
 ## Findings outside the firmware
 
@@ -475,6 +486,39 @@ so they are not there. The suites are not in `native_nodevtools`.
     command cycles decode. The model decodes A10-A0.
   - The V29C51002 gives no chip erase maximum (p.5). The M29F002 gives no
     block erase maximum (p.21).
+- **SRAM and NV SRAM rows** (#285-#288 above, host database), and notes:
+  - The 3.3 V parts (DS1230W, M48T128V, M48T512V) have rows, but the host
+    refuses a 3.3 V part without `--force`. The shield gives 5 V, above
+    their absolute maximum of 4.6 V (`Memory_Datasheets/40/DS1230W.pdf` p.3).
+    They have self-tests only.
+  - The database names the M48T35AY, not the M48T35 or M48T35Y of
+    `Memory_Datasheets/39/M48T35.pdf`. Those two have self-tests only. The
+    BQ401x rows name the Y parts only.
+  - The rows `DS1220`, `DS1225` and `DS1230AB,DS1230Y` do not tell the AB
+    and the Y parts apart. Their VCC ranges and trip points differ. The
+    tests run both specs on each row.
+  - `DIP24_6116` has no static-high pin. Socket pin 28 (VCC of a 24-pin
+    part) comes from JP1 at 5 V.
+- **SRAM and NV SRAM datasheet conflicts** (a rule takes the less strict
+  value):
+  - M48T08, M48T35, M48T512Y: the write protection ends at "VPFD (min)
+    plus tREC (min)" and also at "tREC after VCC exceeds VPFD (max)". The
+    model takes tREC after VPFD max.
+  - M48T59: p.4 gives the clock as 8 bytes, and Table 11 (p.9) gives 16.
+    The model takes 16. Alarm code 0000 (p.12) is the date match.
+  - M48T02 p.13: the user sets FT "using the same method used to set the
+    clock", and also "it is not necessary to set the WRITE Bit". The model
+    takes both.
+- **SRAM and NV SRAM datasheet gaps** (no rule, or a value that the model
+  must have):
+  - The Dallas DS12xx parts give no delay from VTP to the protection. The
+    DS1220Y and DS1225Y give VTP typ 4.25 V only.
+  - The M48T parts do not say if W, R and the "0" bits read back. The
+    M48T128Y shows FT in Table 11, but no page describes it.
+  - M48T59: no page says what clears WDF, or which flag bits a write
+    changes.
+  - The VCC slew rates and the battery-backup alarm are not modelled: the
+    socket keeps VCC at 5 V.
 - **X2864A t_BLC** (bench): the maximum is 20 us (X2864A.pdf p.6). A bench
   run measured about 95 us per SDP byte on another part. The virtual clock
   cannot check this.

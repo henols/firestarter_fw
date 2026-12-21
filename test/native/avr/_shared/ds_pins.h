@@ -33,14 +33,15 @@ namespace ds {
 
 class PinDriver {
 public:
-    PinDriver(Chip& chip, bool vpp_on_oe) : c(chip), vpp_on_oe_(vpp_on_oe) {
+    /* vcc_mv: the VCC from the start (a 3.3 V part). */
+    PinDriver(Chip& chip, bool vpp_on_oe, uint16_t vcc_mv = kVccMv) : c(chip), vpp_on_oe_(vpp_on_oe) {
         p.address = 0;
         p.data = 0xFF;
         p.data_driven = false;
         p.ce_low = false;
         p.oe_low = false;
         p.we_low = false;
-        p.vcc_mv = kVccMv;
+        p.vcc_mv = vcc_mv;
         p.vpp_mv = kLogicHighMv;
         p.a9_mv = 0;
         p.oe_mv = kLogicHighMv;
