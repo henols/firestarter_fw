@@ -493,6 +493,162 @@ void test_cat28f001p_b_boot_block_write_breaks_only_tracked_rules(void) {
     TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, "non-vacuity: SR.4 fails the write");
 }
 
+/* -------------------------- protocol 0x10 parts with another algorithm */
+
+/* The rows of these parts give protocol 0x10, but each part has its own
+ * algorithm (auto28f.h, sst28sf.h). The tests run the algorithm of the
+ * datasheet against the firmware, with the pin map of the row. */
+#define I_AMD_EMBEDDED "#274"
+#define I_MX_AUTO "#275"
+#define K_MX_POLL "t_bal" /* the poll right after D0H */
+#define I_SST28SF "#276"
+
+static void auto_write(const Auto28FSpec& spec) {
+    Auto28F chip(spec);
+    firestarter_handle_t h = command(chip, qp_bus(spec.size), CMD_WRITE);
+    uint8_t rc = write_pattern(&h, 0x100, 16);
+    DS_ASSERT_NO_VIOLATIONS(chip);
+    DS_ASSERT_OK(rc);
+    assert_holds(chip.mem, 0x100, 16, spec.cite_program);
+}
+
+static void auto_write_guard(const Auto28FSpec& spec, const char* issues, const char* keys) {
+    Auto28F chip(spec);
+    firestarter_handle_t h = command(chip, qp_bus(spec.size), CMD_WRITE);
+    uint8_t rc = write_pattern(&h, 0x100, 16);
+    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, issues, keys);
+    TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, ids_text().c_str());
+}
+
+static void auto_erase(const Auto28FSpec& spec) {
+    Auto28F chip(spec);
+    memset(chip.mem.data(), 0x5A, chip.mem.size());
+    firestarter_handle_t h = command(chip, qp_bus(spec.size), CMD_ERASE);
+    uint8_t rc = run(&h, 0, nullptr, 0);
+    DS_ASSERT_NO_VIOLATIONS(chip);
+    DS_ASSERT_OK(rc);
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xFF, chip.mem[0], spec.cite_erase);
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xFF, chip.mem[spec.size - 1], spec.cite_erase);
+}
+
+static void auto_erase_guard(const Auto28FSpec& spec, const char* issues, const char* keys) {
+    Auto28F chip(spec);
+    memset(chip.mem.data(), 0x5A, chip.mem.size());
+    firestarter_handle_t h = command(chip, qp_bus(spec.size), CMD_ERASE);
+    uint8_t rc = run(&h, 0, nullptr, 0);
+    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, issues, keys);
+    TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, ids_text().c_str());
+}
+
+static uint8_t auto_check_chip_id(Auto28F& chip, const Auto28FSpec& spec) {
+    memset(chip.mem.data(), 0x00, 2);
+    firestarter_handle_t h = command(chip, qp_bus(spec.size), CMD_CHECK_CHIP_ID);
+    h.chip_id = (uint32_t)spec.manufacturer_id << 8 | spec.device_id;
+    return run(&h, 0, nullptr, 0);
+}
+
+static void auto_id(const Auto28FSpec& spec) {
+    Auto28F chip(spec);
+    uint8_t rc = auto_check_chip_id(chip, spec);
+    DS_ASSERT_NO_VIOLATIONS(chip);
+    std::string msg = std::string(spec.cite_cmd) + ": with VPP low the command register does not decode 90H. " + ids_text();
+    TEST_ASSERT_NOT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, msg.c_str());
+}
+
+static void auto_id_guard(const Auto28FSpec& spec, const char* issues, const char* keys) {
+    Auto28F chip(spec);
+    uint8_t rc = auto_check_chip_id(chip, spec);
+    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, issues, keys);
+    TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, "non-vacuity: the array bytes do not match the ID");
+}
+
+#define AUTO_PART_TESTS(name, spec, issues, k_write, k_erase, k_id)                                     \
+    void test_##name##_write(void) {                                                                  \
+        DS_KNOWN_FAILURE(issues, "the 28F001BX algorithm on a part with its own algorithm");          \
+        auto_write(spec);                                                                             \
+    }                                                                                                 \
+    void test_##name##_write_breaks_only_tracked_rules(void) { auto_write_guard(spec, issues, k_write); } \
+    void test_##name##_erase(void) {                                                                  \
+        DS_KNOWN_FAILURE(issues, "20H D0H and a status register poll");                               \
+        auto_erase(spec);                                                                             \
+    }                                                                                                 \
+    void test_##name##_erase_breaks_only_tracked_rules(void) { auto_erase_guard(spec, issues, k_erase); } \
+    void test_##name##_check_chip_id(void) {                                                          \
+        DS_KNOWN_FAILURE(issues, "90H sent with VPP low");                                            \
+        auto_id(spec);                                                                                \
+    }                                                                                                 \
+    void test_##name##_check_chip_id_breaks_only_tracked_rules(void) { auto_id_guard(spec, issues, k_id); }
+
+AUTO_PART_TESTS(am28f010a, am28f010a(), I_AMD_EMBEDDED, "", "", "")
+AUTO_PART_TESTS(am28f020a, am28f020a(), I_AMD_EMBEDDED, "", "", "")
+AUTO_PART_TESTS(mx28f1000p, mx28f1000p(), I_MX_AUTO, K_MX_POLL, K_MX_POLL, "")
+AUTO_PART_TESTS(mx28f2000p, mx28f2000p(), I_MX_AUTO, K_MX_POLL, K_MX_POLL, "")
+AUTO_PART_TESTS(mx28f2000t, mx28f2000t(), I_MX_AUTO, K_MX_POLL, K_MX_POLL, "")
+
+/* DIP32_SST39SF040 as the host sends it: A0-A16 on bus lines 0-16, A17 on
+ * line 20 (pin 30), A18 on line 21 (pin 1), /WE on line 22. No VPP. */
+static const bus_config_t BUS_SST28SF040 =
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21}, 22);
+
+static firestarter_handle_t sst_command(Sst28SF& chip, uint8_t cmd) {
+    attach(&chip, BUS_SST28SF040, NO_VPP);
+    firestarter_handle_t h = make_handle(PROTO_FLASH_INTEL, cmd, 32, (uint32_t)chip.mem.size(), BUS_SST28SF040,
+                                         DB_FLAGS_ERASABLE);
+    h.vpp_mv = 0;
+    return h;
+}
+
+void test_sst28sf040a_write(void) {
+    DS_KNOWN_FAILURE(I_SST28SF, "no SDP unprotect, 40H instead of 10H, and the write is refused without VPP");
+    Sst28SF chip(sst28sf040a());
+    firestarter_handle_t h = sst_command(chip, CMD_WRITE);
+    uint8_t rc = write_pattern(&h, 0x100, 16);
+    DS_ASSERT_NO_VIOLATIONS(chip);
+    DS_ASSERT_OK(rc);
+    assert_holds(chip.mem, 0x100, 16, "Memory_Datasheets/36/SST28SF040A.pdf p.2, p.3");
+}
+
+void test_sst28sf040a_write_breaks_only_tracked_rules(void) {
+    Sst28SF chip(sst28sf040a());
+    firestarter_handle_t h = sst_command(chip, CMD_WRITE);
+    uint8_t rc = write_pattern(&h, 0x100, 16);
+    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_SST28SF, "");
+    TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, ids_text().c_str());
+}
+
+void test_sst28sf040a_erase(void) {
+    DS_KNOWN_FAILURE(I_SST28SF, "no SDP unprotect, and the erase is refused without VPP");
+    Sst28SF chip(sst28sf040a());
+    memset(chip.mem.data(), 0x5A, chip.mem.size());
+    firestarter_handle_t h = sst_command(chip, CMD_ERASE);
+    uint8_t rc = run(&h, 0, nullptr, 0);
+    DS_ASSERT_NO_VIOLATIONS(chip);
+    DS_ASSERT_OK(rc);
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xFF, chip.mem[0], "Memory_Datasheets/36/SST28SF040A.pdf p.2");
+    TEST_ASSERT_EQUAL_HEX8(0xFF, chip.mem[chip.mem.size() - 1]);
+}
+
+void test_sst28sf040a_erase_breaks_only_tracked_rules(void) {
+    Sst28SF chip(sst28sf040a());
+    memset(chip.mem.data(), 0x5A, chip.mem.size());
+    firestarter_handle_t h = sst_command(chip, CMD_ERASE);
+    uint8_t rc = run(&h, 0, nullptr, 0);
+    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_SST28SF, "");
+    TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, ids_text().c_str());
+}
+
+/* Memory_Datasheets/36/SST28SF040A.pdf p.3, p.6 Table 4: 90H works while
+ * the part is protected; BFH at 0000H, 04H at 0001H. FFH ends it. */
+void test_sst28sf040a_check_chip_id(void) {
+    Sst28SF chip(sst28sf040a());
+    firestarter_handle_t h = sst_command(chip, CMD_CHECK_CHIP_ID);
+    h.chip_id = 0xBF04;
+    uint8_t rc = run(&h, 0, nullptr, 0);
+    DS_ASSERT_OK(rc);
+    DS_ASSERT_NO_VIOLATIONS(chip);
+    TEST_ASSERT_TRUE_MESSAGE(chip.in_read_mode(), "Memory_Datasheets/36/SST28SF040A.pdf p.3: FFH ends Read-ID");
+}
+
 int main(int argc, char** argv) {
     (void)argc;
     (void)argv;
@@ -603,5 +759,40 @@ int main(int argc, char** argv) {
     RUN_TEST(test_cat28f001p_t_erase_breaks_only_tracked_rules);
     RUN_TEST(test_cat28f001p_b_write_in_the_boot_block);
     RUN_TEST(test_cat28f001p_b_boot_block_write_breaks_only_tracked_rules);
+    RUN_TEST(test_am28f010a_write);
+    RUN_TEST(test_am28f010a_write_breaks_only_tracked_rules);
+    RUN_TEST(test_am28f010a_erase);
+    RUN_TEST(test_am28f010a_erase_breaks_only_tracked_rules);
+    RUN_TEST(test_am28f010a_check_chip_id);
+    RUN_TEST(test_am28f010a_check_chip_id_breaks_only_tracked_rules);
+    RUN_TEST(test_am28f020a_write);
+    RUN_TEST(test_am28f020a_write_breaks_only_tracked_rules);
+    RUN_TEST(test_am28f020a_erase);
+    RUN_TEST(test_am28f020a_erase_breaks_only_tracked_rules);
+    RUN_TEST(test_am28f020a_check_chip_id);
+    RUN_TEST(test_am28f020a_check_chip_id_breaks_only_tracked_rules);
+    RUN_TEST(test_mx28f1000p_write);
+    RUN_TEST(test_mx28f1000p_write_breaks_only_tracked_rules);
+    RUN_TEST(test_mx28f1000p_erase);
+    RUN_TEST(test_mx28f1000p_erase_breaks_only_tracked_rules);
+    RUN_TEST(test_mx28f1000p_check_chip_id);
+    RUN_TEST(test_mx28f1000p_check_chip_id_breaks_only_tracked_rules);
+    RUN_TEST(test_mx28f2000p_write);
+    RUN_TEST(test_mx28f2000p_write_breaks_only_tracked_rules);
+    RUN_TEST(test_mx28f2000p_erase);
+    RUN_TEST(test_mx28f2000p_erase_breaks_only_tracked_rules);
+    RUN_TEST(test_mx28f2000p_check_chip_id);
+    RUN_TEST(test_mx28f2000p_check_chip_id_breaks_only_tracked_rules);
+    RUN_TEST(test_mx28f2000t_write);
+    RUN_TEST(test_mx28f2000t_write_breaks_only_tracked_rules);
+    RUN_TEST(test_mx28f2000t_erase);
+    RUN_TEST(test_mx28f2000t_erase_breaks_only_tracked_rules);
+    RUN_TEST(test_mx28f2000t_check_chip_id);
+    RUN_TEST(test_mx28f2000t_check_chip_id_breaks_only_tracked_rules);
+    RUN_TEST(test_sst28sf040a_write);
+    RUN_TEST(test_sst28sf040a_write_breaks_only_tracked_rules);
+    RUN_TEST(test_sst28sf040a_erase);
+    RUN_TEST(test_sst28sf040a_erase_breaks_only_tracked_rules);
+    RUN_TEST(test_sst28sf040a_check_chip_id);
     return UNITY_END();
 }
