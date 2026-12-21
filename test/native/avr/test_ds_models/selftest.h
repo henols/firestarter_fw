@@ -42,3 +42,11 @@ inline std::string all_text(const Chip& c) {
             TEST_ASSERT_EQUAL_STRING_MESSAGE(K, _v.key.c_str(), ds::all_text(c).c_str());             \
         }                                                                                             \
     } while (0)
+
+/* The part holds the programmed bytes (a model with a mem vector). */
+template <class C>
+inline void assert_mem(const C& c, uint32_t start, const uint8_t* data, size_t n) {
+    for (size_t i = 0; i < n; i++) {
+        TEST_ASSERT_EQUAL_HEX8_MESSAGE(data[i], c.mem[start + i], "the part holds the programmed byte");
+    }
+}

@@ -189,12 +189,6 @@ void m512_pulse_open(Bench& b) {
     g_pulse_open(b.d, 0x40, 0x00, M512);
 }
 
-void assert_mem(const Eprom27& c, uint32_t start, const uint8_t* data, size_t n) {
-    for (size_t i = 0; i < n; i++) {
-        TEST_ASSERT_EQUAL_HEX8_MESSAGE(data[i], c.mem[start + i], "the part holds the programmed byte");
-    }
-}
-
 /* ------------------------------------------------------------------ */
 /* /PGM parts: M27C1001, 2764A.                                        */
 /* ------------------------------------------------------------------ */
