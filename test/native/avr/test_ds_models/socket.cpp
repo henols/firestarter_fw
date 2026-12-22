@@ -228,7 +228,7 @@ void test_socket_p1_routes_of_each_revision(void) {
 }
 
 /* Rev 0/1: no route reaches socket pin 25 (the host jumper rules say
- * "Adapter required."). attach() reports a HARDWARE warning and ends the
+ * "Not supported on this revision."). attach() reports a HARDWARE warning and ends the
  * test as passed. */
 void test_socket_rev1_no_route_to_socket_pin_25(void) {
     Spy chip(21);

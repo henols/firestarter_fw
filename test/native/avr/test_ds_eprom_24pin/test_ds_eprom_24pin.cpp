@@ -54,7 +54,7 @@ void tearDown(void) {}
 #define K_VPE "mode"
 #define R_VPE "program pulses with VPP at VPE; "
 /* The 2716-type parts have VPP on pin 21 (socket pin 25). On a Rev 0/1 shield
- * that needs an adapter, and the socket prints a HARDWARE warning and does not
+ * no route reaches that pin, and the socket prints a HARDWARE warning and does not
  * run the test. So their known failures are DS_KNOWN_FAILURE_ON(DS_REV2). */
 #define I_2716 "#256"   /* 2716: 500 us /CE-low pulses, not one 50 ms CE high pulse */
 #define K_2716 "vpp_standby tOES tDH tAH tPW vpp_drop"
