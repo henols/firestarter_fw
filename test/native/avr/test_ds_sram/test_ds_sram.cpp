@@ -8,7 +8,7 @@
  * against models of the Cypress FM16W08 F-RAM and the parts of the part
  * table (_shared/ds_models/sram.h).
  *
- * The write and read cycle times of the parts are in nanoseconds; the
+ * The write and read cycle times of the parts are in nanoseconds. The
  * virtual clock does not measure them. These tests check the bus cycles and
  * the data in both directions: after a write the part holds each byte that
  * the host sent, and after a read the host has each byte that the part
