@@ -372,7 +372,8 @@ inline std::string ids_text() {
 /* HARDWARE rules: datasheet rules that only a shield change can meet (for
  * example a VCC other than 5 V). The models keep them, and the tests run
  * them, but a HARDWARE rule is a WARNING, not a failure: the test prints each
- * one with its shield issue and passes. issues: "#NNN". */
+ * one with its shield issue and passes. A limit of the hardware is not a
+ * defect of the protocol, so it is never a DS_KNOWN_FAILURE. issues: "#NNN". */
 #define DS_WARN_HARDWARE_LIMITS(chip, issues)                                                      \
     do {                                                                                           \
         if ((chip).count(ds::HARDWARE) != 0) {                                                     \

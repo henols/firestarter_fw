@@ -632,6 +632,8 @@ void test_tms2716_vpp_rail_on_vbb(void) {
     PinDriver d(c, false);
     d.vpp(18000);
     ASSERT_RULE(c, "vbb_positive", "Memory_Datasheets/28/TMS2716.pdf p.3");
+    /* The shield cannot supply the part: every rule is HARDWARE (#272). */
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(0, c.count(FIRMWARE), all_text(c).c_str());
 }
 
 void test_tms2716_data_driven(void) {
