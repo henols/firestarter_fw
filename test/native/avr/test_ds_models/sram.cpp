@@ -754,6 +754,9 @@ static TruthAdapter sram_truth(const SramSpec& s, uint64_t step_us, uint64_t pul
     a.aux_line = s.dnv_line;
     a.step_us = step_us;
     a.pulse_us = pulse_us;
+    /* A row with VCC off: the time to the write protection (BQ401x tWPT,
+     * M48T08 tPFX max; 0 for the other parts). */
+    a.vcc_off_us = s.wpt_us;
     a.seed = [](Chip& c, uint32_t at, uint8_t v) {
         Sram& r = static_cast<Sram&>(c);
         r.cells[at % r.cells.size()] = v;

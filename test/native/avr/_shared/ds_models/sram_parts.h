@@ -116,6 +116,11 @@ inline TruthRow sram_row2(const char* name, T ce, T cs2, T oe, T we, Mode mode) 
     return {name, ce, oe, we, cs2, T::X, T::X, T::X, T::X, mode, Pulse::NONE};
 }
 
+/* A row with VCC off (TruthRow::vcc L) and every pin X. */
+inline TruthRow sram_row_vcc_off(const char* name, Mode mode) {
+    return {name, T::X, T::X, T::X, T::X, T::X, T::X, T::X, T::X, mode, Pulse::NONE, T::L};
+}
+
 /* FM16W08.pdf p.13 Functional Truth Table. The table has CE and WE only.
  * Note 10: "The OE pin controls only the DQ output buffers", and p.3 OE:
  * "When OE is LOW, the FM16W08 drives the data bus". So each row with a
@@ -162,10 +167,10 @@ inline TruthTable ds12_truth(const char* cite) {
 }
 
 /* The M48T Operating Modes table (Mode, VCC, E, G, W). The second READ row
- * (G VIH) has DQ0-DQ7 High Z: the outputs are off. The table has two more
- * rows, "Deselect" with VCC from VSO to VPFD (min) and with VCC at or below
- * VSO (all inputs X, High Z). TruthRow has no VCC column, so they are not
- * here. */
+ * (G VIH) has DQ0-DQ7 High Z: the outputs are off. The two last "Deselect"
+ * rows have VCC from VSO to VPFD (min) and at or below VSO, all inputs X
+ * and High Z. The socket has only VCC off (0 V) below the operating level,
+ * so both rows are VCC off. */
 inline TruthTable m48t_truth(const char* cite) {
     return {cite,
             {
@@ -173,6 +178,8 @@ inline TruthTable m48t_truth(const char* cite) {
                 sram_row("WRITE", T::L, T::X, T::L, Mode::WRITE),
                 sram_row("READ", T::L, T::L, T::H, Mode::READ),
                 sram_row("READ (DQ High Z)", T::L, T::H, T::H, Mode::OUTPUT_DISABLE),
+                sram_row_vcc_off("Deselect (VCC VSO to VPFD (min))", Mode::STANDBY),
+                sram_row_vcc_off("Deselect (VCC <= VSO)", Mode::STANDBY),
             }};
 }
 
@@ -482,9 +489,8 @@ inline const SramSpec& m48t12() {
  * the "0" bits. p.17: ST, FT (DQ0 at 512 Hz). p.5: -0.3 to 7 V. The suite
  * sets the bus lines of E2 and /INT. */
 /* p.8 Table 6. Operating Modes (Mode, VCC, E1, E2, G, W). The second READ
- * row (G VIH) has DQ0-DQ7 High Z. The two "Deselect" rows with VCC from
- * VSO to VPFD (min) and at or below VSO are not here: TruthRow has no VCC
- * column. */
+ * row (G VIH) has DQ0-DQ7 High Z. The two last "Deselect" rows (VCC from
+ * VSO to VPFD (min), and at or below VSO) are VCC off, as in m48t_truth. */
 inline TruthTable m48t08_truth() {
     return {"Memory_Datasheets/39/M48T08.pdf p.8 Table 6. Operating Modes",
             {
@@ -493,6 +499,8 @@ inline TruthTable m48t08_truth() {
                 sram_row2("WRITE", T::L, T::H, T::X, T::L, Mode::WRITE),
                 sram_row2("READ", T::L, T::H, T::L, T::H, Mode::READ),
                 sram_row2("READ (DQ High Z)", T::L, T::H, T::H, T::H, Mode::OUTPUT_DISABLE),
+                sram_row_vcc_off("Deselect (VCC VSO to VPFD (min))", Mode::STANDBY),
+                sram_row_vcc_off("Deselect (VCC <= VSO)", Mode::STANDBY),
             }};
 }
 
@@ -670,7 +678,10 @@ inline const SramSpec& fm1208() {
  * /OE). "Latch Address" is the fall of /CE ("!") with /WE and /OE X. The
  * cycle after the fall is the one that the other rows give: a write with
  * /WE L (Write: L L X), a read with /WE H and /OE L (Read: L H L), and with
- * /OE H the DQ pins are tri-stated (p.2 /OE pin description). */
+ * /OE H the DQ pins are tri-stated (p.2 /OE pin description). The printed
+ * row (X on /WE and /OE) has no single mode. Also the Read and Write rows
+ * cover its levels and take precedence (truth_table.h), and they do not
+ * pulse /CE: the cycles that start at the fall of /CE would not run. */
 inline TruthTable fram_truth(const char* cite) {
     return {cite,
             {
