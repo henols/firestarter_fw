@@ -1,0 +1,125 @@
+/*
+ * Project Name: Firestarter
+ * Copyright (c) 2024 Henrik Olsson
+ *
+ * Permission is hereby granted under MIT license.
+ *
+ * The truth-table self-test of the EPROM parts (eprom27.cpp, eprom27c.cpp,
+ * eprom27e.cpp, eprom24.cpp): each row of EpromSpec::truth through a new
+ * Eprom27 model (truth_table.h, check_truth_table).
+ */
+
+#pragma once
+
+#include <unity.h>
+
+#include <map>
+#include <set>
+#include <string>
+
+#include "../_shared/ds_models/eprom27_parts.h"
+#include "../_shared/ds_models/truth_table.h"
+
+namespace ds {
+namespace t27 {
+
+/* One row of the table is one operation, not a programming algorithm. The
+ * rules at the end of an algorithm (final_check, margin_reset, overprogram,
+ * erase_verify, erase_final) are not rules of a row. Their self-tests are the
+ * algorithm tests of each part. */
+class RowEprom : public Eprom27 {
+public:
+    explicit RowEprom(const EpromSpec& spec) : Eprom27(spec) {}
+    void finish(uint64_t t_us) override { (void)t_us; }
+};
+
+/* The pulse widths of one part, from its datasheet. */
+struct Widths {
+    uint64_t program_us = 0;               /* the program pulse */
+    uint64_t erase_us = 0;                 /* the erase pulse (ERASE rows) */
+    std::map<std::string, uint64_t> named; /* the width of a row by its name (2764: the standard "Program" row) */
+};
+
+/* The adapter of one row of the part. */
+inline TruthAdapter adapter(const EpromSpec& s, const TruthRow& r, const Widths& w) {
+    TruthAdapter a;
+    const EpromSpec* sp = &s;
+    a.make = [sp] {
+        RowEprom* c = new RowEprom(*sp);
+        /* M27C512 Figure 4, M27C801 Figure 8: SET MARGIN MODE comes before
+         * the first program pulse. The rows run in that state. */
+        c->margin = sp->margin_mode;
+        return std::unique_ptr<Chip>(c);
+    };
+    a.vpp_on_oe = s.vpp_on_oe;
+    /* The 2716 kind (CE_HIGH): CE/PGM high with VPP at the program level is
+     * the program pulse (2716.pdf p.2 Table 1), so CE/PGM is low at rest. */
+    if (s.kind == CE_HIGH) {
+        a.idle.ce = T::L;
+    }
+    /* Longer than every setup and hold time of the specs (2 us or less). */
+    a.step_us = 10;
+    a.pulse_us = 1;
+    auto it = w.named.find(r.name);
+    if (it != w.named.end()) {
+        a.pulse_us = it->second;
+    } else if (r.mode == Mode::ERASE) {
+        a.pulse_us = w.erase_us;
+    } else if (r.pulse != Pulse::NONE) {
+        a.pulse_us = w.program_us;
+    }
+    /* The identifier rows need every address line other than A0 at VIL. */
+    a.address = 0;
+    /* PROGRAM: 00h programs every bit. ERASE: the data pins high (W27C512
+     * p.2). WRITE: the page-select write selects page 3 on D2-D0 (27011 p.8
+     * Table 2, AT27C011 p.2). */
+    a.data = r.mode == Mode::ERASE ? 0xFF : (r.mode == Mode::WRITE ? 0x03 : 0x00);
+    /* TMS2532: pin 18 is A11 and the /CE line of the shield. The row gives
+     * no level for it, so the cell is at both A11 levels. */
+    a.seed = [sp](Chip& c, uint32_t at, uint8_t v) {
+        Eprom27& m = static_cast<Eprom27&>(c);
+        m.mem[at % sp->size] = v;
+        if (sp->a11_on_ce_line) {
+            m.mem[(at & 0x7FFu) | 0x800u] = v;
+        }
+    };
+    a.cell = [sp](Chip& c, uint32_t at) { return static_cast<Eprom27&>(c).mem[at % sp->size]; };
+    /* A programmed byte (a counted pulse that changed the byte), a valid
+     * erase, or a new page in the page register. */
+    a.did = [](Chip& c) {
+        Eprom27& m = static_cast<Eprom27&>(c);
+        if (m.erases > 0 || m.page != 0) {
+            return true;
+        }
+        for (const auto& kv : m.pulses) {
+            if (kv.second > 0 && m.mem[kv.first] != 0xFF) {
+                return true;
+            }
+        }
+        return false;
+    };
+    if (s.has_vid) {
+        const uint8_t man = s.manufacturer_id, dev = s.device_id;
+        a.id = [man, dev](uint32_t at) { return (at & 1) ? dev : man; };
+    }
+    return a;
+}
+
+/* Drives each row of the part's truth table through the model. skip: the
+ * rows that the checker cannot express. The caller gives the reason. */
+inline void check(const EpromSpec& s, const Widths& w, const std::set<std::string>& skip = {}) {
+    TEST_ASSERT_FALSE_MESSAGE(s.truth.rows.empty(), (std::string(s.part) + ": no truth table").c_str());
+    size_t found = 0;
+    for (const TruthRow& r : s.truth.rows) {
+        if (skip.count(r.name)) {
+            found++;
+            continue;
+        }
+        TruthTable one{s.truth.cite, {r}};
+        check_truth_table(one, adapter(s, r, w));
+    }
+    TEST_ASSERT_EQUAL_MESSAGE(skip.size(), found, "a skipped row is not in the table");
+}
+
+}  // namespace t27
+}  // namespace ds

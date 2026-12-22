@@ -20,6 +20,7 @@
 #include <algorithm>
 
 #include "bench27.h"
+#include "truth27.h"
 
 using namespace ds;
 using namespace ds::b27;
@@ -40,6 +41,7 @@ struct Er {
     uint64_t a9_setup_us = 2;     /* A9 at VPE before the pulse */
     uint64_t hold_us = 2;         /* the end of the pulse to A9 and VPP leaving VPE */
     Level a9 = VPE;
+    Level vpp = VPE;              /* the VPP pin in the pulse */
     bool verify = true;
     bool verify_vpp_given = false; /* false: VPP (MX26C) or the read level */
     Level verify_vpp = LOGIC_HIGH;
@@ -60,7 +62,7 @@ void erase_pulse(Bench& b, const Er& e = Er()) {
     d.address(0);
     d.release();
     d.wait(2);
-    d.vpp(VPE);
+    d.vpp(e.vpp);
     d.wait(2);
     if (s.kind == PGM_LOW) {
         d.ce(true);
@@ -581,6 +583,60 @@ void test_sst27sf010_erase_pins_with_a9_at_a_logic_level(void) {
     TEST_ASSERT_EQUAL_UINT32(0, b.c.erase_pulses);
 }
 
+/* p.7 Tables 3-5: Chip-Erase with VPP (OE#/VPP on the SST27SF512) at VPPH,
+ * the program voltage, and A9 at VH. */
+void sst_erase_with_vpp_at_vpph(const EpromSpec& s) {
+    Bench b(s);
+    fill(b, 0x00);
+    Er e;
+    e.vpp = VPP;
+    TEST_ASSERT_TRUE(erase(b, e));
+    b.c.finish(b.d.t);
+    ASSERT_CLEAN(b.c);
+    TEST_ASSERT_TRUE(all_ff(b));
+    TEST_ASSERT_EQUAL_UINT32(1, b.c.erases);
+}
+
+void test_sst27sf256_erase_with_vpp_at_vpph(void) { sst_erase_with_vpp_at_vpph(sst27sf256()); }
+void test_sst27sf512_erase_with_vpp_at_vpph(void) { sst_erase_with_vpp_at_vpph(sst27sf512()); }
+void test_sst27sf010_erase_with_vpp_at_vpph(void) { sst_erase_with_vpp_at_vpph(sst27sf010()); }
+
+/* Memory_Datasheets/19/27011.pdf p.7 Table 1 Page-Reset, note 7: with VPP/RST
+ * at VIL the page latch is page 0, and the outputs follow /CE and /OE as in
+ * Read, with PGM/WE X. */
+void test_27011_read_at_page_reset(void) {
+    Bench b(i27011());
+    b.c.mem[0x10] = 0x11;
+    b.c.mem[5 * 0x4000 + 0x10] = 0x55;
+    page_select(b, 5);
+    PinDriver& d = b.d;
+    d.release();
+    d.vpp(LOGIC_LOW);
+    d.pgm(true);
+    d.address(0x10);
+    d.oe(true);
+    d.ce(true);
+    d.wait(2);
+    TEST_ASSERT_EQUAL_HEX8(0x11, d.read());
+    ASSERT_CLEAN(b.c);
+}
+
+/* Memory_Datasheets/19/AT27C011.pdf p.2 Operating Modes: Page Reset (RST/VPP
+ * at VIL) has the outputs at High Z, with /CE and /OE X. */
+void test_at27c011_page_reset_outputs_off(void) {
+    Bench b(at27c011());
+    b.c.mem[0x10] = 0x11;
+    PinDriver& d = b.d;
+    d.vpp(LOGIC_LOW);
+    d.address(0x10);
+    d.oe(true);
+    d.ce(true);
+    d.wait(2);
+    TEST_ASSERT_FALSE(b.c.outputs_enabled(d.p));
+    TEST_ASSERT_EQUAL_HEX8(0xFF, d.read());
+    ASSERT_CLEAN(b.c);
+}
+
 /* ---- MX26C1000A ---------------------------------------------------------- */
 
 #define MX1_ER "Memory_Datasheets/25/MX26C1000A.pdf p.2, p.6"
@@ -734,14 +790,21 @@ void test_mx26c1000a_erase_with_a9_late(void) {
 
 /* p.4: the erase row has A9 at the erase voltage (VPE). A9 at VPP with the
  * erase pins is no mode. */
-void test_mx26c1000a_erase_pins_with_a9_at_vpp(void) {
+/* p.4 MODE SELECT TABLE Erase: A9 and VPP at VPP; p.2: "A9 = VPP = 12.75V".
+ * The erase with the levels of the table, then the one more pulse. */
+void test_mx26c1000a_erase_with_a9_and_vpp_at_vpp(void) {
     Bench b(mx26c1000a());
     fill(b, 0x00);
     Er e;
     e.a9 = VPP;
+    e.vpp = VPP;
+    TEST_ASSERT_TRUE(erase(b, e));
+    e.verify = false;
     erase(b, e);
-    ASSERT_RULE(b.c, "mode", "Memory_Datasheets/25/MX26C1000A.pdf p.4");
-    TEST_ASSERT_EQUAL_UINT32(0, b.c.erase_pulses);
+    b.c.finish(b.d.t);
+    ASSERT_CLEAN(b.c);
+    TEST_ASSERT_TRUE(all_ff(b));
+    TEST_ASSERT_EQUAL_UINT32(2, b.c.erase_pulses);
 }
 
 /* p.6: the erase is a /PGM pulse. The /CE pulse of the firmware erase is no
@@ -902,6 +965,71 @@ void test_sst27sf256_power_up_times(void) {
     assert_rule(b.c, "tPUW", "SST27SF256-512-010-020.pdf p.10");
 }
 
+/* Memory_Datasheets/19/27011.pdf p.7 Table 1: every row. 100 us pulses (p.10 Figure 4). */
+void test_27011_truth_table(void) {
+    t27::Widths w;
+    w.program_us = 100;
+    t27::check(i27011(), w);
+}
+
+/* Memory_Datasheets/19/AT27C011.pdf p.2 Operating Modes: every row. 100 us pulses (p.7). */
+void test_at27c011_truth_table(void) {
+    t27::Widths w;
+    w.program_us = 100;
+    t27::check(at27c011(), w);
+}
+
+/* Memory_Datasheets/22/SST27SF256-512-010-020.pdf p.7 Table 3: every row. p.11: TPW 20-30 us, TEW 100-500 ms. */
+void test_sst27sf256_truth_table(void) {
+    t27::Widths w;
+    w.program_us = 25;
+    w.erase_us = 100000;
+    t27::check(sst27sf256(), w);
+}
+
+/* Memory_Datasheets/22/SST27SF256-512-010-020.pdf p.7 Table 4: every row. p.11: TPW 20-30 us, TEW 100-500 ms. */
+void test_sst27sf512_truth_table(void) {
+    t27::Widths w;
+    w.program_us = 25;
+    w.erase_us = 100000;
+    t27::check(sst27sf512(), w);
+}
+
+/* Memory_Datasheets/22/SST27SF256-512-010-020.pdf p.7 Table 5: every row. p.11: TPW 20-30 us, TEW 100-500 ms. */
+void test_sst27sf010_truth_table(void) {
+    t27::Widths w;
+    w.program_us = 25;
+    w.erase_us = 100000;
+    t27::check(sst27sf010(), w);
+}
+
+/* Memory_Datasheets/22/SST27SF256-512-010-020.pdf p.7 Table 5: every row. p.11: TPW 20-30 us, TEW 100-500 ms. */
+void test_sst27sf020_truth_table(void) {
+    t27::Widths w;
+    w.program_us = 25;
+    w.erase_us = 100000;
+    t27::check(sst27sf020(), w);
+}
+
+/* Memory_Datasheets/25/MX26C1000A.pdf p.4 MODE SELECT TABLE: every row. p.2: 25 us pulses, p.6: 0.5 s erase pulses. */
+/* Not the Erase row: the check puts FFh in the cell of the row, and the p.6
+ * Figure 3 erase needs every byte at 00h first (PROGRAM ALL 0, the
+ * "preprogram" rule). test_mx26c1000a_erase_with_a9_and_vpp_at_vpp drives
+ * the Erase row. */
+void test_mx26c1000a_truth_table(void) {
+    t27::Widths w;
+    w.program_us = 25;
+    w.erase_us = 500000;
+    t27::check(mx26c1000a(), w, {"Erase"});
+}
+
+/* Memory_Datasheets/25/MX26C4000B.pdf p.5 Table 1: every row. p.6: 100 us pulses. */
+void test_mx26c4000b_truth_table(void) {
+    t27::Widths w;
+    w.program_us = 100;
+    t27::check(mx26c4000b(), w);
+}
+
 void run_eprom27e_tests(void) {
 #define EPROM27E_RUN(name, spec, flow)       \
     RUN_TEST(test_##name##_read);            \
@@ -959,7 +1087,12 @@ void run_eprom27e_tests(void) {
     RUN_TEST(test_mx26c1000a_erase_pulse_of_100ms);
     RUN_TEST(test_mx26c1000a_201_erase_pulses);
     RUN_TEST(test_mx26c1000a_erase_with_a9_late);
-    RUN_TEST(test_mx26c1000a_erase_pins_with_a9_at_vpp);
+    RUN_TEST(test_mx26c1000a_erase_with_a9_and_vpp_at_vpp);
+    RUN_TEST(test_sst27sf256_erase_with_vpp_at_vpph);
+    RUN_TEST(test_sst27sf512_erase_with_vpp_at_vpph);
+    RUN_TEST(test_sst27sf010_erase_with_vpp_at_vpph);
+    RUN_TEST(test_27011_read_at_page_reset);
+    RUN_TEST(test_at27c011_page_reset_outputs_off);
     RUN_TEST(test_mx26c1000a_erase_on_ce_erases_nothing);
     RUN_TEST(test_mx26c4000b_erase);
     RUN_TEST(test_mx26c4000b_erase_verify_with_ce_high);
@@ -973,4 +1106,12 @@ void run_eprom27e_tests(void) {
     RUN_TEST(test_mx26c4000b_erase_verify_with_vpp_at_vcc);
     RUN_TEST(test_mx26c4000b_verify_with_ce_low);
     RUN_TEST(test_sst27sf256_power_up_times);
+    RUN_TEST(test_27011_truth_table);
+    RUN_TEST(test_at27c011_truth_table);
+    RUN_TEST(test_sst27sf256_truth_table);
+    RUN_TEST(test_sst27sf512_truth_table);
+    RUN_TEST(test_sst27sf010_truth_table);
+    RUN_TEST(test_sst27sf020_truth_table);
+    RUN_TEST(test_mx26c1000a_truth_table);
+    RUN_TEST(test_mx26c4000b_truth_table);
 }

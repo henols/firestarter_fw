@@ -17,6 +17,7 @@
 #include "../_shared/ds_models/tms2716.h"
 #include "../_shared/ds_pins.h"
 #include "selftest.h"
+#include "truth27.h"
 
 using namespace ds;
 
@@ -604,6 +605,110 @@ void test_tms2716_data_driven(void) {
     ASSERT_RULE(c, "program_levels", "Memory_Datasheets/28/TMS2716.pdf p.2");
 }
 
+/* Memory_Datasheets/27/TMS2516.pdf p.2 operation: every row. p.2: a 50 ms pulse. */
+void test_tms2516_truth_table(void) {
+    t27::Widths w;
+    w.program_us = 50000;
+    t27::check(tms2516(), w);
+}
+
+/* Memory_Datasheets/27/TMS2532.pdf p.2 operation: every row. p.2: a 50 ms pulse. */
+/* Not the Start Programming row: the check reads D0..D7 in each row, and a
+ * read with PD/PGM low and VPP at VPP is the "verify_vpp" rule (p.2: the
+ * verify is the read at VPP +5 V). test_tms2532_program drives the row. */
+void test_tms2532_truth_table(void) {
+    t27::Widths w;
+    w.program_us = 50000;
+    t27::check(tms2532(), w, {"Start Programming"});
+}
+
+/* Memory_Datasheets/29/AM2716.pdf p.1 MODE SELECTION: every row. p.4: tPW 45-55 ms. */
+void test_am2716_truth_table(void) {
+    t27::Widths w;
+    w.program_us = 50000;
+    t27::check(am2716(), w);
+}
+
+/* Memory_Datasheets/29/MBM2716.pdf p.2 FUNCTIONS AND PIN CONNECTIONS: every row. p.5: tPW 45-55 ms. */
+void test_mbm2716_truth_table(void) {
+    t27::Widths w;
+    w.program_us = 50000;
+    t27::check(mbm2716(), w);
+}
+
+/* Memory_Datasheets/29/NMC27C16.pdf p.7 Table I: every row. p.5: tPW 45-55 ms. */
+void test_nmc27c16_truth_table(void) {
+    t27::Widths w;
+    w.program_us = 50000;
+    t27::check(nmc27c16(), w);
+}
+
+/* Memory_Datasheets/29/NMC27C16B.pdf p.7 Table I, p.8 Table III: every row. p.5: 100 us pulses. */
+void test_nmc27c16b_truth_table(void) {
+    t27::Widths w;
+    w.program_us = 100;
+    t27::check(nmc27c16b(), w);
+}
+
+/* Memory_Datasheets/29/AM2716B-AM2732B.pdf p.6 Table 1, p.12 Table 4: every row. p.12: tPW 1 ms. */
+/* Table 1 prints the Program row with the levels of Program Inhibit (CE/PGM L,
+ * OE H, VPP). The model takes the active-high pulse of the p.13 waveform
+ * (eprom27_parts.h, am2716b()). The two rows cannot both hold. */
+void test_am2716b_truth_table(void) {
+    t27::Widths w;
+    w.program_us = 1000;
+    t27::check(am2716b(), w, {"Program"});
+}
+
+/* Memory_Datasheets/29/AM2716B-AM2732B.pdf p.6 Table 2, p.12 Table 4: every row. p.12: tPW 1 ms. */
+void test_am2732b_truth_table(void) {
+    t27::Widths w;
+    w.program_us = 1000;
+    t27::check(am2732b(), w);
+}
+
+/* Memory_Datasheets/30/2732.pdf p.6 Table 1: every row. p.6: a 50 ms pulse. */
+void test_2732_truth_table(void) {
+    t27::Widths w;
+    w.program_us = 50000;
+    t27::check(i2732(), w);
+}
+
+/* Memory_Datasheets/30/ETC2732.pdf p.5 OPERATING MODES: every row. p.5: a 50 ms pulse. */
+void test_etc2732_truth_table(void) {
+    t27::Widths w;
+    w.program_us = 50000;
+    t27::check(etc2732(), w);
+}
+
+/* Memory_Datasheets/30/M2732A.pdf p.3 Table 3: every row. p.6: tPW 45-55 ms. */
+void test_m2732a_truth_table(void) {
+    t27::Widths w;
+    w.program_us = 50000;
+    t27::check(m2732a(), w);
+}
+
+/* Memory_Datasheets/30/MBM2732.pdf p.3 FUNCTIONS AND PIN CONNECTIONS: every row. p.6: tPW 45-55 ms. */
+void test_mbm2732_truth_table(void) {
+    t27::Widths w;
+    w.program_us = 50000;
+    t27::check(mbm2732(), w);
+}
+
+/* Memory_Datasheets/30/TMS2732A.pdf p.2 operation: every row. p.2: a 10 ms pulse. */
+void test_tms2732a_truth_table(void) {
+    t27::Widths w;
+    w.program_us = 10000;
+    t27::check(tms2732a(), w);
+}
+
+/* Memory_Datasheets/30/NMC27C32B.pdf p.7 Table I, p.8 Table II: every row. p.7: 100 us pulses. */
+void test_nmc27c32b_truth_table(void) {
+    t27::Widths w;
+    w.program_us = 100;
+    t27::check(nmc27c32b(), w);
+}
+
 void run_eprom24_tests(void) {
     RUN_TEST(test_tms2516_program);
     RUN_TEST(test_tms2516_read);
@@ -649,4 +754,18 @@ void run_eprom24_tests(void) {
     RUN_TEST(test_am2732b_identifier);
     RUN_TEST(test_tms2716_read_records_the_supplies);
     RUN_TEST(test_tms2716_data_driven);
+    RUN_TEST(test_tms2516_truth_table);
+    RUN_TEST(test_tms2532_truth_table);
+    RUN_TEST(test_am2716_truth_table);
+    RUN_TEST(test_mbm2716_truth_table);
+    RUN_TEST(test_nmc27c16_truth_table);
+    RUN_TEST(test_nmc27c16b_truth_table);
+    RUN_TEST(test_am2716b_truth_table);
+    RUN_TEST(test_am2732b_truth_table);
+    RUN_TEST(test_2732_truth_table);
+    RUN_TEST(test_etc2732_truth_table);
+    RUN_TEST(test_m2732a_truth_table);
+    RUN_TEST(test_mbm2732_truth_table);
+    RUN_TEST(test_tms2732a_truth_table);
+    RUN_TEST(test_nmc27c32b_truth_table);
 }

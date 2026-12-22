@@ -17,6 +17,7 @@
 #include <unity.h>
 
 #include "bench27.h"
+#include "truth27.h"
 
 using namespace ds;
 using namespace ds::b27;
@@ -276,6 +277,27 @@ void test_am27c64_pulse_with_oe_low(void) {
     TEST_ASSERT_EQUAL_HEX8(0x00, b.c.mem[0x100]);
 }
 
+/* Memory_Datasheets/20/AM27C64.pdf p.6: the Program row has OE# X and the
+ * outputs DIN. With OE# low the part does not drive D0..D7 in the pulse. */
+void test_am27c64_outputs_off_in_the_pulse_with_oe_low(void) {
+    Bench b(am27c64());
+    PinDriver& d = b.d;
+    d.vpp(VPP);
+    d.address(0x100);
+    d.data(0x00);
+    d.wait(2);
+    d.ce(true);
+    d.oe(true);
+    d.wait(2);
+    TEST_ASSERT_TRUE_MESSAGE(b.c.outputs_enabled(d.p), "the Program Verify row: the part drives D0..D7");
+    d.pgm(true);
+    TEST_ASSERT_FALSE_MESSAGE(b.c.outputs_enabled(d.p), "the Program row: the outputs are DIN");
+    d.wait(100);
+    d.pgm(false);
+    TEST_ASSERT_TRUE_MESSAGE(b.c.violations_text(FIRMWARE).empty(), all_text(b.c).c_str());
+    TEST_ASSERT_EQUAL_HEX8(0x00, b.c.mem[0x100]);
+}
+
 /* Memory_Datasheets/26/MX27C1000A.pdf p.7: tCES 2 us before a pulse that begins on /PGM. */
 void test_mx27c1000a_pgm_too_soon_after_ce(void) {
     Bench b(mx27c1000a());
@@ -437,6 +459,96 @@ void test_2764_vpp_before_vcc(void) {
     ASSERT_ONLY_RULE(b.c, "vcc_seq", "Memory_Datasheets/21/2764.pdf p.2");
 }
 
+/* Memory_Datasheets/18/AM27C256.pdf p.6 MODE SELECT TABLE: every row. p.5: 100 us pulses. */
+void test_am27c256_truth_table(void) {
+    t27::Widths w;
+    w.program_us = 100;
+    t27::check(am27c256(), w);
+}
+
+/* Memory_Datasheets/20/AM27C128.pdf p.6 MODE SELECT TABLE: every row. p.5: 100 us pulses. */
+void test_am27c128_truth_table(void) {
+    t27::Widths w;
+    w.program_us = 100;
+    t27::check(am27c128(), w);
+}
+
+/* Memory_Datasheets/20/AM27C64.pdf p.6 MODE SELECT TABLE: every row. p.5: 100 us pulses. */
+void test_am27c64_truth_table(void) {
+    t27::Widths w;
+    w.program_us = 100;
+    t27::check(am27c64(), w);
+}
+
+/* Memory_Datasheets/24/AM27C020.pdf p.6 MODE SELECT TABLE: every row. p.5: 100 us pulses. */
+void test_am27c020_truth_table(void) {
+    t27::Widths w;
+    w.program_us = 100;
+    t27::check(am27c020(), w);
+}
+
+/* Memory_Datasheets/23/AM27C080.pdf p.7 MODE SELECT TABLE: every row. p.6: 100 us pulses. */
+void test_am27c080_truth_table(void) {
+    t27::Widths w;
+    w.program_us = 100;
+    t27::check(am27c080(), w);
+}
+
+/* Memory_Datasheets/18/M27C256B.pdf p.11 Table 2, Table 3: every row. p.18 Table 11: tELEH 100 us. */
+void test_m27c256b_truth_table(void) {
+    t27::Widths w;
+    w.program_us = 100;
+    t27::check(m27c256b(), w);
+}
+
+/* Memory_Datasheets/23/M27C801.pdf p.3 Table 3, Table 4: every row. p.8 Table 11: tELEH 50 us. */
+void test_m27c801_truth_table(void) {
+    t27::Widths w;
+    w.program_us = 50;
+    t27::check(m27c801(), w);
+}
+
+/* Memory_Datasheets/26/MX27C1000A.pdf p.3 MODE SELECT TABLE: every row. p.2: a 10 us pulse. */
+void test_mx27c1000a_truth_table(void) {
+    t27::Widths w;
+    w.program_us = 10;
+    t27::check(mx27c1000a(), w);
+}
+
+/* Memory_Datasheets/26/MX27C4000A.pdf p.3 MODE SELECT TABLE: every row. p.2: a 10 us pulse. */
+void test_mx27c4000a_truth_table(void) {
+    t27::Widths w;
+    w.program_us = 10;
+    t27::check(mx27c4000a(), w);
+}
+
+/* Memory_Datasheets/21/2764.pdf p.6 Table 1: every row. p.6: the standard 50 ms
+ * pulse (Program). p.8: the inteligent 1 ms pulse. */
+void test_2764_truth_table(void) {
+    t27::Widths w;
+    w.program_us = 1000;
+    w.named["Program"] = 50000;
+    t27::check(i2764(), w);
+}
+
+/* Memory_Datasheets/21/27128.pdf p.5 Table 1: every row. The standard 50 ms
+ * pulse (Program), the inteligent 1 ms pulse. */
+/* The file has no identifier codes (it ends at p.9): the checker has no code to
+ * compare. */
+void test_27128_truth_table(void) {
+    t27::Widths w;
+    w.program_us = 1000;
+    w.named["Program"] = 50000;
+    t27::check(i27128(), w, {"inteligent Identifier, manufacturer", "inteligent Identifier, device"});
+}
+
+/* Memory_Datasheets/21/UPD2764.pdf p.1 Mode Selection: every row. p.2: the 50 ms pulse. */
+void test_upd2764_truth_table(void) {
+    t27::Widths w;
+    w.program_us = 50000;
+    t27::check(upd2764(), w);
+}
+
 void run_eprom27c_tests(void) {
 #define EPROM27C_RUN(name, spec, flow)       \
     RUN_TEST(test_##name##_algorithm);       \
@@ -472,6 +584,7 @@ void run_eprom27c_tests(void) {
     RUN_TEST(test_mx27c4000a_oe_high_too_late);
     RUN_TEST(test_am27c64_pulse_on_ce_with_pgm_low);
     RUN_TEST(test_am27c64_pulse_with_oe_low);
+    RUN_TEST(test_am27c64_outputs_off_in_the_pulse_with_oe_low);
     RUN_TEST(test_mx27c1000a_pgm_too_soon_after_ce);
     RUN_TEST(test_mx27c1000a_pulse_of_100us);
     RUN_TEST(test_m27c801_program_without_margin_mode);
@@ -485,4 +598,16 @@ void run_eprom27c_tests(void) {
     RUN_TEST(test_2764_no_overprogram_pulse);
     RUN_TEST(test_upd2764_vpp_before_vcc_has_no_rule_in_the_datasheet);
     RUN_TEST(test_2764_vpp_before_vcc);
+    RUN_TEST(test_am27c256_truth_table);
+    RUN_TEST(test_am27c128_truth_table);
+    RUN_TEST(test_am27c64_truth_table);
+    RUN_TEST(test_am27c020_truth_table);
+    RUN_TEST(test_am27c080_truth_table);
+    RUN_TEST(test_m27c256b_truth_table);
+    RUN_TEST(test_m27c801_truth_table);
+    RUN_TEST(test_mx27c1000a_truth_table);
+    RUN_TEST(test_mx27c4000a_truth_table);
+    RUN_TEST(test_2764_truth_table);
+    RUN_TEST(test_27128_truth_table);
+    RUN_TEST(test_upd2764_truth_table);
 }
