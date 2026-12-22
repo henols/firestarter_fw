@@ -1261,6 +1261,94 @@ void test_w29c512a_power_up_read(void) {
     ASSERT_RULE(b.c, "tPUR", "W29C512A.pdf p.10");
 }
 
+/* ------------------------------------------------------- truth tables */
+
+/* The truth-table adapter (truth_table.h) of a page-write flash.
+ *   - The ID rows give A1-An = VIL: the address of every row is 0, A0 comes
+ *     from the row.
+ *   - step_us and pulse_us are 1 us. The setup, hold and pulse minimums of
+ *     the AC write tables (tAS, tCS, tOES, tDS 0-50 ns, tWP 70-120 ns, tWPH
+ *     100 ns) are shorter. The row has one byte, and the whole row is
+ *     shorter than the shortest byte load cycle time (SST29EE010.pdf p.11
+ *     TBLC 100 us max), so the load of the byte is still open at the end.
+ *   - did: the part took the byte of the write cycle into a load
+ *     (PageFlash::bytes_loaded), or it erased the array (chip_erases). */
+static TruthAdapter page_flash_truth_adapter(const PageFlashSpec& spec) {
+    TruthAdapter a;
+    a.make = [&spec] { return std::unique_ptr<Chip>(new PageFlash(spec)); };
+    a.address = 0x00000;
+    a.step_us = 1;
+    a.pulse_us = 1;
+    a.seed = [](Chip& c, uint32_t at, uint8_t v) { static_cast<PageFlash&>(c).mem[at] = v; };
+    a.cell = [](Chip& c, uint32_t at) { return static_cast<PageFlash&>(c).mem[at]; };
+    a.did = [](Chip& c) {
+        const PageFlash& f = static_cast<PageFlash&>(c);
+        return f.bytes_loaded > 0 || f.chip_erases > 0;
+    };
+    a.id = [&spec](uint32_t at) { return (at & 1) ? spec.device_id : spec.manufacturer_id; };
+    return a;
+}
+
+/* AT29C010A.pdf p.5 Operating Modes: every row that the check can run. */
+void test_at29c010a_truth_table(void) {
+    check_truth_table(at29c010a().truth, page_flash_truth_adapter(at29c010a()));
+}
+
+/* W29C020C.pdf p.5 Table of Operating Modes: every row that the check can run. */
+void test_w29c020c_truth_table(void) {
+    check_truth_table(w29c020c().truth, page_flash_truth_adapter(w29c020c()));
+}
+
+/* SST29EE010.pdf p.6 Table 3 Operation Modes Selection: every row that the check can run. */
+void test_sst29ee010_truth_table(void) {
+    check_truth_table(sst29ee010().truth, page_flash_truth_adapter(sst29ee010()));
+}
+
+/* Memory_Datasheets/08/AT29C256.pdf p.4 Operating Modes: every row that the check can run. */
+void test_at29c256_truth_table(void) {
+    check_truth_table(at29c256().truth, page_flash_truth_adapter(at29c256()));
+}
+
+/* Memory_Datasheets/08/AT29LV256.pdf p.4 Operating Modes: every row that the check can run. */
+void test_at29lv256_truth_table(void) {
+    check_truth_table(at29lv256().truth, page_flash_truth_adapter(at29lv256()));
+}
+
+/* Memory_Datasheets/09/AT29C020.pdf p.4 Operating Modes: every row that the check can run. */
+void test_at29c020_truth_table(void) {
+    check_truth_table(at29c020().truth, page_flash_truth_adapter(at29c020()));
+}
+
+/* Memory_Datasheets/09/AT29C040A.pdf p.5 Operating Modes: every row that the check can run. */
+void test_at29c040a_truth_table(void) {
+    check_truth_table(at29c040a().truth, page_flash_truth_adapter(at29c040a()));
+}
+
+/* Memory_Datasheets/09/AT29C512.pdf p.4 Operating Modes: every row that the check can run. */
+void test_at29c512_truth_table(void) {
+    check_truth_table(at29c512().truth, page_flash_truth_adapter(at29c512()));
+}
+
+/* Memory_Datasheets/10/W29C010M.pdf p.5 Table of Operating Modes: every row that the check can run. */
+void test_w29c010m_truth_table(void) {
+    check_truth_table(w29c010m().truth, page_flash_truth_adapter(w29c010m()));
+}
+
+/* Memory_Datasheets/10/W29EE011.pdf p.5 Table of Operating Modes: every row that the check can run. */
+void test_w29ee011_truth_table(void) {
+    check_truth_table(w29ee011().truth, page_flash_truth_adapter(w29ee011()));
+}
+
+/* Memory_Datasheets/10/W29C040.pdf p.5 Table of Operating Modes: every row that the check can run. */
+void test_w29c040_truth_table(void) {
+    check_truth_table(w29c040().truth, page_flash_truth_adapter(w29c040()));
+}
+
+/* Memory_Datasheets/10/W29C512A.pdf p.5 Table of Operating Modes: every row that the check can run. */
+void test_w29c512a_truth_table(void) {
+    check_truth_table(w29c512a().truth, page_flash_truth_adapter(w29c512a()));
+}
+
 void run_page_flash_tests(void) {
     RUN_TEST(test_at29c010a_read);
     RUN_TEST(test_at29c010a_sector_write_we_controlled);
@@ -1370,4 +1458,16 @@ void run_page_flash_tests(void) {
     RUN_TEST(test_page_flash_rule_id_entry_short);
     RUN_TEST(test_at29c256_power_up_write_inhibit);
     RUN_TEST(test_w29c512a_power_up_read);
+    RUN_TEST(test_at29c010a_truth_table);
+    RUN_TEST(test_w29c020c_truth_table);
+    RUN_TEST(test_sst29ee010_truth_table);
+    RUN_TEST(test_at29c256_truth_table);
+    RUN_TEST(test_at29lv256_truth_table);
+    RUN_TEST(test_at29c020_truth_table);
+    RUN_TEST(test_at29c040a_truth_table);
+    RUN_TEST(test_at29c512_truth_table);
+    RUN_TEST(test_w29c010m_truth_table);
+    RUN_TEST(test_w29ee011_truth_table);
+    RUN_TEST(test_w29c040_truth_table);
+    RUN_TEST(test_w29c512a_truth_table);
 }

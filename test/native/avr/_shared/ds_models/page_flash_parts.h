@@ -312,6 +312,90 @@ namespace ds {
  * point to it. */
 #define NOTE_0550B "Memory_Datasheets/04/Atmel_AT29_Software_Chip_Erase_0550B.pdf"
 
+/* The Operating Modes table of an Atmel AT29 datasheet. All AT29 files print
+ * the same rows in the same order:
+ *   Read                     VIL VIL VIH  Ai                         DOUT
+ *   Program                  VIL VIH VIL  Ai                         DIN
+ *   5V Chip Erase            VIL VIH VIL  Ai              (some parts)
+ *   Standby/Write Inhibit    VIH  X   X   X                          High Z
+ *   Program Inhibit           X   X  VIH                 (AT29C256: Write Inhibit)
+ *   Program Inhibit           X  VIL  X                  (AT29C256: Write Inhibit)
+ *   Output Disable            X  VIH  X                              High Z
+ *   High Voltage Chip Erase  VIL  VH VIL  X                          High Z (AT29C256)
+ *   Product Identification
+ *     Hardware               VIL VIL VIH  A1-An = VIL, A9 = VH, A0   Manufacturer, Device Code
+ *     Software                            A0 = VIL, A0 = VIH         Manufacturer, Device Code
+ * The check (truth_table.h) cannot run four of these rows, so they are not
+ * in the table:
+ *   - Program Inhibit (X X VIH) and (X VIL X): with /CE and /OE low and /WE
+ *     high an X gives the Read row, where the part drives DOUT. The I/O cell
+ *     is empty, but the check wants the outputs off.
+ *   - Output Disable (X VIH X): with /CE and /WE low an X gives the Program
+ *     row, a write. The check wants no write.
+ *   - Software: the row gives no pin levels. The part is in the product ID
+ *     mode only after the entry code (p.10 or p.12 flow).
+ * "5V Chip Erase" has the pin levels of one write cycle: the row is one bus
+ * cycle of the six-byte erase code (note 0550B p.1). */
+inline TruthTable at29_truth(const char* cite, bool chip_erase_5v, bool hv_chip_erase) {
+    TruthTable t{cite, {}};
+    t.rows.push_back({"Read", T::L, T::L, T::H, T::X, T::X, T::X, T::X, T::X, Mode::READ, Pulse::NONE});
+    t.rows.push_back({"Program", T::L, T::H, T::L, T::X, T::X, T::X, T::X, T::X, Mode::WRITE, Pulse::NONE});
+    if (chip_erase_5v) {
+        t.rows.push_back({"5V Chip Erase", T::L, T::H, T::L, T::X, T::X, T::X, T::X, T::X, Mode::WRITE, Pulse::NONE});
+    }
+    t.rows.push_back(
+        {"Standby/Write Inhibit", T::H, T::X, T::X, T::X, T::X, T::X, T::X, T::X, Mode::STANDBY, Pulse::NONE});
+    if (hv_chip_erase) {
+        /* VH = 12.0 V +-0.5 V (note 3) is VPE. */
+        t.rows.push_back(
+            {"High Voltage Chip Erase", T::L, T::VPE, T::L, T::X, T::X, T::X, T::X, T::X, Mode::ERASE, Pulse::NONE});
+    }
+    /* A1-An = VIL: the adapter address is 0. A9 = VH is VPE. */
+    t.rows.push_back({"Product Identification Hardware (A0 = VIL)", T::L, T::L, T::H, T::X, T::X, T::VPE, T::L, T::X,
+                      Mode::ID, Pulse::NONE});
+    t.rows.push_back({"Product Identification Hardware (A0 = VIH)", T::L, T::L, T::H, T::X, T::X, T::VPE, T::H, T::X,
+                      Mode::ID, Pulse::NONE});
+    return t;
+}
+
+/* The TABLE OF OPERATING MODES (Operating Mode Selection) of a Winbond
+ * W29C or W29EE datasheet. All the files print the same rows in the same
+ * order:
+ *   Read                         VIL VIL VIH  AIN                       Dout
+ *   Write                        VIL VIH VIL  AIN                       Din
+ *   Standby                      VIH  X   X   X                         High Z
+ *   Write Inhibit                 X  VIL  X   X                         High Z/DOUT
+ *                                 X   X  VIH  X                         High Z/DOUT
+ *   Output Disable                X  VIH  X   X                         High Z
+ *   5-Volt Software Chip Erase   VIL VIH VIL  AIN                       DIN (not W29C040)
+ *   Product ID                   VIL VIL VIH  A0 = VIL; A1-An = VIL; A9 = VHH   Manufacturer Code
+ *                                VIL VIL VIH  A0 = VIH; A1-An = VIL; A9 = VHH   Device Code
+ * The check (truth_table.h) cannot run three of these rows, so they are not
+ * in the table:
+ *   - Write Inhibit (X VIL X) and (X X VIH): DQ is "High Z/DOUT". With /CE
+ *     and /OE low and /WE high an X gives the Read row. The check wants the
+ *     outputs off.
+ *   - Output Disable (X VIH X): with /CE and /WE low an X gives the Write
+ *     row, a write. The check wants no write.
+ * "5-Volt Software Chip Erase" has the pin levels of one write cycle: the
+ * row is one bus cycle of the six-byte erase code (p.7). */
+inline TruthTable winbond_truth(const char* cite, bool chip_erase_5v) {
+    TruthTable t{cite, {}};
+    t.rows.push_back({"Read", T::L, T::L, T::H, T::X, T::X, T::X, T::X, T::X, Mode::READ, Pulse::NONE});
+    t.rows.push_back({"Write", T::L, T::H, T::L, T::X, T::X, T::X, T::X, T::X, Mode::WRITE, Pulse::NONE});
+    t.rows.push_back({"Standby", T::H, T::X, T::X, T::X, T::X, T::X, T::X, T::X, Mode::STANDBY, Pulse::NONE});
+    if (chip_erase_5v) {
+        t.rows.push_back({"5-Volt Software Chip Erase", T::L, T::H, T::L, T::X, T::X, T::X, T::X, T::X, Mode::WRITE,
+                          Pulse::NONE});
+    }
+    /* A1-An = VIL: the adapter address is 0. VHH = 12 V is VPE. */
+    t.rows.push_back(
+        {"Product ID (A0 = VIL)", T::L, T::L, T::H, T::X, T::X, T::VPE, T::L, T::X, Mode::ID, Pulse::NONE});
+    t.rows.push_back(
+        {"Product ID (A0 = VIH)", T::L, T::L, T::H, T::X, T::X, T::VPE, T::H, T::X, Mode::ID, Pulse::NONE});
+    return t;
+}
+
 /* AT29C010A.pdf: Atmel 0394F-FLASH-02/03. */
 inline const PageFlashSpec& at29c010a() {
     static PageFlashSpec s = [] {
@@ -342,6 +426,7 @@ inline const PageFlashSpec& at29c010a() {
         e.boot_block_size = 0x2000;    /* p.4: 8K bytes */
         e.t_puw_us = 5000;
         e.cite_pu = "AT29C010A.pdf p.3 VCC power on delay, 5 ms (typical)";
+        e.truth = at29_truth("AT29C010A.pdf p.5 Operating Modes", true, false);
         return e;
     }();
     return s;
@@ -382,6 +467,7 @@ inline const PageFlashSpec& w29c020c() {
         e.t_pur_us = 100;
         e.t_puw_us = 5000;
         e.cite_pu = "W29C020C.pdf p.11 TPU.READ, TPU.WRITE";
+        e.truth = winbond_truth("W29C020C.pdf p.5 Table of Operating Modes", true);
         return e;
     }();
     return s;
@@ -413,6 +499,24 @@ inline const PageFlashSpec& sst29ee010() {
         e.t_pur_us = 100;
         e.t_puw_us = 5000;
         e.cite_pu = "SST29EE010.pdf p.9 TPU-READ, TPU-WRITE";
+        /* p.6 Table 3. The check (truth_table.h) cannot run the two Write
+         * Inhibit rows (X VIL X) and (X X VIH): DQ is "High Z/ DOUT", and
+         * with CE# and OE# low and WE# high an X gives the Read row. The
+         * check wants the outputs off. The last four rows have the pin
+         * levels of one write cycle: each row is one bus cycle of a Table 4
+         * code. The ID read after the entry code is not in the check. */
+        e.truth = {"SST29EE010.pdf p.6 Table 3 Operation Modes Selection",
+                   {
+                       {"Read", T::L, T::L, T::H, T::X, T::X, T::X, T::X, T::X, Mode::READ, Pulse::NONE},
+                       {"Page-Write", T::L, T::H, T::L, T::X, T::X, T::X, T::X, T::X, Mode::WRITE, Pulse::NONE},
+                       {"Standby", T::H, T::X, T::X, T::X, T::X, T::X, T::X, T::X, Mode::STANDBY, Pulse::NONE},
+                       {"Software Chip-Erase", T::L, T::H, T::L, T::X, T::X, T::X, T::X, T::X, Mode::WRITE,
+                        Pulse::NONE},
+                       {"Product Identification Software Mode", T::L, T::H, T::L, T::X, T::X, T::X, T::X, T::X,
+                        Mode::WRITE, Pulse::NONE},
+                       {"SDP Enable Mode", T::L, T::H, T::L, T::X, T::X, T::X, T::X, T::X, Mode::WRITE, Pulse::NONE},
+                       {"SDP Disable Mode", T::L, T::H, T::L, T::X, T::X, T::X, T::X, T::X, Mode::WRITE, Pulse::NONE},
+                   }};
         return e;
     }();
     return s;
@@ -446,6 +550,7 @@ inline const PageFlashSpec& at29c256() {
         e.hv_erase = true;             /* p.4: CE L, OE VH, WE L */
         e.t_puw_us = 5000;
         e.cite_pu = "Memory_Datasheets/08/AT29C256.pdf p.3 VCC power on delay, 5 ms (typical)";
+        e.truth = at29_truth("Memory_Datasheets/08/AT29C256.pdf p.4 Operating Modes", true, true);
         return e;
     }();
     return s;
@@ -480,6 +585,7 @@ inline const PageFlashSpec& at29lv256() {
         e.has_vh = true;               /* p.4 note 3 */
         e.t_puw_us = 10000;
         e.cite_pu = "Memory_Datasheets/08/AT29LV256.pdf p.3 VCC power on delay, 10 ms (typical)";
+        e.truth = at29_truth("Memory_Datasheets/08/AT29LV256.pdf p.4 Operating Modes", false, false);
         return e;
     }();
     return s;
@@ -515,6 +621,7 @@ inline const PageFlashSpec& at29c020() {
         e.has_vh = true;               /* p.4 note 3 */
         e.t_puw_us = 5000;
         e.cite_pu = "Memory_Datasheets/09/AT29C020.pdf p.3 VCC power on delay, 5 ms (typical)";
+        e.truth = at29_truth("Memory_Datasheets/09/AT29C020.pdf p.4 Operating Modes", true, false);
         return e;
     }();
     return s;
@@ -552,6 +659,7 @@ inline const PageFlashSpec& at29c040a() {
         e.has_vh = true;               /* p.5 note 3 */
         e.t_puw_us = 5000;
         e.cite_pu = "Memory_Datasheets/09/AT29C040A.pdf p.3 VCC power on delay, 5 ms (typical)";
+        e.truth = at29_truth("Memory_Datasheets/09/AT29C040A.pdf p.5 Operating Modes", false, false);
         return e;
     }();
     return s;
@@ -583,6 +691,7 @@ inline const PageFlashSpec& at29c512() {
         e.has_vh = true;               /* p.4 note 3 */
         e.t_puw_us = 5000;
         e.cite_pu = "Memory_Datasheets/09/AT29C512.pdf p.3 VCC power on delay, 5 ms (typical)";
+        e.truth = at29_truth("Memory_Datasheets/09/AT29C512.pdf p.4 Operating Modes", true, false);
         return e;
     }();
     return s;
@@ -631,6 +740,7 @@ inline const PageFlashSpec& w29c010m() {
         e.t_pur_us = 100;
         e.t_puw_us = 5000;
         e.cite_pu = "Memory_Datasheets/10/W29C010M.pdf p.9 TPU.READ, TPU.WRITE";
+        e.truth = winbond_truth("Memory_Datasheets/10/W29C010M.pdf p.5 Table of Operating Modes", true);
         return e;
     }();
     return s;
@@ -646,6 +756,7 @@ inline const PageFlashSpec& w29ee011() {
         e.t_pur_us = 100;
         e.t_puw_us = 5000;
         e.cite_pu = "Memory_Datasheets/10/W29EE011.pdf p.9 TPU.READ, TPU.WRITE";
+        e.truth = winbond_truth("Memory_Datasheets/10/W29EE011.pdf p.5 Table of Operating Modes", true);
         return e;
     }();
     return s;
@@ -687,6 +798,8 @@ inline const PageFlashSpec& w29c040() {
         e.t_pur_us = 100;
         e.t_puw_us = 10000;
         e.cite_pu = "Memory_Datasheets/10/W29C040.pdf p.11 TPU.READ, TPU.WRITE";
+        /* p.5: the table has no chip erase row. */
+        e.truth = winbond_truth("Memory_Datasheets/10/W29C040.pdf p.5 Table of Operating Modes", false);
         return e;
     }();
     return s;
@@ -719,6 +832,7 @@ inline const PageFlashSpec& w29c512a() {
         e.t_pur_us = 100;
         e.t_puw_us = 5000;
         e.cite_pu = "Memory_Datasheets/10/W29C512A.pdf p.10 TPU.READ, TPU.WRITE";
+        e.truth = winbond_truth("Memory_Datasheets/10/W29C512A.pdf p.5 Table of Operating Modes", true);
         return e;
     }();
     return s;
