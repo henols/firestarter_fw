@@ -774,18 +774,17 @@ static void run_part_tests(void) {
             g_op = (NorOp)op;
             g_known = known_failure(p.name, g_op);
             names.push_back(std::string("test_") + p.name + "_" + kNorOpName[op]);
-            UnityDefaultTestRun(test_part_op, names.back().c_str(), __LINE__);
+            ds::run_test(test_part_op, names.back().c_str(), __LINE__);
             if (g_known) {
                 names.push_back(std::string("test_") + p.name + "_" + kNorOpName[op] + "_breaks_only_tracked_rules");
-                UnityDefaultTestRun(test_part_op_guard, names.back().c_str(), __LINE__);
+                ds::run_test(test_part_op_guard, names.back().c_str(), __LINE__);
             }
         }
     }
 }
 
 int main(int argc, char** argv) {
-    (void)argc;
-    (void)argv;
+    if (const int r = ds::select_tests(argc, argv)) return r;
     UNITY_BEGIN();
     RUN_TEST(test_am29f040b_write_from_0_erases_the_chip_and_programs);
     RUN_TEST(test_am29f040b_chip_erase_that_takes_the_datasheet_maximum_succeeds);

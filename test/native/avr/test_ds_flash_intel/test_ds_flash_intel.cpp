@@ -697,8 +697,7 @@ void test_sst28sf040a_check_chip_id(void) {
 }
 
 int main(int argc, char** argv) {
-    (void)argc;
-    (void)argv;
+    if (const int r = ds::select_tests(argc, argv)) return r;
     UNITY_BEGIN();
     RUN_TEST(test_28f001bx_write_programs_each_byte);
     RUN_TEST(test_28f001bx_write_breaks_only_tracked_rules);

@@ -35,8 +35,7 @@ void setUp(void) {
 void tearDown(void) {}
 
 int main(int argc, char** argv) {
-    (void)argc;
-    (void)argv;
+    if (const int r = ds::select_tests(argc, argv)) return r;
     UNITY_BEGIN();
     run_socket_tests();
     run_eprom27_tests();

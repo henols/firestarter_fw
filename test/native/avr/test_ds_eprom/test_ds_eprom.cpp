@@ -936,8 +936,7 @@ void test_mx26c2000_erase_breaks_only_tracked_rules(void) {
 }
 
 int main(int argc, char** argv) {
-    (void)argc;
-    (void)argv;
+    if (const int r = ds::select_tests(argc, argv)) return r;
     UNITY_BEGIN();
     RUN_TEST(test_m27c512_write_with_presto_iib);
     RUN_TEST(test_m27c512_byte_that_needs_three_pulses_programs);

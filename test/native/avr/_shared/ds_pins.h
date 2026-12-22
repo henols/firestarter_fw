@@ -28,6 +28,7 @@
 
 #pragma once
 
+#include "ds_filter.h"
 #include "ds_socket.h"
 
 namespace ds {
