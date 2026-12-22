@@ -39,8 +39,7 @@ namespace ds {
 struct TestFilter {
     std::vector<std::string> include; /* -f: one pattern must occur in the name */
     std::vector<std::string> exclude; /* -x: no pattern may occur in the name */
-    std::string exact;                /* -n: the name */
-    bool has_exact = false;
+    std::string exact;                /* -n: the name ("": any name) */
     bool list_only = false;
 };
 
@@ -62,23 +61,23 @@ inline bool glob_prefix(const char* s, const char* p) {
 }
 
 /* The pattern occurs somewhere in the name. */
-inline bool glob_in(const std::string& name, const std::string& pattern) {
-    for (size_t i = 0; i <= name.size(); i++) {
-        if (glob_prefix(name.c_str() + i, pattern.c_str())) return true;
+inline bool glob_in(const char* name, const std::string& pattern) {
+    for (const char* s = name;; s++) {
+        if (glob_prefix(s, pattern.c_str())) return true;
+        if (*s == 0) return false;
     }
-    return false;
 }
 
-inline bool any_in(const std::string& name, const std::vector<std::string>& patterns) {
+inline bool any_in(const char* name, const std::vector<std::string>& patterns) {
     for (const std::string& p : patterns) {
         if (glob_in(name, p)) return true;
     }
     return false;
 }
 
-inline bool selected(const std::string& name) {
+inline bool selected(const char* name) {
     const TestFilter& f = test_filter();
-    if (f.has_exact && name != f.exact) return false;
+    if (!f.exact.empty() && f.exact != name) return false;
     if (!f.include.empty() && !any_in(name, f.include)) return false;
     return !any_in(name, f.exclude);
 }
@@ -130,7 +129,6 @@ inline int select_tests(int argc, char** argv) {
         if (value.empty()) return filter_usage("no value for " + w.substr(0, 2));
         if (w[1] == 'n') {
             f.exact = value;
-            f.has_exact = true;
         } else {
             split_list(value, w[1] == 'f' ? &f.include : &f.exclude);
         }

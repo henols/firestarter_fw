@@ -42,7 +42,7 @@
 
 #include <string.h>
 
-#include <set>
+#include <bitset>
 #include <vector>
 
 #include "../ds_socket.h"
@@ -54,7 +54,7 @@ public:
     Tms2716() : mem(0x800, 0xFF) {}
 
     std::vector<uint8_t> mem;
-    std::set<uint32_t> driven; /* the addresses that had data driven into the part */
+    std::bitset<0x800> driven; /* the addresses that had data driven into the part */
 
     void pins(const Pins& p, uint64_t t) override {
         cur = p;
@@ -65,7 +65,7 @@ public:
                  "p.3]");
         }
         if (p.data_driven) {
-            driven.insert(p.address & 0x7FFu);
+            driven.set(p.address & 0x7FFu);
             rule(t, HARDWARE, "program_levels", "TMS2716: data driven into the part; a program needs VCC (PE) at "
                  "+12 V or 0 V and +26 V pulses on pin 18 [Memory_Datasheets/28/TMS2716.pdf p.2, p.3]");
         }

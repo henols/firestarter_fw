@@ -64,6 +64,10 @@ static Eeprom28Spec no_power_up(const Eeprom28Spec& spec) {
     return s;
 }
 
+/* The AT28C256 with no power-up time: only the scenario of a test can fail
+ * it, not the VCC of a Rev 2.x shield (#303). */
+static const Eeprom28Spec AT28C256_NPU = no_power_up(AT28C256);
+
 void setUp(void) {
     install_fakes();
 }
@@ -243,7 +247,7 @@ void test_at28c256_sdp_lock_enables_protection(void) {
  * byte. Only the end of the write cycle comes after the end of the command.
  * The part has no power-up time (#303). */
 void test_at28c256_sdp_lock_breaks_only_tracked_rules(void) {
-    const Eeprom28Spec spec = no_power_up(AT28C256);
+    const Eeprom28Spec& spec = AT28C256_NPU;
     Eeprom28 chip(spec);
     memset(chip.mem.data(), 0x5A, chip.mem.size());
     firestarter_handle_t h = command(chip, spec, HOST_AT28C256, CMD_SDP_LOCK);
@@ -301,8 +305,7 @@ PWR_TESTS(at28c256_sdp_unlock_disables_protection, sdp_unlock_disables_protectio
  * on all outputs. A byte that did not store reads back its old value, and the
  * write must fail. */
 void test_at28c256_byte_that_does_not_store_fails_the_write(void) {
-    /* No power-up time (#303): only the stuck byte can fail the write. */
-    const Eeprom28Spec spec = no_power_up(AT28C256);
+    const Eeprom28Spec& spec = AT28C256_NPU;
     Eeprom28 chip(spec);
     chip.stuck_addresses.insert(0x05);
     firestarter_handle_t h = command(chip, spec, HOST_AT28C256, CMD_WRITE);
@@ -318,8 +321,7 @@ void test_at28c256_byte_that_does_not_store_fails_the_write(void) {
  * part whose write cycle does not end shows the complement of DQ7 for ever.
  * The write must fail; it must not wait for ever or report success. */
 void test_at28c256_write_cycle_that_never_ends_fails_the_write(void) {
-    /* No power-up time (#303): only the endless cycle can fail the write. */
-    const Eeprom28Spec spec = no_power_up(AT28C256);
+    const Eeprom28Spec& spec = AT28C256_NPU;
     Eeprom28 chip(spec);
     chip.cycle_never_ends = true;
     uint8_t data[4] = {0x01, 0x02, 0x03, 0x04};
@@ -419,13 +421,13 @@ static uint8_t erase_part(Eeprom28& chip, const Fx28& fx) {
     return run(&h, 0, nullptr, 0);
 }
 
-/* may_fail: the part has no software erase (#258), so a reported failure is
- * a correct answer. Else the erase must succeed. */
-static void strict_erase(const Fx28& fx, bool may_fail) {
+/* A part with no software erase (#258) can answer with a reported failure.
+ * A part with the software erase must succeed. */
+static void strict_erase(const Fx28& fx) {
     Eeprom28 chip(fx.spec);
     uint8_t rc = erase_part(chip, fx);
     DS_ASSERT_NO_VIOLATIONS(chip);
-    if (may_fail && rc == RESPONSE_CODE_ERROR) {
+    if (!fx.spec.has_software_erase && rc == RESPONSE_CODE_ERROR) {
         return;
     }
     DS_ASSERT_OK(rc);
@@ -542,15 +544,15 @@ REV2_TESTS(at28c64_write, strict_write, AT28C64_FX, I_PWR, R_PWR)
 /* The erase: AT28C_Software_Chip_Erase.pdf p.1 on the AT28C010 and AT28C040.
  * The other parts have no software erase (#258). */
 void test_at28c010_erase(void) {
-    strict_erase(AT28C010_FX, false);
+    strict_erase(AT28C010_FX);
 }
 void test_at28c040_erase(void) {
-    strict_erase(AT28C040_FX, false);
+    strict_erase(AT28C040_FX);
 }
 #define SWERASE_TESTS(id, FX, keys, rev2)                          \
     void test_##id##_erase(void) {                                 \
         DS_KNOWN_FAILURE(I_SWERASE DS_ON_REV2(rev2), R_SWERASE);   \
-        strict_erase(FX, true);                                    \
+        strict_erase(FX);                                          \
     }                                                              \
     void test_##id##_erase_breaks_only_tracked_rules(void) {       \
         guard_erase(FX, I_SWERASE, keys);                          \
