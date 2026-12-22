@@ -136,25 +136,25 @@
  *   Page write (A6-A14, t_BLC 150 us, t_WC 10 ms), DATA polling, toggle bit;
  *   bytes not loaded are indeterminate
  *                              p.2, p.3, p.7       t_wc_write page_leave sector_not_full
- *                                                              at29c256_page_write     at29c256_write (#277)
+ *                                                              at29c256_page_write     at29c256_write
  *   SDP enable + page, shipped off; a page with no code: timers for t_WC
  *                              p.2, p.3, p.8       -           at29c256_sdp_enable_and_protected_write
- *                                                                                      at29c256_write (#277)
+ *                                                                                      at29c256_write
  *   SDP disable + page         p.8 notes 3, 4      sector_not_full
  *                                                              at29c256_sdp_disable_with_a_page -
  *   Software chip erase (p.1: 10 ms; note: 20 ms max)
- *                              p.1, p.3, note p.1  t_wc_write  at29c256_chip_erase     at29c256_chip_erase (#277)
+ *                              p.1, p.3, note p.1  t_wc_write  at29c256_chip_erase     at29c256_chip_erase
  *   High-voltage chip erase (CE L, OE at VH, WE L; no time given)
  *                              p.4                 vh_level
  *                                                              at29c256_chip_erase_with_oe_at_vh -
  *   Software product ID (PAUSE 10 mS, A1-A14 low, 1F/DC)
  *                              p.4 note 4, p.10    id_pause id_address id_mode_data
  *                                                              at29c256_software_product_id
- *                                                                                      at29c256_check_chip_id (#277, #260)
+ *                                                                                      at29c256_check_chip_id
  *   Hardware product ID (A9 at 12.0 V +-0.5 V)
  *                              p.4                 vh_level hw_id_address
  *                                                              at29c256_hardware_product_id -
- *   DIP pins: /WE pin 1, A14 pin 27 (the row has them the other way, #277)
+ *   DIP pins: /WE pin 1, A14 pin 27 (the row has them the other way)
  *                              p.1                 (socket)    -                       at29c256_write
  *
  * AT29LV256 (Memory_Datasheets/08/AT29LV256.pdf, Atmel 0563A, 32 KB, 64-byte sector). The host
@@ -193,7 +193,7 @@
  *   Software product ID (PAUSE 10 mS, A1-A17 low, 1F/DA)
  *                              p.4 note 4, p.10    id_pause id_address id_mode_data
  *                                                              at29c020_software_product_id
- *                                                                                      at29c020_check_chip_id (#260)
+ *                                                                                      at29c020_check_chip_id
  *   Hardware product ID        p.3, p.4            vh_level hw_id_address
  *                                                              at29c020_hardware_product_id -
  *
@@ -214,7 +214,7 @@
  *   Software product ID (PAUSE 10 mS, A1-A18 low, 1F/A4)
  *                              p.5 note 4, p.12    id_pause id_address id_mode_data
  *                                                              at29c040a_software_product_id
- *                                                                                      at29c040a_check_chip_id (#260)
+ *                                                                                      at29c040a_check_chip_id
  *   Hardware product ID        p.4, p.5            vh_level hw_id_address
  *                                                              at29c040a_hardware_product_id -
  *
@@ -231,7 +231,7 @@
  *   Software product ID (PAUSE 10 mS, A1-A15 low, 1F/5D); no boot blocks
  *                              p.4 note 4, p.10    id_pause id_address id_mode_data
  *                                                              at29c512_software_product_id
- *                                                                                      at29c512_check_chip_id (#260)
+ *                                                                                      at29c512_check_chip_id
  *   Hardware product ID        p.3, p.4            vh_level hw_id_address
  *                                                              at29c512_hardware_product_id -
  *
@@ -255,7 +255,7 @@
  *                              p.4, p.8            id_entry_short id_pause id_address
  *                                                              w29c010m_six_byte_product_id_entry
  *                                                              w29ee011_six_byte_product_id_entry
- *                                                                                      w29ee011_check_chip_id (#278)
+ *                                                                                      w29ee011_check_chip_id
  *   Hardware product ID (A9 at VHH 12 V)
  *                              p.5, p.9            vh_level hw_id_address
  *                                                              w29c010m_hardware_product_id
@@ -281,7 +281,7 @@
  *   Software product ID (3-byte or 6-byte entry, Pause 10 uS, DA/46, A1-A18 low)
  *                              p.5, p.8            id_pause id_address
  *                                                              w29c040_software_product_id
- *                                                                                      w29c040_check_chip_id (#260)
+ *                                                                                      w29c040_check_chip_id
  *   Hardware product ID        p.5, p.10           vh_level hw_id_address
  *                                                              w29c040_hardware_product_id -
  *

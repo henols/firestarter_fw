@@ -16,7 +16,7 @@
  *
  * A non-volatile part gets a write, then a read of the same data. A volatile
  * part keeps its data only while VCC is on, and a write and a read are two
- * commands (#304). So it gets a write (the data that it held when VCC went
+ * commands. So it gets a write (the data that it held when VCC went
  * off) and a read of its own (seeded data: the datasheet gives no content
  * after power-up).
  */
@@ -182,7 +182,7 @@ struct SramKnown {
 /* The first entry that matches the part and the shield wins.
  * So the Rev 2.x entries come first. */
 static const SramKnown kSramKnown[] = {
-    /* Rev 2.x only (#302, #303). */
+    /* Rev 2.x only (I_VCC24, I_PWR). */
     {"hm6116", I_VCC24, "vcc_off", R_VCC24, DS_REV2},
     {"ds1220ab", I_VCC24, "vcc_off", R_VCC24, DS_REV2},
     {"ds1220y", I_VCC24, "vcc_off", R_VCC24, DS_REV2},
@@ -238,8 +238,8 @@ static const SramSpec& spec_for(const SramFwPart& p) {
 }
 
 /* The operations. A non-volatile part: write_read. A volatile part keeps
- * its data only while VCC is on, and a write and a read are two commands
- * (#304), so it gets a write and a read of its own. */
+ * its data only while VCC is on, and a write and a read are two commands,
+ * so it gets a write and a read of its own. */
 enum SramOp { OP_WRITE_READ, OP_WRITE, OP_READ };
 static const char* const kSramOpName[] = {"write_read", "write", "read"};
 

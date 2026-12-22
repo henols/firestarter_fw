@@ -134,7 +134,7 @@ void test_fix06_planted_partial_write_fails(void) {
     h.firestarter_get_data = mock_get_data_planted;
     h.firestarter_operation_main(&h);
     TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, h.response_code,
-        "FIX-06 fixed path must report ERROR: the planted stale byte at "
+        "the write must report ERROR: the planted stale byte at "
         "address 0x0002 never landed, even though the page's last byte did");
 }
 
@@ -249,7 +249,7 @@ void test_pgsz_explicit_64_matches_the_absent_cadence(void) {
     TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_OK, h.response_code,
         "a clean 128-byte write at an explicit 64-byte page must not report ERROR");
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(132, s_get_data_calls,
-        "an explicit 64 must agree with the absent-field fallback cadence (D-03)");
+        "an explicit 64 must agree with the absent-field fallback cadence");
 }
 
 void test_pgsz_non_power_of_two_falls_back_silently(void) {

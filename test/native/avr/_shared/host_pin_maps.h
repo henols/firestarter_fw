@@ -32,7 +32,7 @@ static const HostRow HOST_2732 = {"2732", "DIP24_2732", 24, 0x1000,
 
 /* 28C16A (MICROCHIP memory): DIP24_2816, 24 pins, 2048 bytes */
 static const HostRow HOST_28C16A = {"28C16A", "DIP24_2816", 24, 0x800,
-    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10}, 0x0B, 0xFF, 0x0u)};
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10}, 0x0B, 0xFF, 0x2000u)};
 
 /* A290021T (AMIC): DIP32_SST39SF040, 32 pins, 262144 bytes */
 static const HostRow HOST_A290021T = {"A290021T", "DIP32_SST39SF040", 32, 0x40000,
@@ -42,13 +42,13 @@ static const HostRow HOST_A290021T = {"A290021T", "DIP32_SST39SF040", 32, 0x4000
 static const HostRow HOST_A290021U = {"A290021U", "DIP32_SST39SF040", 32, 0x40000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20}, 0x16, 0xFF, 0x0u)};
 
-/* A29002T (AMIC): DIP32_SST39SF040, 32 pins, 262144 bytes */
-static const HostRow HOST_A29002T = {"A29002T", "DIP32_SST39SF040", 32, 0x40000,
-    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20}, 0x16, 0xFF, 0x0u)};
+/* A29002T (AMIC): DIP32_29F002, 32 pins, 262144 bytes */
+static const HostRow HOST_A29002T = {"A29002T", "DIP32_29F002", 32, 0x40000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20}, 0x16, 0xFF, 0x200000u)};
 
-/* A29002U (AMIC): DIP32_SST39SF040, 32 pins, 262144 bytes */
-static const HostRow HOST_A29002U = {"A29002U", "DIP32_SST39SF040", 32, 0x40000,
-    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20}, 0x16, 0xFF, 0x0u)};
+/* A29002U (AMIC): DIP32_29F002, 32 pins, 262144 bytes */
+static const HostRow HOST_A29002U = {"A29002U", "DIP32_29F002", 32, 0x40000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20}, 0x16, 0xFF, 0x200000u)};
 
 /* A29010 (AMIC): DIP32_SST39SF040, 32 pins, 131072 bytes */
 static const HostRow HOST_A29010 = {"A29010", "DIP32_SST39SF040", 32, 0x20000,
@@ -118,9 +118,9 @@ static const HostRow HOST_AM28F256 = {"AM28F256", "DIP32_28F020", 32, 0x8000,
 static const HostRow HOST_AM28F512 = {"AM28F512", "DIP32_28F020", 32, 0x10000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15}, 0x16, 0x15, 0x0u)};
 
-/* AM29F002BT, AM29F002T (AMD): DIP32_SST39SF040, 32 pins, 262144 bytes */
-static const HostRow HOST_AM29F002BT = {"AM29F002BT", "DIP32_SST39SF040", 32, 0x40000,
-    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20}, 0x16, 0xFF, 0x0u)};
+/* AM29F002BT, AM29F002T (AMD): DIP32_29F002, 32 pins, 262144 bytes */
+static const HostRow HOST_AM29F002BT = {"AM29F002BT", "DIP32_29F002", 32, 0x40000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20}, 0x16, 0xFF, 0x200000u)};
 
 /* AM29F002NBT, AM29F002NT (AMD): DIP32_SST39SF040, 32 pins, 262144 bytes */
 static const HostRow HOST_AM29F002NBT = {"AM29F002NBT", "DIP32_SST39SF040", 32, 0x40000,
@@ -134,13 +134,13 @@ static const HostRow HOST_AM29F010B = {"AM29F010B", "DIP32_SST39SF040", 32, 0x20
 static const HostRow HOST_AM29F040B = {"AM29F040B", "DIP32_SST39SF040", 32, 0x80000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21}, 0x16, 0xFF, 0x0u)};
 
-/* AS29F002B (ALLIANCE): DIP32_SST39SF040, 32 pins, 262144 bytes */
-static const HostRow HOST_AS29F002B = {"AS29F002B", "DIP32_SST39SF040", 32, 0x40000,
-    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20}, 0x16, 0xFF, 0x0u)};
+/* AS29F002B (ALLIANCE): DIP32_29F002, 32 pins, 262144 bytes */
+static const HostRow HOST_AS29F002B = {"AS29F002B", "DIP32_29F002", 32, 0x40000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20}, 0x16, 0xFF, 0x200000u)};
 
-/* AS29F002T (ALLIANCE): DIP32_SST39SF040, 32 pins, 262144 bytes */
-static const HostRow HOST_AS29F002T = {"AS29F002T", "DIP32_SST39SF040", 32, 0x40000,
-    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20}, 0x16, 0xFF, 0x0u)};
+/* AS29F002T (ALLIANCE): DIP32_29F002, 32 pins, 262144 bytes */
+static const HostRow HOST_AS29F002T = {"AS29F002T", "DIP32_29F002", 32, 0x40000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20}, 0x16, 0xFF, 0x200000u)};
 
 /* AT27C011 (ATMEL): DIP28_27011, 28 pins, 131072 bytes */
 static const HostRow HOST_AT27C011 = {"AT27C011", "DIP28_27011", 28, 0x20000,
@@ -156,7 +156,7 @@ static const HostRow HOST_AT28C040 = {"AT28C040", "DIP32_28C040", 32, 0x80000,
 
 /* AT28C16, AT28HC16, AT28HC16L (ATMEL): DIP24_2816, 24 pins, 2048 bytes */
 static const HostRow HOST_AT28C16 = {"AT28C16", "DIP24_2816", 24, 0x800,
-    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10}, 0x0B, 0xFF, 0x0u)};
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10}, 0x0B, 0xFF, 0x2000u)};
 
 /* AT28C17 (ATMEL): DIP28_28C64, 28 pins, 2048 bytes */
 static const HostRow HOST_AT28C17 = {"AT28C17", "DIP28_28C64", 28, 0x800,
@@ -187,21 +187,21 @@ static const HostRow HOST_AT29C020 = {"AT29C020", "DIP32_SST39SF040", 32, 0x4000
 static const HostRow HOST_AT29C040A = {"AT29C040A", "DIP32_SST39SF040", 32, 0x80000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21}, 0x16, 0xFF, 0x0u)};
 
-/* AT29C256 (ATMEL): DIP28_28C256, 28 pins, 32768 bytes */
-static const HostRow HOST_AT29C256 = {"AT29C256", "DIP28_28C256", 28, 0x8000,
-    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15}, 0x0E, 0xFF, 0x0u)};
+/* AT29C256 (ATMEL): DIP28_AT29C256, 28 pins, 32768 bytes */
+static const HostRow HOST_AT29C256 = {"AT29C256", "DIP28_AT29C256", 28, 0x8000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14}, 0x0F, 0xFF, 0x0u)};
 
 /* AT29C512 (ATMEL): DIP32_SST39SF040, 32 pins, 65536 bytes */
 static const HostRow HOST_AT29C512 = {"AT29C512", "DIP32_SST39SF040", 32, 0x10000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15}, 0x16, 0xFF, 0x0u)};
 
-/* AT49F002, AT49F002A (ATMEL): DIP32_SST39SF040, 32 pins, 262144 bytes */
-static const HostRow HOST_AT49F002 = {"AT49F002", "DIP32_SST39SF040", 32, 0x40000,
-    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20}, 0x16, 0xFF, 0x0u)};
+/* AT49F002, AT49F002A (ATMEL): DIP32_29F002, 32 pins, 262144 bytes */
+static const HostRow HOST_AT49F002 = {"AT49F002", "DIP32_29F002", 32, 0x40000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20}, 0x16, 0xFF, 0x200000u)};
 
-/* AT49F002, AT49F002A (ATMEL): DIP32_SST39SF040, 32 pins, 262144 bytes */
-static const HostRow HOST_AT49F002A = {"AT49F002A", "DIP32_SST39SF040", 32, 0x40000,
-    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20}, 0x16, 0xFF, 0x0u)};
+/* AT49F002, AT49F002A (ATMEL): DIP32_29F002, 32 pins, 262144 bytes */
+static const HostRow HOST_AT49F002A = {"AT49F002A", "DIP32_29F002", 32, 0x40000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20}, 0x16, 0xFF, 0x200000u)};
 
 /* AT49F002AN, AT49F002N (ATMEL): DIP32_SST39SF040, 32 pins, 262144 bytes */
 static const HostRow HOST_AT49F002AN = {"AT49F002AN", "DIP32_SST39SF040", 32, 0x40000,
@@ -211,9 +211,9 @@ static const HostRow HOST_AT49F002AN = {"AT49F002AN", "DIP32_SST39SF040", 32, 0x
 static const HostRow HOST_AT49F002ANT = {"AT49F002ANT", "DIP32_SST39SF040", 32, 0x40000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20}, 0x16, 0xFF, 0x0u)};
 
-/* AT49F002AT, AT49F002T (ATMEL): DIP32_SST39SF040, 32 pins, 262144 bytes */
-static const HostRow HOST_AT49F002AT = {"AT49F002AT", "DIP32_SST39SF040", 32, 0x40000,
-    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20}, 0x16, 0xFF, 0x0u)};
+/* AT49F002AT, AT49F002T (ATMEL): DIP32_29F002, 32 pins, 262144 bytes */
+static const HostRow HOST_AT49F002AT = {"AT49F002AT", "DIP32_29F002", 32, 0x40000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20}, 0x16, 0xFF, 0x200000u)};
 
 /* AT49F002AN, AT49F002N (ATMEL): DIP32_SST39SF040, 32 pins, 262144 bytes */
 static const HostRow HOST_AT49F002N = {"AT49F002N", "DIP32_SST39SF040", 32, 0x40000,
@@ -223,29 +223,29 @@ static const HostRow HOST_AT49F002N = {"AT49F002N", "DIP32_SST39SF040", 32, 0x40
 static const HostRow HOST_AT49F002NT = {"AT49F002NT", "DIP32_SST39SF040", 32, 0x40000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20}, 0x16, 0xFF, 0x0u)};
 
-/* AT49F002AT, AT49F002T (ATMEL): DIP32_SST39SF040, 32 pins, 262144 bytes */
-static const HostRow HOST_AT49F002T = {"AT49F002T", "DIP32_SST39SF040", 32, 0x40000,
-    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20}, 0x16, 0xFF, 0x0u)};
+/* AT49F002AT, AT49F002T (ATMEL): DIP32_29F002, 32 pins, 262144 bytes */
+static const HostRow HOST_AT49F002T = {"AT49F002T", "DIP32_29F002", 32, 0x40000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20}, 0x16, 0xFF, 0x200000u)};
 
 /* AT49F040, AT49F040A (ATMEL): DIP32_SST39SF040, 32 pins, 524288 bytes */
 static const HostRow HOST_AT49F040 = {"AT49F040", "DIP32_SST39SF040", 32, 0x80000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21}, 0x16, 0xFF, 0x0u)};
 
-/* BQ4010YMA(RW) (TI): DIP28_6264, 28 pins, 8192 bytes */
-static const HostRow HOST_BQ4010Y = {"BQ4010YMA", "DIP28_6264", 28, 0x2000,
-    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}, 0x0E, 0xFF, 0x2000u)};
+/* BQ4010YMA(RW) (TI): DIP28_NVRAM_8K, 28 pins, 8192 bytes */
+static const HostRow HOST_BQ4010Y = {"BQ4010YMA(RW)", "DIP28_NVRAM_8K", 28, 0x2000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}, 0x0E, 0xFF, 0x0u)};
 
 /* BQ4011YMA(RW) (TI): DIP28_28C256, 28 pins, 32768 bytes */
 static const HostRow HOST_BQ4011Y = {"BQ4011YMA", "DIP28_28C256", 28, 0x8000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15}, 0x0E, 0xFF, 0x0u)};
 
-/* BQ4013YMA(RW) (TI): DIP32_SST39SF040, 32 pins, 131072 bytes */
-static const HostRow HOST_BQ4013Y = {"BQ4013YMA(RW)", "DIP32_SST39SF040", 32, 0x20000,
-    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}, 0x16, 0xFF, 0x0u)};
+/* BQ4013YMA(RW) (TI): DIP32_SRAM_CS2, 32 pins, 131072 bytes */
+static const HostRow HOST_BQ4013Y = {"BQ4013YMA(RW)", "DIP32_SRAM_CS2", 32, 0x20000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 22, 16}, 0x0E, 0xFF, 0x100000u)};
 
-/* BQ4014YMA(RW) (TI): DIP32_SST39SF040, 32 pins, 262144 bytes */
-static const HostRow HOST_BQ4014Y = {"BQ4014YMA(RW)", "DIP32_SST39SF040", 32, 0x40000,
-    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20}, 0x16, 0xFF, 0x0u)};
+/* BQ4014YMA(RW) (TI): DIP32_SRAM, 32 pins, 262144 bytes */
+static const HostRow HOST_BQ4014Y = {"BQ4014YMA(RW)", "DIP32_SRAM", 32, 0x40000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 22, 16, 20}, 0x0E, 0xFF, 0x0u)};
 
 /* CAT28C256, CAT28C257 (CATALYST(CSI)): DIP28_28C256, 28 pins, 32768 bytes */
 static const HostRow HOST_CAT28C256 = {"CAT28C256", "DIP28_28C256", 28, 0x8000,
@@ -255,29 +255,29 @@ static const HostRow HOST_CAT28C256 = {"CAT28C256", "DIP28_28C256", 28, 0x8000,
 static const HostRow HOST_CAT28C64B = {"CAT28C64B", "DIP28_28C64", 28, 0x2000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}, 0x0E, 0xFF, 0x0u)};
 
-/* CAT28F001P-B (CATALYST(CSI)): DIP32_28F020, 32 pins, 131072 bytes */
-static const HostRow HOST_CAT28F001P_B = {"CAT28F001P-B", "DIP32_28F020", 32, 0x20000,
-    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}, 0x16, 0x15, 0x0u)};
+/* CAT28F001P-B (CATALYST(CSI)): DIP32_28F001BX, 32 pins, 131072 bytes */
+static const HostRow HOST_CAT28F001P_B = {"CAT28F001P-B", "DIP32_28F001BX", 32, 0x20000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}, 0x16, 0x15, 0x100000u)};
 
-/* CAT28F001P-T (CATALYST(CSI)): DIP32_28F020, 32 pins, 131072 bytes */
-static const HostRow HOST_CAT28F001P_T = {"CAT28F001P-T", "DIP32_28F020", 32, 0x20000,
-    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}, 0x16, 0x15, 0x0u)};
+/* CAT28F001P-T (CATALYST(CSI)): DIP32_28F001BX, 32 pins, 131072 bytes */
+static const HostRow HOST_CAT28F001P_T = {"CAT28F001P-T", "DIP32_28F001BX", 32, 0x20000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}, 0x16, 0x15, 0x100000u)};
 
 /* DS1220(RW) (DALLAS): DIP24_6116, 24 pins, 2048 bytes */
 static const HostRow HOST_DS1220AB = {"DS1220(RW)", "DIP24_6116", 24, 0x800,
-    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10}, 0x0B, 0xFF, 0x0u)};
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10}, 0x0B, 0xFF, 0x2000u)};
 
 /* DS1220(RW) (DALLAS): DIP24_6116, 24 pins, 2048 bytes */
 static const HostRow HOST_DS1220Y = {"DS1220(RW)", "DIP24_6116", 24, 0x800,
-    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10}, 0x0B, 0xFF, 0x0u)};
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10}, 0x0B, 0xFF, 0x2000u)};
 
-/* DS1225(RW) (DALLAS): DIP28_6264, 28 pins, 8192 bytes */
-static const HostRow HOST_DS1225AB = {"DS1225", "DIP28_6264", 28, 0x2000,
-    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}, 0x0E, 0xFF, 0x2000u)};
+/* DS1225(RW) (DALLAS): DIP28_NVRAM_8K, 28 pins, 8192 bytes */
+static const HostRow HOST_DS1225AB = {"DS1225(RW)", "DIP28_NVRAM_8K", 28, 0x2000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}, 0x0E, 0xFF, 0x0u)};
 
-/* DS1225(RW) (DALLAS): DIP28_6264, 28 pins, 8192 bytes */
-static const HostRow HOST_DS1225Y = {"DS1225", "DIP28_6264", 28, 0x2000,
-    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}, 0x0E, 0xFF, 0x2000u)};
+/* DS1225(RW) (DALLAS): DIP28_NVRAM_8K, 28 pins, 8192 bytes */
+static const HostRow HOST_DS1225Y = {"DS1225(RW)", "DIP28_NVRAM_8K", 28, 0x2000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}, 0x0E, 0xFF, 0x0u)};
 
 /* DS1230AB(RW), DS1230Y(RW) (DALLAS): DIP28_28C256, 28 pins, 32768 bytes */
 static const HostRow HOST_DS1230AB = {"DS1230AB", "DIP28_28C256", 28, 0x8000,
@@ -287,13 +287,13 @@ static const HostRow HOST_DS1230AB = {"DS1230AB", "DIP28_28C256", 28, 0x8000,
 static const HostRow HOST_DS1230Y = {"DS1230Y", "DIP28_28C256", 28, 0x8000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15}, 0x0E, 0xFF, 0x0u)};
 
-/* DS1245AB(RW), DS1245Y(RW) (DALLAS): DIP32_SST39SF040, 32 pins, 131072 bytes */
-static const HostRow HOST_DS1245AB = {"DS1245AB(RW)", "DIP32_SST39SF040", 32, 0x20000,
-    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}, 0x16, 0xFF, 0x0u)};
+/* DS1245AB(RW), DS1245Y(RW) (DALLAS): DIP32_SRAM_CS2, 32 pins, 131072 bytes */
+static const HostRow HOST_DS1245AB = {"DS1245AB(RW)", "DIP32_SRAM_CS2", 32, 0x20000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 22, 16}, 0x0E, 0xFF, 0x100000u)};
 
-/* DS1245AB(RW), DS1245Y(RW) (DALLAS): DIP32_SST39SF040, 32 pins, 131072 bytes */
-static const HostRow HOST_DS1245Y = {"DS1245Y(RW)", "DIP32_SST39SF040", 32, 0x20000,
-    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}, 0x16, 0xFF, 0x0u)};
+/* DS1245AB(RW), DS1245Y(RW) (DALLAS): DIP32_SRAM_CS2, 32 pins, 131072 bytes */
+static const HostRow HOST_DS1245Y = {"DS1245Y(RW)", "DIP32_SRAM_CS2", 32, 0x20000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 22, 16}, 0x0E, 0xFF, 0x100000u)};
 
 /* EN29F010 (CFEON): DIP32_SST39SF040, 32 pins, 131072 bytes */
 static const HostRow HOST_EN29F010 = {"EN29F010", "DIP32_SST39SF040", 32, 0x20000,
@@ -317,15 +317,15 @@ static const HostRow HOST_F49B002UA = {"F49B002UA", "DIP32_SST39SF040", 32, 0x40
 
 /* FM1208 (RAMTRON): DIP24_6116, 24 pins, 2048 bytes */
 static const HostRow HOST_FM1208 = {"FM1208", "DIP24_6116", 24, 0x800,
-    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10}, 0x0B, 0xFF, 0x0u)};
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10}, 0x0B, 0xFF, 0x2000u)};
 
-/* FM1608 (RAMTRON): DIP28_6264, 28 pins, 8192 bytes */
-static const HostRow HOST_FM1608 = {"FM1608", "DIP28_6264", 28, 0x2000,
-    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}, 0x0E, 0xFF, 0x2000u)};
+/* FM1608 (RAMTRON): DIP28_NVRAM_8K, 28 pins, 8192 bytes */
+static const HostRow HOST_FM1608 = {"FM1608", "DIP28_NVRAM_8K", 28, 0x2000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}, 0x0E, 0xFF, 0x0u)};
 
-/* FM16W08 (RAMTRON): DIP28_6264, 28 pins, 8192 bytes */
-static const HostRow HOST_FM16W08 = {"FM16W08", "DIP28_6264", 28, 0x2000,
-    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}, 0x0E, 0xFF, 0x2000u)};
+/* FM16W08 (RAMTRON): DIP28_NVRAM_8K, 28 pins, 8192 bytes */
+static const HostRow HOST_FM16W08 = {"FM16W08", "DIP28_NVRAM_8K", 28, 0x2000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}, 0x0E, 0xFF, 0x0u)};
 
 /* FM1808, FM1808B, FM18W08 (RAMTRON): DIP28_28C256, 28 pins, 32768 bytes */
 static const HostRow HOST_FM1808 = {"FM1808", "DIP28_28C256", 28, 0x8000,
@@ -333,7 +333,7 @@ static const HostRow HOST_FM1808 = {"FM1808", "DIP28_28C256", 28, 0x8000,
 
 /* 6116 (Standard SRAM): DIP24_6116, 24 pins, 2048 bytes */
 static const HostRow HOST_HM6116 = {"6116", "DIP24_6116", 24, 0x800,
-    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10}, 0x0B, 0xFF, 0x0u)};
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10}, 0x0B, 0xFF, 0x2000u)};
 
 /* 61256, 62256 (Standard SRAM): DIP28_28C256, 28 pins, 32768 bytes */
 static const HostRow HOST_HM62256B = {"62256", "DIP28_28C256", 28, 0x8000,
@@ -343,17 +343,17 @@ static const HostRow HOST_HM62256B = {"62256", "DIP28_28C256", 28, 0x8000,
 static const HostRow HOST_HM6264A = {"6264", "DIP28_6264", 28, 0x2000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}, 0x0E, 0xFF, 0x2000u)};
 
-/* 628128 (Standard SRAM): DIP32_SST39SF040, 32 pins, 131072 bytes */
-static const HostRow HOST_HM628128D = {"628128", "DIP32_SST39SF040", 32, 0x20000,
-    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}, 0x16, 0xFF, 0x0u)};
+/* 628128 (Standard SRAM): DIP32_SRAM_CS2, 32 pins, 131072 bytes */
+static const HostRow HOST_HM628128D = {"628128", "DIP32_SRAM_CS2", 32, 0x20000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 22, 16}, 0x0E, 0xFF, 0x100000u)};
 
 /* HN28F101P, HN28F101FP (HITACHI): DIP32_28F020, 32 pins, 131072 bytes */
 static const HostRow HOST_HN28F101 = {"HN28F101P", "DIP32_28F020", 32, 0x20000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}, 0x16, 0x15, 0x0u)};
 
-/* HY29F002T (HYNIX): DIP32_SST39SF040, 32 pins, 262144 bytes */
-static const HostRow HOST_HY29F002T = {"HY29F002T", "DIP32_SST39SF040", 32, 0x40000,
-    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20}, 0x16, 0xFF, 0x0u)};
+/* HY29F002T (HYNIX): DIP32_29F002, 32 pins, 262144 bytes */
+static const HostRow HOST_HY29F002T = {"HY29F002T", "DIP32_29F002", 32, 0x40000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20}, 0x16, 0xFF, 0x200000u)};
 
 /* HY29F040A, HY29F040T (HYNIX): DIP32_SST39SF040, 32 pins, 524288 bytes */
 static const HostRow HOST_HY29F040A = {"HY29F040A", "DIP32_SST39SF040", 32, 0x80000,
@@ -407,17 +407,17 @@ static const HostRow HOST_M28F101 = {"M28F101@SGS-THOMSON", "DIP32_28F020", 32, 
 static const HostRow HOST_M28F201 = {"M28F201@SGS-THOMSON", "DIP32_28F020", 32, 0x40000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20}, 0x16, 0x15, 0x0u)};
 
-/* M29F002B, M29F002BB (SGS-THOMSON): DIP32_SST39SF040, 32 pins, 262144 bytes */
-static const HostRow HOST_M29F002B = {"M29F002B", "DIP32_SST39SF040", 32, 0x40000,
-    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20}, 0x16, 0xFF, 0x0u)};
+/* M29F002B, M29F002BB (SGS-THOMSON): DIP32_29F002, 32 pins, 262144 bytes */
+static const HostRow HOST_M29F002B = {"M29F002B", "DIP32_29F002", 32, 0x40000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20}, 0x16, 0xFF, 0x200000u)};
 
 /* M29F002BNT, M29F002NT (SGS-THOMSON): DIP32_SST39SF040, 32 pins, 262144 bytes */
 static const HostRow HOST_M29F002NT = {"M29F002NT", "DIP32_SST39SF040", 32, 0x40000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20}, 0x16, 0xFF, 0x0u)};
 
-/* M29F002BT, M29F002T (SGS-THOMSON): DIP32_SST39SF040, 32 pins, 262144 bytes */
-static const HostRow HOST_M29F002T = {"M29F002T", "DIP32_SST39SF040", 32, 0x40000,
-    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20}, 0x16, 0xFF, 0x0u)};
+/* M29F002BT, M29F002T (SGS-THOMSON): DIP32_29F002, 32 pins, 262144 bytes */
+static const HostRow HOST_M29F002T = {"M29F002T", "DIP32_29F002", 32, 0x40000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20}, 0x16, 0xFF, 0x200000u)};
 
 /* M29F010B (SGS-THOMSON): DIP32_SST39SF040, 32 pins, 131072 bytes */
 static const HostRow HOST_M29F010B = {"M29F010B", "DIP32_SST39SF040", 32, 0x20000,
@@ -429,7 +429,7 @@ static const HostRow HOST_M29F040B = {"M29F040B", "DIP32_SST39SF040", 32, 0x8000
 
 /* M48T02, M48T12, M48Z02, M48Z12 (SGS-THOMSON): DIP24_6116, 24 pins, 2048 bytes */
 static const HostRow HOST_M48T02 = {"M48T02", "DIP24_6116", 24, 0x800,
-    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10}, 0x0B, 0xFF, 0x0u)};
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10}, 0x0B, 0xFF, 0x2000u)};
 
 /* M48T08, M48T08Y, M48T18, M48T58, M48T58Y, M48Z08, M48Z08Y, M48Z18, M48Z58, M48Z58Y
  * (SGS-THOMSON): DIP28_6264, 28 pins, 8192 bytes */
@@ -438,28 +438,28 @@ static const HostRow HOST_M48T08 = {"M48T08", "DIP28_6264", 28, 0x2000,
 
 /* M48T02, M48T12, M48Z02, M48Z12 (SGS-THOMSON): DIP24_6116, 24 pins, 2048 bytes */
 static const HostRow HOST_M48T12 = {"M48T12", "DIP24_6116", 24, 0x800,
-    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10}, 0x0B, 0xFF, 0x0u)};
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10}, 0x0B, 0xFF, 0x2000u)};
 
-/* M48T128Y, M48T129Y, M48Z128Y, M48Z129Y (SGS-THOMSON): DIP32_SST39SF040, 32 pins, 131072 bytes */
-static const HostRow HOST_M48T128Y = {"M48T128Y", "DIP32_SST39SF040", 32, 0x20000,
-    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}, 0x16, 0xFF, 0x0u)};
+/* M48T128Y, M48T129Y, M48Z128Y, M48Z129Y (SGS-THOMSON): DIP32_SRAM_CS2, 32 pins, 131072 bytes */
+static const HostRow HOST_M48T128Y = {"M48T128Y", "DIP32_SRAM_CS2", 32, 0x20000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 22, 16}, 0x0E, 0xFF, 0x100000u)};
 
 /* M48T08, M48T08Y, M48T18, M48T58, M48T58Y, M48Z08, M48Z08Y, M48Z18, M48Z58, M48Z58Y
  * (SGS-THOMSON): DIP28_6264, 28 pins, 8192 bytes */
 static const HostRow HOST_M48T18 = {"M48T18", "DIP28_6264", 28, 0x2000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}, 0x0E, 0xFF, 0x2000u)};
 
-/* M48T512Y, M48T513Y, M48Z512Y (SGS-THOMSON): DIP32_SST39SF040, 32 pins, 524288 bytes */
-static const HostRow HOST_M48T512Y = {"M48T512Y", "DIP32_SST39SF040", 32, 0x80000,
-    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21}, 0x16, 0xFF, 0x0u)};
+/* M48T512Y, M48T513Y, M48Z512Y (SGS-THOMSON): DIP32_SRAM, 32 pins, 524288 bytes */
+static const HostRow HOST_M48T512Y = {"M48T512Y", "DIP32_SRAM", 32, 0x80000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 22, 16, 20, 21}, 0x0E, 0xFF, 0x0u)};
 
-/* M48T59, M48T59Y, M48Z59, M48Z59Y (SGS-THOMSON): DIP28_6264, 28 pins, 8192 bytes */
-static const HostRow HOST_M48T59 = {"M48T59", "DIP28_6264", 28, 0x2000,
-    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}, 0x0E, 0xFF, 0x2000u)};
+/* M48T59, M48T59Y, M48Z59, M48Z59Y (SGS-THOMSON): DIP28_NVRAM_8K, 28 pins, 8192 bytes */
+static const HostRow HOST_M48T59 = {"M48T59", "DIP28_NVRAM_8K", 28, 0x2000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}, 0x0E, 0xFF, 0x0u)};
 
-/* M48T59, M48T59Y, M48Z59, M48Z59Y (SGS-THOMSON): DIP28_6264, 28 pins, 8192 bytes */
-static const HostRow HOST_M48T59Y = {"M48T59Y", "DIP28_6264", 28, 0x2000,
-    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}, 0x0E, 0xFF, 0x2000u)};
+/* M48T59, M48T59Y, M48Z59, M48Z59Y (SGS-THOMSON): DIP28_NVRAM_8K, 28 pins, 8192 bytes */
+static const HostRow HOST_M48T59Y = {"M48T59Y", "DIP28_NVRAM_8K", 28, 0x2000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}, 0x0E, 0xFF, 0x0u)};
 
 /* M5M28F101, M5M28F101A (MITSUBISHI): DIP32_28F020, 32 pins, 131072 bytes */
 static const HostRow HOST_M5M28F101A = {"M5M28F101A", "DIP32_28F020", 32, 0x20000,
@@ -477,13 +477,13 @@ static const HostRow HOST_MBM2732 = {"MBM2732", "DIP24_2732", 24, 0x1000,
 static const HostRow HOST_MBM28F010 = {"MBM28F010", "DIP32_28F020", 32, 0x20000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}, 0x16, 0x15, 0x0u)};
 
-/* MBM29F002B (FUJITSU): DIP32_SST39SF040, 32 pins, 262144 bytes */
-static const HostRow HOST_MBM29F002B = {"MBM29F002B", "DIP32_SST39SF040", 32, 0x40000,
-    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20}, 0x16, 0xFF, 0x0u)};
+/* MBM29F002B (FUJITSU): DIP32_29F002, 32 pins, 262144 bytes */
+static const HostRow HOST_MBM29F002B = {"MBM29F002B", "DIP32_29F002", 32, 0x40000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20}, 0x16, 0xFF, 0x200000u)};
 
-/* MBM29F002T (FUJITSU): DIP32_SST39SF040, 32 pins, 262144 bytes */
-static const HostRow HOST_MBM29F002T = {"MBM29F002T", "DIP32_SST39SF040", 32, 0x40000,
-    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20}, 0x16, 0xFF, 0x0u)};
+/* MBM29F002T (FUJITSU): DIP32_29F002, 32 pins, 262144 bytes */
+static const HostRow HOST_MBM29F002T = {"MBM29F002T", "DIP32_29F002", 32, 0x40000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20}, 0x16, 0xFF, 0x200000u)};
 
 /* MX26C1000 (MACRONIX(MXIC)): DIP32_27C020, 32 pins, 131072 bytes */
 static const HostRow HOST_MX26C1000 = {"MX26C1000", "DIP32_27C020", 32, 0x20000,
@@ -525,9 +525,9 @@ static const HostRow HOST_MX29F001B = {"MX29F001B", "DIP32_SST39SF040", 32, 0x20
 static const HostRow HOST_MX29F001T = {"MX29F001T", "DIP32_SST39SF040", 32, 0x20000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}, 0x16, 0xFF, 0x0u)};
 
-/* MX29F002B (MACRONIX(MXIC)): DIP32_SST39SF040, 32 pins, 262144 bytes */
-static const HostRow HOST_MX29F002B = {"MX29F002B", "DIP32_SST39SF040", 32, 0x40000,
-    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20}, 0x16, 0xFF, 0x0u)};
+/* MX29F002B (MACRONIX(MXIC)): DIP32_29F002, 32 pins, 262144 bytes */
+static const HostRow HOST_MX29F002B = {"MX29F002B", "DIP32_29F002", 32, 0x40000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20}, 0x16, 0xFF, 0x200000u)};
 
 /* MX29F002NB (MACRONIX(MXIC)): DIP32_SST39SF040, 32 pins, 262144 bytes */
 static const HostRow HOST_MX29F002NB = {"MX29F002NB", "DIP32_SST39SF040", 32, 0x40000,
@@ -537,9 +537,9 @@ static const HostRow HOST_MX29F002NB = {"MX29F002NB", "DIP32_SST39SF040", 32, 0x
 static const HostRow HOST_MX29F002NT = {"MX29F002NT", "DIP32_SST39SF040", 32, 0x40000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20}, 0x16, 0xFF, 0x0u)};
 
-/* MX29F002T (MACRONIX(MXIC)): DIP32_SST39SF040, 32 pins, 262144 bytes */
-static const HostRow HOST_MX29F002T = {"MX29F002T", "DIP32_SST39SF040", 32, 0x40000,
-    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20}, 0x16, 0xFF, 0x0u)};
+/* MX29F002T (MACRONIX(MXIC)): DIP32_29F002, 32 pins, 262144 bytes */
+static const HostRow HOST_MX29F002T = {"MX29F002T", "DIP32_29F002", 32, 0x40000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20}, 0x16, 0xFF, 0x200000u)};
 
 /* MX29F004B (MACRONIX(MXIC)): DIP32_SST39SF040, 32 pins, 524288 bytes */
 static const HostRow HOST_MX29F004B = {"MX29F004B", "DIP32_SST39SF040", 32, 0x80000,
@@ -549,9 +549,9 @@ static const HostRow HOST_MX29F004B = {"MX29F004B", "DIP32_SST39SF040", 32, 0x80
 static const HostRow HOST_MX29F004T = {"MX29F004T", "DIP32_SST39SF040", 32, 0x80000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21}, 0x16, 0xFF, 0x0u)};
 
-/* MX29F022B (MACRONIX(MXIC)): DIP32_SST39SF040, 32 pins, 262144 bytes */
-static const HostRow HOST_MX29F022B = {"MX29F022B", "DIP32_SST39SF040", 32, 0x40000,
-    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20}, 0x16, 0xFF, 0x0u)};
+/* MX29F022B (MACRONIX(MXIC)): DIP32_29F002, 32 pins, 262144 bytes */
+static const HostRow HOST_MX29F022B = {"MX29F022B", "DIP32_29F002", 32, 0x40000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20}, 0x16, 0xFF, 0x200000u)};
 
 /* MX29F022NB (MACRONIX(MXIC)): DIP32_SST39SF040, 32 pins, 262144 bytes */
 static const HostRow HOST_MX29F022NB = {"MX29F022NB", "DIP32_SST39SF040", 32, 0x40000,
@@ -561,9 +561,9 @@ static const HostRow HOST_MX29F022NB = {"MX29F022NB", "DIP32_SST39SF040", 32, 0x
 static const HostRow HOST_MX29F022NT = {"MX29F022NT", "DIP32_SST39SF040", 32, 0x40000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20}, 0x16, 0xFF, 0x0u)};
 
-/* MX29F022T (MACRONIX(MXIC)): DIP32_SST39SF040, 32 pins, 262144 bytes */
-static const HostRow HOST_MX29F022T = {"MX29F022T", "DIP32_SST39SF040", 32, 0x40000,
-    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20}, 0x16, 0xFF, 0x0u)};
+/* MX29F022T (MACRONIX(MXIC)): DIP32_29F002, 32 pins, 262144 bytes */
+static const HostRow HOST_MX29F022T = {"MX29F022T", "DIP32_29F002", 32, 0x40000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20}, 0x16, 0xFF, 0x200000u)};
 
 /* NMC27C16 (FAIRCHILD): DIP24_2716, 24 pins, 2048 bytes */
 static const HostRow HOST_NMC27C16 = {"NMC27C16", "DIP24_2716", 24, 0x800,
@@ -585,9 +585,9 @@ static const HostRow HOST_NMC27C32B_NSC = {"NMC27C32B@NSC", "DIP24_2732", 24, 0x
 static const HostRow HOST_NX29F010 = {"NX29F010", "DIP32_SST39SF040", 32, 0x20000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}, 0x16, 0xFF, 0x0u)};
 
-/* P28F001BX-T (INTEL): DIP32_28F020, 32 pins, 131072 bytes */
-static const HostRow HOST_P28F001BX_T = {"P28F001BX-T", "DIP32_28F020", 32, 0x20000,
-    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}, 0x16, 0x15, 0x0u)};
+/* P28F001BX-T (INTEL): DIP32_28F001BX, 32 pins, 131072 bytes */
+static const HostRow HOST_P28F001BX_T = {"P28F001BX-T", "DIP32_28F001BX", 32, 0x20000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}, 0x16, 0x15, 0x100000u)};
 
 /* P28F010 (INTEL): DIP32_28F020, 32 pins, 131072 bytes */
 static const HostRow HOST_P28F010 = {"P28F010", "DIP32_28F020", 32, 0x20000,
@@ -725,13 +725,13 @@ static const HostRow HOST_W29EE011 = {"W29EE011", "DIP32_SST39SF040", 32, 0x2000
 static const HostRow HOST_W39F010 = {"W39F010", "DIP32_SST39SF040", 32, 0x20000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}, 0x16, 0xFF, 0x0u)};
 
-/* W49F002, W49F002A, W49F002B, W49F002U (WINBOND): DIP32_SST39SF040, 32 pins, 262144 bytes */
-static const HostRow HOST_W49F002U = {"W49F002U", "DIP32_SST39SF040", 32, 0x40000,
-    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20}, 0x16, 0xFF, 0x0u)};
+/* W49F002, W49F002A, W49F002B, W49F002U (WINBOND): DIP32_29F002, 32 pins, 262144 bytes */
+static const HostRow HOST_W49F002U = {"W49F002U", "DIP32_29F002", 32, 0x40000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20}, 0x16, 0xFF, 0x200000u)};
 
 /* X2816A (XICOR): DIP24_2816, 24 pins, 2048 bytes */
 static const HostRow HOST_X2816A = {"X2816A", "DIP24_2816", 24, 0x800,
-    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10}, 0x0B, 0xFF, 0x0u)};
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10}, 0x0B, 0xFF, 0x2000u)};
 
 /* X2864AP (XICOR): DIP28_28C64, 28 pins, 8192 bytes */
 static const HostRow HOST_X2864A = {"X2864AP", "DIP28_28C64", 28, 0x2000,

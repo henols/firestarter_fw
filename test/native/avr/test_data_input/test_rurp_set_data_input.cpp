@@ -4,8 +4,7 @@
  *
  * Permission is hereby granted under MIT license.
  *
- * Two Unity RUN_TEST cases under the include-as-source pattern (RESEARCH.md
- * Q2 Option D + PATTERNS.md Excerpt 2):
+ * Two Unity RUN_TEST cases under the include-as-source pattern:
  *
  *   1. test_board_setup_clears_a_stale_control_latch
  *      A reset can leave an HV route on in the shield's control latch.
@@ -13,16 +12,13 @@
  *      the config.
  *
  *   2. test_rurp_read_data_buffer_reassembles_data_bus
- *      Regression guard around rurp_read_data_buffer()'s shift-and-mask
- *      reassembly logic. PASSES on pre-fix code (the bit-mapping logic is
- *      unchanged by either Wave B fix commit). Guards against accidentally
- *      breaking the bit map while inserting _NOP() settling delays in
- *      Wave B Commit 2.
+ *      Guards rurp_read_data_buffer()'s shift-and-mask reassembly of the
+ *      data bus.
  *
  * Native-test integration uses the include-as-source pattern: this TU
  * #defines ARDUINO_AVR_LEONARDO and then #includes the production Leonardo
- * board source directly (FOUR dot-dot segments from this file's location;
- * see PATTERNS.md Excerpt 2 lines 89-93). The function compiles inside the
+ * board source directly (FOUR dot-dot segments from this file's
+ * location). The function compiles inside the
  * test TU only, without polluting sibling suites' build_src_filter. The
  * shared host stubs file is NOT included; see host_stubs.cpp for the
  * rationale.
@@ -36,8 +32,7 @@
 using namespace fakeit;
 
 /* --- _BV() shim. avr-libc defines `_BV(n) ((1) << (n))` in <avr/io.h>.
- * ArduinoFake does NOT provide _BV (RESEARCH.md Q6 verified — only
- * `bit()` is provided). The included leonardo_rurp_shield.cpp uses _BV
+ * ArduinoFake does NOT provide _BV (only `bit()` is provided). The included leonardo_rurp_shield.cpp uses _BV
  * extensively at lines 96-104 (rurp_write_data_buffer) and 119-126
  * (rurp_read_data_buffer), so we must define it before the source-include.
  * The 1U cast keeps the expression unsigned per the avr-libc convention. */
@@ -132,12 +127,10 @@ void test_board_setup_clears_a_stale_control_latch(void) {
 }
 
 /* ---------------------------------------------------------------------------
- * Test 2 — Regression guard for rurp_read_data_buffer bit-mapping.
+ * Test 2 — Guard for the rurp_read_data_buffer bit map.
  *
- * PASSES on pre-fix code (the bit-mapping logic at lines 119-126 is unchanged
- * by either Wave B fix commit). Wave B Commit 2 inserts _NOP() settling
- * delays between the three PINx reads; this case guards against accidentally
- * breaking the shift-and-mask reassembly while editing the read function.
+ * rurp_read_data_buffer has _NOP() settling delays between the three PINx
+ * reads; this case checks the shift-and-mask reassembly.
  *
  * Bit map (per leonardo_rurp_shield.cpp:119-126):
  *   D0 = (PIND >> 2) & 1     // PD2

@@ -12,9 +12,8 @@
 #include <unity.h>
 #include "firestarter.h"  /* LEAST_SIGNIFICANT_BYTE / MOST_SIGNIFICANT_BYTE / OUTPUT_ENABLE / CHIP_ENABLE (via rurp_shield.h) */
 
-/* Recorder accessors — symbols compiled because host_stubs.cpp defines
- * HOST_STUBS_REAL_REGISTER_UTILS (116-01). Declared once here so both
- * Phase-116 suites get them from a single place. */
+/* Recorder accessors. host_stubs.cpp compiles them when it defines
+ * HOST_STUBS_REAL_REGISTER_UTILS. */
 extern "C" void    clear_strobes();
 extern "C" int     strobe_count();
 extern "C" int     strobe_overflowed();
@@ -31,9 +30,8 @@ typedef struct {
     uint8_t value;
 } sdp_strobe_t;
 
-/* Mirrors host_stubs_common.inc's `enum { STROBE_KIND_DATA = 1, STROBE_KIND_PIN = 2 };`
- * by value (that enum is TU-local to host_stubs.cpp, not exported) — kept as a
- * named constant here rather than a magic number in every literal array entry. */
+/* The values of host_stubs_common.inc's `enum { STROBE_KIND_DATA = 1, STROBE_KIND_PIN = 2 };`
+ * (that enum is TU-local to host_stubs.cpp, not exported). */
 #define STROBE_KIND_DATA 1
 #define STROBE_KIND_PIN  2
 
@@ -91,7 +89,7 @@ static int sdp_snapshot(sdp_strobe_t* out, int max_len) {
     return n;
 }
 
-/* ─── SHIPPED stream ────────────────────────────────────────────────────────
+/* ─── Flip-path stream ──────────────────────────────────────────────────────
  * flash_execute_command(EEPROM_SDP_DISABLE) / FLASH_DISABLE_WRITE_PROTECTION
  * driven directly through flash_util_byte_flipping. Each command cycle takes
  * the full address path (bus remap + mem_util_set_address), so 0x5555 latches
@@ -99,12 +97,10 @@ static int sdp_snapshot(sdp_strobe_t* out, int max_len) {
  * 14 (the WE line) stays low. The strobe order is the flip's own: address
  * latches, payload, then OE->1, CE->0, CE->1.
  *
- * Elision is real and load-bearing: write #4 (address 0x5555, payload 0xAA)
- * emits NO address latch at all (index 30) because the cached LSB/MSB
- * already hold 0x55/0x95 from write #3 -- rurp_write_to_register returns
- * early (rurp_register_utils.h:28-37). A raw call-log golden would assert 6
- * phantom entries here that the shield never sees (Pitfall 4). The CONTROL
- * write is elided the same way: with a zero-seeded cache the top-address bits
+ * Write #4 (address 0x5555, payload 0xAA) emits no address latch (index 30),
+ * because the cached LSB/MSB already hold 0x55/0x95 from write #3 and
+ * rurp_write_to_register returns early. The shield does not see a latch
+ * there. The CONTROL write is elided the same way: with a zero-seeded cache the top-address bits
  * of every write here are zero.
  */
 static const sdp_strobe_t SDP_SHIPPED_DIP28_28C256[] = {
@@ -133,16 +129,15 @@ static const sdp_strobe_t SDP_SHIPPED_DIP28_28C256[] = {
 };
 #define SDP_SHIPPED_DIP28_28C256_LEN (int)(sizeof(SDP_SHIPPED_DIP28_28C256) / sizeof(SDP_SHIPPED_DIP28_28C256[0]))
 
-/* ─── FIXED (post-Phase-117 target) streams ─────────────────────────────────
- * Structural note (RESEARCH §F5, true for every pinout): memory_set_data
- * calls rurp_chip_input() (OUTPUT_ENABLE->1) BEFORE the address write, while
- * fu_flash_flip_data calls it AFTER -- so the fixed per-write shape is
- * OE->1, DATA(lsb), LSB^, LSBv, DATA(msb), MSB^, MSBv, DATA(payload), CE->0,
- * CE->1, versus the shipped shape's DATA(lsb) LSB^ LSBv DATA(msb) MSB^ MSBv
- * DATA(payload) OE->1 CE->0 CE->1. Both are 10 entries per un-elided write
- * and 4 for the elided one -- length is identical (54=54) in every case, so
- * this reordering plus the differing MSB values (except DIP32) is the ONLY
- * thing that can discriminate shipped-vs-fixed. A CONTROL_REGISTER write is
+/* ─── memory_set_data streams ───────────────────────────────────────────────
+ * For every pinout, memory_set_data calls rurp_chip_input() (OUTPUT_ENABLE->1)
+ * BEFORE the address write, while fu_flash_flip_data calls it AFTER. The
+ * per-write shape here is OE->1, DATA(lsb), LSB^, LSBv, DATA(msb), MSB^, MSBv,
+ * DATA(payload), CE->0, CE->1. The flip-path shape is DATA(lsb) LSB^ LSBv
+ * DATA(msb) MSB^ MSBv DATA(payload) OE->1 CE->0 CE->1. Both are 10 entries per
+ * un-elided write and 4 for the elided one, so the lengths are equal (54=54).
+ * Only this order and the MSB values (except DIP32) tell the two streams
+ * apart. A CONTROL_REGISTER write is
  * never observed here either: with a zero-seeded cache the top-address bits
  * this handle computes are always zero for these five rows, so the CONTROL
  * write is cache-elided the same way LSB/MSB elide on a repeated address.
@@ -205,28 +200,31 @@ static const sdp_strobe_t SDP_FIXED_DIP28_28C64[] = {
 };
 #define SDP_FIXED_DIP28_28C64_LEN (int)(sizeof(SDP_FIXED_DIP28_28C64) / sizeof(SDP_FIXED_DIP28_28C64[0]))
 
+/* DIP24_2816 holds bus line 13 high (static_high_mask 0x2000): on a Rev 2.x shield socket
+ * pin 28 has +5 V only while line 13 is high. Line 13 is bit 5 of the high address latch,
+ * so each high-latch byte below carries 0x20. */
 static const sdp_strobe_t SDP_FIXED_DIP24_2816[] = {
     {2, 4, 1},
     {1, 0, 0x55}, {2, 1, 1}, {2, 1, 0},
-    {1, 0, 0x05}, {2, 2, 1}, {2, 2, 0},
+    {1, 0, 0x25}, {2, 2, 1}, {2, 2, 0},
     {1, 0, 0xAA}, {2, 0x20, 0}, {2, 0x20, 1},
     {2, 4, 1},
     {1, 0, 0xAA}, {2, 1, 1}, {2, 1, 0},
-    {1, 0, 0x02}, {2, 2, 1}, {2, 2, 0},
+    {1, 0, 0x22}, {2, 2, 1}, {2, 2, 0},
     {1, 0, 0x55}, {2, 0x20, 0}, {2, 0x20, 1},
     {2, 4, 1},
     {1, 0, 0x55}, {2, 1, 1}, {2, 1, 0},
-    {1, 0, 0x05}, {2, 2, 1}, {2, 2, 0},
+    {1, 0, 0x25}, {2, 2, 1}, {2, 2, 0},
     {1, 0, 0x80}, {2, 0x20, 0}, {2, 0x20, 1},
     {2, 4, 1},
     {1, 0, 0xAA}, {2, 0x20, 0}, {2, 0x20, 1},
     {2, 4, 1},
     {1, 0, 0xAA}, {2, 1, 1}, {2, 1, 0},
-    {1, 0, 0x02}, {2, 2, 1}, {2, 2, 0},
+    {1, 0, 0x22}, {2, 2, 1}, {2, 2, 0},
     {1, 0, 0x55}, {2, 0x20, 0}, {2, 0x20, 1},
     {2, 4, 1},
     {1, 0, 0x55}, {2, 1, 1}, {2, 1, 0},
-    {1, 0, 0x05}, {2, 2, 1}, {2, 2, 0},
+    {1, 0, 0x25}, {2, 2, 1}, {2, 2, 0},
     {1, 0, 0x20}, {2, 0x20, 0}, {2, 0x20, 1},
 };
 #define SDP_FIXED_DIP24_2816_LEN (int)(sizeof(SDP_FIXED_DIP24_2816) / sizeof(SDP_FIXED_DIP24_2816[0]))
@@ -292,39 +290,37 @@ static const sdp_strobe_t SDP_FIXED_LOCK_DIP28_28C64[] = {
 };
 #define SDP_FIXED_LOCK_DIP28_28C64_LEN (int)(sizeof(SDP_FIXED_LOCK_DIP28_28C64) / sizeof(SDP_FIXED_LOCK_DIP28_28C64[0]))
 
+/* DIP24_2816 holds bus line 13 high (static_high_mask 0x2000): on a Rev 2.x shield socket
+ * pin 28 has +5 V only while line 13 is high. Line 13 is bit 5 of the high address latch,
+ * so each high-latch byte below carries 0x20. */
 static const sdp_strobe_t SDP_FIXED_LOCK_DIP24_2816[] = {
     {2, 4, 1},
     {1, 0, 0x55}, {2, 1, 1}, {2, 1, 0},
-    {1, 0, 0x05}, {2, 2, 1}, {2, 2, 0},
+    {1, 0, 0x25}, {2, 2, 1}, {2, 2, 0},
     {1, 0, 0xAA}, {2, 0x20, 0}, {2, 0x20, 1},
     {2, 4, 1},
     {1, 0, 0xAA}, {2, 1, 1}, {2, 1, 0},
-    {1, 0, 0x02}, {2, 2, 1}, {2, 2, 0},
+    {1, 0, 0x22}, {2, 2, 1}, {2, 2, 0},
     {1, 0, 0x55}, {2, 0x20, 0}, {2, 0x20, 1},
     {2, 4, 1},
     {1, 0, 0x55}, {2, 1, 1}, {2, 1, 0},
-    {1, 0, 0x05}, {2, 2, 1}, {2, 2, 0},
+    {1, 0, 0x25}, {2, 2, 1}, {2, 2, 0},
     {1, 0, 0xA0}, {2, 0x20, 0}, {2, 0x20, 1},
 };
 #define SDP_FIXED_LOCK_DIP24_2816_LEN (int)(sizeof(SDP_FIXED_LOCK_DIP24_2816) / sizeof(SDP_FIXED_LOCK_DIP24_2816[0]))
 
-/* DIP32_28C512_EEPROM: recorded under a DELIBERATELY STALE upper-address
- * CONTROL seed (CTRL_ADDRESS_LINE_17 | CTRL_ADDRESS_LINE_18, the same seed
- * cases 4/5 use for the unlock table) -- NOT the canonical zero seed the
- * other three lock goldens (and SDP_FIXED_DIP32_28C512_EEPROM above) use.
- * Reason (per this pinout's Pitfall 5 / CORRECTION 3, restated for the lock
- * op): mem_util_remap_address_bus returns 0x5555 unchanged for this pinout
- * under a zero seed, so a zero-seeded lock trace would prove almost nothing
- * beyond the OE-edge reordering. Under this stale seed, write #1 (the first
- * address change) emits an EXTRA CONTROL_REGISTER write (DATA 0x00, pin 0x08
- * strobe) clearing the stale bits -- confirmed empirically: total length 33
- * (30 + 3), not 30, with the extra triple appearing between the MSB latch
- * and the payload write on write #1 ONLY (writes #2/#3 need no further
- * CONTROL correction, matching case 4/5's finding for the unlock table).
- * This is therefore NOT a simple 30-entry/index-27 case like the other three
- * -- callers must know this golden was recorded under the stale seed and
- * drive the production op under the SAME seed for the comparison to be
- * meaningful (Case 16, test_eeprom28c_sdp.cpp). */
+/* DIP32_28C512_EEPROM: recorded under a stale upper-address CONTROL seed
+ * (CTRL_ADDRESS_LINE_17 | CTRL_ADDRESS_LINE_18, the seed of cases 4/5 for the
+ * unlock table), not the zero seed of the other three lock goldens (and of
+ * SDP_FIXED_DIP32_28C512_EEPROM above). Under a zero seed,
+ * mem_util_remap_address_bus returns 0x5555 unchanged for this pinout, so a
+ * zero-seeded lock trace shows little beyond the OE-edge order. Under the
+ * stale seed, write #1 (the first address change) emits one more
+ * CONTROL_REGISTER write (DATA 0x00, pin 0x08 strobe) that clears the stale
+ * bits: total length 33 (30 + 3), with the extra triple between the MSB latch
+ * and the payload write on write #1 only. Writes #2/#3 need no further
+ * CONTROL write. A caller must drive the production op under the same seed
+ * (Case 16, test_eeprom28c_sdp.cpp). */
 static const sdp_strobe_t SDP_FIXED_LOCK_DIP32_28C512_EEPROM[] = {
     /* write #1  remap(0x5555)=0x5555 (identity)  (LSB,MSB)=(0x55,0x55)  payload 0xAA --
      * PLUS the stale-bit-clearing CONTROL_REGISTER write (DATA 0x00, pin 0x08) */

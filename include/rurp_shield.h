@@ -191,7 +191,7 @@ extern "C" {
     uint8_t rurp_user_button_pressed();
 
     /*
-     * Hardware watchdog (issue #160). setup() starts it after board setup.
+     * Hardware watchdog. setup() starts it after board setup.
      * loop() and each wait that can run longer than the period reset it. A
      * step that stalls resets the board, and rurp_board_setup() then turns
      * every high-voltage route off. Targets without a watchdog driver

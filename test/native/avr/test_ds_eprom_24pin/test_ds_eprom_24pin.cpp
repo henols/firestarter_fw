@@ -54,7 +54,7 @@ void tearDown(void) {}
 #define K_VPE "mode"
 #define R_VPE "program pulses with VPP at VPE; "
 /* The 2716-type parts have VPP on pin 21 (socket pin 25). On a Rev 0/1 shield
- * that needs an adapter, and the socket prints a HARDWARE warning and does not
+ * no route reaches that pin, and the socket prints a HARDWARE warning and does not
  * run the test. So their known failures are DS_KNOWN_FAILURE_ON(DS_REV2). */
 #define I_2716 "#256"   /* 2716: 500 us /CE-low pulses, not one 50 ms CE high pulse */
 #define K_2716 "vpp_standby tOES tDH tAH tPW vpp_drop"
@@ -81,7 +81,7 @@ static void guard_row(const EpromSpec& spec, const HostRow& row, uint32_t start,
     Eprom27 chip(spec);
     uint8_t rc = write_row(chip, row, start, vpp_mv, pulse_us);
     DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, issues, tracked);
-    /* With VPP at VPE (#310) the pins select no mode: the model records
+    /* With VPP at VPE (I_VPE) the pins select no mode: the model records
      * "mode" for the pulse and counts no program pulse. */
     TEST_ASSERT_TRUE_MESSAGE(chip.pulses[start] >= 1 || chip.has("mode"),
                              "non-vacuity: the firmware gave a program pulse with VPP on");
@@ -233,7 +233,7 @@ void test_am2716b_write_breaks_only_tracked_rules(void) {
 /* TI TMS2716 row (18 V, 1000 us). Memory_Datasheets/28/TMS2716.pdf p.1-3: a
  * three-supply part (VBB -5 V on pin 21, VDD +12 V on pin 19). The shield
  * cannot supply the part, so every rule of the model is HARDWARE and the test
- * prints them as a warning (#272). It is not a known failure. The shield
+ * prints them as a warning (I_TMS2716). It is not a known failure. The shield
  * cannot program the part, so the write must fail. The test checks that no
  * FIRMWARE rule breaks and that data reached the part. */
 void test_tms2716_write(void) {
@@ -362,7 +362,7 @@ void test_am2732b_write_breaks_only_tracked_rules(void) {
 /* The read row of the mode table (spec.cite_modes). The part holds
  * address_pattern(), the host reads the whole row, and each byte must be the
  * byte at its address. The TMS2716 has no read test: the shield cannot
- * supply the part (#272). */
+ * supply the part (I_TMS2716). */
 static ReadResult read_row(Eprom27& chip, const HostRow& row) {
     attach(&chip, row.bus, row.pins);
     firestarter_handle_t h = make_handle(PROTO_EPROM_24PIN, CMD_READ, row.pins, row.size, row.bus, DB_FLAGS_NONE);

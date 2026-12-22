@@ -17,10 +17,9 @@ from ._host_build import INCLUDE, REPO_ROOT, host_cxx, run_binary, run_compiler
 _SOURCES = (
     REPO_ROOT / "src" / "rurp_config_utils.cpp",
     REPO_ROOT / "src" / "boards" / "rurp_config_storage_eeprom.cpp",
-    # rurp_validate_config delegates its per-field migration here (v1.43), so
-    # the link set needs it. The migration was extracted precisely so it could
-    # be covered by behaviour in test/native/avr/test_config_migrate rather
-    # than by scanning this file's text.
+    # rurp_validate_config delegates its per-field migration here, so the
+    # link set needs it. test/native/avr/test_config_migrate covers the
+    # migration by behaviour.
     REPO_ROOT / "src" / "rurp_config_migrate.cpp",
 )
 
@@ -32,19 +31,17 @@ _SIZEOF_RE = re.compile(r"^SIZEOF (\d+)$")
 
 def _write_fake_eeprom_header(tmp_path):
     """Write a minimal fake EEPROM.h fresh into tmp_path, on every call --
-    never a committed fixture header (C-12). Mirrors the real Arduino
+    never a committed fixture header. Mirrors the real Arduino
     template signatures from
     framework-arduino-avr/libraries/EEPROM/src/EEPROM.h:130-142 (a `get`
     template returning T& and a `put` template returning const T&, both
     taking an int idx), records the pair (idx, sizeof(T)) per call plus
     whether it was a get or a put, and reproduces `put`'s per-byte
-    `update()` semantics (read the byte, write only if it differs) so that
-    the moved code's typed call keeps emitting an identical access -- a
-    byte-loop reimplementation in the backend would be arguably equivalent
-    but would not be a *move*.
+    `update()` semantics (read the byte, write only if it differs), so each
+    typed call records exactly one access.
 
     `g_eeprom_accesses` and `EEPROM` are declared `inline` (C++17) because
-    both this file and the pre-refactor source(s) include this header, and
+    both this file and the source(s) under test include this header, and
     an ordinary (non-inline) definition would violate the One Definition
     Rule the moment two translation units are linked together.
 
@@ -166,8 +163,7 @@ def _write_driver_tu(tmp_path):
         "\n"
         "    // Phase 3: rurp_validate_config() on a struct whose version\n"
         "    // does not match CONFIG_VERSION -- must write the defaults\n"
-        "    // back and trigger exactly one put (the D-14 write-back at\n"
-        "    // rurp_config_utils.cpp:38).\n"
+        "    // back and trigger exactly one put.\n"
         "    rurp_configuration_t mismatched;\n"
         "    memset(&mismatched, 0, sizeof(mismatched));\n"
         '    strcpy(mismatched.version, "XXXXX");\n'
@@ -253,17 +249,15 @@ def test_pre_refactor_tu_compiles_and_runs_with_zero_warnings(harness):
 
 
 def test_load_config_get_access_at_config_start_with_sizeof_length(harness):
-    """Coverage 2 -- CFG-04: rurp_load_config() reads once at index 48 with a
+    """Coverage 2: rurp_load_config() reads once at index 48 with a
     length equal to sizeof(rurp_configuration_t) as the compiled binary itself
     reported it. Compared against the binary's own reported sizeof, never
-    against a Python integer literal -- host `long` is 8 bytes (C-6).
+    against a Python integer literal -- host `long` is 8 bytes.
 
-    The read may be followed by a write-back. That is v1.43's per-field
+    The read may be followed by a write-back. That is the per-field
     migration doing its job: this harness starts from an unwritten config, so
     r1/r2/bandgap are out of band and get corrected, and the correction is
-    persisted. It is the behaviour that fixes the stranding defect, where the
-    old version-gated wipe could never reach a stale value whose version
-    string already matched.
+    persisted.
 
     What must stay true is that the write-back is NOT unconditional -- a board
     whose stored config is already good must not rewrite its EEPROM on every
@@ -298,7 +292,7 @@ def test_load_config_get_access_at_config_start_with_sizeof_length(harness):
 
 
 def test_save_config_put_access_at_config_start_with_sizeof_length(harness):
-    """Coverage 3 -- CFG-04: rurp_save_config() produces exactly one
+    """Coverage 3: rurp_save_config() produces exactly one
     recorded put access, at index 48, with the same symbolic length."""
     compile_result, run_result, parsed = harness
     assert compile_result.returncode == 0 and compile_result.stderr == "", (
@@ -319,11 +313,9 @@ def test_save_config_put_access_at_config_start_with_sizeof_length(harness):
 
 
 def test_validate_config_write_back_produces_put_on_version_mismatch(harness):
-    """Coverage 4 -- the D-14 write-back at rurp_config_utils.cpp:38:
-    rurp_validate_config() on a struct whose version does not match
-    CONFIG_VERSION writes the defaults back and triggers exactly one put,
-    at index 48 with the same symbolic length -- this must behave
-    identically after the split."""
+    """Coverage 4: rurp_validate_config() on a struct whose version does
+    not match CONFIG_VERSION writes the defaults back and triggers exactly
+    one put, at index 48 with the same symbolic length."""
     compile_result, run_result, parsed = harness
     assert compile_result.returncode == 0 and compile_result.stderr == "", (
         f"expected a clean, warning-free compile.\n"

@@ -212,7 +212,7 @@ void test_bus_derived_values(void) {
     TEST_ASSERT_EQUAL_UINT32(0xFFFF, h.bus_config.address_mask);
 }
 
-/* Issue #118: the firmware reuses one handle for every command. */
+/* The firmware reuses one handle for every command. */
 void test_second_command_does_not_inherit_chip_or_bus_parameters(void) {
     firestarter_handle_t h = {};
     TEST_ASSERT_EQUAL_UINT8(CMD_DECODE_OK, load_vector(&h, "read_27c801_with_timing"));

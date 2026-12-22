@@ -105,7 +105,7 @@ void test_am29f040b_chip_erase_that_takes_the_datasheet_maximum_succeeds(void) {
     TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xFF, slow_chip.mem[0x1234], "the part must be erased");
 }
 
-/* The guard of #265 on the chip erase: only the tracked rules break. */
+/* The guard of I_ERASE_TIMEOUT on the chip erase: only the tracked rules break. */
 void test_am29f040b_slow_chip_erase_breaks_only_tracked_rules(void) {
     static const NorSpec slow = slow_am29f040b();
     NorFlash slow_chip(slow);
@@ -168,7 +168,7 @@ void test_am29f040b_polling_stops_when_dq5_reports_a_failure(void) {
     TEST_ASSERT_TRUE_MESSAGE(chip.dq5_status_reads <= 2, msg);
 }
 
-/* The guard of #266: the firmware polls the program address, fails the write
+/* The guard of I_DQ5: the firmware polls the program address, fails the write
  * and resets the part. Only the number of status reads is wrong. */
 void test_am29f040b_dq5_failure_breaks_only_tracked_rules(void) {
     NorFlash chip(AM29F040B);
@@ -232,7 +232,7 @@ void test_hy29f040a_sector_erase_that_takes_the_datasheet_maximum_succeeds(void)
     TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xFF, chip.mem[0x10000], "the sector must be erased");
 }
 
-/* The guard of #265 on the sector erase: only the tracked rules break. */
+/* The guard of I_ERASE_TIMEOUT on the sector erase: only the tracked rules break. */
 void test_hy29f040a_slow_sector_erase_breaks_only_tracked_rules(void) {
     NorFlash chip(HY29F040A);
     firestarter_handle_t h = command(chip, HOST_HY29F040A, CMD_ERASE);
@@ -761,7 +761,7 @@ static void test_part_op(void) {
 }
 
 /* The guard of a known failure: every firmware violation is one that the
- * issues track. When the time limit (#265) is the only defect, an erase
+ * issues track. When the time limit (I_ERASE_TIMEOUT) is the only defect, an erase
  * command reached the part (non-vacuity). */
 static void test_part_op_guard(void) {
     const NorSpec& s = spec_for(*g_part, g_op);

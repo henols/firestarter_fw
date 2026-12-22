@@ -126,7 +126,7 @@ int rurp_communication_read_data(char* buffer, size_t cap) {
      *   MAIN data path (operation_utils.cpp): cap = DATA_BUFFER_SIZE  (full block;
      *       no NUL write follows; consumers use data_buffer[i] index only).
      * The cap is a compile-time constant at both call sites — no runtime
-     * user input controls the bound.  The overflow/drain path is unchanged. */
+     * user input controls the bound. */
 #define DRAIN(wait_) _drain_to_delimiter(wait_, session)
 #define PUSH(b_)                                \
     do {                                        \
@@ -264,7 +264,7 @@ size_t rurp_communication_write(const char* buffer, size_t size) {
      * The CRC byte is treated as a virtual (size)th index: value = crc,
      * handled after the payload loop.
      *
-     * Pitfall 2 (RESEARCH): 254-run code is 0xFF; no implicit zero follows.
+     * A 254-run code is 0xFF; no implicit zero follows.
      * The loop variable `i` walks 0..size-1 (payload) then we handle CRC.
      */
     size_t run_start = 0;
@@ -294,7 +294,7 @@ size_t rurp_communication_write(const char* buffer, size_t size) {
         }
     }
 
-    /* Handle the CRC byte as the (N+1)th payload byte (ADR §4.3).
+    /* Handle the CRC byte as the (N+1)th payload byte.
      * Post-loop invariant: run_len is 0..253 (never 254; the loop resets it
      * when the 254-run boundary fires).  Only two cases remain. */
     if (crc == 0x00) {
@@ -317,7 +317,7 @@ size_t rurp_communication_write(const char* buffer, size_t size) {
     rurp_serial_port_write_byte((uint8_t)0x00);
     rurp_serial_port_flush();
 
-    return size; /* bytes of payload written (mirrors old interface) */
+    return size; /* bytes of payload written */
 }
 
 // --- ID-encoded log frame emitter ---

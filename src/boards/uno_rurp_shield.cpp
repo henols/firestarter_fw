@@ -148,6 +148,5 @@ void rurp_set_data_input() {
 }
 
 // Structured debug emit routes through the main serial port as id-frames
-// (LOG_DEBUG_ID_SUB* in logging_id.h) rather than through a separate
-// soft-serial debug channel.
+// (LOG_DEBUG_ID_SUB* in logging_id.h).
 #endif

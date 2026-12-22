@@ -235,7 +235,7 @@ void test_oversize_param_count_rejected(void) {
     uint8_t params[255];
     memset(params, 0xCC, sizeof(params));
 
-    // --- 253 params: must emit (was the u8-era max; still accepted). ---
+    // --- 253 params: must emit (the largest count with a one-byte length). ---
     // Frame: 4 magic + 2 len + 1 id + 253 params + 1 crc + 1 anchor = 262 bytes.
     // len_u16 = 1 + 253 + 1 = 255 (0x00FF).
     rurp_log_id(0x01, params, 253);
@@ -247,7 +247,7 @@ void test_oversize_param_count_rejected(void) {
 
     captured.clear();
 
-    // --- 254 params: must emit (previously rejected; now valid under u16). ---
+    // --- 254 params: must emit (valid under the u16 length). ---
     // Frame: 4 + 2 + 1 + 254 + 1 + 1 = 263 bytes. len_u16 = 256 (0x0100).
     rurp_log_id(0x01, params, 254);
     TEST_ASSERT_EQUAL_size_t(263, captured.size());
@@ -258,7 +258,7 @@ void test_oversize_param_count_rejected(void) {
 
     captured.clear();
 
-    // --- 255 params: must emit (previously rejected; now valid under u16). ---
+    // --- 255 params: must emit (valid under the u16 length). ---
     // Frame: 4 + 2 + 1 + 255 + 1 + 1 = 264 bytes. len_u16 = 257 (0x0101).
     rurp_log_id(0x01, params, 255);
     TEST_ASSERT_EQUAL_size_t(264, captured.size());
@@ -268,7 +268,7 @@ void test_oversize_param_count_rejected(void) {
     TEST_ASSERT_EQUAL_HEX8(0x0A, captured[263]); // anchor
 }
 
-/* Narrow and wide emitters share one body (henols/firestarter#127). */
+/* Narrow and wide emitters share one body. */
 
 static std::vector<uint8_t> capture_narrow(uint8_t id, const uint8_t* params, uint8_t n) {
     captured.clear();
@@ -325,7 +325,7 @@ void test_wide_frame_sizes_up_to_the_length_field_limit(void) {
     TEST_ASSERT_EQUAL_size_t(0, capture_wide(MSG_DATA_CHUNK, params, 65534).size());
 }
 
-/* Uno deferred-log queue (henols/firestarter#125). */
+/* Uno deferred-log queue. */
 
 static void push_ids(deferred_log_t* log, const uint8_t* ids, size_t n) {
     for (size_t i = 0; i < n; i++) {

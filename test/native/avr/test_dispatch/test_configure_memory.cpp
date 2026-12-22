@@ -11,8 +11,8 @@
  * and asserts that `configure_memory()` sets the operation pointers of the
  * expected configure_<family>() function.
  *
- * (protocol-only dispatch): dispatch is keyed on `protocol` alone
- * — there is no backward-compat fallback axis. Any unrecognized protocol,
+ * Dispatch is keyed on `protocol` alone; no second dispatch axis exists.
+ * Any unrecognized protocol,
  * including 0, reaches `configure_not_implemented()`; see
  * test_not_implemented.cpp for fail-closed coverage.
  */
@@ -185,9 +185,8 @@ static void assert_family_reached(uint32_t protocol, configure_family_fn_t famil
 static const size_t kAllProtocolFamiliesCount = sizeof(kAllProtocolFamilies) / sizeof(kAllProtocolFamilies[0]);
 
 void test_case_group1_read_write_verify_never_null_main_for_any_protocol(void) {
-    /* CMD_VERIFY was retired in Phase 204 (ordinal 6, dropped from both arrays
-     * and the loop bound below) -- it never reaches configure_memory() any
-     * more, so this group is CMD_READ / CMD_WRITE only now. */
+    /* Wire ordinal 6 is reserved (no verify command), so this group is
+     * CMD_READ / CMD_WRITE only. */
     static const uint8_t cmds[] = {CMD_READ, CMD_WRITE};
     static const char* cmd_names[] = {"CMD_READ", "CMD_WRITE"};
     for (size_t i = 0; i < kAllProtocolFamiliesCount; i++) {
@@ -196,7 +195,7 @@ void test_case_group1_read_write_verify_never_null_main_for_any_protocol(void) {
             configure_memory(&h);
             char msg[224];
             snprintf(msg, sizeof(msg),
-                "Case group 1 (LOCK-04 positive invariant): %s on protocol 0x%02X (%s) must leave "
+                "Case group 1 (positive invariant): %s on protocol 0x%02X (%s) must leave "
                 "firestarter_operation_main NON-NULL -- this is the case a blanket default: arm in "
                 "any configure_* handler would fail",
                 cmd_names[c], (unsigned)kAllProtocolFamilies[i].protocol,
@@ -219,7 +218,7 @@ void test_case_group2_sdp_cmds_null_main_for_every_non_0x0d_protocol(void) {
         configure_memory(&h_unlock);
         char msg_u[224];
         snprintf(msg_u, sizeof(msg_u),
-            "Case group 2 (LOCK-04 fail-closed, D-06): CMD_SDP_UNLOCK on protocol 0x%02X (%s) must "
+            "Case group 2 (fail-closed): CMD_SDP_UNLOCK on protocol 0x%02X (%s) must "
             "leave firestarter_operation_main NULL -- refused by the generic op-layer guard, never "
             "by a per-handler default: arm",
             (unsigned)protocol, kAllProtocolFamilies[i].family_name);
@@ -229,7 +228,7 @@ void test_case_group2_sdp_cmds_null_main_for_every_non_0x0d_protocol(void) {
         configure_memory(&h_lock);
         char msg_l[224];
         snprintf(msg_l, sizeof(msg_l),
-            "Case group 2 (LOCK-04 fail-closed, D-06): CMD_SDP_LOCK on protocol 0x%02X (%s) must "
+            "Case group 2 (fail-closed): CMD_SDP_LOCK on protocol 0x%02X (%s) must "
             "leave firestarter_operation_main NULL",
             (unsigned)protocol, kAllProtocolFamilies[i].family_name);
         TEST_ASSERT_NULL_MESSAGE(h_lock.firestarter_operation_main, msg_l);
@@ -240,25 +239,25 @@ void test_case_group3_sdp_cmds_dispatch_on_0x0d_with_null_init_end(void) {
     firestarter_handle_t h_unlock = make_handle(0x0D, 0, CMD_SDP_UNLOCK);
     configure_memory(&h_unlock);
     TEST_ASSERT_NOT_NULL_MESSAGE(h_unlock.firestarter_operation_main,
-        "Case group 3 (LOCK-02): CMD_SDP_UNLOCK on 0x0D must set a non-NULL operation_main");
+        "Case group 3: CMD_SDP_UNLOCK on 0x0D must set a non-NULL operation_main");
     TEST_ASSERT_NULL_MESSAGE(h_unlock.firestarter_operation_init,
-        "Case group 3 (LOCK-02, F-T correction): CMD_SDP_UNLOCK's init is NULL -- this does NOT "
+        "Case group 3: CMD_SDP_UNLOCK's init is NULL -- this does NOT "
         "mean the INIT phase is skipped; _execute_operation_house_keeping_func still calls "
         "op_wait_for_ack() and still emits the INIT/END frame pair. What is genuinely absent is the "
         "DONE round-trip and any '#' data frame");
     TEST_ASSERT_NULL_MESSAGE(h_unlock.firestarter_operation_end,
-        "Case group 3 (LOCK-02, F-T correction): CMD_SDP_UNLOCK's end is NULL, same correction as "
+        "Case group 3: CMD_SDP_UNLOCK's end is NULL, same note as "
         "init above");
 
     firestarter_handle_t h_lock = make_handle(0x0D, 0, CMD_SDP_LOCK);
     configure_memory(&h_lock);
     TEST_ASSERT_NOT_NULL_MESSAGE(h_lock.firestarter_operation_main,
-        "Case group 3 (LOCK-02): CMD_SDP_LOCK on 0x0D must set a non-NULL operation_main");
+        "Case group 3: CMD_SDP_LOCK on 0x0D must set a non-NULL operation_main");
     TEST_ASSERT_NULL_MESSAGE(h_lock.firestarter_operation_init,
-        "Case group 3 (LOCK-02, F-T correction): CMD_SDP_LOCK's init is NULL, same correction as "
+        "Case group 3: CMD_SDP_LOCK's init is NULL, same note as "
         "unlock above");
     TEST_ASSERT_NULL_MESSAGE(h_lock.firestarter_operation_end,
-        "Case group 3 (LOCK-02, F-T correction): CMD_SDP_LOCK's end is NULL, same correction as "
+        "Case group 3: CMD_SDP_LOCK's end is NULL, same note as "
         "unlock above");
 }
 
@@ -266,19 +265,17 @@ void test_case_group4a_0x0d_erase_dispatches_to_a_real_op_erase03(void) {
     firestarter_handle_t h_erase = make_handle(0x0D, 0, CMD_ERASE);
     configure_memory(&h_erase);
     TEST_ASSERT_NOT_NULL_MESSAGE(h_erase.firestarter_operation_main,
-        "Case group 4a (ERASE-03 fw half): CMD_ERASE on 0x0D must now set a non-NULL "
-        "firestarter_operation_main -- configure_eeprom28c carries a `case CMD_ERASE:` arm "
-        "assigning eeprom28c_erase_execute, so this cell has left Phase 119 D-06's op-layer "
-        "NULL-main guard's coverage; the replacement proof that the arm really emits the AN-0544B "
-        "erase sequence (not merely that dispatch resolves) is the stream-equality case in "
-        "test_eeprom28c_sdp.cpp, not this dispatch check");
+        "Case group 4a: CMD_ERASE on 0x0D must set a non-NULL "
+        "firestarter_operation_main -- configure_eeprom28c has a `case CMD_ERASE:` arm "
+        "assigning eeprom28c_erase_execute; the stream-equality case in test_eeprom28c_sdp.cpp "
+        "checks that the arm emits the AN-0544B erase sequence");
     TEST_ASSERT_NULL_MESSAGE(h_erase.firestarter_operation_init,
-        "Case group 4a (ERASE-03 fw half): CMD_ERASE's init is NULL -- configure_eeprom28c's new "
-        "case CMD_ERASE: arm assigns only firestarter_operation_main, mirroring case CMD_SDP_LOCK: "
-        "immediately above it in the same switch");
+        "Case group 4a: CMD_ERASE's init is NULL -- configure_eeprom28c's "
+        "case CMD_ERASE: arm assigns only firestarter_operation_main, like case CMD_SDP_LOCK: "
+        "in the same switch");
     TEST_ASSERT_NULL_MESSAGE(h_erase.firestarter_operation_end,
-        "Case group 4a (ERASE-03 fw half): CMD_ERASE's end is NULL, same reason as init above -- "
-        "the new arm assigns only firestarter_operation_main");
+        "Case group 4a: CMD_ERASE's end is NULL, same reason as init above -- "
+        "the arm assigns only firestarter_operation_main");
 }
 
 /* Case group 4b: CMD_CHECK_CHIP_ID on 0x0D installs the standalone A9 chip-ID
@@ -290,21 +287,11 @@ void test_case_group4b_0x0d_chip_id_has_main(void) {
         "CMD_CHECK_CHIP_ID on 0x0D must install the standalone chip-ID check");
 }
 
-/* Case group 5 — the newly-refused non-0x0D cells, enumerated: the SRAM
- * group's CMD_ERASE and CMD_CHECK_CHIP_ID. configure_sram's body is
- * literally just a debug log, which is why these were silent OKs before
- * this task. Tested per-id (not one representative) since configure_sram
- * is the one handler with zero per-command logic to diverge on.
- *
- * Phase 204 (Fork B): this group's third case, the standalone blank-check
- * command's assertion that SRAM's configure handler leaves
- * firestarter_operation_main NULL for it, is DELETED here, not re-keyed.
- * Its own message recorded a Phase 120 disposition of KEEP that rested on
- * a firmware command surface which no longer exists -- after this
- * release that ordinal reaches no configure handler at all, so the same
- * claim is true for a reason that has nothing to do with what the case
- * was written to check. A vacuous assertion carrying a stale KEEP
- * rationale is worse than no assertion, because a reader trusts it. */
+/* Case group 5 — the refused non-0x0D cells, enumerated: the SRAM group's
+ * CMD_ERASE and CMD_CHECK_CHIP_ID. configure_sram's body is only a debug
+ * log, so the op layer refuses these. Tested per-id (not one
+ * representative) since configure_sram is the one handler with zero
+ * per-command logic to diverge on. */
 void test_case_group5_sram_erase_chip_id_null_main(void) {
     static const uint32_t sram_protocols[] = {0x0E, 0x27, 0x28, 0x29};
     for (size_t i = 0; i < 4; i++) {
@@ -330,22 +317,20 @@ void test_case_group5_sram_erase_chip_id_null_main(void) {
     }
 }
 
-/* Case group 6 — the unchanged path. Lets a reviewer SEE the absence of a
- * regression rather than infer it: configure_not_implemented protocols set
- * response_code = RESPONSE_CODE_ERROR themselves, so op_execute_function
- * already returns false and parse_command already emits MSG_ERR_SETUP -- the
- * op layer is never reached here, so this task's guard changes nothing. */
+/* Case group 6 — configure_not_implemented protocols set response_code =
+ * RESPONSE_CODE_ERROR themselves, so op_execute_function returns false and
+ * parse_command emits MSG_ERR_SETUP -- the op layer's NULL-main guard is
+ * never reached here. */
 void test_case_group6_not_implemented_protocol_unchanged_no_double_error(void) {
     firestarter_handle_t h = make_handle(0x11, 0, CMD_READ);
     configure_memory(&h);
     TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, h.response_code,
-        "Case group 6 (D-08 item 7): a configure_not_implemented protocol (0x11) must still produce "
+        "Case group 6: a configure_not_implemented protocol (0x11) must produce "
         "RESPONSE_CODE_ERROR from configure_memory itself -- op_execute_function(configure_memory, "
-        "...) already returns false and parse_command already emits MSG_ERR_SETUP; the op layer is "
+        "...) returns false and parse_command emits MSG_ERR_SETUP; the op layer is "
         "NEVER reached for this protocol -- no double error, no new frame");
     TEST_ASSERT_NULL_MESSAGE(h.firestarter_operation_main,
-        "Case group 6: configure_not_implemented leaves firestarter_operation_main NULL, unchanged "
-        "by this task");
+        "Case group 6: configure_not_implemented leaves firestarter_operation_main NULL");
 }
 
 /* Every id in the generated PROTO_TABLE reaches the handler its family names. */
@@ -399,7 +384,7 @@ int main(int argc, char** argv) {
     RUN_TEST(test_protocol_0x10_dispatches_flash_intel);
     RUN_TEST(test_protocol_0x0D_dispatches_eeprom28c);
 
-    /* FIX-02A: CMD_CHECK_CHIP_ID dispatch tests (RED before flash_5v_page.cpp fix) */
+    /* CMD_CHECK_CHIP_ID dispatch tests for the 0x05 family */
     RUN_TEST(test_5v_page_check_chip_id_0x05_sets_operation);
     RUN_TEST(test_5v_page_check_chip_id_0x35_sets_operation);
     RUN_TEST(test_5v_page_check_chip_id_0x39_sets_operation);

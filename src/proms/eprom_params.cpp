@@ -25,8 +25,8 @@ static const uint8_t EPROM_PARAM_KEYS[] PROGMEM = { 0x07, 0x08, 0x0B };
  * tests/golden/eprom_params_citations.json.
  *
  * Known divergence: the Intel-family 1 ms parts on 0x07 want a margin pulse.
- * The firmware has no overprogram pulse, so serving them would need that
- * feature back and a second 0x07 row, which the table's no-second-dispatch-key
+ * The firmware has no overprogram pulse, so serving them would need one
+ * and a second 0x07 row, which the table's no-second-dispatch-key
  * rule forbids.
  */
 /* energy_cap_us and max_pulses come from eprom_rows.h, generated from the

@@ -18,12 +18,10 @@
  * No Arduino-class RURP board carries a VPP DAC: the operator sets the rail
  * with a potentiometer.
  *
- * Uses __AVR__ rather than the tree's RURP_PLATFORM_AVR deliberately. __AVR__
- * is compiler-supplied and unconditional, which keeps this header
- * dependency-free. RURP_PLATFORM_AVR is derived from __AVR__ anyway, lives in
- * a header no AVR build includes, and that header carries a terminal #error
- * whose native escape arm names a macro defined nowhere. Do not "improve" the
- * predicate below to use it.
+ * Tests __AVR__, not RURP_PLATFORM_AVR. __AVR__ is compiler-supplied and
+ * unconditional, which keeps this header dependency-free. RURP_PLATFORM_AVR
+ * lives in a header no AVR build includes, and that header carries a terminal
+ * #error. Do not change the predicate below to use it.
  */
 
 #include <stdint.h>

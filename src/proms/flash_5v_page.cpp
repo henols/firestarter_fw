@@ -54,7 +54,7 @@ void configure_flash_5v_page(firestarter_handle_t* handle) {
             handle->firestarter_operation_init = NULL;
             handle->firestarter_operation_main = flash_util_check_chip_id_execute;
             break;
-        // Software chip erase (#62): the W29C020C "Software Chip Erase"
+        // Software chip erase: the W29C020C "Software Chip Erase"
         // command, which the AT29C and SST29EE parts share, at the same
         // 5555/2AAA unlock addresses as this protocol's page writes. Address 0
         // must read 0xFF afterwards: a part whose boot-block lockout is set

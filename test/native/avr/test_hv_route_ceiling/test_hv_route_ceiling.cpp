@@ -56,7 +56,7 @@ void test_0x07_above_ceiling_routes_undropped_rail_reading_no_voltage(void) {
     TEST_ASSERT_EQUAL_HEX16_MESSAGE(CTRL_VPP_REGULATOR_ENABLE, mask,
         "a required voltage above the drop path's ceiling must route the undropped rail");
     TEST_ASSERT_EQUAL_MESSAGE(0, hv_route_ceiling_voltage_read_count(),
-        "the routing decision must read no voltage (D-22): it is a function of vpp_mv, the protocol row and FLAG_VPE_AS_VPP alone");
+        "the routing decision must read no voltage: it is a function of vpp_mv, the protocol row and FLAG_VPE_AS_VPP alone");
 }
 
 /* ─────────────────────────────────────────────────────────────────────────
@@ -68,7 +68,7 @@ void test_0x07_above_ceiling_routes_undropped_rail_reading_no_voltage(void) {
 void test_0x07_at_ceiling_exactly_stays_on_drop_path(void) {
     rurp_register_t mask = route_for(0x07, RURP_VPP_DROP_PATH_MAX_DELIVERABLE_MV, 0);
     TEST_ASSERT_EQUAL_HEX16_MESSAGE(EPROM_HV_ROUTE_MASK, mask,
-        "a required voltage exactly at the ceiling must NOT route the undropped rail (strictly greater-than, D-22 boundary)");
+        "a required voltage exactly at the ceiling must NOT route the undropped rail (strictly greater-than)");
     TEST_ASSERT_EQUAL_MESSAGE(0, hv_route_ceiling_voltage_read_count(), "boundary-at case must read no voltage");
 }
 
@@ -166,8 +166,8 @@ void test_manual_override_wins_before_any_table_read_on_unresolved_protocol(void
 }
 
 /* ─────────────────────────────────────────────────────────────────────────
- * D-22, made falsifiable against production: the bench record's drop-path
- * monitor reading, 18700 mV, is fed to eprom_check_vpp. For a required
+ * The route depends on the required voltage, not on a rail reading. A
+ * measured drop-path monitor reading, 18700 mV, is fed to eprom_check_vpp. For a required
  * 18000 mV its under-voltage check stays silent, so an ADC-triggered route
  * switch would have missed this row; the path rule routes VPE anyway. For a
  * required 21000 mV the same check fires. Each case also proves that the
@@ -176,7 +176,7 @@ void test_manual_override_wins_before_any_table_read_on_unresolved_protocol(void
 
 static const uint16_t kBenchPairedDropPathMonitorMv = 18700;
 
-/* Runs eprom_check_vpp (the 0x07 CMD_ERASE init) against the bench reading
+/* Runs eprom_check_vpp (the 0x07 CMD_ERASE init) against the measured reading
  * and returns the ids of the frames it sent. */
 static std::vector<uint8_t> check_vpp_at_bench_reading(uint16_t required_mv) {
     captured_frames.clear();
@@ -198,22 +198,22 @@ static std::vector<uint8_t> check_vpp_at_bench_reading(uint16_t required_mv) {
 void test_d22_row_one_18000_required_adc_check_would_stay_silent_while_path_rule_routes(void) {
     const uint16_t required_mv = 18000;
     TEST_ASSERT_EQUAL_HEX16_MESSAGE(CTRL_VPP_REGULATOR_ENABLE, route_for(0x07, required_mv, 0),
-        "D-22 row one: the path rule routes VPE for a required 18000 mV");
-    TEST_ASSERT_EQUAL_MESSAGE(0, hv_route_ceiling_voltage_read_count(), "D-22 row one routing call must read no voltage");
+        "Row one: the path rule routes VPE for a required 18000 mV");
+    TEST_ASSERT_EQUAL_MESSAGE(0, hv_route_ceiling_voltage_read_count(), "Row one routing call must read no voltage");
     std::vector<uint8_t> ids = check_vpp_at_bench_reading(required_mv);
     TEST_ASSERT_FALSE_MESSAGE(ids_contains(ids, MSG_WARN_VPP_LOW_MV),
-        "D-22 row one: eprom_check_vpp's under-voltage check stays silent at the bench drop-path reading "
+        "Row one: eprom_check_vpp's under-voltage check stays silent at the measured drop-path reading "
         "for a required 18000 mV -- an ADC-triggered route switch would have missed this row");
 }
 
 void test_d22_row_two_21000_required_adc_check_would_fire_but_only_this_row_would_be_caught(void) {
     const uint16_t required_mv = 21000;
     TEST_ASSERT_EQUAL_HEX16_MESSAGE(CTRL_VPP_REGULATOR_ENABLE, route_for(0x07, required_mv, 0),
-        "D-22 row two: the path rule routes VPE for a required 21000 mV");
-    TEST_ASSERT_EQUAL_MESSAGE(0, hv_route_ceiling_voltage_read_count(), "D-22 row two routing call must read no voltage");
+        "Row two: the path rule routes VPE for a required 21000 mV");
+    TEST_ASSERT_EQUAL_MESSAGE(0, hv_route_ceiling_voltage_read_count(), "Row two routing call must read no voltage");
     std::vector<uint8_t> ids = check_vpp_at_bench_reading(required_mv);
     TEST_ASSERT_TRUE_MESSAGE(ids_contains(ids, MSG_WARN_VPP_LOW_MV),
-        "D-22 row two: the same under-voltage check DOES fire at the bench drop-path reading for a "
+        "Row two: the same under-voltage check DOES fire at the measured drop-path reading for a "
         "required 21000 mV");
 }
 

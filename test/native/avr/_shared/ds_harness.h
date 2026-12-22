@@ -417,7 +417,7 @@ inline std::string ids_text() {
     } while (0)
 
 /* The shields of a known failure that only some revisions have (for example
- * a host pin map that gives a 24-pin part no VCC on Rev 2.x, #302). A limit
+ * a host pin map that gives a 24-pin part no VCC on Rev 2.x). A limit
  * that only a shield change can remove is a warning, not a known failure. */
 #define DS_REV2 (1u << ds::SHIELD_REV_2_2)
 #define DS_REV01 (1u << ds::SHIELD_REV_1)
@@ -433,7 +433,7 @@ inline std::string ids_text() {
 
 /* The issue text `s` on a Rev 2.x build, and nothing on a Rev 0/1 build. Use
  * it in the issue list of a known failure (all revisions) that breaks one
- * more rule on Rev 2.x only: DS_KNOWN_FAILURE("#258" DS_ON_REV2("#303"), ...). */
+ * more rule on Rev 2.x only: DS_KNOWN_FAILURE("#NNN" DS_ON_REV2("#MMM"), ...). */
 #ifdef DS_SHIELD_REV01
 #define DS_ON_REV2(s) ""
 #else

@@ -7,18 +7,15 @@
  * Firmware COBS command-frame decode + CRC8-reject +
  * bounded-recovery Unity suite.
  *
- * Tests `rurp_communication_read_data()` against the Phase-49/50-frozen COBS
- * frame contract for the HOST→FW command channel:
+ * Tests `rurp_communication_read_data()` against the COBS frame contract
+ * for the HOST→FW command channel:
  *
  *     [COBS(payload + CRC8)][0x00 delimiter]
  *
  * Command frames have NO '#' preamble byte (unlike the data-block path).
  * The rx_queue is COBS-body + 0x00 only.
  *
- * These tests exercise the decode primitive directly.  The headline
- * RED→GREEN for the CMD_IDLE wiring surgery is in Task 2 (firestarter.cpp);
- * the cases here establish the behavioral contract that Task-2 surgery must
- * satisfy.
+ * These tests exercise the decode primitive directly.
  *
  * Mock wiring: uses `serial_read_mock.h` to drive a queued std::vector<uint8_t>
  * into `Serial.read` / `Serial.available` / `Serial.peek` —
@@ -27,8 +24,7 @@
  * Reference CRC: table-free ref_crc8 (_shared/frame_ref.h) builds expected
  * CRC8 bytes independently of the production PROGMEM table.
  *
- * Scope guard: this file does NOT call the frozen log/telemetry functions.
- * The magic-preamble data-block frame path is UNCHANGED in v1.10 (ADR §4.2).
+ * Scope guard: this file does NOT call the log/telemetry functions.
  */
 
 #include <Arduino.h>
@@ -77,10 +73,8 @@ void setUp(void) {
     When(OverloadedMethod(ArduinoFake(Serial), write, size_t(uint8_t)))
         .AlwaysReturn((size_t)1);
 
-    /* millis() — monotonically increasing counter.  The COBS decoder does
-     * NOT have a wall-clock timeout loop (the 2 s cascade was deleted in
-     * SC1 win).  This stub is retained for defensive
-     * completeness in case any helper path ever calls millis(). */
+    /* millis() — monotonically increasing counter, so the inter-byte
+     * deadline of the decoder fires (+100 ms per call). */
     When(Method(ArduinoFake(Function), millis))
         .AlwaysDo([&]() -> unsigned long {
             millis_counter += 100;
@@ -97,8 +91,8 @@ void tearDown(void) {
 /* Assert rurp_communication_read_data returns the payload length and the    */
 /* buffer matches the JSON bytes.                                            */
 /*                                                                           */
-/* This is the GREEN contract: a well-formed command frame decodes into      */
-/* data_buffer and reaches the JSON parser with the exact payload.           */
+/* A well-formed command frame decodes into data_buffer with the exact       */
+/* payload.                                                                  */
 void test_cobs_decode_valid_json_command(void) {
     /* Small known JSON payload: {"state":13} */
     const uint8_t payload[] = {
@@ -116,13 +110,13 @@ void test_cobs_decode_valid_json_command(void) {
     TEST_ASSERT_EQUAL_MEMORY(payload, data_buffer, payload_len);
 }
 
-/* test_cobs_crc_reject_does_not_reach_parser (V5 / §4.4 headline)          */
+/* test_cobs_crc_reject_does_not_reach_parser                                */
 /*                                                                           */
-/* COBS-encode a payload but deliberately flip the CRC byte.                */
+/* COBS-encode a payload but flip the CRC byte.                              */
 /* Assert rurp_communication_read_data returns < 0.                         */
 /*                                                                           */
-/* This is the proof that a CRC-failing frame is REJECTED by the decode     */
-/* primitive before any JSON parse path.  T-51-01 mitigation assurance.     */
+/* A CRC-failing frame is REJECTED by the decode primitive before any        */
+/* parse path.                                                               */
 void test_cobs_crc_reject_does_not_reach_parser(void) {
     const uint8_t payload[] = {
         '{', '"', 'c', 'm', 'd', '"', ':', '1', '}'
@@ -201,7 +195,7 @@ void test_cobs_resync_bounded(void) {
 /*   (a) First call returns < 0 (overflow drain, code -2).                  */
 /*   (b) Second call recovers and decodes the valid frame — no hang.         */
 /*                                                                           */
-/* CMD_FRAME_MAX / DATA_BUFFER_SIZE overflow guard — T-51-02 mitigation.     */
+/* CMD_FRAME_MAX / DATA_BUFFER_SIZE overflow guard.                          */
 void test_cobs_oversized_frame_bounded_recovery(void) {
     /* Build an oversized payload: DATA_BUFFER_SIZE + 4 bytes of non-zero data.
      * All non-zero so the COBS encoding produces a simple long run (no zeros
@@ -264,19 +258,15 @@ void test_cobs_max_accepted_payload(void) {
 /* returns 0, read() returns -1 after exhaustion).                           */
 /*                                                                           */
 /* The millis() stub in setUp increments +100 ms per call, so the           */
-/* TIMEOUT_MS (1000 ms) inter-byte deadline in the Task-2 fix fires after    */
+/* TIMEOUT_MS (1000 ms) inter-byte deadline fires after                      */
 /* 10 stub calls — deterministically, with no real wall-clock time.          */
 /*                                                                           */
 /* Assert: rurp_communication_read_data() RETURNS a negative value.         */
 /* The fact that the call returns at all (the test binary terminates) is the  */
 /* proof that no infinite spin occurs.                                        */
 /*                                                                           */
-/* Before the fix (RED): the current `while (rurp_communication_available()  */
-/* <= 0) {}` spin at lines 92 and 125 of rurp_serial_utils.cpp spins        */
-/* forever once the queue is exhausted — hanging the test harness. This case */
-/* therefore CANNOT be run cleanly before Task 2 applies the bounded-wait   */
-/* fix. The RED defect is demonstrated by the hang itself; the GREEN outcome */
-/* is a clean return with a negative result code.                            */
+/* An unbounded wait for input would hang the test harness here; the        */
+/* expected outcome is a clean return with a negative result code.          */
 void test_cobs_truncated_frame_no_hang(void) {
     const uint8_t partial_payload[] = { 0x01, 0x02, 0x03, 0x04 };
     size_t payload_len = sizeof(partial_payload);

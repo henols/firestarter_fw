@@ -6,7 +6,7 @@
  *
  * Drives the real firmware poll loops with a millis() clock that starts just
  * before the 32-bit counter wraps. Each loop must time out after its full
- * interval: not at once (the old `millis() > start + N` form, where
+ * interval: not at once (as a `millis() > start + N` compare does, where
  * start + N wraps to a small number) and not never.
  */
 

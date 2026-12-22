@@ -1089,7 +1089,7 @@ void test_a29010_unlock_decodes_a11(void) {
     ASSERT_CLEAN(b.c);
 }
 
-/* --------------------------------------- negative tests of the new rules */
+/* ------------------------------------------- negative tests of more rules */
 
 /* reset_low: a read with /RESET low (Memory_Datasheets/12/AT49F002.pdf p.3). */
 void test_nor_rule_reset_low(void) {

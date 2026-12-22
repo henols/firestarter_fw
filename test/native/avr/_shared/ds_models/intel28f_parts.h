@@ -325,7 +325,7 @@ inline const Wsm28FSpec& p28f001bx_t() {
         e.device_id = 0x94;            /* p.12 note 5 */
         e.program_us = 15;             /* p.31 tWHQV1 */
         /* p.32 10.7 typical: boot and parameter 2.1 s, main 3.8 s. The
-         * maximum (14.9 s, 14.6 s, 20.9 s) is tested apart (#262). */
+         * maximum (14.9 s, 14.6 s, 20.9 s) is tested apart. */
         e.boot_erase_us = 2100000ULL;
         e.parameter_erase_us = 2100000ULL;
         e.main_erase_us = 3800000ULL;

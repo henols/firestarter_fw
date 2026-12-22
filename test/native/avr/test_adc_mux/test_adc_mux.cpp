@@ -6,15 +6,12 @@
  *
  * The ADC multiplexer arithmetic behind the bandgap reading.
  *
- * The register values used to be hand-assembled from AVR bit names inside
- * rurp_common.cpp -- a translation unit gated on the three ARDUINO_AVR_*
- * macros, which no native environment compiles. So the one thing that decides
- * WHICH voltage the firmware calls its reference had no test at all. Moving
- * the arithmetic into a pure header fixed that; these cases pin it.
+ * The arithmetic is in a pure header, so a native test can check WHICH
+ * voltage the firmware calls its reference. rurp_common.cpp is gated on the
+ * three ARDUINO_AVR_* macros, which no native environment compiles.
  *
- * The expected ADMUX bytes below are the exact values the pre-refactor code
- * wrote, transcribed from the bit expressions it used, so a wrong channel
- * number turns this red rather than silently reading a different pin.
+ * The expected ADMUX bytes below come from the AVR bit names, so a wrong
+ * channel number fails a test and does not silently read a different pin.
  */
 
 #include <unity.h>
@@ -71,9 +68,8 @@ static void test_bandgap_channels_need_mux5_clear(void) {
 
 static void test_mux5_is_not_inert(void) {
     // Non-vacuity. The two assertions above would pass against a helper
-    // hardwired to return 0, which is exactly the bug this guards -- the old
-    // code never wrote MUX5 at all, which is indistinguishable from always
-    // writing 0 until something sets it.
+    // hardwired to return 0. Code that never writes MUX5 cannot be told
+    // apart from code that always writes 0 until something sets it.
     //
     // Leonardo A6..A11 are ADC8..ADC13. They fit in five bits, so they do NOT
     // set MUX5 -- the real MUX5 channels start at 32 (the differential and
