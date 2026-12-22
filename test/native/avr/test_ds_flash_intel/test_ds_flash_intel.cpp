@@ -678,6 +678,126 @@ void test_sst28sf040a_check_chip_id(void) {
     DS_ASSERT_NO_VIOLATIONS(chip);
 }
 
+/* ------------------------------------------------------------------------
+ * The read of each row, as the host sends it (the rows of #267 too: RP# is
+ * not held high). The part holds address_pattern(), the host reads the whole
+ * row, and each byte must be the byte at its address (the Read row of the
+ * bus operations: /CE and /OE low, /WE high, VPP at VPPL).
+ * ---------------------------------------------------------------------- */
+
+template <class Part>
+static ReadResult read_row(Part& chip, const HostRow& row) {
+    attach(&chip, row.bus, row.pins);
+    firestarter_handle_t h = make_handle(PROTO_FLASH_INTEL, CMD_READ, row.pins, row.size, row.bus, DB_FLAGS_ERASABLE);
+    h.vpp_mv = 12000;
+    return read_seeded(chip.mem, &h);
+}
+
+template <class Part, class Spec>
+static void strict_read(const Spec& spec, const HostRow& row) {
+    Part chip(spec);
+    const ReadResult r = read_row(chip, row);
+    DS_ASSERT_NO_VIOLATIONS(chip);
+    assert_read_matches(r, row.size, spec.part);
+}
+
+/* Guard: the read breaks only the tracked rules. The strict test checks the
+ * data. */
+template <class Part, class Spec>
+static void guard_read(const Spec& spec, const HostRow& row, const char* issues, const char* tracked) {
+    Part chip(spec);
+    read_row(chip, row);
+    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, issues, tracked);
+}
+
+#define I_RP "#267"
+#define R_RP "the row does not hold RP# (pin 30) high: the part is in deep power-down"
+
+void test_28f010_read(void) {
+    strict_read<QuickPulse28F>(p28f010(), HOST_P28F010);
+}
+void test_28f020_read(void) {
+    strict_read<QuickPulse28F>(p28f020(), HOST_P28F020);
+}
+void test_28f256a_read(void) {
+    strict_read<QuickPulse28F>(p28f256a(), HOST_P28F256A);
+}
+void test_28f512_read(void) {
+    strict_read<QuickPulse28F>(p28f512(), HOST_P28F512);
+}
+void test_am28f010_read(void) {
+    strict_read<QuickPulse28F>(am28f010(), HOST_AM28F010);
+}
+void test_am28f020_read(void) {
+    strict_read<QuickPulse28F>(am28f020(), HOST_AM28F020);
+}
+void test_am28f256_read(void) {
+    strict_read<QuickPulse28F>(am28f256(), HOST_AM28F256);
+}
+void test_am28f512_read(void) {
+    strict_read<QuickPulse28F>(am28f512(), HOST_AM28F512);
+}
+void test_is28f010_read(void) {
+    strict_read<QuickPulse28F>(is28f010(), HOST_IS28F010);
+}
+void test_tms28f010a_read(void) {
+    strict_read<QuickPulse28F>(tms28f010a(), HOST_TMS28F010A);
+}
+void test_mbm28f010_read(void) {
+    strict_read<QuickPulse28F>(mbm28f010(), HOST_MBM28F010);
+}
+void test_m28f101_read(void) {
+    strict_read<QuickPulse28F>(m28f101(), HOST_M28F101);
+}
+void test_m28f201_read(void) {
+    strict_read<QuickPulse28F>(m28f201(), HOST_M28F201);
+}
+void test_hn28f101_read(void) {
+    strict_read<QuickPulse28F>(hn28f101(), HOST_HN28F101);
+}
+void test_m5m28f101a_read(void) {
+    strict_read<QuickPulse28F>(m5m28f101a(), HOST_M5M28F101A);
+}
+void test_am28f010a_read(void) {
+    strict_read<Auto28F>(am28f010a(), HOST_AM28F010A);
+}
+void test_am28f020a_read(void) {
+    strict_read<Auto28F>(am28f020a(), HOST_AM28F020A);
+}
+void test_mx28f1000p_read(void) {
+    strict_read<Auto28F>(mx28f1000p(), HOST_MX28F1000P);
+}
+void test_mx28f2000p_read(void) {
+    strict_read<Auto28F>(mx28f2000p(), HOST_MX28F2000P);
+}
+void test_mx28f2000t_read(void) {
+    strict_read<Auto28F>(mx28f2000t(), HOST_MX28F2000T);
+}
+void test_28f001bx_t_read(void) {
+    DS_KNOWN_FAILURE(I_RP, R_RP);
+    strict_read<Wsm28F>(P28F001BX_T, HOST_P28F001BX_T);
+}
+void test_28f001bx_t_read_breaks_only_tracked_rules(void) {
+    guard_read<Wsm28F>(P28F001BX_T, HOST_P28F001BX_T, I_RP, "");
+}
+void test_cat28f001p_t_read(void) {
+    DS_KNOWN_FAILURE(I_RP, R_RP);
+    strict_read<Wsm28F>(CAT_T, HOST_CAT28F001P_T);
+}
+void test_cat28f001p_t_read_breaks_only_tracked_rules(void) {
+    guard_read<Wsm28F>(CAT_T, HOST_CAT28F001P_T, I_RP, "");
+}
+void test_cat28f001p_b_read(void) {
+    DS_KNOWN_FAILURE(I_RP, R_RP);
+    strict_read<Wsm28F>(CAT_B, HOST_CAT28F001P_B);
+}
+void test_cat28f001p_b_read_breaks_only_tracked_rules(void) {
+    guard_read<Wsm28F>(CAT_B, HOST_CAT28F001P_B, I_RP, "");
+}
+void test_sst28sf040a_read(void) {
+    strict_read<Sst28SF>(sst28sf040a(), HOST_SST28SF040A);
+}
+
 int main(int argc, char** argv) {
     if (const int r = ds::select_tests(argc, argv)) return r;
     UNITY_BEGIN();
@@ -824,5 +944,32 @@ int main(int argc, char** argv) {
     RUN_TEST(test_sst28sf040a_erase);
     RUN_TEST(test_sst28sf040a_erase_breaks_only_tracked_rules);
     RUN_TEST(test_sst28sf040a_check_chip_id);
+    RUN_TEST(test_28f010_read);
+    RUN_TEST(test_28f020_read);
+    RUN_TEST(test_28f256a_read);
+    RUN_TEST(test_28f512_read);
+    RUN_TEST(test_am28f010_read);
+    RUN_TEST(test_am28f020_read);
+    RUN_TEST(test_am28f256_read);
+    RUN_TEST(test_am28f512_read);
+    RUN_TEST(test_is28f010_read);
+    RUN_TEST(test_tms28f010a_read);
+    RUN_TEST(test_mbm28f010_read);
+    RUN_TEST(test_m28f101_read);
+    RUN_TEST(test_m28f201_read);
+    RUN_TEST(test_hn28f101_read);
+    RUN_TEST(test_m5m28f101a_read);
+    RUN_TEST(test_am28f010a_read);
+    RUN_TEST(test_am28f020a_read);
+    RUN_TEST(test_mx28f1000p_read);
+    RUN_TEST(test_mx28f2000p_read);
+    RUN_TEST(test_mx28f2000t_read);
+    RUN_TEST(test_28f001bx_t_read);
+    RUN_TEST(test_28f001bx_t_read_breaks_only_tracked_rules);
+    RUN_TEST(test_cat28f001p_t_read);
+    RUN_TEST(test_cat28f001p_t_read_breaks_only_tracked_rules);
+    RUN_TEST(test_cat28f001p_b_read);
+    RUN_TEST(test_cat28f001p_b_read_breaks_only_tracked_rules);
+    RUN_TEST(test_sst28sf040a_read);
     return UNITY_END();
 }

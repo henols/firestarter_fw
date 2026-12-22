@@ -296,9 +296,9 @@ void test_sst39sf040_write_at_the_top_of_the_part(void) {
  * (_breaks_only_tracked_rules) that runs in every CI.
  * ---------------------------------------------------------------------- */
 
-enum NorOp { OP_WRITE, OP_CHIP_ERASE, OP_SLOW_CHIP_ERASE, OP_SECTOR_ERASE, OP_CHIP_ID, OP_LOCK_STATUS, OP_COUNT };
-static const char* const kNorOpName[OP_COUNT] = {"write",        "chip_erase", "slow_chip_erase",
-                                                 "sector_erase", "chip_id",    "lock_status"};
+enum NorOp { OP_WRITE, OP_CHIP_ERASE, OP_SLOW_CHIP_ERASE, OP_SECTOR_ERASE, OP_CHIP_ID, OP_LOCK_STATUS, OP_READ, OP_COUNT };
+static const char* const kNorOpName[OP_COUNT] = {"write",        "chip_erase", "slow_chip_erase", "sector_erase",
+                                                 "chip_id",      "lock_status", "read"};
 
 struct NorFwPart {
     const char* name;
@@ -392,11 +392,13 @@ static const NorKnown kNorKnown[] = {
     {"am29f002bt", OP_SECTOR_ERASE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
     {"am29f002bt", OP_CHIP_ID, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
     {"am29f002bt", OP_LOCK_STATUS, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"am29f002bt", OP_READ, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
     {"at49f002", OP_WRITE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
     {"at49f002", OP_CHIP_ERASE, I_RESET " " I_ERASE_TIMEOUT, "reset_low", "/RESET (pin 1) is not held high; erase timeout 9 s, below the datasheet maximum"},
     {"at49f002", OP_SECTOR_ERASE, I_RESET " " I_ERASE_TIMEOUT, "reset_low", "/RESET (pin 1) is not held high; erase timeout 9 s, below the datasheet maximum"},
     {"at49f002", OP_CHIP_ID, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
     {"at49f002", OP_LOCK_STATUS, I_RESET " " I_LOCK, "id_address reset_low", "/RESET (pin 1) is not held high; lock status at 00002h, whole byte"},
+    {"at49f002", OP_READ, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
     {"at49f002n", OP_CHIP_ERASE, I_ERASE_TIMEOUT, "", "erase timeout 9 s, below the datasheet maximum"},
     {"at49f002n", OP_SECTOR_ERASE, I_ERASE_TIMEOUT, "", "erase timeout 9 s, below the datasheet maximum"},
     {"at49f002n", OP_LOCK_STATUS, I_LOCK, "id_address", "lock status at 00002h, whole byte"},
@@ -405,6 +407,7 @@ static const NorKnown kNorKnown[] = {
     {"at49f002t", OP_SECTOR_ERASE, I_RESET " " I_ERASE_TIMEOUT, "reset_low", "/RESET (pin 1) is not held high; erase timeout 9 s, below the datasheet maximum"},
     {"at49f002t", OP_CHIP_ID, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
     {"at49f002t", OP_LOCK_STATUS, I_RESET " " I_LOCK, "id_address reset_low", "/RESET (pin 1) is not held high; lock status at 00002h, whole byte"},
+    {"at49f002t", OP_READ, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
     {"at49f002nt", OP_CHIP_ERASE, I_ERASE_TIMEOUT, "", "erase timeout 9 s, below the datasheet maximum"},
     {"at49f002nt", OP_SECTOR_ERASE, I_ERASE_TIMEOUT, "", "erase timeout 9 s, below the datasheet maximum"},
     {"at49f002nt", OP_LOCK_STATUS, I_LOCK, "id_address", "lock status at 00002h, whole byte"},
@@ -414,6 +417,7 @@ static const NorKnown kNorKnown[] = {
     {"at49f002a", OP_SECTOR_ERASE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
     {"at49f002a", OP_CHIP_ID, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
     {"at49f002a", OP_LOCK_STATUS, I_RESET " " I_LOCK, "id_address reset_low", "/RESET (pin 1) is not held high; lock status at 00002h, whole byte"},
+    {"at49f002a", OP_READ, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
     {"at49f002an", OP_LOCK_STATUS, I_LOCK, "id_address", "lock status at 00002h, whole byte"},
     {"at49f002at", OP_WRITE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
     {"at49f002at", OP_CHIP_ERASE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
@@ -421,6 +425,7 @@ static const NorKnown kNorKnown[] = {
     {"at49f002at", OP_SECTOR_ERASE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
     {"at49f002at", OP_CHIP_ID, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
     {"at49f002at", OP_LOCK_STATUS, I_RESET " " I_LOCK, "id_address reset_low", "/RESET (pin 1) is not held high; lock status at 00002h, whole byte"},
+    {"at49f002at", OP_READ, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
     {"at49f002ant", OP_LOCK_STATUS, I_LOCK, "id_address", "lock status at 00002h, whole byte"},
     {"at49f040", OP_CHIP_ERASE, I_ERASE_TIMEOUT, "", "erase timeout 9 s, below the datasheet maximum"},
     {"at49f040", OP_SECTOR_ERASE, I_ERASE_CMD, "no_sector_erase", "SA/30h is not the sector erase of the part"},
@@ -431,6 +436,7 @@ static const NorKnown kNorKnown[] = {
     {"w49f002u", OP_SECTOR_ERASE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
     {"w49f002u", OP_CHIP_ID, I_RESET " " I_ID_PAUSE_06, "id_pause reset_low", "/RESET (pin 1) is not held high; no 10 us pause after the ID entry"},
     {"w49f002u", OP_LOCK_STATUS, I_RESET " " I_LOCK " " I_ID_PAUSE_06, "id_address id_pause reset_low", "/RESET (pin 1) is not held high; lock status at 00002h, whole byte; no 10 us pause after the ID entry"},
+    {"w49f002u", OP_READ, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
     {"sst29sf512", OP_WRITE, I_UNLOCK, "", "unlock at 5555h/2AAAh, the part decodes 555h/2AAh"},
     {"sst29sf512", OP_CHIP_ERASE, I_UNLOCK, "", "unlock at 5555h/2AAAh, the part decodes 555h/2AAh"},
     {"sst29sf512", OP_SLOW_CHIP_ERASE, I_UNLOCK, "", "unlock at 5555h/2AAAh, the part decodes 555h/2AAh"},
@@ -463,12 +469,14 @@ static const NorKnown kNorKnown[] = {
     {"a29002t", OP_SECTOR_ERASE, I_RESET " " I_UNLOCK, "reset_low", "/RESET (pin 1) is not held high; unlock at 5555h/2AAAh, the part decodes 555h/2AAh"},
     {"a29002t", OP_CHIP_ID, I_RESET " " I_UNLOCK, "reset_low", "/RESET (pin 1) is not held high; unlock at 5555h/2AAAh, the part decodes 555h/2AAh"},
     {"a29002t", OP_LOCK_STATUS, I_RESET " " I_UNLOCK, "reset_low", "/RESET (pin 1) is not held high; unlock at 5555h/2AAAh, the part decodes 555h/2AAh"},
+    {"a29002t", OP_READ, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
     {"a29002u", OP_WRITE, I_RESET " " I_UNLOCK, "reset_low", "/RESET (pin 1) is not held high; unlock at 5555h/2AAAh, the part decodes 555h/2AAh"},
     {"a29002u", OP_CHIP_ERASE, I_RESET " " I_UNLOCK, "reset_low", "/RESET (pin 1) is not held high; unlock at 5555h/2AAAh, the part decodes 555h/2AAh"},
     {"a29002u", OP_SLOW_CHIP_ERASE, I_RESET " " I_UNLOCK " " I_ERASE_TIMEOUT, "reset_low", "/RESET (pin 1) is not held high; unlock at 5555h/2AAAh, the part decodes 555h/2AAh; erase timeout 9 s, below the datasheet maximum"},
     {"a29002u", OP_SECTOR_ERASE, I_RESET " " I_UNLOCK, "reset_low", "/RESET (pin 1) is not held high; unlock at 5555h/2AAAh, the part decodes 555h/2AAh"},
     {"a29002u", OP_CHIP_ID, I_RESET " " I_UNLOCK, "reset_low", "/RESET (pin 1) is not held high; unlock at 5555h/2AAAh, the part decodes 555h/2AAh"},
     {"a29002u", OP_LOCK_STATUS, I_RESET " " I_UNLOCK, "reset_low", "/RESET (pin 1) is not held high; unlock at 5555h/2AAAh, the part decodes 555h/2AAh"},
+    {"a29002u", OP_READ, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
     {"a290021t", OP_WRITE, I_UNLOCK, "", "unlock at 5555h/2AAAh, the part decodes 555h/2AAh"},
     {"a290021t", OP_CHIP_ERASE, I_UNLOCK, "", "unlock at 5555h/2AAAh, the part decodes 555h/2AAh"},
     {"a290021t", OP_SLOW_CHIP_ERASE, I_UNLOCK " " I_ERASE_TIMEOUT, "", "unlock at 5555h/2AAAh, the part decodes 555h/2AAh; erase timeout 9 s, below the datasheet maximum"},
@@ -486,11 +494,13 @@ static const NorKnown kNorKnown[] = {
     {"as29f002t", OP_SECTOR_ERASE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
     {"as29f002t", OP_CHIP_ID, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
     {"as29f002t", OP_LOCK_STATUS, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"as29f002t", OP_READ, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
     {"as29f002b", OP_WRITE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
     {"as29f002b", OP_CHIP_ERASE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
     {"as29f002b", OP_SECTOR_ERASE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
     {"as29f002b", OP_CHIP_ID, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
     {"as29f002b", OP_LOCK_STATUS, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"as29f002b", OP_READ, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
     {"f49b002ua", OP_SLOW_CHIP_ERASE, I_ERASE_TIMEOUT, "", "erase timeout 9 s, below the datasheet maximum"},
     {"f49b002ua", OP_LOCK_STATUS, I_LOCK, "id_address", "lock status at 00002h, whole byte"},
     {"hy29f002t", OP_WRITE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
@@ -499,29 +509,34 @@ static const NorKnown kNorKnown[] = {
     {"hy29f002t", OP_SECTOR_ERASE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
     {"hy29f002t", OP_CHIP_ID, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
     {"hy29f002t", OP_LOCK_STATUS, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"hy29f002t", OP_READ, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
     {"m29f002t", OP_WRITE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
     {"m29f002t", OP_CHIP_ERASE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
     {"m29f002t", OP_SLOW_CHIP_ERASE, I_RESET " " I_ERASE_TIMEOUT, "reset_low reset_wait", "/RESET (pin 1) is not held high; erase timeout 9 s, below the datasheet maximum"},
     {"m29f002t", OP_SECTOR_ERASE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
     {"m29f002t", OP_CHIP_ID, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
     {"m29f002t", OP_LOCK_STATUS, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"m29f002t", OP_READ, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
     {"m29f002b", OP_WRITE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
     {"m29f002b", OP_CHIP_ERASE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
     {"m29f002b", OP_SLOW_CHIP_ERASE, I_RESET " " I_ERASE_TIMEOUT, "reset_low reset_wait", "/RESET (pin 1) is not held high; erase timeout 9 s, below the datasheet maximum"},
     {"m29f002b", OP_SECTOR_ERASE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
     {"m29f002b", OP_CHIP_ID, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
     {"m29f002b", OP_LOCK_STATUS, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"m29f002b", OP_READ, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
     {"m29f002nt", OP_SLOW_CHIP_ERASE, I_ERASE_TIMEOUT, "reset_wait", "erase timeout 9 s, below the datasheet maximum"},
     {"mbm29f002t", OP_WRITE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
     {"mbm29f002t", OP_CHIP_ERASE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
     {"mbm29f002t", OP_SECTOR_ERASE, I_RESET " " I_ERASE_TIMEOUT, "reset_low", "/RESET (pin 1) is not held high; erase timeout 9 s, below the datasheet maximum"},
     {"mbm29f002t", OP_CHIP_ID, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
     {"mbm29f002t", OP_LOCK_STATUS, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"mbm29f002t", OP_READ, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
     {"mbm29f002b", OP_WRITE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
     {"mbm29f002b", OP_CHIP_ERASE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
     {"mbm29f002b", OP_SECTOR_ERASE, I_RESET " " I_ERASE_TIMEOUT, "reset_low", "/RESET (pin 1) is not held high; erase timeout 9 s, below the datasheet maximum"},
     {"mbm29f002b", OP_CHIP_ID, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
     {"mbm29f002b", OP_LOCK_STATUS, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"mbm29f002b", OP_READ, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
     {"mx29f001t", OP_SLOW_CHIP_ERASE, I_ERASE_TIMEOUT, "", "erase timeout 9 s, below the datasheet maximum"},
     {"mx29f001b", OP_SLOW_CHIP_ERASE, I_ERASE_TIMEOUT, "", "erase timeout 9 s, below the datasheet maximum"},
     {"mx29f002t", OP_WRITE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
@@ -530,12 +545,14 @@ static const NorKnown kNorKnown[] = {
     {"mx29f002t", OP_SECTOR_ERASE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
     {"mx29f002t", OP_CHIP_ID, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
     {"mx29f002t", OP_LOCK_STATUS, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"mx29f002t", OP_READ, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
     {"mx29f002b", OP_WRITE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
     {"mx29f002b", OP_CHIP_ERASE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
     {"mx29f002b", OP_SLOW_CHIP_ERASE, I_RESET " " I_ERASE_TIMEOUT, "reset_low", "/RESET (pin 1) is not held high; erase timeout 9 s, below the datasheet maximum"},
     {"mx29f002b", OP_SECTOR_ERASE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
     {"mx29f002b", OP_CHIP_ID, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
     {"mx29f002b", OP_LOCK_STATUS, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"mx29f002b", OP_READ, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
     {"mx29f002nt", OP_SLOW_CHIP_ERASE, I_ERASE_TIMEOUT, "", "erase timeout 9 s, below the datasheet maximum"},
     {"mx29f002nb", OP_SLOW_CHIP_ERASE, I_ERASE_TIMEOUT, "", "erase timeout 9 s, below the datasheet maximum"},
     {"mx29f004t", OP_SLOW_CHIP_ERASE, I_ERASE_TIMEOUT, "", "erase timeout 9 s, below the datasheet maximum"},
@@ -548,12 +565,14 @@ static const NorKnown kNorKnown[] = {
     {"mx29f022t", OP_SECTOR_ERASE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
     {"mx29f022t", OP_CHIP_ID, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
     {"mx29f022t", OP_LOCK_STATUS, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"mx29f022t", OP_READ, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
     {"mx29f022b", OP_WRITE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
     {"mx29f022b", OP_CHIP_ERASE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
     {"mx29f022b", OP_SLOW_CHIP_ERASE, I_RESET " " I_ERASE_TIMEOUT, "reset_low", "/RESET (pin 1) is not held high; erase timeout 9 s, below the datasheet maximum"},
     {"mx29f022b", OP_SECTOR_ERASE, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
     {"mx29f022b", OP_CHIP_ID, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
     {"mx29f022b", OP_LOCK_STATUS, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
+    {"mx29f022b", OP_READ, I_RESET, "reset_low", "/RESET (pin 1) is not held high"},
     {"mx29f022nt", OP_SLOW_CHIP_ERASE, I_ERASE_TIMEOUT, "", "erase timeout 9 s, below the datasheet maximum"},
     {"mx29f022nb", OP_SLOW_CHIP_ERASE, I_ERASE_TIMEOUT, "", "erase timeout 9 s, below the datasheet maximum"},
     {"pm29f002t", OP_LOCK_STATUS, I_LOCK, "id_address", "lock status at 00002h, whole byte"},
@@ -616,6 +635,7 @@ static void protect_for_lock_status(NorFlash& chip, const NorSpec& s) {
 struct NorRun {
     uint8_t rc;
     std::vector<uint8_t> status;
+    ReadResult read;
 };
 
 /* Runs operation `op` of part `p` on `chip`. */
@@ -653,6 +673,13 @@ static NorRun run_op(NorFlash& chip, const NorSpec& s, const NorFwPart& p, NorOp
             firestarter_handle_t h = command(chip, row, CMD_LOCK_STATUS);
             r.rc = run(&h, 0, nullptr, 0);
             sent_params(MSG_DATA_PROTECTION_STATUS, &r.status);
+            break;
+        }
+        case OP_READ: {
+            firestarter_handle_t h = command(chip, row, CMD_READ);
+            h.mem_size = row.size;
+            r.read = read_seeded(chip.mem, &h);
+            r.rc = r.read.rc;
             break;
         }
         default: break;
@@ -697,6 +724,10 @@ static void assert_datasheet_result(const NorFlash& chip, const NorSpec& s, cons
         case OP_LOCK_STATUS:
             TEST_ASSERT_TRUE_MESSAGE(r.status.size() >= 2, ids_text().c_str());
             TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x01, r.status[1], s.cite_id);
+            break;
+        case OP_READ:
+            /* The Read row of the bus operations: /CE and /OE low, /WE high. */
+            assert_read_matches(r.read, p.row->size, s.part);
             break;
         default: break;
     }
@@ -763,6 +794,32 @@ static void run_part_tests(void) {
     }
 }
 
+/* The read of each row that has its own tests: the Read row of the bus
+ * operations (/CE and /OE low, /WE high). The part holds address_pattern(),
+ * the host reads the whole row, and each byte must be the byte at its
+ * address. */
+static void strict_read(const NorSpec& spec, const HostRow& row) {
+    NorFlash chip(spec);
+    firestarter_handle_t h = command(chip, row, CMD_READ);
+    h.mem_size = row.size;
+    const ReadResult r = read_seeded(chip.mem, &h);
+    DS_ASSERT_NO_VIOLATIONS(chip);
+    assert_read_matches(r, row.size, spec.part);
+}
+
+void test_am29f002nbt_read(void) {
+    strict_read(AM29F002NBT, HOST_AM29F002NBT);
+}
+void test_am29f040b_read(void) {
+    strict_read(AM29F040B, HOST_AM29F040B);
+}
+void test_hy29f040a_read(void) {
+    strict_read(HY29F040A, HOST_HY29F040A);
+}
+void test_sst39sf040_read(void) {
+    strict_read(SST39SF040, HOST_SST39SF040);
+}
+
 int main(int argc, char** argv) {
     if (const int r = ds::select_tests(argc, argv)) return r;
     UNITY_BEGIN();
@@ -783,5 +840,9 @@ int main(int argc, char** argv) {
     RUN_TEST(test_sst39sf040_sector_erase_erases_one_4k_sector);
     RUN_TEST(test_sst39sf040_write_at_the_top_of_the_part);
     run_part_tests();
+    RUN_TEST(test_am29f002nbt_read);
+    RUN_TEST(test_am29f040b_read);
+    RUN_TEST(test_hy29f040a_read);
+    RUN_TEST(test_sst39sf040_read);
     return UNITY_END();
 }

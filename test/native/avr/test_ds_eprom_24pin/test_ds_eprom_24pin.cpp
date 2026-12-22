@@ -355,6 +355,76 @@ void test_am2732b_write_breaks_only_tracked_rules(void) {
     guard_row(am2732b(), HOST_AM2732B, 0x200, 13000, 500, I_VPE " " I_DB24 " " I_FAST24 " " I_TDH, K_VPE " " K_FAST_2732);
 }
 
+/* =================================================================== */
+/* The read of each row                                                 */
+/* =================================================================== */
+
+/* The read row of the mode table (spec.cite_modes). The part holds
+ * address_pattern(), the host reads the whole row, and each byte must be the
+ * byte at its address. The TMS2716 has no read test: the shield cannot
+ * supply the part (#272). */
+static ReadResult read_row(Eprom27& chip, const HostRow& row) {
+    attach(&chip, row.bus, row.pins);
+    firestarter_handle_t h = make_handle(PROTO_EPROM_24PIN, CMD_READ, row.pins, row.size, row.bus, DB_FLAGS_NONE);
+    return read_seeded(chip.mem, &h);
+}
+
+static void strict_read(const EpromSpec& spec, const HostRow& row) {
+    Eprom27 chip(spec);
+    const ReadResult r = read_row(chip, row);
+    DS_ASSERT_NO_VIOLATIONS(chip);
+    assert_read_matches(r, row.size, spec.cite_modes ? spec.cite_modes : spec.part);
+}
+
+void test_2716_read(void) {
+    strict_read(i2716(), HOST_2716);
+}
+void test_2732a_read(void) {
+    strict_read(i2732a(), HOST_2732);
+}
+void test_tms2516_read(void) {
+    strict_read(tms2516(), HOST_TMS2516);
+}
+void test_am2716_read(void) {
+    strict_read(am2716(), HOST_AM2716);
+}
+void test_mbm2716_read(void) {
+    strict_read(mbm2716(), HOST_MBM2716);
+}
+void test_nmc27c16_read(void) {
+    strict_read(nmc27c16(), HOST_NMC27C16);
+}
+void test_nmc27c16b_read(void) {
+    strict_read(nmc27c16b(), HOST_NMC27C16B);
+}
+void test_am2716b_read(void) {
+    strict_read(am2716b(), HOST_AM2716B);
+}
+void test_2732_read(void) {
+    strict_read(i2732(), HOST_2732);
+}
+void test_etc2732_read(void) {
+    strict_read(etc2732(), HOST_ETC2732);
+}
+void test_m2732a_read(void) {
+    strict_read(m2732a(), HOST_M2732A);
+}
+void test_mbm2732_read(void) {
+    strict_read(mbm2732(), HOST_MBM2732);
+}
+void test_tms2732a_read(void) {
+    strict_read(tms2732a(), HOST_TMS2732A);
+}
+void test_nmc27c32b_nsc_read(void) {
+    strict_read(nmc27c32b(), HOST_NMC27C32B_NSC);
+}
+void test_nmc27c32b_read(void) {
+    strict_read(nmc27c32b(), HOST_NMC27C32B);
+}
+void test_am2732b_read(void) {
+    strict_read(am2732b(), HOST_AM2732B);
+}
+
 int main(int argc, char** argv) {
     if (const int r = ds::select_tests(argc, argv)) return r;
     UNITY_BEGIN();
@@ -391,5 +461,21 @@ int main(int argc, char** argv) {
     RUN_TEST(test_nmc27c32b_write_breaks_only_tracked_rules);
     RUN_TEST(test_am2732b_write);
     RUN_TEST(test_am2732b_write_breaks_only_tracked_rules);
+    RUN_TEST(test_2716_read);
+    RUN_TEST(test_2732a_read);
+    RUN_TEST(test_tms2516_read);
+    RUN_TEST(test_am2716_read);
+    RUN_TEST(test_mbm2716_read);
+    RUN_TEST(test_nmc27c16_read);
+    RUN_TEST(test_nmc27c16b_read);
+    RUN_TEST(test_am2716b_read);
+    RUN_TEST(test_2732_read);
+    RUN_TEST(test_etc2732_read);
+    RUN_TEST(test_m2732a_read);
+    RUN_TEST(test_mbm2732_read);
+    RUN_TEST(test_tms2732a_read);
+    RUN_TEST(test_nmc27c32b_nsc_read);
+    RUN_TEST(test_nmc27c32b_read);
+    RUN_TEST(test_am2732b_read);
     return UNITY_END();
 }

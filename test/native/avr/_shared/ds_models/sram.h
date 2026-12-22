@@ -173,6 +173,13 @@ public:
     uint32_t open_address_bit = 0; /* fault: this address bit is not decoded */
     bool battery_low = false;   /* fault: the TIMEKEEPER battery is low */
     uint32_t writes = 0;
+    /* A volatile part: a copy of the cells when VCC last went off, before
+     * the data was lost. */
+    std::vector<uint8_t> at_vcc_off;
+
+    /* The data that the part held: the copy at VCC off when VCC went off
+     * since the last power-up, else the cells. A write test checks this. */
+    const std::vector<uint8_t>& held() const { return retention_lost ? at_vcc_off : cells; }
 
     /* FM1208: the dynamic store and the mode of each row (8 bytes). */
     std::vector<uint8_t> dyn;
@@ -361,6 +368,7 @@ private:
         if (s.retention) {
             if (!on && !retention_lost) {
                 retention_lost = true; /* below VDR the data is not defined */
+                at_vcc_off = cells;
                 for (uint8_t& c : cells) {
                     c = (uint8_t)~c;
                 }

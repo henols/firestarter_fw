@@ -4,18 +4,21 @@
  *
  * Permission is hereby granted under MIT license.
  *
- * The SRAM protocols 0x0E and 0x28 (configure_sram and the generic read and
- * write) against models of the Cypress FM16W08 F-RAM and the non-volatile
- * parts of the part table (_shared/ds_models/sram.h). The rows of 0x27 and
- * 0x29 are the rows of volatile parts and of the RAM test, so no test here
- * uses them.
+ * The SRAM protocols (configure_sram and the generic read and write)
+ * against models of the Cypress FM16W08 F-RAM and the parts of the part
+ * table (_shared/ds_models/sram.h).
  *
- * The write and read cycle times of both parts are in nanoseconds; the
- * virtual clock does not measure them. These tests check the bus cycles: a
- * write is /WE low with /CE, a read has /WE high. Each test writes, then
- * reads back. No SRAM datasheet defines a RAM test, so the suite has none. A
- * volatile part keeps its data only while VCC is on, and a write and a read
- * are two commands (#304), so the suite has no test of a volatile part.
+ * The write and read cycle times of the parts are in nanoseconds; the
+ * virtual clock does not measure them. These tests check the bus cycles and
+ * the data in both directions: after a write the part holds each byte that
+ * the host sent, and after a read the host has each byte that the part
+ * holds. No SRAM datasheet defines a RAM test, so the suite has none.
+ *
+ * A non-volatile part gets a write, then a read of the same data. A volatile
+ * part keeps its data only while VCC is on, and a write and a read are two
+ * commands (#304). So it gets a write (the data that it held when VCC went
+ * off) and a read of its own (seeded data: the datasheet gives no content
+ * after power-up).
  */
 
 #include <deque>
@@ -91,10 +94,16 @@ void test_fm16w08_write_then_read(void) {
 /* ------------------------------------------------------------------------
  * THE PARTS OF Memory_Datasheets FOLDERS 01-03 AND 38-40.
  *
- * Each non-volatile part with a database row gets one operation on the bus
- * that the host sends for its row:
- *   write_read  CMD_WRITE of the row size from 0, then CMD_READ: every byte
- *               reads back, and the model records no firmware violation.
+ * Each part with a database row gets its operations on the bus that the host
+ * sends for its row. The data is address_pattern(), so a wrong address line
+ * gives wrong data:
+ *   write_read  (non-volatile) CMD_WRITE of the row size from 0, then
+ *               CMD_READ: every byte reads back.
+ *   write       (volatile) CMD_WRITE of the row size from 0: the part held
+ *               every byte when VCC went off.
+ *   read        (volatile) CMD_READ of the row: the host gets every byte that
+ *               the part holds.
+ * In each, the model records no firmware violation.
  * The database rows (chip_database.json): DIP24_6116, DIP28_6264,
  * DIP28_28C256 and DIP32_SST39SF040, the size and the protocol of each row.
  * A failing operation is an entry in kSramKnown with its issues and rule
@@ -148,6 +157,10 @@ static const SramFwPart kSramParts[] = {
     {"ds1230y", ds1230y, &HOST_DS1230Y, 0x8000, PROTO_SRAM_28PIN, NO_LINES},
     {"fm1808", fm1808, &HOST_FM1808, 0x8000, PROTO_SRAM_28PIN, NO_LINES},
     {"bq4011y", bq4011y, &HOST_BQ4011Y, 0x8000, PROTO_SRAM_28PIN, NO_LINES},
+    /* The volatile parts: the rows of 0x27, 0x28 and 0x29. */
+    {"hm6116", hm6116, &HOST_HM6116, 0x800, PROTO_SRAM_24PIN, NO_LINES},
+    {"hm62256b", hm62256b, &HOST_HM62256B, 0x8000, PROTO_SRAM_28PIN, NO_LINES},
+    {"hm628128d", hm628128d, &HOST_HM628128D, 0x20000, PROTO_SRAM_32PIN_NVRAM, {20, -1, -1, -1, -1}},
     /* DIP32_SST39SF040 (pin 30 on line 20, pin 1 on line 21) */
     {"ds1245ab", ds1245ab, &HOST_DS1245AB, 0x20000, PROTO_SRAM_32PIN, NO_LINES},
     {"ds1245y", ds1245y, &HOST_DS1245Y, 0x20000, PROTO_SRAM_32PIN, NO_LINES},
@@ -184,6 +197,7 @@ struct SramKnown {
  * So the Rev 2.x entries come first. */
 static const SramKnown kSramKnown[] = {
     /* Rev 2.x only (#302, #303). */
+    {"hm6116", I_VCC24, "vcc_off", R_VCC24, DS_REV2},
     {"ds1220ab", I_VCC24, "vcc_off", R_VCC24, DS_REV2},
     {"ds1220y", I_VCC24, "vcc_off", R_VCC24, DS_REV2},
     {"fm1208", I_FM1208 " " I_VCC24, "dynamic_refresh vcc_off", R_FM1208 "; " R_VCC24, DS_REV2},
@@ -200,6 +214,7 @@ static const SramKnown kSramKnown[] = {
     {"m48t59", I_CLOCK " " I_IRQ " " I_PWR, "clock_reserved_bit open_drain_driven tREC", R_CLOCK "; " R_IRQ "; " R_TREC, DS_REV2},
     {"m48t59y", I_CLOCK " " I_IRQ " " I_PWR, "clock_reserved_bit open_drain_driven tREC", R_CLOCK "; " R_IRQ "; " R_TREC, DS_REV2},
     /* Every shield. */
+    {"hm628128d", I_CS2, "", "CS2 (pin 30) stays low: the part is never selected"},
     {"m48t02", I_CLOCK, "clock_reserved_bit", R_CLOCK},
     {"m48t12", I_CLOCK, "clock_reserved_bit", R_CLOCK},
     {"m48t08", I_CLOCK, "clock_reserved_bit", R_CLOCK},
@@ -236,40 +251,74 @@ static const SramSpec& spec_for(const SramFwPart& p) {
     return g_spec;
 }
 
+/* The operations. A non-volatile part: write_read. A volatile part keeps
+ * its data only while VCC is on, and a write and a read are two commands
+ * (#304), so it gets a write and a read of its own. */
+enum SramOp { OP_WRITE_READ, OP_WRITE, OP_READ };
+static const char* const kSramOpName[] = {"write_read", "write", "read"};
+
 struct SramRun {
     uint8_t rc;
-    std::vector<uint8_t> data; /* the bytes of the CMD_READ */
+    std::vector<uint8_t> sent; /* the bytes that the host wrote */
+    ReadResult read;           /* the CMD_READ */
 };
 
-static SramRun write_read(Sram& chip, const SramFwPart& p) {
+static uint8_t write_row(const SramFwPart& p, SramRun* r) {
+    r->sent.resize(p.size);
+    for (uint32_t i = 0; i < p.size; i++) {
+        r->sent[i] = address_pattern(i);
+    }
+    firestarter_handle_t w = make_handle(p.proto, CMD_WRITE, p.row->pins, p.size, p.row->bus, DB_FLAGS_NONE);
+    return run(&w, 0, r->sent.data(), p.size);
+}
+
+static SramRun run_op(Sram& chip, const SramFwPart& p, SramOp op) {
     SramRun r{};
     attach(&chip, p.row->bus, p.row->pins);
-    firestarter_handle_t w = make_handle(p.proto, CMD_WRITE, p.row->pins, p.size, p.row->bus, DB_FLAGS_NONE);
-    r.rc = write_pattern(&w, 0, p.size);
-    if (r.rc == RESPONSE_CODE_ERROR) {
-        return r;
+    if (op != OP_READ) {
+        r.rc = write_row(p, &r);
+        if (op == OP_WRITE || r.rc == RESPONSE_CODE_ERROR) {
+            return r;
+        }
     }
-    captured_frames.clear();
     firestarter_handle_t rd = make_handle(p.proto, CMD_READ, p.row->pins, p.size, p.row->bus, DB_FLAGS_NONE);
-    r.rc = run(&rd, 0, nullptr, 0);
-    r.data = read_back();
+    if (op == OP_READ) {
+        /* The datasheet gives no data after power-up: any content is valid. */
+        r.read = read_seeded(chip.cells, &rd);
+    } else {
+        captured_frames.clear();
+        r.read.rc = run(&rd, 0, nullptr, 0);
+        r.read.held = r.sent;
+        r.read.got = read_back();
+    }
+    r.rc = r.read.rc;
     return r;
 }
 
-/* The datasheet result: no error, no firmware violation, and the data. */
-static void assert_datasheet_result(const Sram& chip, const SramFwPart& p, const SramRun& r) {
+/* The datasheet result: no error, no firmware violation, and the data. A
+ * write: the part held each byte that the host sent, at its address, while
+ * VCC was on. A read: the host got each byte that the part holds. */
+static void assert_datasheet_result(const Sram& chip, const SramFwPart& p, SramOp op, const SramRun& r) {
     DS_ASSERT_OK(r.rc);
     DS_ASSERT_NO_VIOLATIONS(chip);
-    TEST_ASSERT_EQUAL_UINT32_MESSAGE(p.size, (uint32_t)r.data.size(), ids_text().c_str());
-    for (uint32_t i = 0; i < p.size; i++) {
-        if (r.data[i] != pattern(i)) {
-            static char msg[160];
-            snprintf(msg, sizeof(msg), "%s: byte 0x%05X reads 0x%02X, written 0x%02X [%s]", p.name, (unsigned)i,
-                     r.data[i], pattern(i), p.spec().cite_write);
-            TEST_FAIL_MESSAGE(msg);
+    const char* cite = p.spec().truth.cite ? p.spec().truth.cite : p.spec().cite_write;
+    if (op == OP_WRITE) {
+        const std::vector<uint8_t>& held = chip.held();
+        for (uint32_t i = 0; i < p.size; i++) {
+            const uint8_t got = held[i % held.size()];
+            if (got != r.sent[i]) {
+                static char msg[200];
+                snprintf(msg, sizeof(msg), "%s: the part holds %02Xh at %05Xh, the host wrote %02Xh [%s]", p.name, got,
+                         (unsigned)i, r.sent[i], cite);
+                TEST_FAIL_MESSAGE(msg);
+            }
         }
+        return;
     }
+    assert_read_matches(r.read, p.size, cite);
 }
+
+static SramOp g_op = OP_WRITE_READ;
 
 static void test_part_op(void) {
     if (g_known && !(DS_KNOWN_FAILURES)) {
@@ -279,15 +328,15 @@ static void test_part_op(void) {
         TEST_IGNORE_MESSAGE(msg);
     }
     Sram chip(spec_for(*g_part));
-    const SramRun r = write_read(chip, *g_part);
-    assert_datasheet_result(chip, *g_part, r);
+    const SramRun r = run_op(chip, *g_part, g_op);
+    assert_datasheet_result(chip, *g_part, g_op, r);
 }
 
 /* The guard of a known failure: every firmware violation is one that the
  * issues track. */
 static void test_part_op_guard(void) {
     Sram chip(spec_for(*g_part));
-    write_read(chip, *g_part);
+    run_op(chip, *g_part, g_op);
     DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, g_known->issues, g_known->keys);
 }
 
@@ -296,11 +345,18 @@ static void run_part_tests(void) {
     for (const SramFwPart& p : kSramParts) {
         g_part = &p;
         g_known = known_failure(p.name);
-        names.push_back(std::string("test_") + p.name + "_write_read");
-        ds::run_test(test_part_op, names.back().c_str(), __LINE__);
-        if (g_known) {
-            names.push_back(std::string("test_") + p.name + "_write_read_breaks_only_tracked_rules");
-            ds::run_test(test_part_op_guard, names.back().c_str(), __LINE__);
+        const bool volatile_part = p.spec().retention;
+        for (int op = 0; op < 3; op++) {
+            if ((op == OP_WRITE_READ) == volatile_part) {
+                continue;
+            }
+            g_op = (SramOp)op;
+            names.push_back(std::string("test_") + p.name + "_" + kSramOpName[op]);
+            ds::run_test(test_part_op, names.back().c_str(), __LINE__);
+            if (g_known) {
+                names.push_back(std::string("test_") + p.name + "_" + kSramOpName[op] + "_breaks_only_tracked_rules");
+                ds::run_test(test_part_op_guard, names.back().c_str(), __LINE__);
+            }
         }
     }
 }

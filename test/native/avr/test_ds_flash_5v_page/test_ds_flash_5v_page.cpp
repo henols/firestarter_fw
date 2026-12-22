@@ -463,6 +463,63 @@ void test_at29c256_check_chip_id_breaks_only_tracked_rules(void) {
     DS_ASSERT_OK(rc);
 }
 
+/* ------------------------------------------------------------------------
+ * The read of each row. The part holds address_pattern(), the host reads
+ * the whole row, and each byte must be the byte at its address (the Read
+ * row of the operating modes: /CE and /OE low, /WE high). AT29LV256,
+ * W29C010M and W29C512A have no row.
+ * ---------------------------------------------------------------------- */
+
+static ReadResult read_row(PageFlash& chip, const bus_config_t& part_bus, const HostRow& row) {
+    attach(&chip, part_bus, row.pins);
+    firestarter_handle_t h = make_handle(PROTO_FLASH_5V_PAGE, CMD_READ, row.pins, row.size, row.bus, DB_FLAGS_NONE);
+    return read_seeded(chip.mem, &h);
+}
+
+static void strict_read(const PageFlashSpec& spec, const bus_config_t& part_bus, const HostRow& row) {
+    PageFlash chip(spec);
+    const ReadResult r = read_row(chip, part_bus, row);
+    DS_ASSERT_NO_VIOLATIONS(chip);
+    assert_read_matches(r, row.size, spec.part);
+}
+
+void test_at29c010a_read(void) {
+    strict_read(at29c010a(), HOST_AT29C010A.bus, HOST_AT29C010A);
+}
+void test_w29c020c_read(void) {
+    strict_read(w29c020c(), HOST_W29C020C.bus, HOST_W29C020C);
+}
+void test_sst29ee010_read(void) {
+    strict_read(sst29ee010(), HOST_SST29EE010.bus, HOST_SST29EE010);
+}
+void test_at29c020_read(void) {
+    strict_read(at29c020(), HOST_AT29C020.bus, HOST_AT29C020);
+}
+void test_at29c040a_read(void) {
+    strict_read(at29c040a(), HOST_AT29C040A.bus, HOST_AT29C040A);
+}
+void test_at29c512_read(void) {
+    strict_read(at29c512(), HOST_AT29C512.bus, HOST_AT29C512);
+}
+void test_w29ee011_read(void) {
+    strict_read(w29ee011(), HOST_W29EE011.bus, HOST_W29EE011);
+}
+void test_w29c040_read(void) {
+    strict_read(w29c040(), HOST_W29C040.bus, HOST_W29C040);
+}
+/* Memory_Datasheets/08/AT29C256.pdf p.1: the part is wired as its datasheet
+ * draws it (/WE on pin 1, A14 on pin 27), and the firmware gets the row. */
+void test_at29c256_read(void) {
+    DS_KNOWN_FAILURE(I_AT29C256_PINS, "the row puts /WE (pin 1) on the A14 line: /WE is low for the lower half");
+    strict_read(at29c256(), BUS_AT29C256_PART, HOST_AT29C256);
+}
+/* Guard: the read breaks no rule. The strict test checks the data. */
+void test_at29c256_read_breaks_only_tracked_rules(void) {
+    PageFlash chip(at29c256());
+    read_row(chip, BUS_AT29C256_PART, HOST_AT29C256);
+    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_AT29C256_PINS, "");
+}
+
 int main(int argc, char** argv) {
     if (const int r = ds::select_tests(argc, argv)) return r;
     UNITY_BEGIN();
@@ -509,5 +566,15 @@ int main(int argc, char** argv) {
     RUN_TEST(test_at29c256_chip_erase_breaks_only_tracked_rules);
     RUN_TEST(test_at29c256_check_chip_id);
     RUN_TEST(test_at29c256_check_chip_id_breaks_only_tracked_rules);
+    RUN_TEST(test_at29c010a_read);
+    RUN_TEST(test_w29c020c_read);
+    RUN_TEST(test_sst29ee010_read);
+    RUN_TEST(test_at29c020_read);
+    RUN_TEST(test_at29c040a_read);
+    RUN_TEST(test_at29c512_read);
+    RUN_TEST(test_w29ee011_read);
+    RUN_TEST(test_w29c040_read);
+    RUN_TEST(test_at29c256_read);
+    RUN_TEST(test_at29c256_read_breaks_only_tracked_rules);
     return UNITY_END();
 }

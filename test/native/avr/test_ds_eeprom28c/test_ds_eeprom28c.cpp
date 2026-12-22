@@ -527,6 +527,91 @@ void test_at28c040_sdp_unlock(void) {
     strict_unlock(AT28C040_FX);
 }
 
+/* ------------------------------------------------------------------------
+ * The read of each row. The part holds address_pattern(), the host reads
+ * the whole row, and each byte must be the byte at its address (the Read
+ * row of the truth table: /CE and /OE low, /WE high).
+ * ---------------------------------------------------------------------- */
+
+static ReadResult read_row(Eeprom28& chip, const HostRow& row) {
+    attach(&chip, row.bus, row.pins);
+    firestarter_handle_t h = make_handle(PROTO_EEPROM_PARALLEL, CMD_READ, row.pins, row.size, row.bus, DB_FLAGS_ERASABLE);
+    return read_seeded(chip.mem, &h);
+}
+
+static void strict_read(const Eeprom28Spec& spec, const HostRow& row) {
+    Eeprom28 chip(spec);
+    const ReadResult r = read_row(chip, row);
+    DS_ASSERT_NO_VIOLATIONS(chip);
+    assert_read_matches(r, row.size, spec.part);
+}
+
+/* Guard: the read breaks only the tracked rules. The strict test checks the
+ * data. */
+static void guard_read(const Eeprom28Spec& spec, const HostRow& row, const char* issues, const char* tracked) {
+    Eeprom28 chip(spec);
+    read_row(chip, row);
+    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, issues, tracked);
+}
+
+#define R_PUR "VCC rises with the first address of the command, and the first read comes before tPUR"
+
+void test_at28c256_read(void) {
+    strict_read(at28c256(), HOST_AT28C256);
+}
+void test_at28c64b_read(void) {
+    strict_read(at28c64b(), HOST_AT28C64B);
+}
+void test_cat28c64b_read(void) {
+    strict_read(cat28c64b(), HOST_CAT28C64B);
+}
+void test_x2864a_read(void) {
+    strict_read(x2864a(), HOST_X2864A);
+}
+void test_cat28c256_read(void) {
+    strict_read(cat28c256(), HOST_CAT28C256);
+}
+void test_x28c256_read(void) {
+    DS_KNOWN_FAILURE_ON(DS_REV2, I_PWR, R_PUR);
+    strict_read(x28c256(), HOST_X28C256);
+}
+void test_x28c256_read_breaks_only_tracked_rules(void) {
+    guard_read(x28c256(), HOST_X28C256, I_PWR, "tPUR");
+}
+void test_at28c010_read(void) {
+    strict_read(at28c010(), HOST_AT28C010);
+}
+void test_at28c040_read(void) {
+    strict_read(at28c040(), HOST_AT28C040);
+}
+void test_28c16a_read(void) {
+    DS_KNOWN_FAILURE_ON(DS_REV2, I_VCC24, R_VCC24);
+    strict_read(mc28c16a(), HOST_28C16A);
+}
+void test_28c16a_read_breaks_only_tracked_rules(void) {
+    guard_read(mc28c16a(), HOST_28C16A, I_VCC24, "vcc_off");
+}
+void test_at28c16_read(void) {
+    DS_KNOWN_FAILURE_ON(DS_REV2, I_VCC24, R_VCC24);
+    strict_read(at28c16(), HOST_AT28C16);
+}
+void test_at28c16_read_breaks_only_tracked_rules(void) {
+    guard_read(at28c16(), HOST_AT28C16, I_VCC24, "vcc_off");
+}
+void test_x2816a_read(void) {
+    DS_KNOWN_FAILURE_ON(DS_REV2, I_VCC24, R_VCC24);
+    strict_read(x2816a(), HOST_X2816A);
+}
+void test_x2816a_read_breaks_only_tracked_rules(void) {
+    guard_read(x2816a(), HOST_X2816A, I_VCC24, "vcc_off");
+}
+void test_at28c17_read(void) {
+    strict_read(at28c17(), HOST_AT28C17);
+}
+void test_at28c64_read(void) {
+    strict_read(at28c64(), HOST_AT28C64);
+}
+
 int main(int argc, char** argv) {
     if (const int r = ds::select_tests(argc, argv)) return r;
     UNITY_BEGIN();
@@ -595,5 +680,22 @@ int main(int argc, char** argv) {
     RUN_TEST(test_x28c256_sdp_unlock_breaks_only_tracked_rules);
     RUN_TEST(test_at28c010_sdp_unlock);
     RUN_TEST(test_at28c040_sdp_unlock);
+    RUN_TEST(test_at28c256_read);
+    RUN_TEST(test_at28c64b_read);
+    RUN_TEST(test_cat28c64b_read);
+    RUN_TEST(test_x2864a_read);
+    RUN_TEST(test_cat28c256_read);
+    RUN_TEST(test_x28c256_read);
+    RUN_TEST(test_x28c256_read_breaks_only_tracked_rules);
+    RUN_TEST(test_at28c010_read);
+    RUN_TEST(test_at28c040_read);
+    RUN_TEST(test_28c16a_read);
+    RUN_TEST(test_28c16a_read_breaks_only_tracked_rules);
+    RUN_TEST(test_at28c16_read);
+    RUN_TEST(test_at28c16_read_breaks_only_tracked_rules);
+    RUN_TEST(test_x2816a_read);
+    RUN_TEST(test_x2816a_read_breaks_only_tracked_rules);
+    RUN_TEST(test_at28c17_read);
+    RUN_TEST(test_at28c64_read);
     return UNITY_END();
 }

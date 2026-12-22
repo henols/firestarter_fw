@@ -232,6 +232,72 @@ inline void assert_holds(const std::vector<uint8_t>& mem, uint32_t start, uint32
     }
 }
 
+/* A byte for each address: the low, middle and high address bytes, each
+ * turned by a different count, XOR 5Ah. A change of any one address bit
+ * changes one bit of the byte. So a stuck, open or swapped address line
+ * gives wrong data in a read test. */
+inline uint8_t address_pattern(uint32_t a) {
+    const uint8_t b0 = (uint8_t)a;
+    const uint8_t b1 = (uint8_t)(a >> 8);
+    const uint8_t b2 = (uint8_t)(a >> 16);
+    return (uint8_t)(b0 ^ (uint8_t)((b1 << 1) | (b1 >> 7)) ^ (uint8_t)((b2 << 2) | (b2 >> 6)) ^ 0x5A);
+}
+
+/* The bytes of every MSG_DATA_CHUNK frame of a CMD_READ, in order. The
+ * frames only carry the data: no check uses a message id. */
+inline std::vector<uint8_t> read_back() {
+    std::vector<uint8_t> ids;
+    captured_frame_ids(&ids);
+    std::vector<std::vector<uint8_t>> params;
+    captured_frame_params(&params);
+    std::vector<uint8_t> out;
+    for (size_t i = 0; i < ids.size() && i < params.size(); i++) {
+        if (ids[i] == MSG_DATA_CHUNK) {
+            out.insert(out.end(), params[i].begin(), params[i].end());
+        }
+    }
+    return out;
+}
+
+/* A read test: the response code, the bytes that the part held, and the
+ * bytes that the host got. */
+struct ReadResult {
+    uint8_t rc;
+    std::vector<uint8_t> held;
+    std::vector<uint8_t> got;
+};
+
+/* Fills the part with address_pattern() and runs the CMD_READ of h from
+ * address 0 to the end of the row. */
+inline ReadResult read_seeded(std::vector<uint8_t>& mem, firestarter_handle_t* h) {
+    for (uint32_t a = 0; a < mem.size(); a++) {
+        mem[a] = address_pattern(a);
+    }
+    ReadResult r;
+    r.held = mem;
+    captured_frames.clear();
+    r.rc = run(h, 0, nullptr, 0);
+    r.got = read_back();
+    return r;
+}
+
+/* The host got the len bytes of the row, and each byte is the byte that the
+ * part holds at its address. An address past the end of the part wraps, as
+ * the address pins of the part do. */
+inline void assert_read_matches(const ReadResult& r, uint32_t len, const char* cite) {
+    TEST_ASSERT_NOT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, r.rc, "the read must end without an error");
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(len, (uint32_t)r.got.size(), "the host must get each byte of the row");
+    for (uint32_t i = 0; i < len; i++) {
+        const uint8_t want = r.held[i % r.held.size()];
+        if (r.got[i] != want) {
+            char b[200];
+            snprintf(b, sizeof(b), "%s: the host got %02Xh at %05lXh, the part holds %02Xh", cite, r.got[i],
+                     (unsigned long)i, want);
+            TEST_FAIL_MESSAGE(b);
+        }
+    }
+}
+
 inline std::vector<uint8_t> sent_ids() {
     std::vector<uint8_t> ids;
     captured_frame_ids(&ids);
