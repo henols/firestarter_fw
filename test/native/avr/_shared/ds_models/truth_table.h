@@ -25,6 +25,13 @@
  *   pulse     the pin that the datasheet draws as a pulse. The check holds it
  *             at the other logic level, gives the pulse (TruthAdapter::
  *             pulse_us), and puts the other level back.
+ *   vcc       H (the default) or L: VCC off, for a row that the datasheet gives
+ *             with VCC below its operating level.
+ *
+ * An X of a row covers each level, so it can also cover the levels of a more
+ * specific row of the same table (for example "Program Inhibit: X X VIH"
+ * covers the Read row). A combination that a row with fewer X also covers is
+ * checked as that row, not as the general one.
  *
  * check_truth_table() runs each row (each X as L and as H) on a new model:
  *   1. From the idle levels (TruthAdapter::idle) it sets the address, the
@@ -37,6 +44,7 @@
  *   - READ and VERIFY return the cell, ID returns TruthAdapter::id;
  *   - TruthAdapter::did is true for WRITE, PROGRAM and ERASE, and false for
  *     all other modes (a row that is not a write stores nothing);
+ *   - an ERASE row turns the cell from 00h to FFh;
  *   - the model records no rule for a row that the datasheet allows, and at
  *     least one rule for a NOT_ALLOWED row.
  */
@@ -87,6 +95,7 @@ struct TruthRow {
     T aux;            /* one other pin of the part on TruthAdapter::aux_line (D/NV) */
     Mode mode;
     Pulse pulse;
+    T vcc = T::H; /* L: VCC off (below VPFD or VDR) */
 };
 
 struct TruthTable {
@@ -109,6 +118,9 @@ struct TruthAdapter {
     uint64_t step_us = 10;
     /* The time at the row levels, or the pulse width. */
     uint64_t pulse_us = 1;
+    /* For a row with VCC off: the time from VCC off to the row (for example
+     * the power-fail detect time), and from VCC on to the next row. */
+    uint64_t vcc_off_us = 0;
     /* The address of the cycle (A0 comes from the row) and the data that the
      * shield drives. */
     uint32_t address = 0x1554;
@@ -167,14 +179,36 @@ inline bool acts(Mode m) {
     return m == Mode::WRITE || m == Mode::PROGRAM || m == Mode::ERASE;
 }
 
+/* The level columns of a row. */
+static T TruthRow::*const kColumns[] = {&TruthRow::ce,  &TruthRow::oe, &TruthRow::we, &TruthRow::cs2, &TruthRow::vpp,
+                                        &TruthRow::a9,  &TruthRow::a0, &TruthRow::aux, &TruthRow::vcc};
+static const int kColumnCount = 9;
+
+inline int x_count(const TruthRow& r) {
+    int n = 0;
+    for (int c = 0; c < kColumnCount; c++) {
+        n += r.*kColumns[c] == T::X ? 1 : 0;
+    }
+    return n;
+}
+
+/* True when row `r` (with its X) covers the levels of `x` (with no X). */
+inline bool covers(const TruthRow& r, const TruthRow& x) {
+    for (int c = 0; c < kColumnCount; c++) {
+        if (r.*kColumns[c] != T::X && r.*kColumns[c] != x.*kColumns[c]) {
+            return false;
+        }
+    }
+    return true;
+}
+
 /* Each X of the row as L and as H. */
 inline void expand(const TruthRow& r, std::vector<TruthRow>* out) {
     std::vector<TruthRow> rows{r};
-    for (int c = 0; c < 8; c++) {
+    for (int c = 0; c < kColumnCount; c++) {
         std::vector<TruthRow> next;
         for (const TruthRow& x : rows) {
-            T TruthRow::*m[] = {&TruthRow::ce,  &TruthRow::oe, &TruthRow::we, &TruthRow::cs2,
-                                &TruthRow::vpp, &TruthRow::a9, &TruthRow::a0, &TruthRow::aux};
+            T TruthRow::*const* m = kColumns;
             if (x.*m[c] == T::X) {
                 TruthRow lo = x, hi = x;
                 lo.*m[c] = T::L;
@@ -192,9 +226,9 @@ inline void expand(const TruthRow& r, std::vector<TruthRow>* out) {
 
 inline std::string row_text(const TruthTable& t, const TruthRow& r) {
     char b[256];
-    snprintf(b, sizeof(b), "%s, row \"%s\" (%s): CE %s OE %s WE %s CS2 %s VPP %s A9 %s A0 %s AUX %s", t.cite, r.name,
-             mode_name(r.mode), t_name(r.ce), t_name(r.oe), t_name(r.we), t_name(r.cs2), t_name(r.vpp), t_name(r.a9),
-             t_name(r.a0), t_name(r.aux));
+    snprintf(b, sizeof(b), "%s, row \"%s\" (%s): CE %s OE %s WE %s CS2 %s VPP %s A9 %s A0 %s AUX %s VCC %s", t.cite,
+             r.name, mode_name(r.mode), t_name(r.ce), t_name(r.oe), t_name(r.we), t_name(r.cs2), t_name(r.vpp),
+             t_name(r.a9), t_name(r.a0), t_name(r.aux), t_name(r.vcc));
     return b;
 }
 
@@ -254,7 +288,17 @@ inline void check_truth_table(const TruthTable& table, const TruthAdapter& a) {
     TEST_ASSERT_FALSE_MESSAGE(table.rows.empty(), "the truth table has no rows");
     std::vector<TruthRow> rows;
     for (const TruthRow& r : table.rows) {
-        expand(r, &rows);
+        std::vector<TruthRow> mine;
+        expand(r, &mine);
+        for (const TruthRow& x : mine) {
+            bool other = false;
+            for (const TruthRow& s : table.rows) {
+                other = other || (x_count(s) < x_count(r) && covers(s, x));
+            }
+            if (!other) {
+                rows.push_back(x);
+            }
+        }
     }
     for (const TruthRow& r : rows) {
         const std::string where = row_text(table, r);
@@ -264,8 +308,12 @@ inline void check_truth_table(const TruthTable& table, const TruthAdapter& a) {
         if (r.a0 != T::X) {
             addr = (addr & ~1u) | (r.a0 == T::H ? 1u : 0u);
         }
-        const uint8_t seeded = drives_data(r.mode) ? 0xA5 : 0xFF;
+        const uint8_t seeded = drives_data(r.mode) ? 0xA5 : r.mode == Mode::ERASE ? 0x00 : 0xFF;
         a.seed(*chip, addr, seeded);
+        if (r.vcc == T::L) {
+            d.vcc(LOGIC_LOW);
+            d.wait(a.vcc_off_us);
+        }
 
         /* The idle levels. */
         d.lines(lines_of(a, a.idle));
@@ -337,6 +385,10 @@ inline void check_truth_table(const TruthTable& table, const TruthAdapter& a) {
         }
         d.wait(a.step_us);
         d.release();
+        if (r.vcc == T::L) {
+            d.vcc(LOGIC_HIGH);
+            d.wait(a.vcc_off_us);
+        }
         chip->finish(d.t);
 
         if (r.mode == Mode::NOT_ALLOWED) {
@@ -358,6 +410,8 @@ inline void check_truth_table(const TruthTable& table, const TruthAdapter& a) {
                                       .c_str());
         if (!acts(r.mode)) {
             TEST_ASSERT_EQUAL_HEX8_MESSAGE(seeded, a.cell(*chip, addr), (where + ": the cell changed").c_str());
+        } else if (r.mode == Mode::ERASE) {
+            TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xFF, a.cell(*chip, addr), (where + ": the erase leaves FFh").c_str());
         }
     }
 }
