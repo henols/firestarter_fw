@@ -13,6 +13,7 @@
 
 #include <unity.h>
 
+#include <algorithm>
 #include <map>
 #include <set>
 #include <string>
@@ -44,11 +45,16 @@ struct Widths {
 inline TruthAdapter adapter(const EpromSpec& s, const TruthRow& r, const Widths& w) {
     TruthAdapter a;
     const EpromSpec* sp = &s;
-    a.make = [sp] {
+    const bool preprogrammed = r.mode == Mode::ERASE && s.erase_preprogram;
+    a.make = [sp, preprogrammed] {
         RowEprom* c = new RowEprom(*sp);
         /* M27C512 Figure 4, M27C801 Figure 8: SET MARGIN MODE comes before
          * the first program pulse. The rows run in that state. */
         c->margin = sp->margin_mode;
+        /* MX26C1000A p.6 Figure 3: PROGRAM ALL 0 comes before the erase. */
+        if (preprogrammed) {
+            std::fill(c->mem.begin(), c->mem.end(), 0x00);
+        }
         return std::unique_ptr<Chip>(c);
     };
     a.vpp_on_oe = s.vpp_on_oe;
@@ -105,18 +111,34 @@ inline TruthAdapter adapter(const EpromSpec& s, const TruthRow& r, const Widths&
     return a;
 }
 
-/* Drives each row of the part's truth table through the model. skip: the
- * rows that the checker cannot express. The caller gives the reason. */
+/* Drives each row of the part's truth table through the model. The pulse
+ * width and the data differ from row to row, so each level combination of a
+ * row (each X as L and as H) runs alone with the adapter of its row. A
+ * combination that a row with fewer X also covers runs as that row, as in
+ * check_truth_table(). skip: the rows that the checker cannot express. The
+ * caller gives the reason. */
 inline void check(const EpromSpec& s, const Widths& w, const std::set<std::string>& skip = {}) {
-    TEST_ASSERT_FALSE_MESSAGE(s.truth.rows.empty(), (std::string(s.part) + ": no truth table").c_str());
+    using namespace truth_detail;
+    const std::vector<TruthRow>& all = s.truth.rows;
+    TEST_ASSERT_FALSE_MESSAGE(all.empty(), (std::string(s.part) + ": no truth table").c_str());
     size_t found = 0;
-    for (const TruthRow& r : s.truth.rows) {
+    for (const TruthRow& r : all) {
         if (skip.count(r.name)) {
             found++;
             continue;
         }
-        TruthTable one{s.truth.cite, {r}};
-        check_truth_table(one, adapter(s, r, w));
+        const TruthAdapter a = adapter(s, r, w);
+        std::vector<TruthRow> mine;
+        expand(r, &mine);
+        for (const TruthRow& x : mine) {
+            bool other = false;
+            for (const TruthRow& o : all) {
+                other = other || (x_count(o) < x_count(r) && covers(o, x));
+            }
+            if (!other) {
+                check_truth_table(TruthTable{s.truth.cite, {x}}, a);
+            }
+        }
     }
     TEST_ASSERT_EQUAL_MESSAGE(skip.size(), found, "a skipped row is not in the table");
 }

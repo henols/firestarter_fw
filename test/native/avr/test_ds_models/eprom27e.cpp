@@ -1012,15 +1012,11 @@ void test_sst27sf020_truth_table(void) {
 }
 
 /* Memory_Datasheets/25/MX26C1000A.pdf p.4 MODE SELECT TABLE: every row. p.2: 25 us pulses, p.6: 0.5 s erase pulses. */
-/* Not the Erase row: the check puts FFh in the cell of the row, and the p.6
- * Figure 3 erase needs every byte at 00h first (PROGRAM ALL 0, the
- * "preprogram" rule). test_mx26c1000a_erase_with_a9_and_vpp_at_vpp drives
- * the Erase row. */
 void test_mx26c1000a_truth_table(void) {
     t27::Widths w;
     w.program_us = 25;
     w.erase_us = 500000;
-    t27::check(mx26c1000a(), w, {"Erase"});
+    t27::check(mx26c1000a(), w);
 }
 
 /* Memory_Datasheets/25/MX26C4000B.pdf p.5 Table 1: every row. p.6: 100 us pulses. */

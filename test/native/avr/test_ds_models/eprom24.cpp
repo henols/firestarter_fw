@@ -613,13 +613,10 @@ void test_tms2516_truth_table(void) {
 }
 
 /* Memory_Datasheets/27/TMS2532.pdf p.2 operation: every row. p.2: a 50 ms pulse. */
-/* Not the Start Programming row: the check reads D0..D7 in each row, and a
- * read with PD/PGM low and VPP at VPP is the "verify_vpp" rule (p.2: the
- * verify is the read at VPP +5 V). test_tms2532_program drives the row. */
 void test_tms2532_truth_table(void) {
     t27::Widths w;
     w.program_us = 50000;
-    t27::check(tms2532(), w, {"Start Programming"});
+    t27::check(tms2532(), w);
 }
 
 /* Memory_Datasheets/29/AM2716.pdf p.1 MODE SELECTION: every row. p.4: tPW 45-55 ms. */
