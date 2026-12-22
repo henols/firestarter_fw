@@ -28,16 +28,13 @@
 #include "../_shared/ds_harness.h"
 #include "../_shared/ds_models/eprom27_parts.h"
 #include "../_shared/ds_models/tms2716.h"
+#include "../_shared/host_pin_maps.h"
 
 using namespace ds;
 
-/* DIP24_2716 as the host sends it: A0-A10 on bus lines 0-10, VPP (pin 21) on
- * line 11 through JP4, line 13 held high. 2716.pdf p. 2 Table 1: CE/PGM is
- * pin 18, OE pin 20, VPP pin 21. */
-static const bus_config_t BUS_2716 = pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10}, 0xFF, 11, (uint32_t)1 << 13);
-/* DIP24_2732: A0-A11 on bus lines 0-11, VPP on /OE (pin 20), line 13 held
- * high. 2732A.pdf p. 4: OE/VPP is pin 20. */
-static const bus_config_t BUS_2732 = pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11}, 0xFF, 0xFF, (uint32_t)1 << 13);
+/* Each test takes the pin map of its row from the host database
+ * (_shared/host_pin_maps.h). 2716.pdf p. 2 Table 1: CE/PGM is pin 18, OE pin
+ * 20, VPP pin 21. 2732A.pdf p. 4: OE/VPP is pin 20. */
 
 /* The database VPP of both parts (chip_database.json "vpp_mv"). */
 static const uint16_t DB_VPP = 25000;
@@ -58,20 +55,22 @@ void tearDown(void) {}
 #define K_2732A "vpp_abs mode tPW"
 
 /* A write of 4 bytes of pattern() at start, as the host sends it for a row:
- * the database VPP and pulse. VPP_ON_PIN_1 is pin 21 through JP4. */
+ * the pin map, the database VPP and pulse. VPP_ON_PIN_1 is pin 21 through
+ * JP4. */
 template <class C>
-static uint8_t write_row(C& chip, const bus_config_t& bus, VppRoute vpp_route, uint32_t start, uint16_t vpp_mv,
+static uint8_t write_row(C& chip, const HostRow& row, VppRoute vpp_route, uint32_t start, uint16_t vpp_mv,
                          uint32_t pulse_us) {
-    attach(&chip, bus, vpp_route, 24);
-    firestarter_handle_t h = make_handle(PROTO_EPROM_24PIN, CMD_WRITE, 24, (uint32_t)chip.mem.size(), bus, DB_FLAGS_NONE);
+    attach(&chip, row.bus, vpp_route, row.pins);
+    firestarter_handle_t h =
+        make_handle(PROTO_EPROM_24PIN, CMD_WRITE, row.pins, (uint32_t)chip.mem.size(), row.bus, DB_FLAGS_NONE);
     h.vpp_mv = vpp_mv;
     h.pulse_delay = pulse_us;
     return write_pattern(&h, start, 4);
 }
 
 /* The INTEL 2716 and 2732A rows: VPP 25 V and 500 us pulses. */
-static uint8_t write(Eprom27& chip, const bus_config_t& bus, VppRoute vpp_route, uint32_t start) {
-    return write_row(chip, bus, vpp_route, start, DB_VPP, 500);
+static uint8_t write(Eprom27& chip, const HostRow& row, VppRoute vpp_route, uint32_t start) {
+    return write_row(chip, row, vpp_route, start, DB_VPP, 500);
 }
 
 /* 2716.pdf p.2: one 45-55 ms active-high pulse on CE/PGM per byte. CE/PGM
@@ -80,7 +79,7 @@ static uint8_t write(Eprom27& chip, const bus_config_t& bus, VppRoute vpp_route,
 void test_2716_write_with_one_50_ms_active_high_pulse(void) {
     DS_KNOWN_FAILURE_ON(DS_REV2, I_2716, "500 us CE-low pulses, 2716 needs one 50 ms CE-high pulse");
     Eprom27 chip(i2716());
-    uint8_t rc = write(chip, BUS_2716, VPP_ON_PIN_1, 0x100);
+    uint8_t rc = write(chip, HOST_2716, VPP_ON_PIN_1, 0x100);
     DS_ASSERT_NO_VIOLATIONS(chip);
     DS_ASSERT_OK(rc);
     assert_holds(chip.mem, 0x100, 4);
@@ -90,7 +89,7 @@ void test_2716_write_with_one_50_ms_active_high_pulse(void) {
  * high voltage reaches a pin other than VPP. */
 void test_2716_write_breaks_only_tracked_rules(void) {
     Eprom27 chip(i2716());
-    write(chip, BUS_2716, VPP_ON_PIN_1, 0x100);
+    write(chip, HOST_2716, VPP_ON_PIN_1, 0x100);
     DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_2716, K_2716);
 }
 
@@ -101,7 +100,7 @@ void test_2716_write_breaks_only_tracked_rules(void) {
 void test_2732a_write_with_one_50_ms_pulse(void) {
     DS_KNOWN_FAILURE(I_2732A, "database VPP 25 V and 500 us pulses, 2732A needs 21 V and one 50 ms pulse");
     Eprom27 chip(i2732a());
-    uint8_t rc = write(chip, BUS_2732, VPP_ON_OE, 0x200);
+    uint8_t rc = write(chip, HOST_2732, VPP_ON_OE, 0x200);
     DS_ASSERT_NO_VIOLATIONS(chip);
     DS_ASSERT_OK(rc);
     assert_holds(chip.mem, 0x200, 4);
@@ -110,7 +109,7 @@ void test_2732a_write_with_one_50_ms_pulse(void) {
 /* Guard (every CI): the same write. Only the tracked rules break. */
 void test_2732a_write_breaks_only_tracked_rules(void) {
     Eprom27 chip(i2732a());
-    write(chip, BUS_2732, VPP_ON_OE, 0x200);
+    write(chip, HOST_2732, VPP_ON_OE, 0x200);
     DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_2732A, K_2732A);
 }
 
@@ -141,13 +140,13 @@ void test_2732a_write_breaks_only_tracked_rules(void) {
 void test_tms2516_write(void) {
     DS_KNOWN_FAILURE_ON(DS_REV2, I_2716, "500 us CE-low pulses, the TMS2516 needs one 50 ms PD/PGM-high pulse");
     Eprom27 chip(tms2516());
-    uint8_t rc = write_row(chip, BUS_2716, VPP_ON_PIN_1, 0x100, 25000, 500);
+    uint8_t rc = write_row(chip, HOST_TMS2516, VPP_ON_PIN_1, 0x100, 25000, 500);
     ASSERT_ROW_WRITE(chip, rc, 0x100);
 }
 
 void test_tms2516_write_breaks_only_tracked_rules(void) {
     Eprom27 chip(tms2516());
-    write_row(chip, BUS_2716, VPP_ON_PIN_1, 0x100, 25000, 500);
+    write_row(chip, HOST_TMS2516, VPP_ON_PIN_1, 0x100, 25000, 500);
     DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_2716, K_2716);
 }
 
@@ -156,13 +155,13 @@ void test_tms2516_write_breaks_only_tracked_rules(void) {
 void test_am2716_write(void) {
     DS_KNOWN_FAILURE_ON(DS_REV2, I_DB24 " " I_2716, "database VPP 18 V, the AM2716 needs 25 V");
     Eprom27 chip(am2716());
-    uint8_t rc = write_row(chip, BUS_2716, VPP_ON_PIN_1, 0x100, 18000, 500);
+    uint8_t rc = write_row(chip, HOST_AM2716, VPP_ON_PIN_1, 0x100, 18000, 500);
     ASSERT_ROW_WRITE(chip, rc, 0x100);
 }
 
 void test_am2716_write_breaks_only_tracked_rules(void) {
     Eprom27 chip(am2716());
-    write_row(chip, BUS_2716, VPP_ON_PIN_1, 0x100, 18000, 500);
+    write_row(chip, HOST_AM2716, VPP_ON_PIN_1, 0x100, 18000, 500);
     DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_DB24, K_MODE);
 }
 
@@ -171,13 +170,13 @@ void test_am2716_write_breaks_only_tracked_rules(void) {
 void test_mbm2716_write(void) {
     DS_KNOWN_FAILURE_ON(DS_REV2, I_DB24 " " I_2716, "database VPP 12 V, the MBM2716 needs 25 V");
     Eprom27 chip(mbm2716());
-    uint8_t rc = write_row(chip, BUS_2716, VPP_ON_PIN_1, 0x100, 12000, 500);
+    uint8_t rc = write_row(chip, HOST_MBM2716, VPP_ON_PIN_1, 0x100, 12000, 500);
     ASSERT_ROW_WRITE(chip, rc, 0x100);
 }
 
 void test_mbm2716_write_breaks_only_tracked_rules(void) {
     Eprom27 chip(mbm2716());
-    write_row(chip, BUS_2716, VPP_ON_PIN_1, 0x100, 12000, 500);
+    write_row(chip, HOST_MBM2716, VPP_ON_PIN_1, 0x100, 12000, 500);
     DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_DB24, K_MODE);
 }
 
@@ -186,13 +185,13 @@ void test_mbm2716_write_breaks_only_tracked_rules(void) {
 void test_nmc27c16_write(void) {
     DS_KNOWN_FAILURE_ON(DS_REV2, I_DB24 " " I_2716, "database VPP 18 V, the NMC27C16 needs 25 V");
     Eprom27 chip(nmc27c16());
-    uint8_t rc = write_row(chip, BUS_2716, VPP_ON_PIN_1, 0x100, 18000, 500);
+    uint8_t rc = write_row(chip, HOST_NMC27C16, VPP_ON_PIN_1, 0x100, 18000, 500);
     ASSERT_ROW_WRITE(chip, rc, 0x100);
 }
 
 void test_nmc27c16_write_breaks_only_tracked_rules(void) {
     Eprom27 chip(nmc27c16());
-    write_row(chip, BUS_2716, VPP_ON_PIN_1, 0x100, 18000, 500);
+    write_row(chip, HOST_NMC27C16, VPP_ON_PIN_1, 0x100, 18000, 500);
     DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_DB24, K_MODE);
 }
 
@@ -203,20 +202,20 @@ void test_nmc27c16b_write(void) {
     DS_KNOWN_FAILURE_ON(DS_REV2, I_2716 " " I_FAST24 " " I_DB24, "CE-low pulses of 500 us and no pulse limit, the NMC27C16B "
                      "needs 100 us high pulses, at most 25, and a final check");
     Eprom27 chip(nmc27c16b());
-    uint8_t rc = write_row(chip, BUS_2716, VPP_ON_PIN_1, 0x100, 13000, 500);
+    uint8_t rc = write_row(chip, HOST_NMC27C16B, VPP_ON_PIN_1, 0x100, 13000, 500);
     ASSERT_ROW_WRITE(chip, rc, 0x100);
 }
 
 void test_nmc27c16b_write_breaks_only_tracked_rules(void) {
     Eprom27 chip(nmc27c16b());
-    write_row(chip, BUS_2716, VPP_ON_PIN_1, 0x100, 13000, 500);
+    write_row(chip, HOST_NMC27C16B, VPP_ON_PIN_1, 0x100, 13000, 500);
     DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_2716 " " I_FAST24, K_FAST_2716);
 }
 
 /* HARDWARE: the program and the verify need VCC 6.0-6.5 V (p.5). */
 void test_nmc27c16b_write_at_the_datasheet_vcc(void) {
     Eprom27 chip(nmc27c16b());
-    write_row(chip, BUS_2716, VPP_ON_PIN_1, 0x100, 13000, 500);
+    write_row(chip, HOST_NMC27C16B, VPP_ON_PIN_1, 0x100, 13000, 500);
     DS_WARN_HARDWARE_LIMITS(chip, I_VCC);
 }
 
@@ -227,13 +226,13 @@ void test_am2716b_write(void) {
     DS_KNOWN_FAILURE_ON(DS_REV2, I_2716 " " I_FAST24 " " I_DB24, "CE-low pulses of 500 us and no pulse limit, the AM2716B "
                      "needs 1 ms high pulses, at most 15, an overprogram pulse and a final check");
     Eprom27 chip(am2716b());
-    uint8_t rc = write_row(chip, BUS_2716, VPP_ON_PIN_1, 0x100, 13000, 500);
+    uint8_t rc = write_row(chip, HOST_AM2716B, VPP_ON_PIN_1, 0x100, 13000, 500);
     ASSERT_ROW_WRITE(chip, rc, 0x100);
 }
 
 void test_am2716b_write_breaks_only_tracked_rules(void) {
     Eprom27 chip(am2716b());
-    write_row(chip, BUS_2716, VPP_ON_PIN_1, 0x100, 13000, 500);
+    write_row(chip, HOST_AM2716B, VPP_ON_PIN_1, 0x100, 13000, 500);
     DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_2716 " " I_FAST24, K_FAST_2716);
 }
 
@@ -245,7 +244,7 @@ void test_am2716b_write_breaks_only_tracked_rules(void) {
  * write: it checks only that no FIRMWARE rule breaks. */
 void test_tms2716_write(void) {
     Tms2716 chip;
-    write_row(chip, BUS_2716, VPP_ON_PIN_1, 0x100, 18000, 1000);
+    write_row(chip, HOST_TMS2716, VPP_ON_PIN_1, 0x100, 18000, 1000);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(0, chip.count(ds::FIRMWARE), chip.violations_text(ds::FIRMWARE).c_str());
     DS_WARN_HARDWARE_LIMITS(chip, I_TMS2716);
 }
@@ -255,7 +254,7 @@ void test_tms2716_write(void) {
  * most 55 ms. The file gives no minimum pulse width. */
 void test_2732_write(void) {
     Eprom27 chip(i2732());
-    uint8_t rc = write_row(chip, BUS_2732, VPP_ON_OE, 0x200, 25000, 500);
+    uint8_t rc = write_row(chip, HOST_2732, VPP_ON_OE, 0x200, 25000, 500);
     ASSERT_ROW_WRITE(chip, rc, 0x200);
 }
 
@@ -264,13 +263,13 @@ void test_2732_write(void) {
 void test_etc2732_write(void) {
     DS_KNOWN_FAILURE(I_DB24, "database VPP 18 V and 1 ms, the ETC2732 needs 25 V and a 50 ms pulse");
     Eprom27 chip(etc2732());
-    uint8_t rc = write_row(chip, BUS_2732, VPP_ON_OE, 0x200, 18000, 1000);
+    uint8_t rc = write_row(chip, HOST_ETC2732, VPP_ON_OE, 0x200, 18000, 1000);
     ASSERT_ROW_WRITE(chip, rc, 0x200);
 }
 
 void test_etc2732_write_breaks_only_tracked_rules(void) {
     Eprom27 chip(etc2732());
-    write_row(chip, BUS_2732, VPP_ON_OE, 0x200, 18000, 1000);
+    write_row(chip, HOST_ETC2732, VPP_ON_OE, 0x200, 18000, 1000);
     DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_DB24, K_MODE);
 }
 
@@ -279,13 +278,13 @@ void test_etc2732_write_breaks_only_tracked_rules(void) {
 void test_m2732a_write(void) {
     DS_KNOWN_FAILURE(I_2732A " " I_TDH, "500 us pulses, the M2732A needs 45-55 ms; tDH 2 us");
     Eprom27 chip(m2732a());
-    uint8_t rc = write_row(chip, BUS_2732, VPP_ON_OE, 0x200, 21000, 500);
+    uint8_t rc = write_row(chip, HOST_M2732A, VPP_ON_OE, 0x200, 21000, 500);
     ASSERT_ROW_WRITE(chip, rc, 0x200);
 }
 
 void test_m2732a_write_breaks_only_tracked_rules(void) {
     Eprom27 chip(m2732a());
-    write_row(chip, BUS_2732, VPP_ON_OE, 0x200, 21000, 500);
+    write_row(chip, HOST_M2732A, VPP_ON_OE, 0x200, 21000, 500);
     DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_2732A " " I_TDH, "tPW tDH");
 }
 
@@ -294,13 +293,13 @@ void test_m2732a_write_breaks_only_tracked_rules(void) {
 void test_mbm2732_write(void) {
     DS_KNOWN_FAILURE(I_DB24, "database VPP 18 V and 200 us, the MBM2732 needs 25 V and a 50 ms pulse");
     Eprom27 chip(mbm2732());
-    uint8_t rc = write_row(chip, BUS_2732, VPP_ON_OE, 0x200, 18000, 200);
+    uint8_t rc = write_row(chip, HOST_MBM2732, VPP_ON_OE, 0x200, 18000, 200);
     ASSERT_ROW_WRITE(chip, rc, 0x200);
 }
 
 void test_mbm2732_write_breaks_only_tracked_rules(void) {
     Eprom27 chip(mbm2732());
-    write_row(chip, BUS_2732, VPP_ON_OE, 0x200, 18000, 200);
+    write_row(chip, HOST_MBM2732, VPP_ON_OE, 0x200, 18000, 200);
     DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_DB24, K_MODE);
 }
 
@@ -309,13 +308,13 @@ void test_mbm2732_write_breaks_only_tracked_rules(void) {
 void test_tms2732a_write(void) {
     DS_KNOWN_FAILURE(I_DB24, "database VPP 18 V and 1 ms, the TMS2732A needs 21 V and a 10 ms pulse");
     Eprom27 chip(tms2732a());
-    uint8_t rc = write_row(chip, BUS_2732, VPP_ON_OE, 0x200, 18000, 1000);
+    uint8_t rc = write_row(chip, HOST_TMS2732A, VPP_ON_OE, 0x200, 18000, 1000);
     ASSERT_ROW_WRITE(chip, rc, 0x200);
 }
 
 void test_tms2732a_write_breaks_only_tracked_rules(void) {
     Eprom27 chip(tms2732a());
-    write_row(chip, BUS_2732, VPP_ON_OE, 0x200, 18000, 1000);
+    write_row(chip, HOST_TMS2732A, VPP_ON_OE, 0x200, 18000, 1000);
     DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_DB24, K_MODE);
 }
 
@@ -324,13 +323,13 @@ void test_tms2732a_write_breaks_only_tracked_rules(void) {
 void test_nmc27c32b_nsc_write(void) {
     DS_KNOWN_FAILURE(I_DB24 " " I_FAST24, "database VPP 12 V, the NMC27C32B needs 12.5-13.0 V");
     Eprom27 chip(nmc27c32b());
-    uint8_t rc = write_row(chip, BUS_2732, VPP_ON_OE, 0x200, 12000, 200);
+    uint8_t rc = write_row(chip, HOST_NMC27C32B_NSC, VPP_ON_OE, 0x200, 12000, 200);
     ASSERT_ROW_WRITE(chip, rc, 0x200);
 }
 
 void test_nmc27c32b_nsc_write_breaks_only_tracked_rules(void) {
     Eprom27 chip(nmc27c32b());
-    write_row(chip, BUS_2732, VPP_ON_OE, 0x200, 12000, 200);
+    write_row(chip, HOST_NMC27C32B_NSC, VPP_ON_OE, 0x200, 12000, 200);
     DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_DB24, K_MODE);
 }
 
@@ -340,20 +339,20 @@ void test_nmc27c32b_write(void) {
     DS_KNOWN_FAILURE(I_DB24 " " I_FAST24 " " I_TDH, "200 us pulses and no pulse limit, the NMC27C32B needs 100 us "
                      "pulses, at most 25, and a final check");
     Eprom27 chip(nmc27c32b());
-    uint8_t rc = write_row(chip, BUS_2732, VPP_ON_OE, 0x200, 13000, 200);
+    uint8_t rc = write_row(chip, HOST_NMC27C32B, VPP_ON_OE, 0x200, 13000, 200);
     ASSERT_ROW_WRITE(chip, rc, 0x200);
 }
 
 void test_nmc27c32b_write_breaks_only_tracked_rules(void) {
     Eprom27 chip(nmc27c32b());
-    write_row(chip, BUS_2732, VPP_ON_OE, 0x200, 13000, 200);
+    write_row(chip, HOST_NMC27C32B, VPP_ON_OE, 0x200, 13000, 200);
     DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_DB24 " " I_FAST24 " " I_TDH, K_FAST_2732);
 }
 
 /* HARDWARE: the program and the verify need VCC 6.0-6.5 V (p.5). */
 void test_nmc27c32b_write_at_the_datasheet_vcc(void) {
     Eprom27 chip(nmc27c32b());
-    write_row(chip, BUS_2732, VPP_ON_OE, 0x200, 13000, 200);
+    write_row(chip, HOST_NMC27C32B, VPP_ON_OE, 0x200, 13000, 200);
     DS_WARN_HARDWARE_LIMITS(chip, I_VCC);
 }
 
@@ -364,13 +363,13 @@ void test_am2732b_write(void) {
     DS_KNOWN_FAILURE(I_DB24 " " I_FAST24 " " I_TDH, "500 us pulses and no pulse limit, the AM2732B needs 1 ms "
                      "pulses, at most 15, an overprogram pulse and a final check");
     Eprom27 chip(am2732b());
-    uint8_t rc = write_row(chip, BUS_2732, VPP_ON_OE, 0x200, 13000, 500);
+    uint8_t rc = write_row(chip, HOST_AM2732B, VPP_ON_OE, 0x200, 13000, 500);
     ASSERT_ROW_WRITE(chip, rc, 0x200);
 }
 
 void test_am2732b_write_breaks_only_tracked_rules(void) {
     Eprom27 chip(am2732b());
-    write_row(chip, BUS_2732, VPP_ON_OE, 0x200, 13000, 500);
+    write_row(chip, HOST_AM2732B, VPP_ON_OE, 0x200, 13000, 500);
     DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_DB24 " " I_FAST24 " " I_TDH, K_FAST_2732);
 }
 

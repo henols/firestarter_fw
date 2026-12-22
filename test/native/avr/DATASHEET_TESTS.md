@@ -236,6 +236,34 @@ database can fix.
 The rail of a test is the database VPP of the part, because the operator sets
 the regulator to the value that the host shows.
 
+### Pin maps
+
+A suite drives each part with the pin map that the host sends for the
+database row of that part. The maps come from
+`_shared/host_pin_maps.h`. **This file is generated. Do not edit it.** The
+meta repository writes it with `tools/pinmap/sync_to_subrepos.sh`, from the
+`firestarter_app` chip database, for the parts in `tools/pinmap/ds_rows.toml`.
+Each `HOST_<id>` holds the bus fields of the command frame (address lines,
+`rw_line`, `vpp_line`, `static_high_mask`), the pin count, the size and the
+pinout key of the row.
+
+So a pin map change in the host database changes the input of the tests.
+`tools/pinmap/sync_to_subrepos.sh --verify` in the meta repository shows the
+change as drift. After the sync, run the suites: a known failure can start
+to pass, or a test can start to fail.
+
+A pin map that is not a database row stays in the suite. Its definition has
+the comment `not a host map:` and the reason. Examples are the socket
+self-test maps, the datasheet map of the AT29C256 (#277), and the 28F001BX
+maps with RP# held high (#267). `--verify` fails on a `pin_map(` call in a
+suite without that comment.
+
+Some parts have no row of their own. The suites use the row that an
+operator selects for them: HM6116 (the 6116 row), HM6264A (6264), HM62256B
+(62256), HM628128D (628128), X2864A (X2864AP), TMS2516 (2516), 28F001BX
+(P28F001BX-T), 28F010 (P28F010), HN28F101 (HN28F101P), 27011 (D27011),
+MX26C1000A (MX26C1000), MX26C4000B (MX26C4000).
+
 ### Shield revisions
 
 The socket models two shield revisions. The source is the KiCad files of
@@ -853,9 +881,11 @@ at the database rail of 12 V the erase gives no pulse.
    `high_voltage_pins()`.
 4. Add self-tests to `test_ds_models`: one reference test per matrix row and
    one negative test per rule.
-5. Add a spec for the part to the parts file. In the suite, use the pin map
-   that the host sends (`firestarter_app` `EpromDatabase.get_bus_config`),
-   the database VPP and the database flags (`DB_FLAGS_*`).
+5. Add a spec for the part to the parts file. In the suite, use the database
+   VPP and the database flags (`DB_FLAGS_*`). For the pin map, add the part to
+   `tools/pinmap/ds_rows.toml` in the meta repository and run
+   `tools/pinmap/sync_to_subrepos.sh`. Then use `HOST_<id>.bus` and
+   `HOST_<id>.pins` (see "Pin maps").
 6. Copy `host_stubs.cpp` from an existing `test_ds_*` suite.
 7. Add the suite to `test_filter` and to `shared_build_flags` (`-I`) in
    `[native_base]` in `platformio.ini`. When the suite has a

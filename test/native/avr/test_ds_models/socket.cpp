@@ -59,19 +59,22 @@ struct Spy : public Chip {
 };
 
 /* A0..A18 on the bus lines that DIP32 uses: 0..15, 16, 20, 21. /WE on line
- * 22 (the read/write bit). VPP on pin 1 (line 21). */
+ * 22 (the read/write bit). VPP on pin 1 (line 21).
+ * not a host map: a socket self-test map. */
 const bus_config_t BUS32 = pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21}, 22, 21);
-/* A0..A15, VPP on /OE. */
+/* A0..A15, VPP on /OE. not a host map: a socket self-test map. */
 const bus_config_t BUS28 = pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15});
-/* A0..A12, /PGM on line 14, VPP (pin 1) on latch line 15. */
+/* A0..A12, /PGM on line 14, VPP (pin 1) on latch line 15.
+ * not a host map: a socket self-test map. */
 const bus_config_t BUS2764 = pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}, 14, 15);
 
 /* A0..A18 of a 32-pin part with no VPP pin: A18 on socket pin 1 (line 21).
- * JP5 stays bridged (A18 is below A19). */
+ * JP5 stays bridged (A18 is below A19). not a host map: a socket self-test map. */
 const bus_config_t BUS32_A18 = pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21}, 22);
-/* A0..A10 of a 24-pin part (DIP24_2716 lines). */
+/* A0..A10 of a 24-pin part (DIP24_2716 lines). not a host map: a socket self-test map. */
 const bus_config_t BUS_24PIN = pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10});
-/* A0..A19 with A19 on socket pin 1 (line 21) and VPP on /OE: "Cut JP5.". */
+/* A0..A19 with A19 on socket pin 1 (line 21) and VPP on /OE: "Cut JP5.".
+ * not a host map: a socket self-test map. */
 const bus_config_t BUS32_A19 = pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 22, 21});
 
 /* A latch copies D0..D7 while its latch-enable pin is high (74HC573). */

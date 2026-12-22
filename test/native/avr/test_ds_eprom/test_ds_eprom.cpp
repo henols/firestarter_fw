@@ -29,39 +29,14 @@
  */
 
 #include "../_shared/ds_harness.h"
+#include "../_shared/host_pin_maps.h"
 #include "../_shared/ds_models/eprom27_parts.h"
 #include "../_shared/ds_models/intel28f_parts.h"
 
 using namespace ds;
 
-/* DIP28_27512: A0-A15 on bus lines 0-15, no /WE, VPP on /OE (pin 22). */
-static const bus_config_t BUS_27512 = pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15});
-/* DIP28_2764: A0-A12 on bus lines 0-12, /PGM (pin 27) on line 14, VPP (pin 1)
- * on line 15. */
-static const bus_config_t BUS_2764 = pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}, 14, 15);
-/* DIP32_27C020: A0-A16 on bus lines 0-16, /PGM (pin 31) on line 22, VPP
- * (pin 1) on line 21. */
-static const bus_config_t BUS_27C010 = pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}, 22, 21);
-/* DIP28_27256: A0-A14 on bus lines 0-14 (A14 on pin 27), no /PGM, VPP (pin
- * 1) on line 15. */
-static const bus_config_t BUS_27256 = pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14}, 0xFF, 15);
-/* DIP28_27128: A0-A13 on bus lines 0-13 (A13 on pin 26), /PGM (pin 27) on
- * line 14, VPP (pin 1) on line 15. */
-static const bus_config_t BUS_27128 = pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13}, 14, 15);
-/* DIP32_27C020: A0-A16 on bus lines 0-16, A17 (pin 30) on line 20, /PGM (pin
- * 31) on line 22, VPP (pin 1) on line 21. */
-static const bus_config_t BUS_27C020 =
-    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20}, 22, 21);
-/* DIP32_STD: A0-A16 on bus lines 0-16, A17 (pin 30) on line 20, A18 (pin 31)
- * on line 22, VPP (pin 1) on line 21. */
-static const bus_config_t BUS_32STD =
-    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 22}, 0xFF, 21);
-/* DIP32_27C801: A0-A16 on bus lines 0-16, A17 (pin 30) on line 20, A18 (pin
- * 31) on line 22, A19 (pin 1) on line 21, VPP on OE/VPP (pin 24). */
-static const bus_config_t BUS_27C801 =
-    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 22, 21});
-
-/* A part as the host sends it: the protocol, the socket, the pin map, the
+/* A part as the host sends it: the protocol, the socket and the pin map of
+ * its database row (HOST_<part>, _shared/host_pin_maps.h), the
  * VPP route, the database VPP (chip_database.json "vpp_mv"; the host has no
  * chip-ID voltage for these rows, so the chip-ID command also gets it), the
  * pulse time, and where the test writes start. */
@@ -77,40 +52,38 @@ struct Fixture {
     uint16_t db_flags; /* the flags of the database row (ds_harness.h) */
 };
 
-static const Fixture M27C512 = {m27c512(), PROTO_EPROM_28PIN, 28, BUS_27512, VPP_ON_OE, 13000, 100, 0x1000, DB_FLAGS_NONE};
-static const Fixture M27C1001 = {m27c1001(), PROTO_EPROM_32PIN, 32, BUS_27C010, VPP_ON_PIN_1, 13000, 100, 0x1FF00, DB_FLAGS_NONE};
-static const Fixture I2764A = {i2764a(), PROTO_EPROM_28PIN, 28, BUS_2764, VPP_ON_PIN_1, 12000, 1000, 0x0100, DB_FLAGS_NONE};
+static const Fixture M27C512 = {m27c512(), PROTO_EPROM_28PIN, HOST_M27C512.pins, HOST_M27C512.bus, VPP_ON_OE, 13000, 100, 0x1000, DB_FLAGS_NONE};
+static const Fixture M27C1001 = {m27c1001(), PROTO_EPROM_32PIN, HOST_M27C1001.pins, HOST_M27C1001.bus, VPP_ON_PIN_1, 13000, 100, 0x1FF00, DB_FLAGS_NONE};
+static const Fixture I2764A = {i2764a(), PROTO_EPROM_28PIN, HOST_I2764A.pins, HOST_I2764A.bus, VPP_ON_PIN_1, 12000, 1000, 0x0100, DB_FLAGS_NONE};
 /* The W27C512 rail is the database VPP for every command: no row has
  * erase_mv (firestarter_app database.py operation-voltages), so the host shows
  * 12 V for the erase too. W27C512.pdf p.4 gives VPE 14 V. */
-static const Fixture W27C512 = {w27c512(), PROTO_EPROM_28PIN, 28, BUS_27512, VPP_ON_OE, 12000, 100, 0, DB_FLAGS_ERASABLE};
+static const Fixture W27C512 = {w27c512(), PROTO_EPROM_28PIN, HOST_W27C512.pins, HOST_W27C512.bus, VPP_ON_OE, 12000, 100, 0, DB_FLAGS_ERASABLE};
 
 /* The parts of Memory_Datasheets/ folders 18, 20, 21, 23, 24 and 26 with
  * their database rows (chip_database.json). The writes start near the top of
  * the part, so the highest address lines change. */
-static const Fixture AM27C256 = {am27c256(), PROTO_EPROM_28PIN, 28, BUS_27256, VPP_ON_PIN_1, 13000, 100, 0x7F00, DB_FLAGS_NONE};
-static const Fixture M27C256B = {m27c256b(), PROTO_EPROM_28PIN, 28, BUS_27256, VPP_ON_PIN_1, 13000, 100, 0x7F00, DB_FLAGS_NONE};
-static const Fixture AM27C128 = {am27c128(), PROTO_EPROM_28PIN, 28, BUS_27128, VPP_ON_PIN_1, 13000, 100, 0x3F00, DB_FLAGS_NONE};
-static const Fixture AM27C64 = {am27c64(), PROTO_EPROM_28PIN, 28, BUS_2764, VPP_ON_PIN_1, 13000, 100, 0x1F00, DB_FLAGS_NONE};
-static const Fixture I2764 = {i2764(), PROTO_EPROM_28PIN, 28, BUS_2764, VPP_ON_PIN_1, 18000, 1000, 0x1F00, DB_FLAGS_NONE};
-static const Fixture I27128 = {i27128(), PROTO_EPROM_28PIN, 28, BUS_27128, VPP_ON_PIN_1, 18000, 1000, 0x3F00, DB_FLAGS_NONE};
-static const Fixture UPD2764 = {upd2764(), PROTO_EPROM_28PIN, 28, BUS_2764, VPP_ON_PIN_1, 18000, 1000, 0x1F00, DB_FLAGS_NONE};
-static const Fixture AM27C080 = {am27c080(), PROTO_EPROM_32PIN, 32, BUS_27C801, VPP_ON_OE, 13000, 100, 0xFFF00, DB_FLAGS_NONE};
-static const Fixture M27C801 = {m27c801(), PROTO_EPROM_32PIN, 32, BUS_27C801, VPP_ON_OE, 13000, 50, 0xFFF00, DB_FLAGS_NONE};
-static const Fixture AM27C020 = {am27c020(), PROTO_EPROM_32PIN, 32, BUS_27C020, VPP_ON_PIN_1, 13000, 100, 0x3FF00, DB_FLAGS_NONE};
-static const Fixture MX27C1000A = {mx27c1000a(), PROTO_EPROM_32PIN, 32, BUS_27C020, VPP_ON_PIN_1, 13000, 10, 0x1FF00, DB_FLAGS_NONE};
-static const Fixture MX27C4000A = {mx27c4000a(), PROTO_EPROM_32PIN, 32, BUS_32STD, VPP_ON_PIN_1, 13000, 10, 0x7FF00, DB_FLAGS_NONE};
-/* Memory_Datasheets/ folders 19, 22 and 25. DIP28_27011: A0-A13 on bus lines 0-13, /PGM (pin
- * 27) on line 14, VPP/RST (pin 1) on line 15. The pin map has no line for the page. */
-static const bus_config_t& BUS_27011 = BUS_27128;
-static const Fixture I27011 = {i27011(), PROTO_EPROM_28PIN, 28, BUS_27011, VPP_ON_PIN_1, 13000, 100, 0x3F00, DB_FLAGS_NONE};
-static const Fixture AT27C011 = {at27c011(), PROTO_EPROM_28PIN, 28, BUS_27011, VPP_ON_PIN_1, 13000, 100, 0x3F00, DB_FLAGS_NONE};
-static const Fixture SST27SF256 = {sst27sf256(), PROTO_EPROM_28PIN, 28, BUS_27256, VPP_ON_PIN_1, 12000, 50, 0x7F00, DB_FLAGS_ERASABLE};
-static const Fixture SST27SF512 = {sst27sf512(), PROTO_EPROM_28PIN, 28, BUS_27512, VPP_ON_OE, 12000, 50, 0xFF00, DB_FLAGS_ERASABLE};
-static const Fixture SST27SF010 = {sst27sf010(), PROTO_EPROM_32PIN, 32, BUS_27C020, VPP_ON_PIN_1, 12000, 50, 0x1FF00, DB_FLAGS_ERASABLE};
-static const Fixture SST27SF020 = {sst27sf020(), PROTO_EPROM_32PIN, 32, BUS_27C020, VPP_ON_PIN_1, 12000, 50, 0x3FF00, DB_FLAGS_ERASABLE};
-static const Fixture MX26C1000 = {mx26c1000a(), PROTO_EPROM_32PIN, 32, BUS_27C020, VPP_ON_PIN_1, 12000, 100, 0x1FF00, DB_FLAGS_ERASABLE};
-static const Fixture MX26C4000 = {mx26c4000b(), PROTO_EPROM_32PIN, 32, BUS_32STD, VPP_ON_PIN_1, 12000, 100, 0x7FF00, DB_FLAGS_ERASABLE};
+static const Fixture AM27C256 = {am27c256(), PROTO_EPROM_28PIN, HOST_AM27C256.pins, HOST_AM27C256.bus, VPP_ON_PIN_1, 13000, 100, 0x7F00, DB_FLAGS_NONE};
+static const Fixture M27C256B = {m27c256b(), PROTO_EPROM_28PIN, HOST_M27C256B.pins, HOST_M27C256B.bus, VPP_ON_PIN_1, 13000, 100, 0x7F00, DB_FLAGS_NONE};
+static const Fixture AM27C128 = {am27c128(), PROTO_EPROM_28PIN, HOST_AM27C128.pins, HOST_AM27C128.bus, VPP_ON_PIN_1, 13000, 100, 0x3F00, DB_FLAGS_NONE};
+static const Fixture AM27C64 = {am27c64(), PROTO_EPROM_28PIN, HOST_AM27C64.pins, HOST_AM27C64.bus, VPP_ON_PIN_1, 13000, 100, 0x1F00, DB_FLAGS_NONE};
+static const Fixture I2764 = {i2764(), PROTO_EPROM_28PIN, HOST_I2764.pins, HOST_I2764.bus, VPP_ON_PIN_1, 18000, 1000, 0x1F00, DB_FLAGS_NONE};
+static const Fixture I27128 = {i27128(), PROTO_EPROM_28PIN, HOST_I27128.pins, HOST_I27128.bus, VPP_ON_PIN_1, 18000, 1000, 0x3F00, DB_FLAGS_NONE};
+static const Fixture UPD2764 = {upd2764(), PROTO_EPROM_28PIN, HOST_UPD2764.pins, HOST_UPD2764.bus, VPP_ON_PIN_1, 18000, 1000, 0x1F00, DB_FLAGS_NONE};
+static const Fixture AM27C080 = {am27c080(), PROTO_EPROM_32PIN, HOST_AM27C080.pins, HOST_AM27C080.bus, VPP_ON_OE, 13000, 100, 0xFFF00, DB_FLAGS_NONE};
+static const Fixture M27C801 = {m27c801(), PROTO_EPROM_32PIN, HOST_M27C801.pins, HOST_M27C801.bus, VPP_ON_OE, 13000, 50, 0xFFF00, DB_FLAGS_NONE};
+static const Fixture AM27C020 = {am27c020(), PROTO_EPROM_32PIN, HOST_AM27C020.pins, HOST_AM27C020.bus, VPP_ON_PIN_1, 13000, 100, 0x3FF00, DB_FLAGS_NONE};
+static const Fixture MX27C1000A = {mx27c1000a(), PROTO_EPROM_32PIN, HOST_MX27C1000A.pins, HOST_MX27C1000A.bus, VPP_ON_PIN_1, 13000, 10, 0x1FF00, DB_FLAGS_NONE};
+static const Fixture MX27C4000A = {mx27c4000a(), PROTO_EPROM_32PIN, HOST_MX27C4000A.pins, HOST_MX27C4000A.bus, VPP_ON_PIN_1, 13000, 10, 0x7FF00, DB_FLAGS_NONE};
+/* Memory_Datasheets/ folders 19, 22 and 25. The DIP28_27011 map has no line for the page. */
+static const Fixture I27011 = {i27011(), PROTO_EPROM_28PIN, HOST_I27011.pins, HOST_I27011.bus, VPP_ON_PIN_1, 13000, 100, 0x3F00, DB_FLAGS_NONE};
+static const Fixture AT27C011 = {at27c011(), PROTO_EPROM_28PIN, HOST_AT27C011.pins, HOST_AT27C011.bus, VPP_ON_PIN_1, 13000, 100, 0x3F00, DB_FLAGS_NONE};
+static const Fixture SST27SF256 = {sst27sf256(), PROTO_EPROM_28PIN, HOST_SST27SF256.pins, HOST_SST27SF256.bus, VPP_ON_PIN_1, 12000, 50, 0x7F00, DB_FLAGS_ERASABLE};
+static const Fixture SST27SF512 = {sst27sf512(), PROTO_EPROM_28PIN, HOST_SST27SF512.pins, HOST_SST27SF512.bus, VPP_ON_OE, 12000, 50, 0xFF00, DB_FLAGS_ERASABLE};
+static const Fixture SST27SF010 = {sst27sf010(), PROTO_EPROM_32PIN, HOST_SST27SF010.pins, HOST_SST27SF010.bus, VPP_ON_PIN_1, 12000, 50, 0x1FF00, DB_FLAGS_ERASABLE};
+static const Fixture SST27SF020 = {sst27sf020(), PROTO_EPROM_32PIN, HOST_SST27SF020.pins, HOST_SST27SF020.bus, VPP_ON_PIN_1, 12000, 50, 0x3FF00, DB_FLAGS_ERASABLE};
+static const Fixture MX26C1000 = {mx26c1000a(), PROTO_EPROM_32PIN, HOST_MX26C1000.pins, HOST_MX26C1000.bus, VPP_ON_PIN_1, 12000, 100, 0x1FF00, DB_FLAGS_ERASABLE};
+static const Fixture MX26C4000 = {mx26c4000b(), PROTO_EPROM_32PIN, HOST_MX26C4000.pins, HOST_MX26C4000.bus, VPP_ON_PIN_1, 12000, 100, 0x7FF00, DB_FLAGS_ERASABLE};
 
 /* The issues of the known failures, the rule keys that each tracks, and the
  * reasons that more than one test gives. */
@@ -1084,8 +1057,9 @@ void test_mx26c4000_erase_at_12v5_breaks_only_tracked_rules(void) {
  * read, at most 25 pulses; the erase 20H 20H, 100 ms, A0H, 6 us, a read, at
  * most 30. The row uses protocol 0x08 (27C pulses). */
 static firestarter_handle_t mx2000_command(QuickPulse28F& chip, uint8_t cmd, uint16_t rail_mv) {
-    attach(&chip, BUS_27C020, VPP_ON_PIN_1, 32);
-    firestarter_handle_t h = make_handle(PROTO_EPROM_32PIN, cmd, 32, 0x40000, BUS_27C020, DB_FLAGS_ERASABLE);
+    attach(&chip, HOST_MX26C2000.bus, VPP_ON_PIN_1, HOST_MX26C2000.pins);
+    firestarter_handle_t h =
+        make_handle(PROTO_EPROM_32PIN, cmd, HOST_MX26C2000.pins, 0x40000, HOST_MX26C2000.bus, DB_FLAGS_ERASABLE);
     h.vpp_mv = rail_mv;
     h.pulse_delay = 100;
     return h;
