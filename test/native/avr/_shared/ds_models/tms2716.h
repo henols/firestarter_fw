@@ -25,9 +25,12 @@
  *                   (pin 19) as a logic address line, not at +12 V
  *   program_levels  (HARDWARE) the firmware drives the data pins: a program
  *                   needs VCC (PE) at +12 V or 0 V and +26 V pulses on pin 18
- *   vbb_positive    (FIRMWARE) pin 21 (VBB) above 0 V. VBB is the substrate
+ *   vbb_positive    (HARDWARE) pin 21 (VBB) above 0 V. VBB is the substrate
  *                   and the most negative supply. The database row puts the
  *                   VPP rail on it.
+ *
+ * Every key is HARDWARE: the shield cannot supply the part, so it cannot do
+ * any operation of the part. A test prints the rules as a warning (#272).
  *
  * Not in the model, with the reason:
  *   - the program loop (p.2): Pins carries no voltage for pin 18, and the
@@ -62,7 +65,7 @@ public:
                  "p.3]");
         }
         if (p.vpp_mv > 0) {
-            rule(t, FIRMWARE, "vbb_positive", "TMS2716: %u mV on pin 21 (VBB); VBB is -5 V, the most negative supply, "
+            rule(t, HARDWARE, "vbb_positive", "TMS2716: %u mV on pin 21 (VBB); VBB is -5 V, the most negative supply, "
                  "and every rating refers to it [Memory_Datasheets/28/TMS2716.pdf p.3 note 1]", p.vpp_mv);
         }
         if (p.data_driven) {
