@@ -76,6 +76,8 @@
  *   M5M28F101A codes D0H, D9H  -                   qp_m5m28f101a_identifiers               test_m5m28f101a_check_chip_id
  *   Truth table of each part   -                   <part>_truth_table                      -
  *   AMD Read at VPPL, WE# X    -                   qp_am28f010_read_with_we_low_at_vppl    -
+ *   MBM28F010 identifier,      -                   qp_mbm28f010_identifier_with_a1_high    -
+ *     A1-A16 X (p.6)
  *
  * MX26C2000B (Memory_Datasheets/25/MX26C2000B.pdf, QuickPulse28F): an MTP
  * EPROM with the 28F010 command set at VPPH. Its database row MX26C2000 uses
@@ -640,6 +642,7 @@ inline const QuickPulse28FSpec& mbm28f010() {
         QuickPulse28FSpec e = qp_base("MBM28F010", 0x20000, 0x04, 0x8F); /* p.6 */
         e.max_erase_pulses = 3000;
         e.id_vpp = ID_VPP_LOGIC;
+        e.id_others_x = true;          /* p.6 3. (1): A1 to A16 X, A9 at 12 V */
         e.cite_cmd = "Memory_Datasheets/37/MBM28F010.pdf p.5";
         e.cite_program = "Memory_Datasheets/37/MBM28F010.pdf p.18";
         e.cite_erase = "Memory_Datasheets/37/MBM28F010.pdf p.19";
@@ -650,13 +653,12 @@ inline const QuickPulse28FSpec& mbm28f010() {
         e.cite_vpp_level = "Memory_Datasheets/37/MBM28F010.pdf p.5"; /* Write: VPP at VPPH */
         /* p.5 1. Read-Only Mode and 2. Read/Write Mode, p.6 3. Electronic
          * Signature Mode (1) (scanned pages): VCC, VPP, input pins, OE, CE,
-         * WE. VPPL is 0-6.5 V (p.9). Not here:
-         *   - Read/Write Output Disable (VPPH, OE VIH, CE VIL, WE X): with WE
-         *     at VIL it has the levels of the Write row, and the checker
-         *     gives one set of levels one mode.
-         *   - 3. (2), the signature by command with VPPH: a read after the
-         *     90H command, not a pin row.
-         * p.6 (1) gives A1-A16 as X (A9 at VID): the checker holds them low. */
+         * WE. VPPL is 0-6.5 V (p.9). The Read/Write Output Disable row has
+         * WE X: with WE at VIL it is the Write row, which the checker uses
+         * for those levels. Not here: 3. (2), the signature by command with
+         * VPPH, a read after the 90H command and not a pin row. p.6 (1)
+         * gives A1-A16 as X (A9 at VID): the checker holds them low, and
+         * qp_mbm28f010_identifier_with_a1_high reads with A1 high. */
         e.truth = {"Memory_Datasheets/37/MBM28F010.pdf p.5 Read-Only Mode, Read/Write Mode, p.6 Electronic "
                    "Signature Mode (1)",
                    {
@@ -666,6 +668,8 @@ inline const QuickPulse28FSpec& mbm28f010() {
                         Pulse::NONE},
                        {"Read", T::L, T::L, T::H, T::X, T::VPP, T::X, T::X, T::X, Mode::READ, Pulse::NONE},
                        {"Standby", T::H, T::X, T::X, T::X, T::VPP, T::X, T::X, T::X, Mode::STANDBY, Pulse::NONE},
+                       {"Output Disable", T::L, T::H, T::X, T::X, T::VPP, T::X, T::X, T::X, Mode::OUTPUT_DISABLE,
+                        Pulse::NONE},
                        /* A command write (p.5 Command Definition Table). */
                        {"Write", T::L, T::H, T::L, T::X, T::VPP, T::X, T::X, T::X, Mode::WRITE, Pulse::NONE},
                        {"BYTE0", T::L, T::L, T::H, T::X, T::X, T::VPE, T::L, T::X, Mode::ID, Pulse::NONE},
@@ -1058,15 +1062,18 @@ inline const Sst28SFSpec& sst28sf040a() {
          * The program, erase and reset rows are one bus write each (Table
          * 4). Software Mode and SDP Enable & Disable Mode are read cycles of
          * the Table 4 sequences: from power-up the part reads the array.
-         * Not here: the two Write Inhibit rows (CE# X, OE# VIL, WE# X; CE# X,
-         * OE# X, WE# VIH), whose DQ is "High Z/ DOUT": the checker has no
-         * mode with no write and either output. */
+         * The two Write Inhibit rows give DQ as "High Z/ DOUT": the outputs
+         * are not checked (WRITE_INHIBIT). */
         e.truth = {"Memory_Datasheets/36/SST28SF040A.pdf p.6 Table 3 Operation Modes Selection",
                    {
                        {"Read", T::L, T::L, T::H, T::X, T::X, T::X, T::X, T::X, Mode::READ, Pulse::NONE},
                        {"Byte-Program", T::L, T::H, T::L, T::X, T::X, T::X, T::X, T::X, Mode::WRITE, Pulse::NONE},
                        {"Sector-Erase", T::L, T::H, T::L, T::X, T::X, T::X, T::X, T::X, Mode::WRITE, Pulse::NONE},
                        {"Standby", T::H, T::X, T::X, T::X, T::X, T::X, T::X, T::X, Mode::STANDBY, Pulse::NONE},
+                       {"Write Inhibit", T::X, T::L, T::X, T::X, T::X, T::X, T::X, T::X, Mode::WRITE_INHIBIT,
+                        Pulse::NONE},
+                       {"Write Inhibit", T::X, T::X, T::H, T::X, T::X, T::X, T::X, T::X, Mode::WRITE_INHIBIT,
+                        Pulse::NONE},
                        {"Software Chip-Erase", T::L, T::H, T::L, T::X, T::X, T::X, T::X, T::X, Mode::WRITE,
                         Pulse::NONE},
                        /* A18-A1 = VIL, A9 = VH. */

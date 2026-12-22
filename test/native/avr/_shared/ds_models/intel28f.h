@@ -561,6 +561,9 @@ struct QuickPulse28FSpec {
     /* The bus operations table gives WE# as X in the Read row with VPP at
      * VPPL: the part drives D0..D7 with CE# and OE# low (AMD Table 1). */
     bool read_we_x_at_vppl;
+    /* The identifier with A9 at VID gives the other address pins as X: no
+     * hw_id_address rule (the citation is in the spec of the part). */
+    bool id_others_x;
     /* The truth table of the datasheet (truth_table.h). */
     TruthTable truth;
 };
@@ -963,7 +966,7 @@ private:
                  level_name(cur_a9), s.cite_dc);
         }
         check_id_vpp(*this, s.id_vpp, cur_vpp, t, s.part, s.cite_id_vpp);
-        if ((address & ~(uint32_t)0x201) != 0) {
+        if (!s.id_others_x && (address & ~(uint32_t)0x201) != 0) {
             rule(t, FIRMWARE, "hw_id_address",
                  "%s: identifier read at 0x%05X; the codes are at 0000H and 0001H, all other addresses low [%s]",
                  s.part, (unsigned)address, s.cite_id);

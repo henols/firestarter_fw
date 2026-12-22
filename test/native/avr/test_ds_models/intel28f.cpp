@@ -1182,6 +1182,18 @@ void test_qp_am28f010_read_with_we_low_at_vppl(void) {
     ASSERT_CLEAN(b.c);
 }
 
+/* MBM28F010.pdf p.6 3. Electronic Signature Mode (1): A1 to A16 are X, A9
+ * at 12 V. An identifier read with A1 high gives the code and breaks no
+ * rule. */
+void test_qp_mbm28f010_identifier_with_a1_high(void) {
+    Qp b(mbm28f010());
+    b.d.a9(VPE);
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x04, b.read(0x0002), "BYTE0 (A0 VIL, A1 VIH)");
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x8F, b.read(0x1FFFF & ~0x200u), "BYTE1 (A0 VIH, A1-A16 VIH)");
+    b.d.a9(LOGIC_LOW);
+    ASSERT_CLEAN(b.c);
+}
+
 /* 28F010.pdf p.7 Table 2: the Read row has WE# at VIH, also at VPPL. With
  * WE# low the outputs are off. */
 void test_qp_read_needs_we_high(void) {
@@ -1308,4 +1320,5 @@ void run_intel28f_tests(void) {
     RUN_TEST(test_mx26c2000b_truth_table);
     RUN_TEST(test_qp_am28f010_read_with_we_low_at_vppl);
     RUN_TEST(test_qp_read_needs_we_high);
+    RUN_TEST(test_qp_mbm28f010_identifier_with_a1_high);
 }
