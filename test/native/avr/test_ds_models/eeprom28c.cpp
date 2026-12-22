@@ -1171,7 +1171,8 @@ void check_28c_truth(const Eeprom28Spec& spec) {
             }
         }
         TEST_ASSERT_FALSE_MESSAGE(e.write_cycles > 0 && !stored, "an internal cycle ran and stored nothing");
-        return stored || e.hv_erases > 0;
+        /* An ERASE row seeds 00h: only a cycle counts as a stored byte. */
+        return (e.write_cycles > 0 && stored) || e.hv_erases > 0;
     };
     if (s->id_base) {
         a.id = [s](uint32_t at) { return (uint8_t)(0x40 + (at % s->size) - s->id_base); };

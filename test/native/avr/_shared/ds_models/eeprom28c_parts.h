@@ -261,33 +261,18 @@ inline TruthRow row28(const char* name, T ce, T oe, T we, T a9, Mode mode, Pulse
 /* The Atmel "Operating Modes" table (CE, OE, WE, I/O). The AT28C256 (p.11
  * Table 6-1), AT28C64B (p.5), AT28C16, AT28C17 and AT28C64 (p.4) print
  * these seven rows. The AT28C010 and AT28C040 (p.4) print the first six
- * (no Chip Erase row).
- *
- * A Write Inhibit row prints the I/O as a dash (not given), and its X covers
- * the levels of the Read row. The Output Disable row (High Z) covers the
- * levels of the Write row. The checker gives one mode to each row, so such
- * a row is split at its X. Each part has the mode that the other row of the
- * table gives at those levels (the name in brackets). The Write Inhibit
- * levels CE VIL, OE VIL, WE VIL are in no other row: the table does not
- * give the I/O there, so those levels stay out. */
+ * (no Chip Erase row). The Write Inhibit rows print the I/O as a dash (not
+ * given). Where an X of a row covers the Read or the Write row, the checker
+ * uses that row (truth_table.h). */
 inline TruthTable atmel_modes(const char* cite, bool chip_erase) {
     TruthTable t{cite,
                  {
                      row28("Read", T::L, T::L, T::H, T::X, Mode::READ),
                      row28("Write", T::L, T::H, T::L, T::X, Mode::WRITE),
                      row28("Standby/Write Inhibit", T::H, T::X, T::X, T::X, Mode::STANDBY),
-                     /* Write Inhibit: X X VIH */
-                     row28("Write Inhibit X X VIH [CE VIH: Standby]", T::H, T::X, T::H, T::X, Mode::STANDBY),
-                     row28("Write Inhibit X X VIH [CE VIL, OE VIL: Read]", T::L, T::L, T::H, T::X, Mode::READ),
-                     row28("Write Inhibit X X VIH [CE VIL, OE VIH: Output Disable]", T::L, T::H, T::H, T::X,
-                           Mode::OUTPUT_DISABLE),
-                     /* Write Inhibit: X VIL X */
-                     row28("Write Inhibit X VIL X [CE VIH: Standby]", T::H, T::L, T::X, T::X, Mode::STANDBY),
-                     row28("Write Inhibit X VIL X [CE VIL, WE VIH: Read]", T::L, T::L, T::H, T::X, Mode::READ),
-                     /* Output Disable: X VIH X, High Z */
-                     row28("Output Disable [WE VIH]", T::X, T::H, T::H, T::X, Mode::OUTPUT_DISABLE),
-                     row28("Output Disable [CE VIH, WE VIL]", T::H, T::H, T::L, T::X, Mode::OUTPUT_DISABLE),
-                     row28("Output Disable [CE VIL, WE VIL: Write]", T::L, T::H, T::L, T::X, Mode::WRITE),
+                     row28("Write Inhibit", T::X, T::X, T::H, T::X, Mode::WRITE_INHIBIT),
+                     row28("Write Inhibit", T::X, T::L, T::X, T::X, Mode::WRITE_INHIBIT),
+                     row28("Output Disable", T::X, T::H, T::X, T::X, Mode::OUTPUT_DISABLE),
                  }};
     if (chip_erase) {
         /* VH = 12.0 V +- 0.5 V */
@@ -297,23 +282,16 @@ inline TruthTable atmel_modes(const char* cite, bool chip_erase) {
 }
 
 /* The Xicor "Mode Selection" table (CE, OE, WE, Mode, I/O): X2864A.pdf p.2,
- * X2816A.pdf p.2 and X28C256.pdf p.11 print these five rows. A Write
- * Inhibit row prints the I/O as a dash and is split as in atmel_modes(). The
- * table has no Output Disable row, so the levels CE VIL, OE VIH, WE VIH and
- * CE VIL, OE VIL, WE VIL are in no row that gives the I/O: those levels stay
- * out. */
+ * X2816A.pdf p.2 and X28C256.pdf p.11 print these five rows. The Write
+ * Inhibit rows print the I/O as a dash (not given). */
 inline TruthTable xicor_modes(const char* cite) {
     return TruthTable{cite,
                       {
                           row28("Read", T::L, T::L, T::H, T::X, Mode::READ),
                           row28("Write", T::L, T::H, T::L, T::X, Mode::WRITE),
                           row28("Standby and Write Inhibit", T::H, T::X, T::X, T::X, Mode::STANDBY),
-                          /* Write Inhibit: X L X */
-                          row28("Write Inhibit X L X [CE H: Standby]", T::H, T::L, T::X, T::X, Mode::STANDBY),
-                          row28("Write Inhibit X L X [CE L, WE H: Read]", T::L, T::L, T::H, T::X, Mode::READ),
-                          /* Write Inhibit: X X H */
-                          row28("Write Inhibit X X H [CE H: Standby]", T::H, T::X, T::H, T::X, Mode::STANDBY),
-                          row28("Write Inhibit X X H [CE L, OE L: Read]", T::L, T::L, T::H, T::X, Mode::READ),
+                          row28("Write Inhibit", T::X, T::L, T::X, T::X, Mode::WRITE_INHIBIT),
+                          row28("Write Inhibit", T::X, T::X, T::H, T::X, Mode::WRITE_INHIBIT),
                       }};
 }
 
@@ -577,10 +555,11 @@ inline Eeprom28Spec byte28(const char* part, const char* cite, const char* poll,
 
 /* The 28C16A tables: p.6 2.0 (CE, OE, WE, I/O) and p.5 Table 1-5
  * Supplementary Control (CE, OE, WE, A9, VCC, I/O). VH = 12.0 V +- 0.5 V.
- * The p.6 Write Inhibit rows print High Z, also at the levels of the Read
- * row (CE L, OE L, WE H), where the Read row prints DOUT. The table does not
- * agree with itself there, so those levels stay out. The other
- * levels of these rows are split as in atmel_modes(). */
+ * The p.6 Write Inhibit rows X L X and X X H print High Z, also at the
+ * levels of the Read row (CE L, OE L, WE H), where the Read row prints DOUT.
+ * The table does not agree with itself there, so those levels stay out:
+ * these two rows are split at CE, and each part keeps the High Z of the
+ * row. */
 inline TruthTable mc28c16a_modes() {
     return TruthTable{
         "Memory_Datasheets/32/28C16A.pdf p.6 2.0 Operation Mode table, p.5 Table 1-5 Supplementary Control",
