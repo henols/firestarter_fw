@@ -751,6 +751,20 @@ void test_socket_hv_at_end(void) {
     latch(CONTROL_REGISTER, 0);
     record_end_state();
     TEST_ASSERT_FALSE(hv_on_at_end());
+    TEST_ASSERT_EQUAL_HEX8(0, routes_on_at_end());
+}
+
+/* A route bit that stays on with the regulator off is recorded too. */
+void test_socket_routes_at_end(void) {
+    const uint8_t routes[] = {kQ1A9Vpp, kQ2VpeOe, kQ3P1Vpp};
+    for (uint8_t r : routes) {
+        Spy chip;
+        attach(&chip, BUS28, 28);
+        latch(CONTROL_REGISTER, r);
+        record_end_state();
+        TEST_ASSERT_FALSE(hv_on_at_end());
+        TEST_ASSERT_EQUAL_HEX8(r, routes_on_at_end());
+    }
 }
 
 /* ds::run() gives the firmware the handle's VPP as the rail reading while
@@ -834,6 +848,7 @@ void run_socket_tests(void) {
     RUN_TEST(test_socket_rev22_control_lines);
     RUN_TEST(test_socket_vpp_high_needs_rail_off);
     RUN_TEST(test_socket_hv_at_end);
+    RUN_TEST(test_socket_routes_at_end);
     RUN_TEST(test_run_sets_the_rail_reading_and_calls_finish);
     RUN_TEST(test_socket_rule_records_a_key_once);
     RUN_TEST(test_socket_violation_categories);

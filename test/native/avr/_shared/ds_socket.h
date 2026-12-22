@@ -545,8 +545,12 @@ bool oe_high_voltage_on();
 void record_end_state();
 
 /* The regulator was on when the handler returned, before command_done()
- * cleared the register. With the regulator off every route carries only
- * LOGIC_HIGH. */
+ * cleared the register. */
 bool hv_on_at_end();
+
+/* The route bits (kQ1A9Vpp, kQ2VpeOe, kQ3P1Vpp) that were on when the
+ * handler returned. A route that stays on puts the rail (LOGIC_HIGH with
+ * the regulator off) on its socket pin. */
+uint8_t routes_on_at_end();
 
 }  // namespace ds

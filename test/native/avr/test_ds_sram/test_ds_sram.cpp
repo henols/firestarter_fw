@@ -406,10 +406,10 @@ static void run_part_tests(void) {
             g_op = (SramOp)op;
             g_known = known_failure(p.name, g_op);
             names.push_back(std::string("test_") + p.name + "_" + kSramOpName[op]);
-            UnityDefaultTestRun(test_part_op, names.back().c_str(), __LINE__);
+            ds::run_test(test_part_op, names.back().c_str(), __LINE__);
             if (g_known) {
                 names.push_back(std::string("test_") + p.name + "_" + kSramOpName[op] + "_breaks_only_tracked_rules");
-                UnityDefaultTestRun(test_part_op_guard, names.back().c_str(), __LINE__);
+                ds::run_test(test_part_op_guard, names.back().c_str(), __LINE__);
             }
         }
     }

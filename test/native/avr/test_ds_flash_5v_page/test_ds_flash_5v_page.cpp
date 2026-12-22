@@ -233,6 +233,8 @@ static void lock_status(PageFlash& chip, std::vector<uint8_t>* params) {
     chip.lower_boot_block_locked = true;
     firestarter_handle_t h = command(chip, W29C020C, HOST_W29C020C, CMD_LOCK_STATUS);
     run(&h, 0, nullptr, 0);
+    elapse_us(1); /* the next command: any access after the exit */
+    chip.read(0, now_us());
     TEST_ASSERT_TRUE_MESSAGE(sent_params(MSG_DATA_PROTECTION_STATUS, params) && params->size() >= 2,
                              ids_text().c_str());
 }
@@ -292,7 +294,10 @@ void test_at29c010a_chip_id_breaks_only_tracked_rules(void) {
 static uint8_t w29c020c_chip_id(PageFlash& chip) {
     firestarter_handle_t h = command(chip, W29C020C, HOST_W29C020C, CMD_CHECK_CHIP_ID);
     h.chip_id = 0xDA45;
-    return run(&h, 0, nullptr, 0);
+    uint8_t rc = run(&h, 0, nullptr, 0);
+    elapse_us(1); /* the next command: any access after the exit */
+    chip.read(0, now_us());
+    return rc;
 }
 
 void test_w29c020c_chip_id_waits_after_entry(void) {
@@ -368,15 +373,22 @@ PAGE_PART_TESTS(w29c040, W29C040, HOST_W29C040, I_ID_PAUSE, K_ID_PAUSE, true, "n
 PAGE_PART_TESTS(w29ee011, W29EE011, HOST_W29EE011, I_SHORT_ID, K_SHORT_ID, false, "AA/55/90 is not an entry of the part")
 
 /* The lock status read of each part with boot blocks: the lower block is
- * locked. */
-static void lock_status_of(const PageFlashSpec& spec, const HostRow& row, std::vector<uint8_t>* params) {
+ * locked. strict: no rule may break (the known failure); else only the
+ * tracked rules (the guard). */
+static void lock_status_of(const PageFlashSpec& spec, const HostRow& row, std::vector<uint8_t>* params, bool strict) {
     PageFlash chip(spec);
     chip.lower_boot_block_locked = true;
     firestarter_handle_t h = command(chip, spec, row, CMD_LOCK_STATUS);
     run(&h, 0, nullptr, 0);
+    elapse_us(1); /* the next command: any access after the exit */
+    chip.read(0, now_us());
     TEST_ASSERT_TRUE_MESSAGE(sent_params(MSG_DATA_PROTECTION_STATUS, params) && params->size() >= 2,
                              ids_text().c_str());
-    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_LOCK_DECODE, K_LOCK_DECODE);
+    if (strict) {
+        DS_ASSERT_NO_VIOLATIONS(chip);
+    } else {
+        DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_LOCK_DECODE, K_LOCK_DECODE);
+    }
     TEST_ASSERT_FALSE_MESSAGE(chip.in_id_mode(), spec.cite_id);
 }
 
@@ -386,22 +398,22 @@ static void lock_status_of(const PageFlashSpec& spec, const HostRow& row, std::v
 void test_at29c020_at29c040a_w29c040_lock_status_reports_a_locked_boot_block(void) {
     DS_KNOWN_FAILURE(I_LOCK_DECODE, "boot block lock decode is inverted; no t_IDA wait");
     std::vector<uint8_t> p;
-    lock_status_of(AT29C020, HOST_AT29C020, &p);
+    lock_status_of(AT29C020, HOST_AT29C020, &p, true);
     TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x01, p[1], "Memory_Datasheets/09/AT29C020.pdf p.4: FF = lockout on");
-    lock_status_of(AT29C040A, HOST_AT29C040A, &p);
+    lock_status_of(AT29C040A, HOST_AT29C040A, &p, true);
     TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x01, p[1], "Memory_Datasheets/09/AT29C040A.pdf p.4: FF = lockout on");
-    lock_status_of(W29C040, HOST_W29C040, &p);
+    lock_status_of(W29C040, HOST_W29C040, &p, true);
     TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x01, p[1], "Memory_Datasheets/10/W29C040.pdf p.8 note 4: FF = lockout on");
 }
 
 /* The guard: the firmware reads the right byte of each part. */
 void test_at29c020_at29c040a_w29c040_lock_status_breaks_only_tracked_rules(void) {
     std::vector<uint8_t> p;
-    lock_status_of(AT29C020, HOST_AT29C020, &p);
+    lock_status_of(AT29C020, HOST_AT29C020, &p, false);
     TEST_ASSERT_EQUAL_HEX8(0xFF, p[0]);
-    lock_status_of(AT29C040A, HOST_AT29C040A, &p);
+    lock_status_of(AT29C040A, HOST_AT29C040A, &p, false);
     TEST_ASSERT_EQUAL_HEX8(0xFF, p[0]);
-    lock_status_of(W29C040, HOST_W29C040, &p);
+    lock_status_of(W29C040, HOST_W29C040, &p, false);
     TEST_ASSERT_EQUAL_HEX8(0xFF, p[0]);
 }
 
@@ -464,6 +476,8 @@ void test_at29c256_check_chip_id(void) {
     firestarter_handle_t h = command_wired(chip, AT29C256, BUS_AT29C256_PART, HOST_AT29C256, CMD_CHECK_CHIP_ID);
     h.chip_id = 0x1FDC;
     uint8_t rc = run(&h, 0, nullptr, 0);
+    elapse_us(1); /* the next command: any access after the exit */
+    chip.read(0, now_us());
     DS_ASSERT_NO_VIOLATIONS(chip);
     DS_ASSERT_OK(rc);
 }

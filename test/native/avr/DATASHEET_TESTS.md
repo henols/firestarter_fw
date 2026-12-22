@@ -74,10 +74,17 @@ A skipped test cannot see a regression. So each known-failure scenario also
 has a guard test (`..._breaks_only_tracked_rules`) that runs in every run of the suites. The
 guard runs the same scenario and asserts:
 
-- the parts that the firmware does correctly (for example 25 pulses and then
-  `MAX_PULSES`, and the regulator off after the failure), and
 - that each FIRMWARE violation has a rule key that the issue tracks
   (`DS_ASSERT_ONLY_TRACKED_VIOLATIONS`). A new violation fails the guard.
+- non-vacuity: the command reached the part (for example a program pulse,
+  an Erase Confirm or a data byte).
+- the response code: OK, or `RESPONSE_CODE_ERROR` when the scenario cannot
+  succeed.
+- the parts that the firmware does correctly (for example 25 pulses and then
+  `MAX_PULSES`).
+- after a write, an erase or a chip ID of a high-voltage protocol: the
+  regulator and every route (A9, /OE, pin 1) are off when the handler
+  returns (`DS_ASSERT_HV_OFF_AT_END`).
 
 The guard does not replace the strict test.
 
@@ -127,7 +134,7 @@ database can fix.
 | [#290](https://github.com/henols/firestarter/issues/290) | `test_2764_check_chip_id`, `test_m27c256b_2_check_chip_id` (guards, no key) | `Memory_Datasheets/21/2764.pdf` p.10 Table 2, `Memory_Datasheets/18/M27C256B.pdf` p.11 Table 3 | The 2764 row has the chip ID 8908h (the datasheet gives 89h 02h). The M27C256B(2) row has 158Ch (the datasheet gives 20h 8Dh). |
 | [#291](https://github.com/henols/firestarter/issues/291) | `test_am27c256_write`, `test_m27c256b_write`, `test_mx27c4000a_write` (guards, key `bus_contention`), `test_mx26c4000_write` | `Memory_Datasheets/18/AM27C256.pdf` p.6, `Memory_Datasheets/18/M27C256B.pdf` p.11 Table 2, `Memory_Datasheets/26/MX27C4000A.pdf` p.3, `Memory_Datasheets/25/MX26C4000B.pdf` p.5 | The program verify row is /CE at VIH, /OE at VIL and VPP on: the outputs are on. The firmware switches VPP on with /OE low while the shield drives D0-D7, for about 1 ms. |
 | [#293](https://github.com/henols/firestarter/issues/293) | `test_mx27c1000a_write`, `test_mx27c4000a_write`, `test_mx26c1000_write`, `test_mx26c4000_write` (guards, key `vpp_level`) | `Memory_Datasheets/26/MX27C1000A.pdf` p.3, `Memory_Datasheets/26/MX27C4000A.pdf` p.3, `Memory_Datasheets/25/MX26C1000A.pdf` p.4, `Memory_Datasheets/25/MX26C4000B.pdf` p.5 | The read row is VPP = VCC. The scan reads of the write have pin 1 at 0 V. |
-| [#294](https://github.com/henols/firestarter/issues/294) | `test_<part>_write_in_page_7`, `test_<part>_read_in_page_7` of `27011`, `at27c011` (guards `..._breaks_only_tracked_rules`, no key) | `Memory_Datasheets/19/27011.pdf` p.7 Table 1, p.8 Table 2, `Memory_Datasheets/19/AT27C011.pdf` p.2 | The part has 8 pages of 16 KB and the address pins A0-A13. A page-select write (pin 1 at VIH, /CE and /PGM low, /OE high, the page on D2-D0) selects the page. The firmware never writes the page register, so a write or a read above 3FFFh goes to page 0. The app refuses the 27011 rows ([#136](https://github.com/henols/firestarter/issues/136)). |
+| [#294](https://github.com/henols/firestarter/issues/294) | `test_<part>_write_in_page_7`, `test_<part>_read_in_page_7` of `27011`, `at27c011`. Each has a guard `..._breaks_only_tracked_rules`. The read guards track no key. The write guards track the keys of #251, #252 and (AT27C011) #289 | `Memory_Datasheets/19/27011.pdf` p.7 Table 1, p.8 Table 2, `Memory_Datasheets/19/AT27C011.pdf` p.2 | The part has 8 pages of 16 KB and the address pins A0-A13. A page-select write (pin 1 at VIH, /CE and /PGM low, /OE high, the page on D2-D0) selects the page. The firmware never writes the page register, so a write or a read above 3FFFh goes to page 0. The app refuses the 27011 rows ([#136](https://github.com/henols/firestarter/issues/136)). |
 | [#295](https://github.com/henols/firestarter/issues/295) | `test_<part>_write` of `sst27sf256`-`020` (guards, keys `tPW`, `max_pulses`), `test_<part>_write_at_25us_breaks_only_tracked_rules` | `Memory_Datasheets/22/SST27SF256-512-010-020.pdf` p.11 Table 16, p.20-22 | TPW is 20-30 us, one pulse for each byte. The rows give 50 us. The model programs nothing with a pulse that is too long, so the firmware gives more pulses and the write fails after 25. At 25 us the SST27SF256 and SST27SF512 writes program, and only #297, #255 and #251 stay. |
 | [#296](https://github.com/henols/firestarter/issues/296) | `test_mx26c2000_write`, `test_mx26c2000_erase` (guards, keys `vpp_level`, `reserved_command`) | `Memory_Datasheets/25/MX26C2000B.pdf` p.3, p.4, p.5, p.10, p.12 | The MX26C2000B has a command register (the 28F010 commands with VPP at VPPH), but its row uses the 27C pulses of protocol 0x08. The erase step writes with the rail at VPE (`vpp_level`). The program step gives the data bytes to the command register (`reserved_command`). The chip ID of the MX26C2000 row passes. |
 | [#297](https://github.com/henols/firestarter/issues/297) | `test_<part>_erase` of `sst27sf256`-`020` (guards, keys `tVPH`, `tA9H`, `tCES`, `tCEH`), `test_<part>_erase` and `test_<part>_write` of `mx26c1000`, `mx26c4000` (keys `tPWE`, `tA9H`, `preprogram`), the SST27SF writes | `Memory_Datasheets/22/SST27SF256-512-010-020.pdf` p.7 Table 5, p.11, p.19, `Memory_Datasheets/25/MX26C1000A.pdf` p.6 Figure 3, p.10, `Memory_Datasheets/25/MX26C4000B.pdf` p.3, p.12 Table 2 | VPP and A9 must stay at the erase level 1 us after the pulse (TVPH, TA9H). On the MX26C4000B, A9 must stay 2 us after /CE rises (tEHA9L). The firmware switches every HV route off with the end of the pulse. The SST27SF010/020 erase is a PGM# pulse with CE# low (TCES, TCEH). The MX26C erase pulse is 0.5 s (MX26C1000A) or 500 ms (MX26C4000B). The MX26C1000A needs PROGRAM ALL 0 first, and one more pulse after the erase verify passes. The firmware gives one /CE pulse of 100 ms, and nothing erases. |
@@ -213,8 +220,8 @@ database can fix.
      gets "OK" on the serial fake.
    - A write gives configure, INIT, MAIN for each block, END, and
      `command_done()` directly, because the data frames come from the test.
-   - Just before `command_done()` it records the regulator state
-     (`ds::hv_on_at_end()`) and calls the `finish()` of the model, which
+   - Just before `command_done()` it records the regulator state and the
+     route bits (`ds::hv_on_at_end()`, `ds::routes_on_at_end()`) and calls the `finish()` of the model, which
      checks the end of the algorithm.
    - `ds::make_handle()` takes the flags that the host database sends
      (`firestarter_app` `database.py` `convert_to_programmer`, rule
@@ -526,19 +533,22 @@ PLATFORMIO_BUILD_FLAGS=-DDS_KNOWN_FAILURES=1 pio test -e native_ds_rev01   # Rev
 ```
 
 A program argument (`-a`) selects the tests in a suite by name
-(`_shared/ds_filter.h`, the option parser of Unity):
+(`_shared/ds_filter.h`):
 
 ```bash
 pio test -e native_ds -f native/avr/test_ds_eprom -a "-f m27c512"         # names that include m27c512
-pio test -e native_ds_strict -a "-f m27c1001,2764a"                        # a comma list, * is a wildcard
+pio test -e native_ds_strict -a "-f m27c1001,2764a"                        # a comma list
+pio test -e native_ds -a "-f test_*_check_chip_id"                         # * is any run of characters
 pio test -e native_ds -f native/avr/test_ds_eprom -a "-n test_m27c512_check_chip_id"   # one test
 pio test -e native_ds -a "-x breaks_only_tracked_rules"                    # all but the guards
-pio test -e native_ds -f native/avr/test_ds_eprom -a "-l"                  # list the names, run none
+pio test -v -e native_ds -f native/avr/test_ds_eprom -a "-l -f m27c512"    # list the names, run none
 ```
 
-The filter also selects the generated names of the part tables (for example
-`test_at49f040_chip_id`) and the self-tests in `test_ds_models`. A test that the
-filter does not select is not counted.
+The options match the name of the test only, not the file of the suite. `-l`
+can be in any position. pio shows the list only with `-v`. The filter also
+selects the generated names of the part tables (for example
+`test_at49f040_chip_id`) and the self-tests in `test_ds_models`. A test that
+the filter does not select is not counted.
 
 The suites are in `[env:native_ds]`, not in `[native_base]`, so
 `pio test -e native` does not run them. The suites that have a

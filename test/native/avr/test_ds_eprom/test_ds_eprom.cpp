@@ -214,7 +214,7 @@ void test_m27c512_failure_after_25_pulses_breaks_only_tracked_rules(void) {
     TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, "M27C512.pdf p.7 Figure 4: FAIL after 25 pulses");
     TEST_ASSERT_TRUE_MESSAGE(sent(MSG_ERR_MAX_PULSES), ids_text().c_str());
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(25, chip.pulses[0x1005], "M27C512.pdf p.7 Figure 4: exactly 25 pulses");
-    TEST_ASSERT_FALSE_MESSAGE(hv_on_at_end(), "the failure path switches the regulator and every route off");
+    DS_ASSERT_HV_OFF_AT_END("the failure path");
 }
 
 
@@ -251,7 +251,7 @@ void test_m27c1001_write_breaks_only_tracked_rules(void) {
     uint8_t rc = write(chip, M27C1001, 4);
     DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_PGM " " I_HOLD, K_PGM " " K_HOLD);
     TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, ids_text().c_str());
-    TEST_ASSERT_FALSE_MESSAGE(hv_on_at_end(), "the failure path switches the regulator and every route off");
+    DS_ASSERT_HV_OFF_AT_END("the failure path");
 }
 
 
@@ -288,7 +288,7 @@ void test_2764a_write_breaks_only_tracked_rules(void) {
     uint8_t rc = write(chip, I2764A, 4);
     DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_PGM " " I_HOLD, K_PGM " " K_HOLD);
     TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, ids_text().c_str());
-    TEST_ASSERT_FALSE_MESSAGE(hv_on_at_end(), "the failure path switches the regulator and every route off");
+    DS_ASSERT_HV_OFF_AT_END("the failure path");
 }
 
 
@@ -319,7 +319,7 @@ void test_w27c512_erase_breaks_only_tracked_rules(void) {
     DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_ERASE, K_ERASE);
     DS_ASSERT_OK(rc);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(1, chip.erase_pulses, "W27C512.pdf p.2: one erase pulse");
-    TEST_ASSERT_FALSE_MESSAGE(hv_on_at_end(), "the erase switches the regulator and every route off");
+    DS_ASSERT_HV_OFF_AT_END("the erase");
 }
 
 
@@ -363,7 +363,7 @@ static void guard_write_fails(const Fixture& fx, const char* issues, const char*
     DS_WARN_HARDWARE_LIMITS(chip, I_MARGIN);
     DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, issues, tracked);
     TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, ids_text().c_str());
-    TEST_ASSERT_FALSE_MESSAGE(hv_on_at_end(), "the failure path switches the regulator and every route off");
+    DS_ASSERT_HV_OFF_AT_END("the failure path");
 }
 
 static void strict_chip_id(const Fixture& fx, uint16_t id) {
@@ -385,7 +385,7 @@ static void guard_chip_id(const Fixture& fx, uint16_t id, const char* issues, co
     } else {
         TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, ids_text().c_str());
     }
-    TEST_ASSERT_FALSE_MESSAGE(hv_on_at_end(), "the chip ID switches the regulator and every route off");
+    DS_ASSERT_HV_OFF_AT_END("the chip ID");
 }
 
 /* Memory_Datasheets/18/AM27C256.pdf p.5 (Flashrite: 100 us /CE pulses with /OE at VIH, a verify
@@ -595,7 +595,7 @@ static void guard_erase(const Fixture& fx, const char* issues, const char* track
     DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, issues, tracked);
     DS_ASSERT_OK(rc);
     TEST_ASSERT_EQUAL_HEX8_MESSAGE(erased ? 0xFF : 0x00, chip.mem[0], "the erase result");
-    TEST_ASSERT_FALSE_MESSAGE(hv_on_at_end(), "the erase switches the regulator and every route off");
+    DS_ASSERT_HV_OFF_AT_END("the erase");
 }
 
 /* The bytes of every MSG_DATA_CHUNK frame of a CMD_READ, in order. */
@@ -664,6 +664,9 @@ void test_27011_write_in_page_7(void) {
     DS_KNOWN_FAILURE(I_PAGE " " I_PGM " " I_HOLD, "no page-select write; " R_PAGED);
     strict_write(at_start(I27011, 0x1FF00));
 }
+void test_27011_write_in_page_7_breaks_only_tracked_rules(void) {
+    guard_write_fails(at_start(I27011, 0x1FF00), I_PAGE " " I_PGM " " I_HOLD, K_PGM " " K_HOLD);
+}
 void test_27011_read_in_page_7(void) {
     DS_KNOWN_FAILURE(I_PAGE, "no page-select write: the read is in page 0");
     strict_read_page_7(I27011);
@@ -688,6 +691,9 @@ void test_at27c011_write_breaks_only_tracked_rules(void) {
 void test_at27c011_write_in_page_7(void) {
     DS_KNOWN_FAILURE(I_PAGE " " I_PGM " " I_HOLD " " I_INTEL, "no page-select write; " R_PAGED);
     strict_write(at_start(AT27C011, 0x1FF00));
+}
+void test_at27c011_write_in_page_7_breaks_only_tracked_rules(void) {
+    guard_write_fails(at_start(AT27C011, 0x1FF00), I_PAGE " " I_PGM " " I_HOLD " " I_INTEL, K_PGM " " K_HOLD " " K_INTEL);
 }
 void test_at27c011_read_in_page_7(void) {
     DS_KNOWN_FAILURE(I_PAGE, "no page-select write: the read is in page 0");
@@ -905,7 +911,7 @@ void test_mx26c2000_write_breaks_only_tracked_rules(void) {
     DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_MXDB, K_MX2000);
     TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, ids_text().c_str());
     TEST_ASSERT_EQUAL_HEX8(0xFF, chip.mem[0x3FF00]);
-    TEST_ASSERT_FALSE_MESSAGE(hv_on_at_end(), "the failure path switches the regulator and every route off");
+    DS_ASSERT_HV_OFF_AT_END("the failure path");
 }
 /* p.4, p.5: A9 at VID 12.0 V +- 0.5 V with VPP = VPPL, codes C2h C3h. */
 void test_mx26c2000_check_chip_id(void) {
@@ -932,7 +938,7 @@ void test_mx26c2000_erase_breaks_only_tracked_rules(void) {
     DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_MXDB, K_MX2000);
     DS_ASSERT_OK(rc);
     TEST_ASSERT_EQUAL_HEX8(0x00, chip.mem[0]);
-    TEST_ASSERT_FALSE_MESSAGE(hv_on_at_end(), "the erase switches the regulator and every route off");
+    DS_ASSERT_HV_OFF_AT_END("the erase");
 }
 
 int main(int argc, char** argv) {
@@ -990,12 +996,14 @@ int main(int argc, char** argv) {
     RUN_TEST(test_27011_write);
     RUN_TEST(test_27011_write_breaks_only_tracked_rules);
     RUN_TEST(test_27011_write_in_page_7);
+    RUN_TEST(test_27011_write_in_page_7_breaks_only_tracked_rules);
     RUN_TEST(test_27011_read_in_page_7);
     RUN_TEST(test_27011_read_in_page_7_breaks_only_tracked_rules);
     RUN_TEST(test_27011_check_chip_id);
     RUN_TEST(test_at27c011_write);
     RUN_TEST(test_at27c011_write_breaks_only_tracked_rules);
     RUN_TEST(test_at27c011_write_in_page_7);
+    RUN_TEST(test_at27c011_write_in_page_7_breaks_only_tracked_rules);
     RUN_TEST(test_at27c011_read_in_page_7);
     RUN_TEST(test_at27c011_read_in_page_7_breaks_only_tracked_rules);
     RUN_TEST(test_at27c011_check_chip_id);
