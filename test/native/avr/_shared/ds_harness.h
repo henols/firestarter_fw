@@ -158,8 +158,19 @@ inline bool dispatch(firestarter_handle_t* h) {
  * are always correct. After the handler, the
  * attached model checks the end of the algorithm (Chip::finish).
  * Returns the last response code. */
+/* The memory of the attached part at the start of the last write (see
+ * assert_holds). Empty when the part has no memory() array. */
+inline std::vector<uint8_t>& memory_before_write() {
+    static std::vector<uint8_t> before;
+    return before;
+}
+
 inline uint8_t run(firestarter_handle_t* h, uint32_t start, const uint8_t* data, uint32_t len,
                    uint32_t block = DATA_BUFFER_SIZE) {
+    if (data != nullptr && len != 0) {
+        const std::vector<uint8_t>* mem = attached() ? attached()->memory() : nullptr;
+        memory_before_write() = mem ? *mem : std::vector<uint8_t>();
+    }
     if (h->vpp_mv != 0) {
         set_rail_reading_mv(h->vpp_mv);
     }
@@ -224,11 +235,25 @@ inline uint8_t write_pattern(firestarter_handle_t* h, uint32_t start, uint32_t l
     return run(h, start, data.data(), len);
 }
 
-/* The part holds len bytes of pattern() from start. */
+/* The part holds len bytes of pattern() from start, and the last write
+ * changed no byte outside that range: a write cycle stores only at its own
+ * address. */
 inline void assert_holds(const std::vector<uint8_t>& mem, uint32_t start, uint32_t len,
                          const char* message = "the part must hold the written byte") {
     for (uint32_t i = 0; i < len; i++) {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(pattern(i), mem[start + i], message);
+    }
+    const std::vector<uint8_t>& before = memory_before_write();
+    if (before.size() != mem.size()) {
+        return;
+    }
+    for (uint32_t a = 0; a < mem.size(); a++) {
+        if ((a < start || a >= start + len) && mem[a] != before[a]) {
+            char b[160];
+            snprintf(b, sizeof(b), "the write changed %05lXh (outside %05lXh-%05lXh) from %02Xh to %02Xh",
+                     (unsigned long)a, (unsigned long)start, (unsigned long)(start + len - 1), before[a], mem[a]);
+            TEST_FAIL_MESSAGE(b);
+        }
     }
 }
 

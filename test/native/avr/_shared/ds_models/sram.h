@@ -167,6 +167,7 @@ public:
     }
 
     std::vector<uint8_t> cells;
+    const std::vector<uint8_t>* memory() const override { return &cells; }
     uint32_t stuck_address = 0xFFFFFFFF;
     uint8_t stuck_mask = 0;     /* the bits that are stuck */
     uint8_t stuck_value = 0;    /* their value */

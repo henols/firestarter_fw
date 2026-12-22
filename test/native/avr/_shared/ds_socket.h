@@ -265,6 +265,11 @@ public:
      * a high voltage on any other pin. */
     virtual uint8_t high_voltage_pins() const { return 0; }
 
+    /* The memory array of the part, or nullptr. ds::run() keeps a copy at the
+     * start of a write, so a test can check that the write changed no byte
+     * outside its range. */
+    virtual const std::vector<uint8_t>* memory() const { return nullptr; }
+
     /* The datasheet pin number of the VPP pin of the part in the package
      * with `pins` pins. 0: the part has no VPP pin. A part with VPP on /OE
      * gives the /OE pin. attach() finds the route on the shield for it. */

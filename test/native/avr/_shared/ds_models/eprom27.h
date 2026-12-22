@@ -331,6 +331,7 @@ public:
     explicit Eprom27(const EpromSpec& spec) : s(spec), mem(spec.size, 0xFF) {}
 
     std::vector<uint8_t> mem;
+    const std::vector<uint8_t>* memory() const override { return &mem; }
     std::map<uint32_t, uint32_t> pulses_needed; /* fault: valid pulses this byte needs (default 1) */
     std::map<uint32_t, uint32_t> pulses;        /* initial program pulses per byte */
     uint32_t erase_pulses_needed = 1;           /* fault: valid erase pulses the part needs */

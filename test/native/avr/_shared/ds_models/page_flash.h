@@ -142,6 +142,7 @@ public:
     explicit PageFlash(const PageFlashSpec& spec) : mem(spec.size, 0xFF), sdp_enabled(spec.shipped_with_sdp), s(spec) {}
 
     std::vector<uint8_t> mem;
+    const std::vector<uint8_t>* memory() const override { return &mem; }
     bool sdp_enabled;
     bool lower_boot_block_locked = false;
     bool upper_boot_block_locked = false;
