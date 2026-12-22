@@ -151,6 +151,17 @@ void test_hm6264a_cs2_low_deselects(void) {
     ASSERT_CLEAN(b.c);
 }
 
+/* HM6264A.pdf p.3 Truth Table: every row, CS2 on bus line 13. */
+void test_hm6264a_truth_table(void) {
+    TruthAdapter a;
+    a.make = [] { return std::unique_ptr<Chip>(new Sram(hm6264a_cs2())); };
+    a.cs2_line = kCs2Line;
+    a.seed = [](Chip& c, uint32_t at, uint8_t v) { static_cast<Sram&>(c).cells[at] = v; };
+    a.cell = [](Chip& c, uint32_t at) { return static_cast<Sram&>(c).cells[at]; };
+    a.did = [](Chip& c) { return static_cast<Sram&>(c).writes > 0; };
+    check_truth_table(hm6264a().truth, a);
+}
+
 /* ------------------------------------------------------------- FM16W08 */
 
 /* FM16W08.pdf p.3-4: the address is latched at the fall of /CE. A later
@@ -739,6 +750,7 @@ void run_sram_tests(void) {
     RUN_TEST(test_hm6264a_retention);
     RUN_TEST(test_hm6264a_write_with_oe_low);
     RUN_TEST(test_hm6264a_cs2_low_deselects);
+    RUN_TEST(test_hm6264a_truth_table);
     RUN_TEST(test_fm16w08_read_latches_the_address);
     RUN_TEST(test_fm16w08_ce_controlled_write);
     RUN_TEST(test_fm16w08_we_controlled_write);

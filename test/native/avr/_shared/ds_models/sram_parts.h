@@ -109,6 +109,17 @@ inline const SramSpec& hm6264a() {
         e.latch_address = false;      /* p.1: no clock or timing strobe */
         e.retention = true;   /* p.9: Low VCC Data Retention */
         e.cite_vdr = "HM6264A.pdf p.9";
+        /* p.3 Truth Table. */
+        e.truth = {"HM6264A.pdf p.3 Truth Table",
+                   {
+                       {"Not selected", T::H, T::X, T::X, T::X, T::H, T::X, T::X, T::X, Mode::STANDBY, Pulse::NONE},
+                       {"Not selected", T::X, T::X, T::X, T::L, T::H, T::X, T::X, T::X, Mode::STANDBY, Pulse::NONE},
+                       {"Output disabled", T::L, T::H, T::H, T::H, T::H, T::X, T::X, T::X, Mode::OUTPUT_DISABLE,
+                        Pulse::NONE},
+                       {"Read", T::L, T::L, T::H, T::H, T::H, T::X, T::X, T::X, Mode::READ, Pulse::NONE},
+                       {"Write (cycle 1)", T::L, T::H, T::L, T::H, T::H, T::X, T::X, T::X, Mode::WRITE, Pulse::NONE},
+                       {"Write (cycle 2)", T::L, T::L, T::L, T::H, T::H, T::X, T::X, T::X, Mode::WRITE, Pulse::NONE},
+                   }};
         return e;
     }();
     return s;

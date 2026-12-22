@@ -91,6 +91,7 @@
 #include <vector>
 
 #include "../ds_socket.h"
+#include "truth_table.h"
 
 namespace ds {
 
@@ -113,6 +114,8 @@ struct SramSpec {
     int cs2_line;
     /* FM16W08: the address is latched at the fall of /CE (p.3, p.4). */
     bool latch_address;
+    /* The truth table of the datasheet (truth_table.h). */
+    TruthTable truth;
 
     /* The functions below are zero (or -1) when the part does not have
      * them. */
