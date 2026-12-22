@@ -29,15 +29,14 @@
 
 #include "../_shared/ds_harness.h"
 #include "../_shared/ds_models/eeprom28c_parts.h"
+#include "../_shared/host_pin_maps.h"
 
 using namespace ds;
 
-/* DIP28_28C256 as the host sends it: A0-A13 on bus lines 0-13, A14 on line 15,
- * /WE on line 14. AT28C256.pdf p. 4: A14 is pin 1, /WE pin 27. */
-static const bus_config_t BUS_32K = pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15}, 14);
-/* DIP28_28C64: A0-A12 on bus lines 0-12, /WE on line 14. AT28C64B.pdf p. 2 and
- * X2864A.pdf p. 1: pin 1 is not an address (RDY/BUSY or NC). */
-static const bus_config_t BUS_8K = pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}, 14);
+/* Each test takes the pin map of its row from the host database
+ * (_shared/host_pin_maps.h). AT28C256.pdf p. 4: A14 is pin 1, /WE pin 27.
+ * AT28C64B.pdf p. 2 and X2864A.pdf p. 1: pin 1 is not an address (RDY/BUSY or
+ * NC). */
 
 static const Eeprom28Spec& AT28C256 = at28c256();
 static const Eeprom28Spec& AT28C64B = at28c64b();
@@ -71,10 +70,11 @@ void setUp(void) {
 
 void tearDown(void) {}
 
-/* Attaches the part (no VPP pin) and gives the command as the host sends it. */
-static firestarter_handle_t command(Eeprom28& chip, const Eeprom28Spec& spec, const bus_config_t& bus, uint8_t cmd) {
-    attach(&chip, bus, NO_VPP, 28);
-    firestarter_handle_t h = make_handle(PROTO_EEPROM_PARALLEL, cmd, 28, spec.size, bus, DB_FLAGS_ERASABLE);
+/* Attaches the part (no VPP pin) and gives the command as the host sends it
+ * for the row. */
+static firestarter_handle_t command(Eeprom28& chip, const Eeprom28Spec& spec, const HostRow& row, uint8_t cmd) {
+    attach(&chip, row.bus, NO_VPP, row.pins);
+    firestarter_handle_t h = make_handle(PROTO_EEPROM_PARALLEL, cmd, row.pins, spec.size, row.bus, DB_FLAGS_ERASABLE);
     h.page_size = (uint16_t)spec.page_size;
     return h;
 }
@@ -82,9 +82,9 @@ static firestarter_handle_t command(Eeprom28& chip, const Eeprom28Spec& spec, co
 /* Writes `len` bytes of pattern() at `start` and asserts that the part holds
  * them, that no datasheet rule was broken and that the part is idle at the end
  * of the command. */
-static void assert_write(const Eeprom28Spec& spec, const bus_config_t& bus, uint32_t start, uint32_t len,
-                         uint16_t flags, Eeprom28& chip) {
-    firestarter_handle_t h = command(chip, spec, bus, CMD_WRITE);
+static void assert_write(const Eeprom28Spec& spec, const HostRow& row, uint32_t start, uint32_t len, uint16_t flags,
+                         Eeprom28& chip) {
+    firestarter_handle_t h = command(chip, spec, row, CMD_WRITE);
     h.ctrl_flags |= flags;
     uint8_t rc = write_pattern(&h, start, len);
 
@@ -110,10 +110,10 @@ static void assert_cycles(const Eeprom28& chip, uint32_t pages, bool sdp_code) {
 /* AT28C256.pdf p. 10 "Software Data Protection" and p. 17 6.12: with SDP
  * enabled, the part stores nothing until the six-byte disable sequence runs.
  * Note 4: the data after the code in the same load is written. */
-static void write_disables_sdp_and_writes_two_pages(const Eeprom28Spec& spec) {
+static void write_disables_sdp_and_writes_two_pages(const Eeprom28Spec& spec, const HostRow& row) {
     Eeprom28 chip(spec);
     chip.sdp_enabled = true;
-    assert_write(spec, BUS_32K, 0, 128, 0, chip);
+    assert_write(spec, row, 0, 128, 0, chip);
     TEST_ASSERT_FALSE_MESSAGE(chip.sdp_enabled, "AT28C256.pdf p.17 6.12: the disable sequence must leave SDP off");
     assert_cycles(chip, 2, true);
 }
@@ -121,37 +121,37 @@ static void write_disables_sdp_and_writes_two_pages(const Eeprom28Spec& spec) {
 /* AT28C256.pdf p. 10 "Page Write": all bytes of one load must have the same
  * A14-A6. A write that starts in the middle of a page must end each load at
  * the page boundary. */
-static void unaligned_write_keeps_each_load_in_one_page(const Eeprom28Spec& spec) {
+static void unaligned_write_keeps_each_load_in_one_page(const Eeprom28Spec& spec, const HostRow& row) {
     Eeprom28 chip(spec);
-    assert_write(spec, BUS_32K, 0x30, 100, 0, chip);
+    assert_write(spec, row, 0x30, 100, 0, chip);
     assert_cycles(chip, 3, true); /* AT28C256.pdf p.10: 0x30-0x3F, 0x40-0x7F, 0x80-0x93 */
 }
 
 /* AT28C256.pdf p. 4: pin 1 is A14 (bus line 15 in DIP28_28C256). A write of
  * two host blocks at the top of the part checks the A14 line and the page
  * loads that cross a host block. */
-static void write_of_two_host_blocks_at_the_top_of_the_part(const Eeprom28Spec& spec) {
+static void write_of_two_host_blocks_at_the_top_of_the_part(const Eeprom28Spec& spec, const HostRow& row) {
     Eeprom28 chip(spec);
     memset(chip.mem.data(), 0x00, 0x4000);  /* old data in the lower half */
-    assert_write(spec, BUS_32K, 0x8000 - 1024, 1024, 0, chip);
+    assert_write(spec, row, 0x8000 - 1024, 1024, 0, chip);
     TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x00, chip.mem[0x3C00], "A14 must select the upper half, not the lower");
 }
 
 /* AT28C64B.pdf p. 10 "Software Data Protection Algorithm": 1555H/0AAAH on
  * A12-A0. The firmware sends 5555/2AAA; the part decodes only A12-A0. */
-static void write_disables_sdp_on_13_address_bits(const Eeprom28Spec& spec) {
+static void write_disables_sdp_on_13_address_bits(const Eeprom28Spec& spec, const HostRow& row) {
     Eeprom28 chip(spec);
     chip.sdp_enabled = true;
-    assert_write(spec, BUS_8K, 0x100, 256, 0, chip);
+    assert_write(spec, row, 0x100, 256, 0, chip);
     TEST_ASSERT_FALSE_MESSAGE(chip.sdp_enabled, "AT28C64B.pdf p.10: the disable sequence must leave SDP off");
 }
 
 /* CAT28C64B.pdf p. 8: "from 1 to 32 bytes" per page write, A5-A12 select the
  * page. p. 6: t_WC 5 ms, t_BLC 100 us. p. 11 Figure 10: SDP disable. */
-static void write_with_32_byte_pages(const Eeprom28Spec& spec) {
+static void write_with_32_byte_pages(const Eeprom28Spec& spec, const HostRow& row) {
     Eeprom28 chip(spec);
     chip.sdp_enabled = true;
-    assert_write(spec, BUS_8K, 0x1F00, 256, 0, chip);
+    assert_write(spec, row, 0x1F00, 256, 0, chip);
     assert_cycles(chip, 8, true); /* CAT28C64B.pdf p.8: 8 pages of 32 */
 }
 
@@ -160,7 +160,7 @@ static void write_with_32_byte_pages(const Eeprom28Spec& spec) {
  * without SDP. */
 void test_x2864a_write_with_16_byte_pages(void) {
     Eeprom28 chip(X2864A);
-    assert_write(X2864A, BUS_8K, 0x0000, 96, FLAG_SKIP_SDP_UNLOCK, chip);
+    assert_write(X2864A, HOST_X2864A, 0x0000, 96, FLAG_SKIP_SDP_UNLOCK, chip);
     assert_cycles(chip, 6, false); /* X2864A.pdf p.7: 96 bytes are 6 pages of 16 */
 }
 
@@ -173,7 +173,7 @@ void test_x2864a_erase_leaves_the_part_blank_or_fails(void) {
     DS_KNOWN_FAILURE(I_X2864A_ERASE, "X2864A has no software erase");
     Eeprom28 chip(X2864A);
     memset(chip.mem.data(), 0x00, chip.mem.size());
-    firestarter_handle_t h = command(chip, X2864A, BUS_8K, CMD_ERASE);
+    firestarter_handle_t h = command(chip, X2864A, HOST_X2864A, CMD_ERASE);
     uint8_t rc = run(&h, 0, nullptr, 0);
     TEST_ASSERT_FALSE_MESSAGE(chip.has("stray_hv"), chip.text_of("stray_hv").c_str());
     if (rc == RESPONSE_CODE_ERROR) {
@@ -196,7 +196,7 @@ void test_x2864a_erase_leaves_the_part_blank_or_fails(void) {
 void test_x2864a_erase_breaks_only_tracked_rules(void) {
     Eeprom28 chip(X2864A);
     memset(chip.mem.data(), 0x00, chip.mem.size());
-    firestarter_handle_t h = command(chip, X2864A, BUS_8K, CMD_ERASE);
+    firestarter_handle_t h = command(chip, X2864A, HOST_X2864A, CMD_ERASE);
     run(&h, 0, nullptr, 0);
     DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_X2864A_ERASE, K_X2864A_ERASE);
 }
@@ -205,11 +205,11 @@ void test_x2864a_erase_breaks_only_tracked_rules(void) {
  * 5555/2AAA erases every byte to FFH in t_EC (20 ms max), and note 2: no byte
  * load is allowed until the erase cycle ends. AT28C256.pdf p. 11 "Optional
  * Chip Erase Mode" refers to this note. */
-static void software_chip_erase(const Eeprom28Spec& spec) {
+static void software_chip_erase(const Eeprom28Spec& spec, const HostRow& row) {
     Eeprom28 chip(spec);
     chip.sdp_enabled = true;
     memset(chip.mem.data(), 0x00, chip.mem.size());
-    firestarter_handle_t h = command(chip, spec, BUS_32K, CMD_ERASE);
+    firestarter_handle_t h = command(chip, spec, row, CMD_ERASE);
     uint8_t rc = run(&h, 0, nullptr, 0);
     DS_ASSERT_OK(rc);
     DS_ASSERT_NO_VIOLATIONS(chip);
@@ -228,7 +228,7 @@ void test_at28c256_sdp_lock_enables_protection(void) {
     DS_KNOWN_FAILURE(I_LOCK_TWC DS_ON_REV2(I_PWR), "the lock waits t_WC from the last byte, not from the end of t_BLC");
     Eeprom28 chip(AT28C256);
     memset(chip.mem.data(), 0x5A, chip.mem.size());
-    firestarter_handle_t h = command(chip, AT28C256, BUS_32K, CMD_SDP_LOCK);
+    firestarter_handle_t h = command(chip, AT28C256, HOST_AT28C256, CMD_SDP_LOCK);
     uint8_t rc = run(&h, 0, nullptr, 0);
     DS_ASSERT_OK(rc);
     DS_ASSERT_NO_VIOLATIONS(chip);
@@ -246,7 +246,7 @@ void test_at28c256_sdp_lock_breaks_only_tracked_rules(void) {
     const Eeprom28Spec spec = no_power_up(AT28C256);
     Eeprom28 chip(spec);
     memset(chip.mem.data(), 0x5A, chip.mem.size());
-    firestarter_handle_t h = command(chip, spec, BUS_32K, CMD_SDP_LOCK);
+    firestarter_handle_t h = command(chip, spec, HOST_AT28C256, CMD_SDP_LOCK);
     uint8_t rc = run(&h, 0, nullptr, 0);
     DS_ASSERT_OK(rc);
     DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_LOCK_TWC, K_LOCK_TWC);
@@ -259,11 +259,11 @@ void test_at28c256_sdp_lock_breaks_only_tracked_rules(void) {
 
 /* AT28C256.pdf p. 17 6.12 note 2: the six-byte sequence turns SDP off at the
  * end of the write period, even with no data loaded. */
-static void sdp_unlock_disables_protection(const Eeprom28Spec& spec) {
+static void sdp_unlock_disables_protection(const Eeprom28Spec& spec, const HostRow& row) {
     Eeprom28 chip(spec);
     chip.sdp_enabled = true;
     memset(chip.mem.data(), 0x5A, chip.mem.size());
-    firestarter_handle_t h = command(chip, spec, BUS_32K, CMD_SDP_UNLOCK);
+    firestarter_handle_t h = command(chip, spec, row, CMD_SDP_UNLOCK);
     uint8_t rc = run(&h, 0, nullptr, 0);
     DS_ASSERT_OK(rc);
     DS_ASSERT_NO_VIOLATIONS(chip);
@@ -276,23 +276,26 @@ static void sdp_unlock_disables_protection(const Eeprom28Spec& spec) {
  * of #303 (a write before tPUW). Its guard runs the same scenario on the part
  * with no power-up time, with every assertion. So the guard shows that the
  * firmware does everything else correctly. */
-#define PWR_TESTS(id, scenario, SPEC)                                     \
+#define PWR_TESTS(id, scenario, SPEC, ROW)                                \
     void test_##id(void) {                                                \
         DS_KNOWN_FAILURE_ON(DS_REV2, I_PWR, R_PWR);                       \
-        scenario(SPEC);                                                   \
+        scenario(SPEC, ROW);                                              \
     }                                                                     \
     void test_##id##_breaks_only_tracked_rules(void) {                    \
         const Eeprom28Spec spec = no_power_up(SPEC);                      \
-        scenario(spec);                                                   \
+        scenario(spec, ROW);                                              \
     }
-PWR_TESTS(at28c256_write_disables_sdp_and_writes_two_pages, write_disables_sdp_and_writes_two_pages, AT28C256)
-PWR_TESTS(at28c256_unaligned_write_keeps_each_load_in_one_page, unaligned_write_keeps_each_load_in_one_page, AT28C256)
+PWR_TESTS(at28c256_write_disables_sdp_and_writes_two_pages, write_disables_sdp_and_writes_two_pages, AT28C256,
+          HOST_AT28C256)
+PWR_TESTS(at28c256_unaligned_write_keeps_each_load_in_one_page, unaligned_write_keeps_each_load_in_one_page, AT28C256,
+          HOST_AT28C256)
 PWR_TESTS(at28c256_write_of_two_host_blocks_at_the_top_of_the_part, write_of_two_host_blocks_at_the_top_of_the_part,
-          AT28C256)
-PWR_TESTS(at28c64b_write_disables_sdp_on_13_address_bits, write_disables_sdp_on_13_address_bits, AT28C64B)
-PWR_TESTS(cat28c64b_write_with_32_byte_pages, write_with_32_byte_pages, CAT28C64B)
-PWR_TESTS(at28c256_software_chip_erase, software_chip_erase, AT28C256)
-PWR_TESTS(at28c256_sdp_unlock_disables_protection, sdp_unlock_disables_protection, AT28C256)
+          AT28C256, HOST_AT28C256)
+PWR_TESTS(at28c64b_write_disables_sdp_on_13_address_bits, write_disables_sdp_on_13_address_bits, AT28C64B,
+          HOST_AT28C64B)
+PWR_TESTS(cat28c64b_write_with_32_byte_pages, write_with_32_byte_pages, CAT28C64B, HOST_CAT28C64B)
+PWR_TESTS(at28c256_software_chip_erase, software_chip_erase, AT28C256, HOST_AT28C256)
+PWR_TESTS(at28c256_sdp_unlock_disables_protection, sdp_unlock_disables_protection, AT28C256, HOST_AT28C256)
 
 /* AT28C256.pdf p. 10 "DATA Polling": when the write cycle ends, true data is
  * on all outputs. A byte that did not store reads back its old value, and the
@@ -300,7 +303,7 @@ PWR_TESTS(at28c256_sdp_unlock_disables_protection, sdp_unlock_disables_protectio
 void test_at28c256_byte_that_does_not_store_fails_the_write(void) {
     Eeprom28 chip(AT28C256);
     chip.stuck_addresses.insert(0x05);
-    firestarter_handle_t h = command(chip, AT28C256, BUS_32K, CMD_WRITE);
+    firestarter_handle_t h = command(chip, AT28C256, HOST_AT28C256, CMD_WRITE);
     uint8_t rc = write_pattern(&h, 0, 64);
     TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, "a byte that did not store must fail the write");
     TEST_ASSERT_TRUE_MESSAGE(sent(MSG_ERR_VERIFY), ids_text().c_str());
@@ -313,7 +316,7 @@ void test_at28c256_write_cycle_that_never_ends_fails_the_write(void) {
     Eeprom28 chip(AT28C256);
     chip.cycle_never_ends = true;
     uint8_t data[4] = {0x01, 0x02, 0x03, 0x04};
-    firestarter_handle_t h = command(chip, AT28C256, BUS_32K, CMD_WRITE);
+    firestarter_handle_t h = command(chip, AT28C256, HOST_AT28C256, CMD_WRITE);
     h.ctrl_flags |= FLAG_SKIP_SDP_UNLOCK;
     uint8_t rc = run(&h, 0, data, sizeof(data));
     TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, "a write cycle that never ends must fail the write");
@@ -336,25 +339,18 @@ struct Fx28 {
     uint16_t flags;  /* FLAG_SKIP_SDP_UNLOCK for a row with no SDP */
 };
 
-/* DIP24_2816: A0-A10 on bus lines 0-10, /WE on line 11. */
-static const bus_config_t BUS_2K24 = pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10}, 11);
-/* DIP28_28C64 with a 2 KB row (AT28C17): A0-A10, /WE on line 14. */
-static const bus_config_t BUS_2K28 = pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10}, 14);
-/* DIP32_28C040: A0-A16 on lines 0-16, /WE on line 22; the 512 KB row has
- * A17 and A18 on lines 20 and 21. */
-static const bus_config_t BUS_128K = pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}, 22);
-static const bus_config_t BUS_512K =
-    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21}, 22);
-
-static const Fx28 CAT28C256_FX = {"CAT28C256", cat28c256(), BUS_32K, 28, 64, 0};
-static const Fx28 X28C256_FX = {"X28C256", x28c256(), BUS_32K, 28, 64, 0};
-static const Fx28 AT28C010_FX = {"AT28C010", at28c010(), BUS_128K, 32, 128, 0};
-static const Fx28 AT28C040_FX = {"AT28C040", at28c040(), BUS_512K, 32, 128, 0}; /* the row: 128, the part: 256 */
-static const Fx28 MC28C16A_FX = {"28C16A", mc28c16a(), BUS_2K24, 24, 1, FLAG_SKIP_SDP_UNLOCK};
-static const Fx28 AT28C16_FX = {"AT28C16", at28c16(), BUS_2K24, 24, 1, FLAG_SKIP_SDP_UNLOCK};
-static const Fx28 X2816A_FX = {"X2816A", x2816a(), BUS_2K24, 24, 1, FLAG_SKIP_SDP_UNLOCK};
-static const Fx28 AT28C17_FX = {"AT28C17", at28c17(), BUS_2K28, 28, 1, FLAG_SKIP_SDP_UNLOCK};
-static const Fx28 AT28C64_FX = {"AT28C64", at28c64(), BUS_8K, 28, 1, FLAG_SKIP_SDP_UNLOCK};
+/* The bus and the pin count of each fixture are those of its row
+ * (_shared/host_pin_maps.h). */
+static const Fx28 CAT28C256_FX = {"CAT28C256", cat28c256(), HOST_CAT28C256.bus, HOST_CAT28C256.pins, 64, 0};
+static const Fx28 X28C256_FX = {"X28C256", x28c256(), HOST_X28C256.bus, HOST_X28C256.pins, 64, 0};
+static const Fx28 AT28C010_FX = {"AT28C010", at28c010(), HOST_AT28C010.bus, HOST_AT28C010.pins, 128, 0};
+/* AT28C040 page: the row 128, the part 256. */
+static const Fx28 AT28C040_FX = {"AT28C040", at28c040(), HOST_AT28C040.bus, HOST_AT28C040.pins, 128, 0};
+static const Fx28 MC28C16A_FX = {"28C16A", mc28c16a(), HOST_28C16A.bus, HOST_28C16A.pins, 1, FLAG_SKIP_SDP_UNLOCK};
+static const Fx28 AT28C16_FX = {"AT28C16", at28c16(), HOST_AT28C16.bus, HOST_AT28C16.pins, 1, FLAG_SKIP_SDP_UNLOCK};
+static const Fx28 X2816A_FX = {"X2816A", x2816a(), HOST_X2816A.bus, HOST_X2816A.pins, 1, FLAG_SKIP_SDP_UNLOCK};
+static const Fx28 AT28C17_FX = {"AT28C17", at28c17(), HOST_AT28C17.bus, HOST_AT28C17.pins, 1, FLAG_SKIP_SDP_UNLOCK};
+static const Fx28 AT28C64_FX = {"AT28C64", at28c64(), HOST_AT28C64.bus, HOST_AT28C64.pins, 1, FLAG_SKIP_SDP_UNLOCK};
 
 /* The fixture of a guard: the scenario without the two Rev 2.x supply defects.
  * The part has no power-up time (#303). A 24-pin row also drives bus line 13

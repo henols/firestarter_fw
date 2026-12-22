@@ -25,24 +25,29 @@
 
 #include "../_shared/ds_harness.h"
 #include "../_shared/ds_models/intel28f_parts.h"
+#include "../_shared/host_pin_maps.h"
 
 using namespace ds;
 
-/* DIP32_28F020 as the host sends it: A0-A16 on bus lines 0-16, /WE on line
- * 22, VPP on line 21 (socket pin 1). 28F001BX.pdf p. 8 shows both pinouts:
- * pin 1 VPP, pin 31 WE#. */
-static const bus_config_t BUS_28F010 = pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}, 22, 21);
+/* The pin maps are the rows of the host database (_shared/host_pin_maps.h):
+ * DIP32_28F020, with VPP on bus line 21 (socket pin 1) and /WE on line 22.
+ * 28F001BX.pdf p. 8 shows both pinouts: pin 1 VPP, pin 31 WE#. */
 
-/* The same pin map with pin 30 (bus line 20) held high. 28F001BX.pdf p. 7:
- * pin 30 is RP#, and RP# low puts the part in deep power-down. The host pin
- * map for P28F001BX-T/-B does not hold it high; that is a host database
- * finding (DATASHEET_TESTS.md), so this suite gives the part the level the
- * datasheet requires and tests the firmware. */
-static const bus_config_t BUS_28F001BX =
-    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}, 22, 21, (uint32_t)1 << 20);
+/* The row with pin 30 (bus line 20) held high. 28F001BX.pdf p. 7: pin 30 is
+ * RP#, and RP# low puts the part in deep power-down. The host pin map for
+ * P28F001BX-T/-B does not hold it high; that is a host database finding
+ * (DATASHEET_TESTS.md), so this suite gives the part the level the datasheet
+ * requires and tests the firmware. */
+static HostRow rp_high(const HostRow& row) {
+    HostRow r = row;
+    r.bus.static_high_mask |= (uint32_t)1 << 20;
+    return r;
+}
+/* not a host map: the P28F001BX-T row with RP# (bus line 20) held high (#267) */
+static const HostRow ROW_28F001BX_RP = rp_high(HOST_P28F001BX_T);
 
 /* The 28F001BX-T spec (intel28f_parts.h) with RP# (pin 30) on bus line 20 of
- * BUS_28F001BX. */
+ * ROW_28F001BX_RP. */
 static const Wsm28FSpec P28F001BX_T = [] {
     Wsm28FSpec e = p28f001bx_t();
     e.rp_line = 20;
@@ -50,17 +55,6 @@ static const Wsm28FSpec P28F001BX_T = [] {
 }();
 
 static const QuickPulse28FSpec& P28F010 = p28f010();
-
-/* DIP32_28F020 for the other sizes, as the host sends it: only the address
- * lines of the part, and A17 (pin 30) on bus line 20. */
-static const bus_config_t BUS_32K = pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14}, 22, 21);
-static const bus_config_t BUS_64K = pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15}, 22, 21);
-static const bus_config_t BUS_256K =
-    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20}, 22, 21);
-
-static const bus_config_t& qp_bus(uint32_t size) {
-    return size == 0x8000 ? BUS_32K : size == 0x10000 ? BUS_64K : size == 0x40000 ? BUS_256K : BUS_28F010;
-}
 
 /* Known failures (DATASHEET_TESTS.md). A guard runs the same command and
  * allows only the rules that the issue names. */
@@ -83,11 +77,12 @@ void setUp(void) {
 void tearDown(void) {}
 
 /* Attaches the part (VPP on pin 1) and gives the command as the host sends
- * it, with the database VPP of 12 V. */
+ * it for the database row `row`, with the database VPP of 12 V. */
 template <class Part>
-static firestarter_handle_t command(Part& chip, const bus_config_t& bus, uint8_t cmd) {
-    attach(&chip, bus, VPP_ON_PIN_1, 32);
-    firestarter_handle_t h = make_handle(PROTO_FLASH_INTEL, cmd, 32, (uint32_t)chip.mem.size(), bus, DB_FLAGS_ERASABLE);
+static firestarter_handle_t command(Part& chip, const HostRow& row, uint8_t cmd) {
+    attach(&chip, row.bus, VPP_ON_PIN_1, row.pins);
+    firestarter_handle_t h =
+        make_handle(PROTO_FLASH_INTEL, cmd, row.pins, (uint32_t)chip.mem.size(), row.bus, DB_FLAGS_ERASABLE);
     h.vpp_mv = 12000;
     return h;
 }
@@ -96,7 +91,7 @@ static firestarter_handle_t command(Part& chip, const bus_config_t& bus, uint8_t
  * check SR.3 and SR.4, and return to read array (FFH) with VPP off. */
 void test_28f001bx_write_programs_each_byte(void) {
     Wsm28F chip(P28F001BX_T);
-    firestarter_handle_t h = command(chip, BUS_28F001BX, CMD_WRITE);
+    firestarter_handle_t h = command(chip, ROW_28F001BX_RP, CMD_WRITE);
     uint8_t rc = write_pattern(&h, 0x100, 256);
     DS_ASSERT_OK(rc);
     DS_ASSERT_NO_VIOLATIONS(chip);
@@ -110,7 +105,7 @@ void test_28f001bx_write_programs_each_byte(void) {
  * 00000H and 94H at 00001H; it works with VPP low. */
 void test_28f001bx_check_chip_id(void) {
     Wsm28F chip(P28F001BX_T);
-    firestarter_handle_t h = command(chip, BUS_28F001BX, CMD_CHECK_CHIP_ID);
+    firestarter_handle_t h = command(chip, ROW_28F001BX_RP, CMD_CHECK_CHIP_ID);
     h.chip_id = 0x8994;
     uint8_t rc = run(&h, 0, nullptr, 0);
     DS_ASSERT_OK(rc);
@@ -126,7 +121,7 @@ void test_28f001bx_erase_leaves_the_part_blank(void) {
     DS_KNOWN_FAILURE(I_BLOCK_ERASE, "only the block at address 0 is erased");
     Wsm28F chip(P28F001BX_T);
     memset(chip.mem.data(), 0x00, chip.mem.size());
-    firestarter_handle_t h = command(chip, BUS_28F001BX, CMD_ERASE);
+    firestarter_handle_t h = command(chip, ROW_28F001BX_RP, CMD_ERASE);
     uint8_t rc = run(&h, 0, nullptr, 0);
     DS_ASSERT_NO_VIOLATIONS(chip);
     if (rc == RESPONSE_CODE_ERROR) {
@@ -141,7 +136,7 @@ void test_28f001bx_erase_leaves_the_part_blank(void) {
 void test_28f001bx_erase_breaks_only_tracked_rules(void) {
     Wsm28F chip(P28F001BX_T);
     memset(chip.mem.data(), 0x00, chip.mem.size());
-    firestarter_handle_t h = command(chip, BUS_28F001BX, CMD_ERASE);
+    firestarter_handle_t h = command(chip, ROW_28F001BX_RP, CMD_ERASE);
     run(&h, 0, nullptr, 0);
     DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_BLOCK_ERASE, K_BLOCK_ERASE);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(1, chip.erases, "non-vacuity: one Erase Confirm");
@@ -156,7 +151,7 @@ void test_28f001bx_main_block_erase_that_takes_the_datasheet_maximum_succeeds(vo
     slow.main_erase_us = 20900000ULL;
     Wsm28F chip(slow);
     memset(chip.mem.data(), 0x00, 0x100);
-    firestarter_handle_t h = command(chip, BUS_28F001BX, CMD_ERASE);
+    firestarter_handle_t h = command(chip, ROW_28F001BX_RP, CMD_ERASE);
     uint8_t rc = run(&h, 0, nullptr, 0);
     std::string msg = "28F001BX.pdf p.32: main block erase max 20.9 s; the firmware gave up first. " + ids_text();
     TEST_ASSERT_NOT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, msg.c_str());
@@ -167,7 +162,7 @@ void test_28f001bx_slow_erase_breaks_only_tracked_rules(void) {
     static Wsm28FSpec slow = P28F001BX_T;
     slow.main_erase_us = 20900000ULL;
     Wsm28F chip(slow);
-    firestarter_handle_t h = command(chip, BUS_28F001BX, CMD_ERASE);
+    firestarter_handle_t h = command(chip, ROW_28F001BX_RP, CMD_ERASE);
     uint8_t rc = run(&h, 0, nullptr, 0);
     DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_ERASE_TIMEOUT, K_ERASE_TIMEOUT);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(1, chip.erases, "non-vacuity: one Erase Confirm");
@@ -182,7 +177,7 @@ void test_28f001bx_slow_erase_breaks_only_tracked_rules(void) {
 void test_28f001bx_write_in_the_boot_block(void) {
     DS_KNOWN_FAILURE(I_BOOT_BLOCK, "/OE is never raised to VHH");
     Wsm28F chip(P28F001BX_T);
-    firestarter_handle_t h = command(chip, BUS_28F001BX, CMD_WRITE);
+    firestarter_handle_t h = command(chip, ROW_28F001BX_RP, CMD_WRITE);
     uint8_t rc = write_pattern(&h, 0x1E000, 16);
     std::string msg = "28F001BX.pdf p.12 note 8: the boot block needs RP# or /OE at VHH. " + ids_text();
     TEST_ASSERT_NOT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, msg.c_str());
@@ -192,7 +187,7 @@ void test_28f001bx_write_in_the_boot_block(void) {
 
 void test_28f001bx_boot_block_write_breaks_only_tracked_rules(void) {
     Wsm28F chip(P28F001BX_T);
-    firestarter_handle_t h = command(chip, BUS_28F001BX, CMD_WRITE);
+    firestarter_handle_t h = command(chip, ROW_28F001BX_RP, CMD_WRITE);
     uint8_t rc = write_pattern(&h, 0x1E000, 16);
     DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_BOOT_BLOCK, K_BOOT_BLOCK);
     TEST_ASSERT_TRUE_MESSAGE(chip.programs >= 1, "non-vacuity: a program in the boot block");
@@ -206,7 +201,7 @@ void test_28f001bx_boot_block_write_breaks_only_tracked_rules(void) {
 void test_28f001bx_vpp_low_status_fails_the_write(void) {
     Wsm28F chip(P28F001BX_T);
     chip.vpp_pin_open = true;
-    firestarter_handle_t h = command(chip, BUS_28F001BX, CMD_WRITE);
+    firestarter_handle_t h = command(chip, ROW_28F001BX_RP, CMD_WRITE);
     uint8_t rc = write_pattern(&h, 0, 4);
     TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, "28F001BX.pdf p.16 Table 4: SR.3 = VPP low");
     TEST_ASSERT_TRUE_MESSAGE(sent(MSG_ERR_INTEL_VPP), ids_text().c_str());
@@ -223,7 +218,7 @@ void test_28f001bx_vpp_low_status_fails_the_write(void) {
 void test_28f001bx_program_error_fails_the_write(void) {
     Wsm28F chip(P28F001BX_T);
     chip.failing_addresses.insert(2);
-    firestarter_handle_t h = command(chip, BUS_28F001BX, CMD_WRITE);
+    firestarter_handle_t h = command(chip, ROW_28F001BX_RP, CMD_WRITE);
     uint8_t rc = write_pattern(&h, 0, 8);
     TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, "28F001BX.pdf p.19 Figure 8: SR.4 = byte program error");
     TEST_ASSERT_TRUE_MESSAGE(sent(MSG_ERR_INTEL_PROGRAM), ids_text().c_str());
@@ -237,7 +232,7 @@ void test_28f001bx_program_error_fails_the_write(void) {
 void test_28f010_write_with_quick_pulse_programming(void) {
     DS_KNOWN_FAILURE(I_28F010, "28F001BX algorithm used on a 28F010");
     QuickPulse28F chip(P28F010);
-    firestarter_handle_t h = command(chip, BUS_28F010, CMD_WRITE);
+    firestarter_handle_t h = command(chip, HOST_P28F010, CMD_WRITE);
     uint8_t rc = write_pattern(&h, 0x100, 16);
     DS_ASSERT_NO_VIOLATIONS(chip);
     DS_ASSERT_OK(rc);
@@ -246,7 +241,7 @@ void test_28f010_write_with_quick_pulse_programming(void) {
 
 void test_28f010_write_breaks_only_tracked_rules(void) {
     QuickPulse28F chip(P28F010);
-    firestarter_handle_t h = command(chip, BUS_28F010, CMD_WRITE);
+    firestarter_handle_t h = command(chip, HOST_P28F010, CMD_WRITE);
     uint8_t rc = write_pattern(&h, 0x100, 16);
     DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_28F010, K_28F010_WRITE);
     TEST_ASSERT_TRUE_MESSAGE(chip.has("erase_setup"), "non-vacuity: the 28F001BX erase reached the part");
@@ -261,7 +256,7 @@ void test_28f010_erase_with_quick_erase(void) {
     DS_KNOWN_FAILURE(I_28F010, "20H D0H sent, 28F010 needs 20H 20H");
     QuickPulse28F chip(P28F010);
     memset(chip.mem.data(), 0x5A, chip.mem.size());
-    firestarter_handle_t h = command(chip, BUS_28F010, CMD_ERASE);
+    firestarter_handle_t h = command(chip, HOST_P28F010, CMD_ERASE);
     uint8_t rc = run(&h, 0, nullptr, 0);
     DS_ASSERT_NO_VIOLATIONS(chip);
     DS_ASSERT_OK(rc);
@@ -272,7 +267,7 @@ void test_28f010_erase_with_quick_erase(void) {
 void test_28f010_erase_breaks_only_tracked_rules(void) {
     QuickPulse28F chip(P28F010);
     memset(chip.mem.data(), 0x5A, chip.mem.size());
-    firestarter_handle_t h = command(chip, BUS_28F010, CMD_ERASE);
+    firestarter_handle_t h = command(chip, HOST_P28F010, CMD_ERASE);
     run(&h, 0, nullptr, 0);
     DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_28F010, K_28F010_ERASE);
     TEST_ASSERT_TRUE_MESSAGE(chip.has("erase_setup"), "non-vacuity: 20H D0H reached the part");
@@ -287,7 +282,7 @@ void test_28f010_check_chip_id(void) {
     DS_KNOWN_FAILURE(I_28F010, "90H sent with VPP low");
     QuickPulse28F chip(P28F010);
     memset(chip.mem.data(), 0x00, 2);
-    firestarter_handle_t h = command(chip, BUS_28F010, CMD_CHECK_CHIP_ID);
+    firestarter_handle_t h = command(chip, HOST_P28F010, CMD_CHECK_CHIP_ID);
     h.chip_id = 0x89B4;
     uint8_t rc = run(&h, 0, nullptr, 0);
     DS_ASSERT_NO_VIOLATIONS(chip);
@@ -298,7 +293,7 @@ void test_28f010_check_chip_id(void) {
 void test_28f010_check_chip_id_breaks_only_tracked_rules(void) {
     QuickPulse28F chip(P28F010);
     memset(chip.mem.data(), 0x00, 2);
-    firestarter_handle_t h = command(chip, BUS_28F010, CMD_CHECK_CHIP_ID);
+    firestarter_handle_t h = command(chip, HOST_P28F010, CMD_CHECK_CHIP_ID);
     h.chip_id = 0x89B4;
     uint8_t rc = run(&h, 0, nullptr, 0);
     DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_28F010, K_28F010_ID);
@@ -308,29 +303,29 @@ void test_28f010_check_chip_id_breaks_only_tracked_rules(void) {
 /* ------------------------------------------------- 28F010-kind parts */
 
 /* The tests of test_28f010_* for another 28F010-kind part: its own spec,
- * its own pin map, and its own rules (intel28f_parts.h). */
-static void qp_write(const QuickPulse28FSpec& spec) {
+ * its own row (pin map), and its own rules (intel28f_parts.h). */
+static void qp_write(const QuickPulse28FSpec& spec, const HostRow& row) {
     QuickPulse28F chip(spec);
-    firestarter_handle_t h = command(chip, qp_bus(spec.size), CMD_WRITE);
+    firestarter_handle_t h = command(chip, row, CMD_WRITE);
     uint8_t rc = write_pattern(&h, 0x100, 16);
     DS_ASSERT_NO_VIOLATIONS(chip);
     DS_ASSERT_OK(rc);
     assert_holds(chip.mem, 0x100, 16, spec.cite_program);
 }
 
-static void qp_write_guard(const QuickPulse28FSpec& spec, const char* issues, const char* keys) {
+static void qp_write_guard(const QuickPulse28FSpec& spec, const HostRow& row, const char* issues, const char* keys) {
     QuickPulse28F chip(spec);
-    firestarter_handle_t h = command(chip, qp_bus(spec.size), CMD_WRITE);
+    firestarter_handle_t h = command(chip, row, CMD_WRITE);
     uint8_t rc = write_pattern(&h, 0x100, 16);
     DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, issues, keys);
     TEST_ASSERT_TRUE_MESSAGE(chip.has("erase_setup"), "non-vacuity: the 28F001BX erase reached the part");
     TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, ids_text().c_str());
 }
 
-static void qp_erase(const QuickPulse28FSpec& spec) {
+static void qp_erase(const QuickPulse28FSpec& spec, const HostRow& row) {
     QuickPulse28F chip(spec);
     memset(chip.mem.data(), 0x5A, chip.mem.size());
-    firestarter_handle_t h = command(chip, qp_bus(spec.size), CMD_ERASE);
+    firestarter_handle_t h = command(chip, row, CMD_ERASE);
     uint8_t rc = run(&h, 0, nullptr, 0);
     DS_ASSERT_NO_VIOLATIONS(chip);
     DS_ASSERT_OK(rc);
@@ -338,56 +333,56 @@ static void qp_erase(const QuickPulse28FSpec& spec) {
     TEST_ASSERT_EQUAL_HEX8(0xFF, chip.mem[spec.size - 1]);
 }
 
-static void qp_erase_guard(const QuickPulse28FSpec& spec, const char* issues, const char* keys) {
+static void qp_erase_guard(const QuickPulse28FSpec& spec, const HostRow& row, const char* issues, const char* keys) {
     QuickPulse28F chip(spec);
     memset(chip.mem.data(), 0x5A, chip.mem.size());
-    firestarter_handle_t h = command(chip, qp_bus(spec.size), CMD_ERASE);
+    firestarter_handle_t h = command(chip, row, CMD_ERASE);
     run(&h, 0, nullptr, 0);
     DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, issues, keys);
     TEST_ASSERT_TRUE_MESSAGE(chip.has("erase_setup"), "non-vacuity: 20H D0H reached the part");
     TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x5A, chip.mem[0], "the part is not erased");
 }
 
-static uint8_t qp_check_chip_id(QuickPulse28F& chip, const QuickPulse28FSpec& spec) {
+static uint8_t qp_check_chip_id(QuickPulse28F& chip, const QuickPulse28FSpec& spec, const HostRow& row) {
     memset(chip.mem.data(), 0x00, 2);
-    firestarter_handle_t h = command(chip, qp_bus(spec.size), CMD_CHECK_CHIP_ID);
+    firestarter_handle_t h = command(chip, row, CMD_CHECK_CHIP_ID);
     h.chip_id = (uint32_t)spec.manufacturer_id << 8 | spec.device_id;
     return run(&h, 0, nullptr, 0);
 }
 
-static void qp_id(const QuickPulse28FSpec& spec) {
+static void qp_id(const QuickPulse28FSpec& spec, const HostRow& row) {
     QuickPulse28F chip(spec);
-    uint8_t rc = qp_check_chip_id(chip, spec);
+    uint8_t rc = qp_check_chip_id(chip, spec, row);
     DS_ASSERT_NO_VIOLATIONS(chip);
     std::string msg = std::string(spec.cite_id) + ": with VPP low the 90H command is not decoded. " + ids_text();
     TEST_ASSERT_NOT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, msg.c_str());
 }
 
-static void qp_id_guard(const QuickPulse28FSpec& spec, const char* issues) {
+static void qp_id_guard(const QuickPulse28FSpec& spec, const HostRow& row, const char* issues) {
     QuickPulse28F chip(spec);
-    uint8_t rc = qp_check_chip_id(chip, spec);
+    uint8_t rc = qp_check_chip_id(chip, spec, row);
     DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, issues, K_28F010_ID);
     TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, "non-vacuity: the array bytes do not match the ID");
 }
 
 /* The six tests of one part: write, erase and chip ID against the
  * datasheet, each a known failure, and the guard of each. */
-#define QP_PART_TESTS(name, spec, issues, k_write, k_erase)                                     \
+#define QP_PART_TESTS(name, spec, row, issues, k_write, k_erase)                                     \
     void test_##name##_write(void) {                                                              \
         DS_KNOWN_FAILURE(issues, "28F001BX algorithm used on a 28F010-kind part");                \
-        qp_write(spec);                                                                           \
+        qp_write(spec, row);                                                                           \
     }                                                                                             \
-    void test_##name##_write_breaks_only_tracked_rules(void) { qp_write_guard(spec, issues, k_write); } \
+    void test_##name##_write_breaks_only_tracked_rules(void) { qp_write_guard(spec, row, issues, k_write); } \
     void test_##name##_erase(void) {                                                              \
         DS_KNOWN_FAILURE(issues, "20H D0H sent, the part needs 20H 20H");                         \
-        qp_erase(spec);                                                                           \
+        qp_erase(spec, row);                                                                           \
     }                                                                                             \
-    void test_##name##_erase_breaks_only_tracked_rules(void) { qp_erase_guard(spec, issues, k_erase); } \
+    void test_##name##_erase_breaks_only_tracked_rules(void) { qp_erase_guard(spec, row, issues, k_erase); } \
     void test_##name##_check_chip_id(void) {                                                      \
         DS_KNOWN_FAILURE(I_28F010, "90H sent with VPP low");                                      \
-        qp_id(spec);                                                                              \
+        qp_id(spec, row);                                                                              \
     }                                                                                             \
-    void test_##name##_check_chip_id_breaks_only_tracked_rules(void) { qp_id_guard(spec, I_28F010); }
+    void test_##name##_check_chip_id_breaks_only_tracked_rules(void) { qp_id_guard(spec, row, I_28F010); }
 
 /* Memory_Datasheets/37/M5M28F101AFP.pdf p.3: 50H is Auto Program on this part, not a reserved
  * code. Memory_Datasheets/37/HN28F101.pdf p.12 note 1: VPP switches with /WE low (#273). */
@@ -395,20 +390,20 @@ static void qp_id_guard(const QuickPulse28FSpec& spec, const char* issues) {
 #define K_HN_WRITE "vpp_switch " K_28F010_WRITE
 #define K_HN_ERASE "vpp_switch " K_28F010_ERASE
 
-QP_PART_TESTS(p28f020, p28f020(), I_28F010, K_28F010_WRITE, K_QP_ERASE)
-QP_PART_TESTS(p28f256a, p28f256a(), I_28F010, K_28F010_WRITE, K_QP_ERASE)
-QP_PART_TESTS(p28f512, p28f512(), I_28F010, K_28F010_WRITE, K_QP_ERASE)
-QP_PART_TESTS(am28f010, am28f010(), I_28F010, K_28F010_WRITE, K_QP_ERASE)
-QP_PART_TESTS(am28f020, am28f020(), I_28F010, K_28F010_WRITE, K_QP_ERASE)
-QP_PART_TESTS(am28f256, am28f256(), I_28F010, K_28F010_WRITE, K_QP_ERASE)
-QP_PART_TESTS(am28f512, am28f512(), I_28F010, K_28F010_WRITE, K_QP_ERASE)
-QP_PART_TESTS(is28f010, is28f010(), I_28F010, K_28F010_WRITE, K_QP_ERASE)
-QP_PART_TESTS(tms28f010a, tms28f010a(), I_28F010, K_28F010_WRITE, K_QP_ERASE)
-QP_PART_TESTS(mbm28f010, mbm28f010(), I_28F010, K_28F010_WRITE, K_QP_ERASE)
-QP_PART_TESTS(m28f101, m28f101(), I_28F010, K_28F010_WRITE, K_QP_ERASE)
-QP_PART_TESTS(m28f201, m28f201(), I_28F010, K_28F010_WRITE, K_QP_ERASE)
-QP_PART_TESTS(hn28f101, hn28f101(), I_28F010 " " I_HN_VPP, K_HN_WRITE, K_HN_ERASE)
-QP_PART_TESTS(m5m28f101a, m5m28f101a(), I_28F010, "erase_setup", K_QP_ERASE)
+QP_PART_TESTS(p28f020, p28f020(), HOST_P28F020, I_28F010, K_28F010_WRITE, K_QP_ERASE)
+QP_PART_TESTS(p28f256a, p28f256a(), HOST_P28F256A, I_28F010, K_28F010_WRITE, K_QP_ERASE)
+QP_PART_TESTS(p28f512, p28f512(), HOST_P28F512, I_28F010, K_28F010_WRITE, K_QP_ERASE)
+QP_PART_TESTS(am28f010, am28f010(), HOST_AM28F010, I_28F010, K_28F010_WRITE, K_QP_ERASE)
+QP_PART_TESTS(am28f020, am28f020(), HOST_AM28F020, I_28F010, K_28F010_WRITE, K_QP_ERASE)
+QP_PART_TESTS(am28f256, am28f256(), HOST_AM28F256, I_28F010, K_28F010_WRITE, K_QP_ERASE)
+QP_PART_TESTS(am28f512, am28f512(), HOST_AM28F512, I_28F010, K_28F010_WRITE, K_QP_ERASE)
+QP_PART_TESTS(is28f010, is28f010(), HOST_IS28F010, I_28F010, K_28F010_WRITE, K_QP_ERASE)
+QP_PART_TESTS(tms28f010a, tms28f010a(), HOST_TMS28F010A, I_28F010, K_28F010_WRITE, K_QP_ERASE)
+QP_PART_TESTS(mbm28f010, mbm28f010(), HOST_MBM28F010, I_28F010, K_28F010_WRITE, K_QP_ERASE)
+QP_PART_TESTS(m28f101, m28f101(), HOST_M28F101, I_28F010, K_28F010_WRITE, K_QP_ERASE)
+QP_PART_TESTS(m28f201, m28f201(), HOST_M28F201, I_28F010, K_28F010_WRITE, K_QP_ERASE)
+QP_PART_TESTS(hn28f101, hn28f101(), HOST_HN28F101, I_28F010 " " I_HN_VPP, K_HN_WRITE, K_HN_ERASE)
+QP_PART_TESTS(m5m28f101a, m5m28f101a(), HOST_M5M28F101A, I_28F010, "erase_setup", K_QP_ERASE)
 
 /* ------------------------------------------------------- CAT28F001P */
 
@@ -421,11 +416,15 @@ static Wsm28FSpec with_rp(const Wsm28FSpec& base) {
 }
 static const Wsm28FSpec CAT_T = with_rp(cat28f001p_t());
 static const Wsm28FSpec CAT_B = with_rp(cat28f001p_b());
+/* not a host map: the CAT28F001P-T row with RP# (bus line 20) held high (#267) */
+static const HostRow ROW_CAT28F001P_T_RP = rp_high(HOST_CAT28F001P_T);
+/* not a host map: the CAT28F001P-B row with RP# (bus line 20) held high (#267) */
+static const HostRow ROW_CAT28F001P_B_RP = rp_high(HOST_CAT28F001P_B);
 
 /* Memory_Datasheets/37/CAT28F001P.pdf p.7, p.11 Figure 4: 40H, PA/PD, poll SR.7. */
 void test_cat28f001p_t_write_programs_each_byte(void) {
     Wsm28F chip(CAT_T);
-    firestarter_handle_t h = command(chip, BUS_28F001BX, CMD_WRITE);
+    firestarter_handle_t h = command(chip, ROW_CAT28F001P_T_RP, CMD_WRITE);
     uint8_t rc = write_pattern(&h, 0x100, 256);
     DS_ASSERT_OK(rc);
     DS_ASSERT_NO_VIOLATIONS(chip);
@@ -436,7 +435,7 @@ void test_cat28f001p_t_write_programs_each_byte(void) {
 /* Memory_Datasheets/37/CAT28F001P.pdf p.7, p.8: 90H, then 31H at 0000H and 94H at 0001H. */
 void test_cat28f001p_t_check_chip_id(void) {
     Wsm28F chip(CAT_T);
-    firestarter_handle_t h = command(chip, BUS_28F001BX, CMD_CHECK_CHIP_ID);
+    firestarter_handle_t h = command(chip, ROW_CAT28F001P_T_RP, CMD_CHECK_CHIP_ID);
     h.chip_id = 0x3194;
     uint8_t rc = run(&h, 0, nullptr, 0);
     DS_ASSERT_OK(rc);
@@ -451,7 +450,7 @@ void test_cat28f001p_t_erase_leaves_the_part_blank(void) {
     DS_KNOWN_FAILURE(I_BLOCK_ERASE, "only the block at address 0 is erased");
     Wsm28F chip(CAT_T);
     memset(chip.mem.data(), 0x00, chip.mem.size());
-    firestarter_handle_t h = command(chip, BUS_28F001BX, CMD_ERASE);
+    firestarter_handle_t h = command(chip, ROW_CAT28F001P_T_RP, CMD_ERASE);
     uint8_t rc = run(&h, 0, nullptr, 0);
     DS_ASSERT_NO_VIOLATIONS(chip);
     if (rc == RESPONSE_CODE_ERROR) {
@@ -466,7 +465,7 @@ void test_cat28f001p_t_erase_leaves_the_part_blank(void) {
 void test_cat28f001p_t_erase_breaks_only_tracked_rules(void) {
     Wsm28F chip(CAT_T);
     memset(chip.mem.data(), 0x00, chip.mem.size());
-    firestarter_handle_t h = command(chip, BUS_28F001BX, CMD_ERASE);
+    firestarter_handle_t h = command(chip, ROW_CAT28F001P_T_RP, CMD_ERASE);
     run(&h, 0, nullptr, 0);
     DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_BLOCK_ERASE, K_BLOCK_ERASE);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(1, chip.erases, "non-vacuity: one Erase Confirm");
@@ -478,7 +477,7 @@ void test_cat28f001p_t_erase_breaks_only_tracked_rules(void) {
 void test_cat28f001p_b_write_in_the_boot_block(void) {
     DS_KNOWN_FAILURE(I_BOOT_BLOCK, "no VHH on OE# for the boot block");
     Wsm28F chip(CAT_B);
-    firestarter_handle_t h = command(chip, BUS_28F001BX, CMD_WRITE);
+    firestarter_handle_t h = command(chip, ROW_CAT28F001P_B_RP, CMD_WRITE);
     uint8_t rc = write_pattern(&h, 0x100, 16);
     DS_ASSERT_NO_VIOLATIONS(chip);
     DS_ASSERT_OK(rc);
@@ -487,7 +486,7 @@ void test_cat28f001p_b_write_in_the_boot_block(void) {
 
 void test_cat28f001p_b_boot_block_write_breaks_only_tracked_rules(void) {
     Wsm28F chip(CAT_B);
-    firestarter_handle_t h = command(chip, BUS_28F001BX, CMD_WRITE);
+    firestarter_handle_t h = command(chip, ROW_CAT28F001P_B_RP, CMD_WRITE);
     uint8_t rc = write_pattern(&h, 0x100, 16);
     DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_BOOT_BLOCK, K_BOOT_BLOCK);
     TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, "non-vacuity: SR.4 fails the write");
@@ -503,27 +502,27 @@ void test_cat28f001p_b_boot_block_write_breaks_only_tracked_rules(void) {
 #define K_MX_POLL "t_bal" /* the poll right after D0H */
 #define I_SST28SF "#276"
 
-static void auto_write(const Auto28FSpec& spec) {
+static void auto_write(const Auto28FSpec& spec, const HostRow& row) {
     Auto28F chip(spec);
-    firestarter_handle_t h = command(chip, qp_bus(spec.size), CMD_WRITE);
+    firestarter_handle_t h = command(chip, row, CMD_WRITE);
     uint8_t rc = write_pattern(&h, 0x100, 16);
     DS_ASSERT_NO_VIOLATIONS(chip);
     DS_ASSERT_OK(rc);
     assert_holds(chip.mem, 0x100, 16, spec.cite_program);
 }
 
-static void auto_write_guard(const Auto28FSpec& spec, const char* issues, const char* keys) {
+static void auto_write_guard(const Auto28FSpec& spec, const HostRow& row, const char* issues, const char* keys) {
     Auto28F chip(spec);
-    firestarter_handle_t h = command(chip, qp_bus(spec.size), CMD_WRITE);
+    firestarter_handle_t h = command(chip, row, CMD_WRITE);
     uint8_t rc = write_pattern(&h, 0x100, 16);
     DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, issues, keys);
     TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, ids_text().c_str());
 }
 
-static void auto_erase(const Auto28FSpec& spec) {
+static void auto_erase(const Auto28FSpec& spec, const HostRow& row) {
     Auto28F chip(spec);
     memset(chip.mem.data(), 0x5A, chip.mem.size());
-    firestarter_handle_t h = command(chip, qp_bus(spec.size), CMD_ERASE);
+    firestarter_handle_t h = command(chip, row, CMD_ERASE);
     uint8_t rc = run(&h, 0, nullptr, 0);
     DS_ASSERT_NO_VIOLATIONS(chip);
     DS_ASSERT_OK(rc);
@@ -531,69 +530,65 @@ static void auto_erase(const Auto28FSpec& spec) {
     TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xFF, chip.mem[spec.size - 1], spec.cite_erase);
 }
 
-static void auto_erase_guard(const Auto28FSpec& spec, const char* issues, const char* keys) {
+static void auto_erase_guard(const Auto28FSpec& spec, const HostRow& row, const char* issues, const char* keys) {
     Auto28F chip(spec);
     memset(chip.mem.data(), 0x5A, chip.mem.size());
-    firestarter_handle_t h = command(chip, qp_bus(spec.size), CMD_ERASE);
+    firestarter_handle_t h = command(chip, row, CMD_ERASE);
     uint8_t rc = run(&h, 0, nullptr, 0);
     DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, issues, keys);
     TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, ids_text().c_str());
 }
 
-static uint8_t auto_check_chip_id(Auto28F& chip, const Auto28FSpec& spec) {
+static uint8_t auto_check_chip_id(Auto28F& chip, const Auto28FSpec& spec, const HostRow& row) {
     memset(chip.mem.data(), 0x00, 2);
-    firestarter_handle_t h = command(chip, qp_bus(spec.size), CMD_CHECK_CHIP_ID);
+    firestarter_handle_t h = command(chip, row, CMD_CHECK_CHIP_ID);
     h.chip_id = (uint32_t)spec.manufacturer_id << 8 | spec.device_id;
     return run(&h, 0, nullptr, 0);
 }
 
-static void auto_id(const Auto28FSpec& spec) {
+static void auto_id(const Auto28FSpec& spec, const HostRow& row) {
     Auto28F chip(spec);
-    uint8_t rc = auto_check_chip_id(chip, spec);
+    uint8_t rc = auto_check_chip_id(chip, spec, row);
     DS_ASSERT_NO_VIOLATIONS(chip);
     std::string msg = std::string(spec.cite_cmd) + ": with VPP low the command register does not decode 90H. " + ids_text();
     TEST_ASSERT_NOT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, msg.c_str());
 }
 
-static void auto_id_guard(const Auto28FSpec& spec, const char* issues, const char* keys) {
+static void auto_id_guard(const Auto28FSpec& spec, const HostRow& row, const char* issues, const char* keys) {
     Auto28F chip(spec);
-    uint8_t rc = auto_check_chip_id(chip, spec);
+    uint8_t rc = auto_check_chip_id(chip, spec, row);
     DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, issues, keys);
     TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, "non-vacuity: the array bytes do not match the ID");
 }
 
-#define AUTO_PART_TESTS(name, spec, issues, k_write, k_erase, k_id)                                     \
+#define AUTO_PART_TESTS(name, spec, row, issues, k_write, k_erase, k_id)                                     \
     void test_##name##_write(void) {                                                                  \
         DS_KNOWN_FAILURE(issues, "the 28F001BX algorithm on a part with its own algorithm");          \
-        auto_write(spec);                                                                             \
+        auto_write(spec, row);                                                                             \
     }                                                                                                 \
-    void test_##name##_write_breaks_only_tracked_rules(void) { auto_write_guard(spec, issues, k_write); } \
+    void test_##name##_write_breaks_only_tracked_rules(void) { auto_write_guard(spec, row, issues, k_write); } \
     void test_##name##_erase(void) {                                                                  \
         DS_KNOWN_FAILURE(issues, "20H D0H and a status register poll");                               \
-        auto_erase(spec);                                                                             \
+        auto_erase(spec, row);                                                                             \
     }                                                                                                 \
-    void test_##name##_erase_breaks_only_tracked_rules(void) { auto_erase_guard(spec, issues, k_erase); } \
+    void test_##name##_erase_breaks_only_tracked_rules(void) { auto_erase_guard(spec, row, issues, k_erase); } \
     void test_##name##_check_chip_id(void) {                                                          \
         DS_KNOWN_FAILURE(issues, "90H sent with VPP low");                                            \
-        auto_id(spec);                                                                                \
+        auto_id(spec, row);                                                                                \
     }                                                                                                 \
-    void test_##name##_check_chip_id_breaks_only_tracked_rules(void) { auto_id_guard(spec, issues, k_id); }
+    void test_##name##_check_chip_id_breaks_only_tracked_rules(void) { auto_id_guard(spec, row, issues, k_id); }
 
-AUTO_PART_TESTS(am28f010a, am28f010a(), I_AMD_EMBEDDED, "", "", "")
-AUTO_PART_TESTS(am28f020a, am28f020a(), I_AMD_EMBEDDED, "", "", "")
-AUTO_PART_TESTS(mx28f1000p, mx28f1000p(), I_MX_AUTO, K_MX_POLL, K_MX_POLL, "")
-AUTO_PART_TESTS(mx28f2000p, mx28f2000p(), I_MX_AUTO, K_MX_POLL, K_MX_POLL, "")
-AUTO_PART_TESTS(mx28f2000t, mx28f2000t(), I_MX_AUTO, K_MX_POLL, K_MX_POLL, "")
+AUTO_PART_TESTS(am28f010a, am28f010a(), HOST_AM28F010A, I_AMD_EMBEDDED, "", "", "")
+AUTO_PART_TESTS(am28f020a, am28f020a(), HOST_AM28F020A, I_AMD_EMBEDDED, "", "", "")
+AUTO_PART_TESTS(mx28f1000p, mx28f1000p(), HOST_MX28F1000P, I_MX_AUTO, K_MX_POLL, K_MX_POLL, "")
+AUTO_PART_TESTS(mx28f2000p, mx28f2000p(), HOST_MX28F2000P, I_MX_AUTO, K_MX_POLL, K_MX_POLL, "")
+AUTO_PART_TESTS(mx28f2000t, mx28f2000t(), HOST_MX28F2000T, I_MX_AUTO, K_MX_POLL, K_MX_POLL, "")
 
-/* DIP32_SST39SF040 as the host sends it: A0-A16 on bus lines 0-16, A17 on
- * line 20 (pin 30), A18 on line 21 (pin 1), /WE on line 22. No VPP. */
-static const bus_config_t BUS_SST28SF040 =
-    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21}, 22);
-
+/* The SST28SF040A row: DIP32_SST39SF040, no VPP. */
 static firestarter_handle_t sst_command(Sst28SF& chip, uint8_t cmd) {
-    attach(&chip, BUS_SST28SF040, NO_VPP, 32);
-    firestarter_handle_t h = make_handle(PROTO_FLASH_INTEL, cmd, 32, (uint32_t)chip.mem.size(), BUS_SST28SF040,
-                                         DB_FLAGS_ERASABLE);
+    attach(&chip, HOST_SST28SF040A.bus, NO_VPP, HOST_SST28SF040A.pins);
+    firestarter_handle_t h = make_handle(PROTO_FLASH_INTEL, cmd, HOST_SST28SF040A.pins, (uint32_t)chip.mem.size(),
+                                         HOST_SST28SF040A.bus, DB_FLAGS_ERASABLE);
     h.vpp_mv = 0;
     return h;
 }

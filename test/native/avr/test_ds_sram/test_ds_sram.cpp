@@ -21,16 +21,15 @@
 
 #include "../_shared/ds_harness.h"
 #include "../_shared/ds_models/sram_parts.h"
+#include "../_shared/host_pin_maps.h"
 
 using namespace ds;
 
-/* DIP28_6264 as the host sends it: A0-A12 on bus lines 0-12, /WE (pin 27) on
- * line 14, line 13 held high. HM6264A.pdf p. 2: pin 26 is CS2, which must be
- * high to select the part (p. 3 Truth Table). */
-static const bus_config_t BUS_6264 = pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}, 14, 0xFF, (uint32_t)1 << 13);
+/* HOST_HM6264A: the 6264 row: HM6264A has no row of its own */
 
-/* The HM6264A spec (sram_parts.h) with CS2 (pin 26) on bus line 13 of
- * BUS_6264. */
+/* The HM6264A spec (sram_parts.h) with CS2 (pin 26) on bus line 13 of the
+ * 6264 row, which holds that line high. HM6264A.pdf p. 2: pin 26 is CS2,
+ * which must be high to select the part (p. 3 Truth Table). */
 static const SramSpec HM6264A = [] {
     SramSpec e = hm6264a();
     e.cs2_line = 13;
@@ -55,9 +54,9 @@ static std::vector<uint8_t> read_back() {
 }
 
 /* A CMD_READ of len bytes from start returns pattern(). */
-static void assert_reads_back(Sram& chip, uint32_t start, uint32_t len, const char* message) {
+static void assert_reads_back(Sram& chip, const HostRow& row, uint32_t start, uint32_t len, const char* message) {
     captured_frames.clear();
-    firestarter_handle_t r = make_handle(PROTO_SRAM_28PIN, CMD_READ, 28, (uint32_t)chip.cells.size(), BUS_6264,
+    firestarter_handle_t r = make_handle(PROTO_SRAM_28PIN, CMD_READ, row.pins, (uint32_t)chip.cells.size(), row.bus,
                                          DB_FLAGS_NONE);
     uint8_t rc = run(&r, start, nullptr, 0);
     DS_ASSERT_OK(rc);
@@ -74,10 +73,11 @@ void setUp(void) {
 
 void tearDown(void) {}
 
-/* Attaches the part and gives the command as the host sends it. */
-static firestarter_handle_t command(Sram& chip, uint8_t cmd) {
-    attach(&chip, BUS_6264, NO_VPP, 28);
-    return make_handle(PROTO_SRAM_28PIN, cmd, 28, (uint32_t)chip.cells.size(), BUS_6264, DB_FLAGS_NONE);
+/* Attaches the part and gives the command as the host sends it for the
+ * part's row. */
+static firestarter_handle_t command(Sram& chip, const HostRow& row, uint8_t cmd) {
+    attach(&chip, row.bus, NO_VPP, row.pins);
+    return make_handle(PROTO_SRAM_28PIN, cmd, row.pins, (uint32_t)chip.cells.size(), row.bus, DB_FLAGS_NONE);
 }
 
 /* HM6264A.pdf p. 9: a volatile part keeps its data only while VCC is on.
@@ -88,7 +88,7 @@ static firestarter_handle_t command(Sram& chip, uint8_t cmd) {
 /* March C- on a good HM6264A: every element passes. */
 void test_hm6264a_ram_test_passes_on_a_good_part(void) {
     Sram chip(HM6264A);
-    firestarter_handle_t h = command(chip, CMD_RAM_TEST);
+    firestarter_handle_t h = command(chip, HOST_HM6264A, CMD_RAM_TEST);
     uint8_t rc = run_until_done(&h);
     DS_ASSERT_OK(rc);
     TEST_ASSERT_FALSE_MESSAGE(sent(MSG_ERR_RAM_TEST), ids_text().c_str());
@@ -100,7 +100,7 @@ void test_hm6264a_ram_test_finds_a_stuck_bit(void) {
     chip.stuck_address = 0x1234;
     chip.stuck_mask = 0x08;
     chip.stuck_value = 0x00;
-    firestarter_handle_t h = command(chip, CMD_RAM_TEST);
+    firestarter_handle_t h = command(chip, HOST_HM6264A, CMD_RAM_TEST);
     uint8_t rc = run_until_done(&h);
     TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, "a stuck bit must fail the RAM test");
     std::vector<uint8_t> p;
@@ -115,7 +115,7 @@ void test_hm6264a_ram_test_finds_a_stuck_bit(void) {
 void test_hm6264a_ram_test_finds_an_open_address_line(void) {
     Sram chip(HM6264A);
     chip.open_address_bit = 0x20;
-    firestarter_handle_t h = command(chip, CMD_RAM_TEST);
+    firestarter_handle_t h = command(chip, HOST_HM6264A, CMD_RAM_TEST);
     uint8_t rc = run_until_done(&h);
     TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, "an open address line must fail the RAM test");
     TEST_ASSERT_TRUE_MESSAGE(sent(MSG_ERR_RAM_TEST), ids_text().c_str());
@@ -126,7 +126,7 @@ void test_hm6264a_ram_test_finds_an_open_address_line(void) {
  * own CE cycle. The data written must read back. Same pinout as the 6264. */
 void test_fm16w08_write_then_read(void) {
     Sram chip(FM16W08);
-    firestarter_handle_t w = command(chip, CMD_WRITE);
+    firestarter_handle_t w = command(chip, HOST_FM16W08, CMD_WRITE);
     uint8_t rc = write_pattern(&w, 0x1E00, 512);
     DS_ASSERT_OK(rc);
     DS_ASSERT_NO_VIOLATIONS(chip);
@@ -134,7 +134,7 @@ void test_fm16w08_write_then_read(void) {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(pattern(i), chip.at(0x1E00 + i), "FM16W08.pdf p.4: the write must store the byte");
     }
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(512, chip.writes, "FM16W08.pdf p.13: one CE cycle per write");
-    assert_reads_back(chip, 0x1E00, 512, "FM16W08.pdf p.4: the read must return the written byte");
+    assert_reads_back(chip, HOST_FM16W08, 0x1E00, 512, "FM16W08.pdf p.4: the read must return the written byte");
     DS_ASSERT_NO_VIOLATIONS(chip);
 }
 
@@ -154,20 +154,12 @@ void test_fm16w08_write_then_read(void) {
  * keys: native skips it and runs its guard (..._breaks_only_tracked_rules).
  * ------------------------------------------------------------------------ */
 
-/* DIP24_6116: A0-A10 on bus lines 0-10, /WE (pin 21) on line 11. pinouts.json
- * has no static-high pin: socket pin 28 (VCC of a 24-pin part) comes from JP1
- * at 5 V. Line 9 is pin 22 (A9; FM1208 D/NV). */
-static const bus_config_t BUS_6116 = pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10}, 11);
-/* DIP28_28C256: A0-A14 on bus lines 0-13 and 15 (pin 1), /WE (pin 27) on
- * line 14. */
-static const bus_config_t BUS_28C256 = pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15}, 14);
-/* DIP32_SST39SF040 cut to the address width of the row: A0-A16 on bus lines
- * 0-16, A17 (pin 30) on line 20, A18 (pin 1) on line 21, /WE (pin 31) on
- * line 22. No static-high pin. */
-static const bus_config_t BUS_32_128K = pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}, 22);
-static const bus_config_t BUS_32_256K = pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20}, 22);
-static const bus_config_t BUS_32_512K =
-    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21}, 22);
+/* Each part runs on the pin map that the host sends for its row
+ * (host_pin_maps.h). On DIP24_6116 socket pin 28 (VCC of a 24-pin part) comes
+ * from JP1 at 5 V, and line 9 is pin 22 (A9; FM1208 D/NV). On
+ * DIP32_SST39SF040, A17 (pin 30) is line 20 and A18 (pin 1) line 21. A part
+ * with no row of its own runs on the generic row that an operator selects
+ * for it. */
 
 enum SramOp { OP_WRITE_READ, OP_RAM_TEST, OP_COUNT };
 static const char* const kSramOpName[OP_COUNT] = {"write_read", "ram_test"};
@@ -185,8 +177,7 @@ static const SramLines NO_LINES = {-1, -1, -1, -1, -1};
 struct SramFwPart {
     const char* name;
     const SramSpec& (*spec)();
-    const bus_config_t* bus;
-    uint8_t pins;
+    const HostRow* row; /* the part's database row: its pin map and pin count */
     uint32_t size;      /* the row size */
     uint8_t proto_rw;   /* the protocol of the (RW) row */
     uint8_t proto_test; /* the protocol of the (TEST) row, or the same row */
@@ -195,36 +186,39 @@ struct SramFwPart {
 
 static const SramFwPart kSramParts[] = {
     /* DIP24_6116 */
-    {"hm6116", hm6116, &BUS_6116, 24, 0x800, PROTO_SRAM_24PIN, PROTO_SRAM_24PIN, NO_LINES},
-    {"ds1220ab", ds1220ab, &BUS_6116, 24, 0x800, PROTO_SRAM_28PIN, PROTO_SRAM_24PIN, NO_LINES},
-    {"ds1220y", ds1220y, &BUS_6116, 24, 0x800, PROTO_SRAM_28PIN, PROTO_SRAM_24PIN, NO_LINES},
-    {"fm1208", fm1208, &BUS_6116, 24, 0x800, PROTO_SRAM_28PIN, PROTO_SRAM_28PIN, {-1, 9, -1, -1, -1}},
-    {"m48t02", m48t02, &BUS_6116, 24, 0x800, PROTO_SRAM_28PIN, PROTO_SRAM_28PIN, NO_LINES},
-    {"m48t12", m48t12, &BUS_6116, 24, 0x800, PROTO_SRAM_28PIN, PROTO_SRAM_28PIN, NO_LINES},
+    /* the 6116 row: HM6116 has no row of its own */
+    {"hm6116", hm6116, &HOST_HM6116, 0x800, PROTO_SRAM_24PIN, PROTO_SRAM_24PIN, NO_LINES},
+    {"ds1220ab", ds1220ab, &HOST_DS1220AB, 0x800, PROTO_SRAM_28PIN, PROTO_SRAM_24PIN, NO_LINES},
+    {"ds1220y", ds1220y, &HOST_DS1220Y, 0x800, PROTO_SRAM_28PIN, PROTO_SRAM_24PIN, NO_LINES},
+    {"fm1208", fm1208, &HOST_FM1208, 0x800, PROTO_SRAM_28PIN, PROTO_SRAM_28PIN, {-1, 9, -1, -1, -1}},
+    {"m48t02", m48t02, &HOST_M48T02, 0x800, PROTO_SRAM_28PIN, PROTO_SRAM_28PIN, NO_LINES},
+    {"m48t12", m48t12, &HOST_M48T12, 0x800, PROTO_SRAM_28PIN, PROTO_SRAM_28PIN, NO_LINES},
     /* DIP28_6264 (pin 26 on line 13, held high; pin 1 on line 15) */
-    {"ds1225ab", ds1225ab, &BUS_6264, 28, 0x2000, PROTO_SRAM_28PIN, PROTO_SRAM_28PIN, NO_LINES},
-    {"ds1225y", ds1225y, &BUS_6264, 28, 0x2000, PROTO_SRAM_28PIN, PROTO_SRAM_28PIN, NO_LINES},
-    {"fm1608", fm1608, &BUS_6264, 28, 0x2000, PROTO_SRAM_28PIN, PROTO_SRAM_28PIN, NO_LINES},
-    {"m48t08", m48t08, &BUS_6264, 28, 0x2000, PROTO_SRAM_28PIN, PROTO_SRAM_28PIN, {13, -1, -1, -1, 15}},
-    {"m48t18", m48t18, &BUS_6264, 28, 0x2000, PROTO_SRAM_28PIN, PROTO_SRAM_28PIN, {13, -1, -1, -1, 15}},
-    {"m48t59", m48t59, &BUS_6264, 28, 0x2000, PROTO_SRAM_28PIN, PROTO_SRAM_28PIN, {-1, -1, 13, 15, -1}},
-    {"m48t59y", m48t59y, &BUS_6264, 28, 0x2000, PROTO_SRAM_28PIN, PROTO_SRAM_28PIN, {-1, -1, 13, 15, -1}},
-    {"bq4010y", bq4010y, &BUS_6264, 28, 0x2000, PROTO_SRAM_28PIN, PROTO_SRAM_28PIN, NO_LINES},
+    {"ds1225ab", ds1225ab, &HOST_DS1225AB, 0x2000, PROTO_SRAM_28PIN, PROTO_SRAM_28PIN, NO_LINES},
+    {"ds1225y", ds1225y, &HOST_DS1225Y, 0x2000, PROTO_SRAM_28PIN, PROTO_SRAM_28PIN, NO_LINES},
+    {"fm1608", fm1608, &HOST_FM1608, 0x2000, PROTO_SRAM_28PIN, PROTO_SRAM_28PIN, NO_LINES},
+    {"m48t08", m48t08, &HOST_M48T08, 0x2000, PROTO_SRAM_28PIN, PROTO_SRAM_28PIN, {13, -1, -1, -1, 15}},
+    {"m48t18", m48t18, &HOST_M48T18, 0x2000, PROTO_SRAM_28PIN, PROTO_SRAM_28PIN, {13, -1, -1, -1, 15}},
+    {"m48t59", m48t59, &HOST_M48T59, 0x2000, PROTO_SRAM_28PIN, PROTO_SRAM_28PIN, {-1, -1, 13, 15, -1}},
+    {"m48t59y", m48t59y, &HOST_M48T59Y, 0x2000, PROTO_SRAM_28PIN, PROTO_SRAM_28PIN, {-1, -1, 13, 15, -1}},
+    {"bq4010y", bq4010y, &HOST_BQ4010Y, 0x2000, PROTO_SRAM_28PIN, PROTO_SRAM_28PIN, NO_LINES},
     /* DIP28_28C256 */
-    {"hm62256b", hm62256b, &BUS_28C256, 28, 0x8000, PROTO_SRAM_28PIN, PROTO_SRAM_28PIN, NO_LINES},
-    {"ds1230ab", ds1230ab, &BUS_28C256, 28, 0x8000, PROTO_SRAM_28PIN, PROTO_SRAM_28PIN, NO_LINES},
-    {"ds1230y", ds1230y, &BUS_28C256, 28, 0x8000, PROTO_SRAM_28PIN, PROTO_SRAM_28PIN, NO_LINES},
-    {"fm1808", fm1808, &BUS_28C256, 28, 0x8000, PROTO_SRAM_28PIN, PROTO_SRAM_28PIN, NO_LINES},
-    {"bq4011y", bq4011y, &BUS_28C256, 28, 0x8000, PROTO_SRAM_28PIN, PROTO_SRAM_28PIN, NO_LINES},
+    /* the 62256 row: HM62256B has no row of its own */
+    {"hm62256b", hm62256b, &HOST_HM62256B, 0x8000, PROTO_SRAM_28PIN, PROTO_SRAM_28PIN, NO_LINES},
+    {"ds1230ab", ds1230ab, &HOST_DS1230AB, 0x8000, PROTO_SRAM_28PIN, PROTO_SRAM_28PIN, NO_LINES},
+    {"ds1230y", ds1230y, &HOST_DS1230Y, 0x8000, PROTO_SRAM_28PIN, PROTO_SRAM_28PIN, NO_LINES},
+    {"fm1808", fm1808, &HOST_FM1808, 0x8000, PROTO_SRAM_28PIN, PROTO_SRAM_28PIN, NO_LINES},
+    {"bq4011y", bq4011y, &HOST_BQ4011Y, 0x8000, PROTO_SRAM_28PIN, PROTO_SRAM_28PIN, NO_LINES},
     /* DIP32_SST39SF040 (pin 30 on line 20, pin 1 on line 21) */
-    {"hm628128d", hm628128d, &BUS_32_128K, 32, 0x20000, PROTO_SRAM_32PIN_NVRAM, PROTO_SRAM_32PIN_NVRAM,
+    /* the 628128 row: HM628128D has no row of its own */
+    {"hm628128d", hm628128d, &HOST_HM628128D, 0x20000, PROTO_SRAM_32PIN_NVRAM, PROTO_SRAM_32PIN_NVRAM,
      {20, -1, -1, -1, -1}},
-    {"ds1245ab", ds1245ab, &BUS_32_128K, 32, 0x20000, PROTO_SRAM_32PIN, PROTO_SRAM_32PIN_NVRAM, NO_LINES},
-    {"ds1245y", ds1245y, &BUS_32_128K, 32, 0x20000, PROTO_SRAM_32PIN, PROTO_SRAM_32PIN_NVRAM, NO_LINES},
-    {"m48t128y", m48t128y, &BUS_32_128K, 32, 0x20000, PROTO_SRAM_32PIN, PROTO_SRAM_32PIN, NO_LINES},
-    {"bq4013y", bq4013y, &BUS_32_128K, 32, 0x20000, PROTO_SRAM_32PIN, PROTO_SRAM_32PIN_NVRAM, NO_LINES},
-    {"bq4014y", bq4014y, &BUS_32_256K, 32, 0x40000, PROTO_SRAM_32PIN, PROTO_SRAM_32PIN_NVRAM, NO_LINES},
-    {"m48t512y", m48t512y, &BUS_32_512K, 32, 0x80000, PROTO_SRAM_32PIN, PROTO_SRAM_32PIN, NO_LINES},
+    {"ds1245ab", ds1245ab, &HOST_DS1245AB, 0x20000, PROTO_SRAM_32PIN, PROTO_SRAM_32PIN_NVRAM, NO_LINES},
+    {"ds1245y", ds1245y, &HOST_DS1245Y, 0x20000, PROTO_SRAM_32PIN, PROTO_SRAM_32PIN_NVRAM, NO_LINES},
+    {"m48t128y", m48t128y, &HOST_M48T128Y, 0x20000, PROTO_SRAM_32PIN, PROTO_SRAM_32PIN, NO_LINES},
+    {"bq4013y", bq4013y, &HOST_BQ4013Y, 0x20000, PROTO_SRAM_32PIN, PROTO_SRAM_32PIN_NVRAM, NO_LINES},
+    {"bq4014y", bq4014y, &HOST_BQ4014Y, 0x40000, PROTO_SRAM_32PIN, PROTO_SRAM_32PIN_NVRAM, NO_LINES},
+    {"m48t512y", m48t512y, &HOST_M48T512Y, 0x80000, PROTO_SRAM_32PIN, PROTO_SRAM_32PIN, NO_LINES},
 };
 
 struct SramKnown {
@@ -341,19 +335,19 @@ struct SramRun {
 
 static SramRun run_op(Sram& chip, const SramFwPart& p, SramOp op) {
     SramRun r{};
-    attach(&chip, *p.bus, NO_VPP, p.pins);
+    attach(&chip, p.row->bus, NO_VPP, p.row->pins);
     if (op == OP_WRITE_READ) {
-        firestarter_handle_t w = make_handle(p.proto_rw, CMD_WRITE, p.pins, p.size, *p.bus, DB_FLAGS_NONE);
+        firestarter_handle_t w = make_handle(p.proto_rw, CMD_WRITE, p.row->pins, p.size, p.row->bus, DB_FLAGS_NONE);
         r.rc = write_pattern(&w, 0, p.size);
         if (r.rc == RESPONSE_CODE_ERROR) {
             return r;
         }
         captured_frames.clear();
-        firestarter_handle_t rd = make_handle(p.proto_rw, CMD_READ, p.pins, p.size, *p.bus, DB_FLAGS_NONE);
+        firestarter_handle_t rd = make_handle(p.proto_rw, CMD_READ, p.row->pins, p.size, p.row->bus, DB_FLAGS_NONE);
         r.rc = run(&rd, 0, nullptr, 0);
         r.data = read_back();
     } else {
-        firestarter_handle_t h = make_handle(p.proto_test, CMD_RAM_TEST, p.pins, p.size, *p.bus, DB_FLAGS_NONE);
+        firestarter_handle_t h = make_handle(p.proto_test, CMD_RAM_TEST, p.row->pins, p.size, p.row->bus, DB_FLAGS_NONE);
         r.rc = run_until_done(&h);
     }
     return r;

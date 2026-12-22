@@ -20,15 +20,13 @@
 
 #include "../_shared/ds_harness.h"
 #include "../_shared/ds_models/nor_flash_parts.h"
+#include "../_shared/host_pin_maps.h"
 
 using namespace ds;
 
-/* DIP32_SST39SF040 as the host sends it: A0-A16 on bus lines 0-16, A17 on 20,
- * A18 on 21, /WE on 22. AM29F040B.pdf p. 4 and SST39SF0x0A.pdf p. 3 give the
+/* Each test uses the pin map that the host sends for the database row of its
+ * part (host_pin_maps.h). AM29F040B.pdf p. 4 and SST39SF0x0A.pdf p. 3 give the
  * same pins: A17 is pin 30, A18 pin 1 and /WE pin 31. */
-static const bus_config_t BUS_512K = pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21}, 22);
-/* The same pin map for a 256 KB part: no A18. */
-static const bus_config_t BUS_256K = pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20}, 22);
 
 static const NorSpec& AM29F040B = am29f040b();
 static const NorSpec& AM29F002NBT = am29f002nbt();
@@ -56,16 +54,17 @@ void setUp(void) {
 
 void tearDown(void) {}
 
-/* Attaches the part (no VPP pin) and gives the command as the host sends it. */
-static firestarter_handle_t command(NorFlash& chip, const bus_config_t& bus, uint8_t cmd) {
-    attach(&chip, bus, NO_VPP, 32);
-    return make_handle(PROTO_FLASH_NOR_UNLOCK, cmd, 32, (uint32_t)chip.mem.size(), bus, DB_FLAGS_ERASABLE);
+/* Attaches the part (no VPP pin) and gives the command as the host sends it
+ * for the part's row. */
+static firestarter_handle_t command(NorFlash& chip, const HostRow& row, uint8_t cmd) {
+    attach(&chip, row.bus, NO_VPP, row.pins);
+    return make_handle(PROTO_FLASH_NOR_UNLOCK, cmd, row.pins, (uint32_t)chip.mem.size(), row.bus, DB_FLAGS_ERASABLE);
 }
 
 /* Programs `len` bytes of pattern() at `start` and asserts the part holds
  * them, with no datasheet rule broken. */
-static void assert_write(NorFlash& chip, const bus_config_t& bus, uint32_t start, uint32_t len, uint16_t flags) {
-    firestarter_handle_t h = command(chip, bus, CMD_WRITE);
+static void assert_write(NorFlash& chip, const HostRow& row, uint32_t start, uint32_t len, uint16_t flags) {
+    firestarter_handle_t h = command(chip, row, CMD_WRITE);
     h.ctrl_flags |= flags;
     uint8_t rc = write_pattern(&h, start, len);
 
@@ -83,7 +82,7 @@ void test_am29f040b_write_from_0_erases_the_chip_and_programs(void) {
     NorFlash chip(AM29F040B);
     memset(chip.mem.data(), 0x00, 0x100);  /* old data, so the erase must happen */
     memset(chip.mem.data() + 0x70000, 0x12, 0x10);
-    assert_write(chip, BUS_512K, 0, 128, FLAG_CAN_ERASE);
+    assert_write(chip, HOST_AM29F040B, 0, 128, FLAG_CAN_ERASE);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(1, chip.chip_erases, "AM29F040B.pdf p.12 Table 4: one Chip Erase (AA/55/80/AA/55/10)");
     TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xFF, chip.mem[0x70000], "the chip erase must reach the last sector");
 }
@@ -102,7 +101,7 @@ void test_am29f040b_chip_erase_that_takes_the_datasheet_maximum_succeeds(void) {
     static const NorSpec slow = slow_am29f040b();
     NorFlash slow_chip(slow);
     slow_chip.mem[0x1234] = 0x00;
-    firestarter_handle_t h = command(slow_chip, BUS_512K, CMD_ERASE);
+    firestarter_handle_t h = command(slow_chip, HOST_AM29F040B, CMD_ERASE);
     uint8_t rc = run(&h, 0, nullptr, 0);
     std::string msg = "AM29F040B.pdf p.25: chip erase max 64 s; the firmware gave up first. " + ids_text();
     TEST_ASSERT_NOT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, msg.c_str());
@@ -115,7 +114,7 @@ void test_am29f040b_chip_erase_that_takes_the_datasheet_maximum_succeeds(void) {
 void test_am29f040b_slow_chip_erase_breaks_only_tracked_rules(void) {
     static const NorSpec slow = slow_am29f040b();
     NorFlash slow_chip(slow);
-    firestarter_handle_t h = command(slow_chip, BUS_512K, CMD_ERASE);
+    firestarter_handle_t h = command(slow_chip, HOST_AM29F040B, CMD_ERASE);
     uint8_t rc = run(&h, 0, nullptr, 0);
     DS_ASSERT_ONLY_TRACKED_VIOLATIONS(slow_chip, I_ERASE_TIMEOUT, K_ERASE_TIMEOUT);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(1, slow_chip.chip_erases, "AM29F040B.pdf p.12 Table 4: one Chip Erase");
@@ -129,7 +128,7 @@ void test_am29f040b_slow_chip_erase_breaks_only_tracked_rules(void) {
 void test_am29f040b_sector_erase_erases_only_that_sector(void) {
     NorFlash chip(AM29F040B);
     memset(chip.mem.data(), 0x00, chip.mem.size());
-    firestarter_handle_t h = command(chip, BUS_512K, CMD_ERASE);
+    firestarter_handle_t h = command(chip, HOST_AM29F040B, CMD_ERASE);
     uint8_t rc = run(&h, 0x20000, nullptr, 0);
     DS_ASSERT_OK(rc);
     DS_ASSERT_NO_VIOLATIONS(chip);
@@ -147,7 +146,7 @@ void test_am29f040b_byte_that_does_not_program_fails_and_resets_the_part(void) {
     NorFlash chip(AM29F040B);
     chip.failing_addresses.insert(3);
     uint8_t data[8] = {0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x08};
-    firestarter_handle_t h = command(chip, BUS_512K, CMD_WRITE);
+    firestarter_handle_t h = command(chip, HOST_AM29F040B, CMD_WRITE);
     uint8_t rc = run(&h, 0, data, sizeof(data));
     TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, "a byte that never programs must fail the write");
     TEST_ASSERT_TRUE_MESSAGE(sent(MSG_ERR_OP_TIMEOUT), ids_text().c_str());
@@ -162,7 +161,7 @@ void test_am29f040b_byte_that_does_not_program_fails_and_resets_the_part(void) {
 static uint8_t dq5_write(NorFlash& chip) {
     chip.failing_addresses.insert(0);
     uint8_t data[1] = {0x5A};
-    firestarter_handle_t h = command(chip, BUS_512K, CMD_WRITE);
+    firestarter_handle_t h = command(chip, HOST_AM29F040B, CMD_WRITE);
     return run(&h, 0, data, sizeof(data));
 }
 
@@ -196,7 +195,7 @@ void test_am29f040b_dq5_failure_breaks_only_tracked_rules(void) {
 void test_am29f040b_lock_status_reads_sector_protect_verify(void) {
     NorFlash chip(AM29F040B);
     chip.protected_sectors.insert(0);
-    firestarter_handle_t h = command(chip, BUS_512K, CMD_LOCK_STATUS);
+    firestarter_handle_t h = command(chip, HOST_AM29F040B, CMD_LOCK_STATUS);
     run(&h, 0, nullptr, 0);
     std::vector<uint8_t> status;
     TEST_ASSERT_TRUE_MESSAGE(sent_params(MSG_DATA_PROTECTION_STATUS, &status) && status.size() >= 2,
@@ -214,7 +213,7 @@ void test_am29f040b_lock_status_reads_sector_protect_verify(void) {
 void test_am29f002nbt_sector_erase_of_an_8k_boot_sector(void) {
     NorFlash chip(AM29F002NBT);
     memset(chip.mem.data(), 0x00, chip.mem.size());
-    firestarter_handle_t h = command(chip, BUS_256K, CMD_ERASE);
+    firestarter_handle_t h = command(chip, HOST_AM29F002NBT, CMD_ERASE);
     uint8_t rc = run(&h, 0x38000, nullptr, 0);
     DS_ASSERT_OK(rc);
     DS_ASSERT_NO_VIOLATIONS(chip);
@@ -228,7 +227,7 @@ void test_am29f002nbt_sector_erase_of_an_8k_boot_sector(void) {
  * cycles, so a write at the top of the 256 KB part still decodes. */
 void test_am29f002nbt_write_in_the_boot_block(void) {
     NorFlash chip(AM29F002NBT);
-    assert_write(chip, BUS_256K, 0x3C000, 64, 0);
+    assert_write(chip, HOST_AM29F002NBT, 0x3C000, 64, 0);
 }
 
 /* HY29F040A.pdf p. 36 "Erase and Programming Performance": the sector erase
@@ -237,7 +236,7 @@ void test_hy29f040a_sector_erase_that_takes_the_datasheet_maximum_succeeds(void)
     DS_KNOWN_FAILURE(I_ERASE_TIMEOUT, "erase timeout 9 s, HY29F040A max 15 s");
     NorFlash chip(HY29F040A);
     memset(chip.mem.data(), 0x00, chip.mem.size());
-    firestarter_handle_t h = command(chip, BUS_512K, CMD_ERASE);
+    firestarter_handle_t h = command(chip, HOST_HY29F040A, CMD_ERASE);
     uint8_t rc = run(&h, 0x10000, nullptr, 0);
     std::string msg = "HY29F040A.pdf p.36: sector erase max 15 s; the firmware gave up first. " + ids_text();
     TEST_ASSERT_NOT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, msg.c_str());
@@ -247,7 +246,7 @@ void test_hy29f040a_sector_erase_that_takes_the_datasheet_maximum_succeeds(void)
 /* The guard of #265 on the sector erase. */
 void test_hy29f040a_slow_sector_erase_breaks_only_tracked_rules(void) {
     NorFlash chip(HY29F040A);
-    firestarter_handle_t h = command(chip, BUS_512K, CMD_ERASE);
+    firestarter_handle_t h = command(chip, HOST_HY29F040A, CMD_ERASE);
     uint8_t rc = run(&h, 0x10000, nullptr, 0);
     DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_ERASE_TIMEOUT, K_ERASE_TIMEOUT);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(1, chip.sector_erases, "HY29F040A.pdf p.7 Table 4: one Sector Erase");
@@ -259,7 +258,7 @@ void test_hy29f040a_slow_sector_erase_breaks_only_tracked_rules(void) {
  * cycle. */
 void test_hy29f040a_write(void) {
     NorFlash chip(HY29F040A);
-    assert_write(chip, BUS_512K, 0x40000, 64, 0);
+    assert_write(chip, HOST_HY29F040A, 0x40000, 64, 0);
 }
 
 /* SST39SF0x0A.pdf p. 8 Table 4-2 (Byte Program, Chip Erase; note 1: A14-A0)
@@ -267,7 +266,7 @@ void test_hy29f040a_write(void) {
 void test_sst39sf040_write_from_0_erases_the_chip_and_programs(void) {
     NorFlash chip(SST39SF040);
     memset(chip.mem.data(), 0x00, 0x100);
-    assert_write(chip, BUS_512K, 0, 128, FLAG_CAN_ERASE);
+    assert_write(chip, HOST_SST39SF040, 0, 128, FLAG_CAN_ERASE);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(1, chip.chip_erases, "SST39SF0x0A.pdf p.8 Table 4-2: one Chip Erase");
 }
 
@@ -276,7 +275,7 @@ void test_sst39sf040_write_from_0_erases_the_chip_and_programs(void) {
 void test_sst39sf040_sector_erase_erases_one_4k_sector(void) {
     NorFlash chip(SST39SF040);
     memset(chip.mem.data(), 0x00, chip.mem.size());
-    firestarter_handle_t h = command(chip, BUS_512K, CMD_ERASE);
+    firestarter_handle_t h = command(chip, HOST_SST39SF040, CMD_ERASE);
     uint8_t rc = run(&h, 0x7F000, nullptr, 0);
     DS_ASSERT_OK(rc);
     DS_ASSERT_NO_VIOLATIONS(chip);
@@ -290,13 +289,13 @@ void test_sst39sf040_sector_erase_erases_one_4k_sector(void) {
  * A15-A18 of the command cycles do not change the decode. */
 void test_sst39sf040_write_at_the_top_of_the_part(void) {
     NorFlash chip(SST39SF040);
-    assert_write(chip, BUS_512K, 0x7FF00, 64, 0);
+    assert_write(chip, HOST_SST39SF040, 0x7FF00, 64, 0);
 }
 
 /* ------------------------------------------------------------------------
  * The parts of Memory_Datasheets folders 12-17 (and the Am29F002BT) that
  * have a row in the chip database. Each part gets the same operations, as
- * the host sends them on DIP32_SST39SF040:
+ * the host sends them on the pin map of the part's row (DIP32_SST39SF040):
  *
  *   write             64 bytes at the top of the part, without erase
  *   chip_erase        an erase at address 0 (the 6-cycle Chip Erase)
@@ -318,6 +317,7 @@ static const char* const kNorOpName[OP_COUNT] = {"write",        "chip_erase", "
 struct NorFwPart {
     const char* name;
     const NorSpec& (*spec)();
+    const HostRow* row;         /* the part's database row */
     int sec;                    /* the sector of the sector_erase test */
     uint64_t chip_erase_max_us; /* the datasheet maximum (0: not given or not more than the model time) */
     const char* cite_max;
@@ -335,66 +335,66 @@ struct NorKnown {
 #define NO_ERASE_MAX 0, nullptr
 
 static const NorFwPart kNorParts[] = {
-    {"am29f002bt", am29f002bt, 4, NO_ERASE_MAX},
-    {"at49f002", at49f002, 3, NO_ERASE_MAX},
-    {"at49f002n", at49f002n, 1, NO_ERASE_MAX},
-    {"at49f002t", at49f002t, 1, NO_ERASE_MAX},
-    {"at49f002nt", at49f002nt, 3, NO_ERASE_MAX},
-    {"at49f002a", at49f002a, 3, ERASE_MAX(8000000ULL, "Memory_Datasheets/12/AT49F002A.pdf p.12: tEC max 8 s")},
-    {"at49f002an", at49f002an, 5, ERASE_MAX(8000000ULL, "Memory_Datasheets/12/AT49F002A.pdf p.12: tEC max 8 s")},
-    {"at49f002at", at49f002at, 4, ERASE_MAX(8000000ULL, "Memory_Datasheets/12/AT49F002A.pdf p.12: tEC max 8 s")},
-    {"at49f002ant", at49f002ant, 2, ERASE_MAX(8000000ULL, "Memory_Datasheets/12/AT49F002A.pdf p.12: tEC max 8 s")},
-    {"at49f040", at49f040, 1, NO_ERASE_MAX},
-    {"w49f002u", w49f002u, 1, ERASE_MAX(1000000ULL, "Memory_Datasheets/13/W49F002U.pdf p.14: TEC max 1 s")},
-    {"sst29sf512", sst29sf512, 100, ERASE_MAX(100000ULL, "Memory_Datasheets/14/SST29SF512-010-020-040.pdf p.10: TSCE max 100 ms")},
-    {"sst29sf010", sst29sf010, 513, ERASE_MAX(100000ULL, "Memory_Datasheets/14/SST29SF512-010-020-040.pdf p.10: TSCE max 100 ms")},
-    {"sst29sf020", sst29sf020, 2047, ERASE_MAX(100000ULL, "Memory_Datasheets/14/SST29SF512-010-020-040.pdf p.10: TSCE max 100 ms")},
-    {"sst29sf040", sst29sf040, 4000, ERASE_MAX(100000ULL, "Memory_Datasheets/14/SST29SF512-010-020-040.pdf p.10: TSCE max 100 ms")},
-    {"am29f010b", am29f010b, 5, ERASE_MAX(15000000ULL, "Memory_Datasheets/15/AM29F010B.pdf p.29: chip erase max 15 s")},
-    {"a29002t", a29002t, 4, ERASE_MAX(64000000ULL, "Memory_Datasheets/16/A29002.pdf p.25: chip erase max 64 s")},
-    {"a29002u", a29002u, 1, ERASE_MAX(64000000ULL, "Memory_Datasheets/16/A29002.pdf p.25: chip erase max 64 s")},
-    {"a290021t", a290021t, 2, ERASE_MAX(64000000ULL, "Memory_Datasheets/16/A290021.pdf p.25: chip erase max 64 s")},
-    {"a290021u", a290021u, 6, ERASE_MAX(64000000ULL, "Memory_Datasheets/16/A290021.pdf p.25: chip erase max 64 s")},
-    {"as29f002t", as29f002t, 5, NO_ERASE_MAX},
-    {"as29f002b", as29f002b, 2, NO_ERASE_MAX},
-    {"f49b002ua", f49b002ua, 2, ERASE_MAX(35000000ULL, "Memory_Datasheets/16/F49B002UA.pdf p.21: chip erase max 35 s")},
-    {"hy29f002t", hy29f002t, 3, ERASE_MAX(55000000ULL, "Memory_Datasheets/16/HY29F002T.pdf p.25: chip erase max 55 s")},
-    {"m29f002t", m29f002t, 4, ERASE_MAX(30000000ULL, "Memory_Datasheets/16/M29F002B.pdf p.19: chip erase max 30 s")},
-    {"m29f002b", m29f002b, 3, ERASE_MAX(30000000ULL, "Memory_Datasheets/16/M29F002B.pdf p.19: chip erase max 30 s")},
-    {"m29f002nt", m29f002nt, 1, ERASE_MAX(30000000ULL, "Memory_Datasheets/16/M29F002B.pdf p.19: chip erase max 30 s")},
-    {"mbm29f002t", mbm29f002t, 6, NO_ERASE_MAX},
-    {"mbm29f002b", mbm29f002b, 4, NO_ERASE_MAX},
-    {"mx29f001t", mx29f001t, 4, ERASE_MAX(24000000ULL, "Memory_Datasheets/16/MX29F001.pdf p.37: chip erase max 24 s")},
-    {"mx29f001b", mx29f001b, 2, ERASE_MAX(24000000ULL, "Memory_Datasheets/16/MX29F001.pdf p.37: chip erase max 24 s")},
-    {"mx29f002t", mx29f002t, 5, ERASE_MAX(24000000ULL, "Memory_Datasheets/16/MX29F002-002N.pdf p.44: chip erase max 24 s")},
-    {"mx29f002b", mx29f002b, 1, ERASE_MAX(24000000ULL, "Memory_Datasheets/16/MX29F002-002N.pdf p.44: chip erase max 24 s")},
-    {"mx29f002nt", mx29f002nt, 6, ERASE_MAX(24000000ULL, "Memory_Datasheets/16/MX29F002-002N.pdf p.44: chip erase max 24 s")},
-    {"mx29f002nb", mx29f002nb, 3, ERASE_MAX(24000000ULL, "Memory_Datasheets/16/MX29F002-002N.pdf p.44: chip erase max 24 s")},
-    {"mx29f004t", mx29f004t, 9, ERASE_MAX(32000000ULL, "Memory_Datasheets/16/MX29F004.pdf p.34: chip erase max 32 s")},
-    {"mx29f004b", mx29f004b, 2, ERASE_MAX(32000000ULL, "Memory_Datasheets/16/MX29F004.pdf p.34: chip erase max 32 s")},
-    {"mx29f022t", mx29f022t, 4, ERASE_MAX(24000000ULL, "Memory_Datasheets/16/MX29F022.pdf p.41: chip erase max 24 s")},
-    {"mx29f022b", mx29f022b, 1, ERASE_MAX(24000000ULL, "Memory_Datasheets/16/MX29F022.pdf p.41: chip erase max 24 s")},
-    {"mx29f022nt", mx29f022nt, 1, ERASE_MAX(24000000ULL, "Memory_Datasheets/16/MX29F022.pdf p.41: chip erase max 24 s")},
-    {"mx29f022nb", mx29f022nb, 6, ERASE_MAX(24000000ULL, "Memory_Datasheets/16/MX29F022.pdf p.41: chip erase max 24 s")},
-    {"pm29f002t", pm29f002t, 1, ERASE_MAX(500000ULL, "Memory_Datasheets/16/PM29F002.pdf p.17: chip erase max 500 ms")},
-    {"pm29f002b", pm29f002b, 3, ERASE_MAX(500000ULL, "Memory_Datasheets/16/PM29F002.pdf p.17: chip erase max 500 ms")},
-    {"a29010", a29010, 2, ERASE_MAX(64000000ULL, "Memory_Datasheets/17/A29010.pdf p.24: chip erase max 64 s")},
-    {"a29512", a29512, 1, ERASE_MAX(64000000ULL, "Memory_Datasheets/17/A29512.pdf p.25: chip erase max 64 s")},
-    {"a29040", a29040, 6, ERASE_MAX(64000000ULL, "Memory_Datasheets/17/A29040.pdf p.24: chip erase max 64 s")},
-    {"en29f010", en29f010, 3, ERASE_MAX(35000000ULL, "Memory_Datasheets/17/EN29F010.pdf p.23: chip erase max 35 s")},
-    {"en29f512", en29f512, 2, ERASE_MAX(17500000ULL, "Memory_Datasheets/17/EN29F512.pdf p.23: chip erase max 17.5 s")},
-    {"en29f040", en29f040, 7, ERASE_MAX(35000000ULL, "Memory_Datasheets/17/EN29F040.pdf p.23: chip erase max 35 s")},
-    {"m29f040b", m29f040b, 4, ERASE_MAX(20000000ULL, "Memory_Datasheets/17/M29F040B.pdf p.8: chip erase max 20 s")},
-    {"m29f010b", m29f010b, 7, ERASE_MAX(6000000ULL, "Memory_Datasheets/17/M29F010B.pdf p.8: chip erase max 6 s")},
-    {"nx29f010", nx29f010, 2, ERASE_MAX(15000000ULL, "Memory_Datasheets/17/NX29F010.pdf p.20: chip erase max 15 s")},
-    {"pm39f010", pm39f010, 17, ERASE_MAX(100000ULL, "Memory_Datasheets/17/PM39F010-020-040.pdf p.19: chip erase max 100 ms")},
-    {"pm39f020", pm39f020, 40, ERASE_MAX(100000ULL, "Memory_Datasheets/17/PM39F010-020-040.pdf p.19: chip erase max 100 ms")},
-    {"pm39f040", pm39f040, 120, ERASE_MAX(100000ULL, "Memory_Datasheets/17/PM39F010-020-040.pdf p.19: chip erase max 100 ms")},
-    {"s29c51002t", s29c51002t, 300, NO_ERASE_MAX},
-    {"s29c51002b", s29c51002b, 40, NO_ERASE_MAX},
-    {"v29c51002t", v29c51002t, 100, NO_ERASE_MAX},
-    {"v29c51002b", v29c51002b, 500, NO_ERASE_MAX},
-    {"w39f010", w39f010, 9, ERASE_MAX(100000ULL, "Memory_Datasheets/17/W39F010.pdf p.16: TEC max 100 ms")},
+    {"am29f002bt", am29f002bt, &HOST_AM29F002BT, 4, NO_ERASE_MAX},
+    {"at49f002", at49f002, &HOST_AT49F002, 3, NO_ERASE_MAX},
+    {"at49f002n", at49f002n, &HOST_AT49F002N, 1, NO_ERASE_MAX},
+    {"at49f002t", at49f002t, &HOST_AT49F002T, 1, NO_ERASE_MAX},
+    {"at49f002nt", at49f002nt, &HOST_AT49F002NT, 3, NO_ERASE_MAX},
+    {"at49f002a", at49f002a, &HOST_AT49F002A, 3, ERASE_MAX(8000000ULL, "Memory_Datasheets/12/AT49F002A.pdf p.12: tEC max 8 s")},
+    {"at49f002an", at49f002an, &HOST_AT49F002AN, 5, ERASE_MAX(8000000ULL, "Memory_Datasheets/12/AT49F002A.pdf p.12: tEC max 8 s")},
+    {"at49f002at", at49f002at, &HOST_AT49F002AT, 4, ERASE_MAX(8000000ULL, "Memory_Datasheets/12/AT49F002A.pdf p.12: tEC max 8 s")},
+    {"at49f002ant", at49f002ant, &HOST_AT49F002ANT, 2, ERASE_MAX(8000000ULL, "Memory_Datasheets/12/AT49F002A.pdf p.12: tEC max 8 s")},
+    {"at49f040", at49f040, &HOST_AT49F040, 1, NO_ERASE_MAX},
+    {"w49f002u", w49f002u, &HOST_W49F002U, 1, ERASE_MAX(1000000ULL, "Memory_Datasheets/13/W49F002U.pdf p.14: TEC max 1 s")},
+    {"sst29sf512", sst29sf512, &HOST_SST29SF512, 100, ERASE_MAX(100000ULL, "Memory_Datasheets/14/SST29SF512-010-020-040.pdf p.10: TSCE max 100 ms")},
+    {"sst29sf010", sst29sf010, &HOST_SST29SF010, 513, ERASE_MAX(100000ULL, "Memory_Datasheets/14/SST29SF512-010-020-040.pdf p.10: TSCE max 100 ms")},
+    {"sst29sf020", sst29sf020, &HOST_SST29SF020, 2047, ERASE_MAX(100000ULL, "Memory_Datasheets/14/SST29SF512-010-020-040.pdf p.10: TSCE max 100 ms")},
+    {"sst29sf040", sst29sf040, &HOST_SST29SF040, 4000, ERASE_MAX(100000ULL, "Memory_Datasheets/14/SST29SF512-010-020-040.pdf p.10: TSCE max 100 ms")},
+    {"am29f010b", am29f010b, &HOST_AM29F010B, 5, ERASE_MAX(15000000ULL, "Memory_Datasheets/15/AM29F010B.pdf p.29: chip erase max 15 s")},
+    {"a29002t", a29002t, &HOST_A29002T, 4, ERASE_MAX(64000000ULL, "Memory_Datasheets/16/A29002.pdf p.25: chip erase max 64 s")},
+    {"a29002u", a29002u, &HOST_A29002U, 1, ERASE_MAX(64000000ULL, "Memory_Datasheets/16/A29002.pdf p.25: chip erase max 64 s")},
+    {"a290021t", a290021t, &HOST_A290021T, 2, ERASE_MAX(64000000ULL, "Memory_Datasheets/16/A290021.pdf p.25: chip erase max 64 s")},
+    {"a290021u", a290021u, &HOST_A290021U, 6, ERASE_MAX(64000000ULL, "Memory_Datasheets/16/A290021.pdf p.25: chip erase max 64 s")},
+    {"as29f002t", as29f002t, &HOST_AS29F002T, 5, NO_ERASE_MAX},
+    {"as29f002b", as29f002b, &HOST_AS29F002B, 2, NO_ERASE_MAX},
+    {"f49b002ua", f49b002ua, &HOST_F49B002UA, 2, ERASE_MAX(35000000ULL, "Memory_Datasheets/16/F49B002UA.pdf p.21: chip erase max 35 s")},
+    {"hy29f002t", hy29f002t, &HOST_HY29F002T, 3, ERASE_MAX(55000000ULL, "Memory_Datasheets/16/HY29F002T.pdf p.25: chip erase max 55 s")},
+    {"m29f002t", m29f002t, &HOST_M29F002T, 4, ERASE_MAX(30000000ULL, "Memory_Datasheets/16/M29F002B.pdf p.19: chip erase max 30 s")},
+    {"m29f002b", m29f002b, &HOST_M29F002B, 3, ERASE_MAX(30000000ULL, "Memory_Datasheets/16/M29F002B.pdf p.19: chip erase max 30 s")},
+    {"m29f002nt", m29f002nt, &HOST_M29F002NT, 1, ERASE_MAX(30000000ULL, "Memory_Datasheets/16/M29F002B.pdf p.19: chip erase max 30 s")},
+    {"mbm29f002t", mbm29f002t, &HOST_MBM29F002T, 6, NO_ERASE_MAX},
+    {"mbm29f002b", mbm29f002b, &HOST_MBM29F002B, 4, NO_ERASE_MAX},
+    {"mx29f001t", mx29f001t, &HOST_MX29F001T, 4, ERASE_MAX(24000000ULL, "Memory_Datasheets/16/MX29F001.pdf p.37: chip erase max 24 s")},
+    {"mx29f001b", mx29f001b, &HOST_MX29F001B, 2, ERASE_MAX(24000000ULL, "Memory_Datasheets/16/MX29F001.pdf p.37: chip erase max 24 s")},
+    {"mx29f002t", mx29f002t, &HOST_MX29F002T, 5, ERASE_MAX(24000000ULL, "Memory_Datasheets/16/MX29F002-002N.pdf p.44: chip erase max 24 s")},
+    {"mx29f002b", mx29f002b, &HOST_MX29F002B, 1, ERASE_MAX(24000000ULL, "Memory_Datasheets/16/MX29F002-002N.pdf p.44: chip erase max 24 s")},
+    {"mx29f002nt", mx29f002nt, &HOST_MX29F002NT, 6, ERASE_MAX(24000000ULL, "Memory_Datasheets/16/MX29F002-002N.pdf p.44: chip erase max 24 s")},
+    {"mx29f002nb", mx29f002nb, &HOST_MX29F002NB, 3, ERASE_MAX(24000000ULL, "Memory_Datasheets/16/MX29F002-002N.pdf p.44: chip erase max 24 s")},
+    {"mx29f004t", mx29f004t, &HOST_MX29F004T, 9, ERASE_MAX(32000000ULL, "Memory_Datasheets/16/MX29F004.pdf p.34: chip erase max 32 s")},
+    {"mx29f004b", mx29f004b, &HOST_MX29F004B, 2, ERASE_MAX(32000000ULL, "Memory_Datasheets/16/MX29F004.pdf p.34: chip erase max 32 s")},
+    {"mx29f022t", mx29f022t, &HOST_MX29F022T, 4, ERASE_MAX(24000000ULL, "Memory_Datasheets/16/MX29F022.pdf p.41: chip erase max 24 s")},
+    {"mx29f022b", mx29f022b, &HOST_MX29F022B, 1, ERASE_MAX(24000000ULL, "Memory_Datasheets/16/MX29F022.pdf p.41: chip erase max 24 s")},
+    {"mx29f022nt", mx29f022nt, &HOST_MX29F022NT, 1, ERASE_MAX(24000000ULL, "Memory_Datasheets/16/MX29F022.pdf p.41: chip erase max 24 s")},
+    {"mx29f022nb", mx29f022nb, &HOST_MX29F022NB, 6, ERASE_MAX(24000000ULL, "Memory_Datasheets/16/MX29F022.pdf p.41: chip erase max 24 s")},
+    {"pm29f002t", pm29f002t, &HOST_PM29F002T, 1, ERASE_MAX(500000ULL, "Memory_Datasheets/16/PM29F002.pdf p.17: chip erase max 500 ms")},
+    {"pm29f002b", pm29f002b, &HOST_PM29F002B, 3, ERASE_MAX(500000ULL, "Memory_Datasheets/16/PM29F002.pdf p.17: chip erase max 500 ms")},
+    {"a29010", a29010, &HOST_A29010, 2, ERASE_MAX(64000000ULL, "Memory_Datasheets/17/A29010.pdf p.24: chip erase max 64 s")},
+    {"a29512", a29512, &HOST_A29512, 1, ERASE_MAX(64000000ULL, "Memory_Datasheets/17/A29512.pdf p.25: chip erase max 64 s")},
+    {"a29040", a29040, &HOST_A29040, 6, ERASE_MAX(64000000ULL, "Memory_Datasheets/17/A29040.pdf p.24: chip erase max 64 s")},
+    {"en29f010", en29f010, &HOST_EN29F010, 3, ERASE_MAX(35000000ULL, "Memory_Datasheets/17/EN29F010.pdf p.23: chip erase max 35 s")},
+    {"en29f512", en29f512, &HOST_EN29F512, 2, ERASE_MAX(17500000ULL, "Memory_Datasheets/17/EN29F512.pdf p.23: chip erase max 17.5 s")},
+    {"en29f040", en29f040, &HOST_EN29F040, 7, ERASE_MAX(35000000ULL, "Memory_Datasheets/17/EN29F040.pdf p.23: chip erase max 35 s")},
+    {"m29f040b", m29f040b, &HOST_M29F040B, 4, ERASE_MAX(20000000ULL, "Memory_Datasheets/17/M29F040B.pdf p.8: chip erase max 20 s")},
+    {"m29f010b", m29f010b, &HOST_M29F010B, 7, ERASE_MAX(6000000ULL, "Memory_Datasheets/17/M29F010B.pdf p.8: chip erase max 6 s")},
+    {"nx29f010", nx29f010, &HOST_NX29F010, 2, ERASE_MAX(15000000ULL, "Memory_Datasheets/17/NX29F010.pdf p.20: chip erase max 15 s")},
+    {"pm39f010", pm39f010, &HOST_PM39F010, 17, ERASE_MAX(100000ULL, "Memory_Datasheets/17/PM39F010-020-040.pdf p.19: chip erase max 100 ms")},
+    {"pm39f020", pm39f020, &HOST_PM39F020, 40, ERASE_MAX(100000ULL, "Memory_Datasheets/17/PM39F010-020-040.pdf p.19: chip erase max 100 ms")},
+    {"pm39f040", pm39f040, &HOST_PM39F040, 120, ERASE_MAX(100000ULL, "Memory_Datasheets/17/PM39F010-020-040.pdf p.19: chip erase max 100 ms")},
+    {"s29c51002t", s29c51002t, &HOST_S29C51002T, 300, NO_ERASE_MAX},
+    {"s29c51002b", s29c51002b, &HOST_S29C51002B, 40, NO_ERASE_MAX},
+    {"v29c51002t", v29c51002t, &HOST_V29C51002T, 100, NO_ERASE_MAX},
+    {"v29c51002b", v29c51002b, &HOST_V29C51002B, 500, NO_ERASE_MAX},
+    {"w39f010", w39f010, &HOST_W39F010, 9, ERASE_MAX(100000ULL, "Memory_Datasheets/17/W39F010.pdf p.16: TEC max 100 ms")},
 };
 
 #undef ERASE_MAX
@@ -616,16 +616,6 @@ static const NorKnown* known_failure(const char* name, NorOp op) {
     return nullptr;
 }
 
-/* The bus of DIP32_SST39SF040 for the size of the row: A16 on line 16, A17
- * on line 20, A18 on line 21. The host drives only the address lines of the
- * part, so bus line 21 (pin 1) stays low on a part of 256 KB or less. */
-static const bus_config_t BUS_64K = pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15}, 22);
-static const bus_config_t BUS_128K = pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}, 22);
-
-static const bus_config_t& bus_for(uint32_t size) {
-    return size <= 0x10000 ? BUS_64K : size <= 0x20000 ? BUS_128K : size <= 0x40000 ? BUS_256K : BUS_512K;
-}
-
 /* The status the part gives: the sector, the boot block or the chip that the
  * part's lock query reads is protected. */
 static void protect_for_lock_status(NorFlash& chip, const NorSpec& s) {
@@ -645,10 +635,10 @@ struct NorRun {
 /* Runs operation `op` of part `p` on `chip`. */
 static NorRun run_op(NorFlash& chip, const NorSpec& s, const NorFwPart& p, NorOp op) {
     NorRun r{};
-    const bus_config_t& bus = bus_for(s.size);
+    const HostRow& row = *p.row;
     switch (op) {
         case OP_WRITE: {
-            firestarter_handle_t h = command(chip, bus, CMD_WRITE);
+            firestarter_handle_t h = command(chip, row, CMD_WRITE);
             h.address = s.size - 64; /* the command frame carries the start address (command_decoder.c) */
             r.rc = write_pattern(&h, s.size - 64, 64);
             break;
@@ -656,25 +646,25 @@ static NorRun run_op(NorFlash& chip, const NorSpec& s, const NorFwPart& p, NorOp
         case OP_CHIP_ERASE:
         case OP_SLOW_CHIP_ERASE: {
             memset(chip.mem.data(), 0x00, chip.mem.size());
-            firestarter_handle_t h = command(chip, bus, CMD_ERASE);
+            firestarter_handle_t h = command(chip, row, CMD_ERASE);
             r.rc = run(&h, 0, nullptr, 0);
             break;
         }
         case OP_SECTOR_ERASE: {
             memset(chip.mem.data(), 0x00, chip.mem.size());
-            firestarter_handle_t h = command(chip, bus, CMD_ERASE);
+            firestarter_handle_t h = command(chip, row, CMD_ERASE);
             r.rc = run(&h, s.sector_starts[p.sec], nullptr, 0);
             break;
         }
         case OP_CHIP_ID: {
-            firestarter_handle_t h = command(chip, bus, CMD_CHECK_CHIP_ID);
+            firestarter_handle_t h = command(chip, row, CMD_CHECK_CHIP_ID);
             h.chip_id = (uint16_t)(s.manufacturer_id << 8 | s.device_id);
             r.rc = run(&h, 0, nullptr, 0);
             break;
         }
         case OP_LOCK_STATUS: {
             protect_for_lock_status(chip, s);
-            firestarter_handle_t h = command(chip, bus, CMD_LOCK_STATUS);
+            firestarter_handle_t h = command(chip, row, CMD_LOCK_STATUS);
             r.rc = run(&h, 0, nullptr, 0);
             sent_params(MSG_DATA_PROTECTION_STATUS, &r.status);
             break;
