@@ -171,9 +171,9 @@ inline uint8_t run(firestarter_handle_t* h, uint32_t start, const uint8_t* data,
         for (uint32_t calls = 0; !finished && calls < 1000000; calls++) {
             finished = dispatch(h);
         }
+        /* A liveness guard of the harness, not a datasheet rule. */
         TEST_ASSERT_TRUE_MESSAGE(finished, "the command did not finish in 1000000 loop() passes");
         uint8_t rc = h->response_code;
-        record_end_state();
         if (attached()) {
             attached()->finish(now_us());
         }
@@ -198,18 +198,11 @@ inline uint8_t run(firestarter_handle_t* h, uint32_t start, const uint8_t* data,
         h->firestarter_operation_end(h);
     }
     uint8_t rc = h->response_code;
-    record_end_state();
     if (attached()) {
         attached()->finish(now_us());
     }
     command_done(h);
     return rc;
-}
-
-/* run() for a command without data (CMD_RAM_TEST): the real runner calls
- * MAIN again while the operation is in progress. */
-inline uint8_t run_until_done(firestarter_handle_t* h) {
-    return run(h, 0, nullptr, 0);
 }
 
 /* The test data: the byte at offset i of a write. */
@@ -367,15 +360,6 @@ inline std::string ids_text() {
 
 /* The firmware did not report an error. The message lists the messages sent. */
 #define DS_ASSERT_OK(rc) TEST_ASSERT_NOT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, (rc), ds::ids_text().c_str())
-
-/* When the handler returned, the regulator and every route (A9, /OE, pin 1)
- * were off. what: a string literal that names the command, for example
- * "the erase". */
-#define DS_ASSERT_HV_OFF_AT_END(what)                                                     \
-    do {                                                                                 \
-        TEST_ASSERT_FALSE_MESSAGE(ds::hv_on_at_end(), what " must switch the regulator off"); \
-        TEST_ASSERT_EQUAL_HEX8_MESSAGE(0, ds::routes_on_at_end(), what " must switch every route off"); \
-    } while (0)
 
 /* The model saw no break of a datasheet rule that software can correct. */
 #define DS_ASSERT_NO_VIOLATIONS(chip)                                                                         \

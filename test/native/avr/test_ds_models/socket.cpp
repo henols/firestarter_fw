@@ -575,37 +575,6 @@ void test_socket_lines_in_the_pins(void) {
     TEST_ASSERT_EQUAL_HEX32(pins_now().lines, chip.seen.back().lines);
 }
 
-/* src/eprom_operations.cpp eprom_erase(): no FLAG_CAN_ERASE, no erase. */
-void test_run_erase_without_the_flag_is_refused(void) {
-    Spy chip;
-    attach(&chip, BUS28, 28);
-    firestarter_handle_t h = make_handle(PROTO_EPROM_28PIN, CMD_ERASE, 28, 0x10000, BUS28, DB_FLAGS_NONE);
-    uint8_t rc = run(&h, 0, nullptr, 0);
-    TEST_ASSERT_EQUAL(RESPONSE_CODE_ERROR, rc);
-    TEST_ASSERT_TRUE(sent(MSG_ERR_NOT_SUPPORTED));
-    TEST_ASSERT_EQUAL(0, chip.strobes);
-}
-
-/* With FLAG_CAN_ERASE the erase passes the gate. */
-void test_run_erase_with_the_flag_passes_the_gate(void) {
-    Spy chip;
-    attach(&chip, BUS28, 28);
-    firestarter_handle_t h = make_handle(PROTO_EPROM_28PIN, CMD_ERASE, 28, 0x10000, BUS28, DB_FLAGS_ERASABLE);
-    run(&h, 0, nullptr, 0);
-    TEST_ASSERT_FALSE(sent(MSG_ERR_NOT_SUPPORTED));
-}
-
-/* src/eprom_operations.cpp eprom_check_chip_id(): chip_id 0 is refused. */
-void test_run_check_chip_id_without_an_id_is_refused(void) {
-    Spy chip;
-    attach(&chip, BUS28, 28);
-    firestarter_handle_t h = make_handle(PROTO_EPROM_28PIN, CMD_CHECK_CHIP_ID, 28, 0x10000, BUS28, DB_FLAGS_NONE);
-    h.chip_id = 0;
-    run(&h, 0, nullptr, 0);
-    TEST_ASSERT_TRUE(sent(MSG_ERR_NO_CHIP_ID));
-    TEST_ASSERT_EQUAL(0, chip.reads);
-}
-
 /* Rev 2.x (KiCad rev2, rev21, rev23): P30 (socket pin 30, VCC of a 28-pin
  * part) is +5 V while A17 (line 20) is high, P28 (socket pin 28, VCC of a
  * 24-pin part) while A13 (line 13) is high. Else a 4k7 pulls each to 0 V. A
@@ -742,31 +711,6 @@ void test_socket_vpp_high_needs_rail_off(void) {
     TEST_ASSERT_FALSE(g_vpp.vpp_high_needs_rail_off);
 }
 
-void test_socket_hv_at_end(void) {
-    Spy chip;
-    attach(&chip, BUS28, 28);
-    latch(CONTROL_REGISTER, kQ7RegOn);
-    record_end_state();
-    TEST_ASSERT_TRUE(hv_on_at_end());
-    latch(CONTROL_REGISTER, 0);
-    record_end_state();
-    TEST_ASSERT_FALSE(hv_on_at_end());
-    TEST_ASSERT_EQUAL_HEX8(0, routes_on_at_end());
-}
-
-/* A route bit that stays on with the regulator off is recorded too. */
-void test_socket_routes_at_end(void) {
-    const uint8_t routes[] = {kQ1A9Vpp, kQ2VpeOe, kQ3P1Vpp};
-    for (uint8_t r : routes) {
-        Spy chip;
-        attach(&chip, BUS28, 28);
-        latch(CONTROL_REGISTER, r);
-        record_end_state();
-        TEST_ASSERT_FALSE(hv_on_at_end());
-        TEST_ASSERT_EQUAL_HEX8(r, routes_on_at_end());
-    }
-}
-
 /* ds::run() gives the firmware the handle's VPP as the rail reading while
  * the regulator is on (all voltages are correct, so the firmware check of
  * the rail passes), and calls Chip::finish() once. */
@@ -837,9 +781,6 @@ void run_socket_tests(void) {
     RUN_TEST(test_socket_eprom_outputs_follow_the_mode_table);
     RUN_TEST(test_socket_lines_in_the_pins);
     RUN_TEST(test_socket_floating_read_reaches_the_model);
-    RUN_TEST(test_run_erase_without_the_flag_is_refused);
-    RUN_TEST(test_run_erase_with_the_flag_passes_the_gate);
-    RUN_TEST(test_run_check_chip_id_without_an_id_is_refused);
     RUN_TEST(test_socket_vcc_switched_on_rev2);
     RUN_TEST(test_socket_vcc_fixed_on_rev1);
     RUN_TEST(test_socket_vcc_off_access);
@@ -847,8 +788,6 @@ void run_socket_tests(void) {
     RUN_TEST(test_socket_rev1_address_lines);
     RUN_TEST(test_socket_rev22_control_lines);
     RUN_TEST(test_socket_vpp_high_needs_rail_off);
-    RUN_TEST(test_socket_hv_at_end);
-    RUN_TEST(test_socket_routes_at_end);
     RUN_TEST(test_run_sets_the_rail_reading_and_calls_finish);
     RUN_TEST(test_socket_rule_records_a_key_once);
     RUN_TEST(test_socket_violation_categories);

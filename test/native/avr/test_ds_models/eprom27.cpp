@@ -321,6 +321,16 @@ void test_m27c512_presto_iib_fails_after_25_pulses(void) {
     ASSERT_CLEAN(b.c);
 }
 
+/* M27C512.pdf p.7 Figure 4: the FAIL exit comes before RESET MARGIN MODE, so
+ * a flow that fails need not reset the margin mode. */
+void test_m27c512_failed_flow_needs_no_margin_reset(void) {
+    Bench b(m27c512());
+    b.c.pulses_needed[0x1001] = 1000;
+    TEST_ASSERT_FALSE(presto_iib(b.d, 0x1000, DATA, 2, NO_MARGIN_RESET));
+    b.c.finish(b.d.t);
+    ASSERT_CLEAN(b.c);
+}
+
 void test_m27c512_read(void) {
     Bench b(m27c512());
     b.c.mem[0x2345] = 0x67;
@@ -1383,6 +1393,7 @@ void test_w27c512_vpe_off_during_the_erase_pulse(void) {
 void run_eprom27_tests(void) {
     RUN_TEST(test_m27c512_presto_iib);
     RUN_TEST(test_m27c512_presto_iib_fails_after_25_pulses);
+    RUN_TEST(test_m27c512_failed_flow_needs_no_margin_reset);
     RUN_TEST(test_m27c512_read);
     RUN_TEST(test_m27c512_read_before_the_access_time);
     RUN_TEST(test_m27c512_program_inhibit);

@@ -28,7 +28,7 @@
  *   Bytes not loaded are indeterminate
  *                              p.2, p.9 note 3     sector_not_full
  *                                                              at29c010a_sector_write_ce_controlled
- *                                                                                      at29c010a_write_that_is_not_whole_sectors_is_refused
+ *                                                                                      at29c010a_partial_sector_write
  *   Program inhibit (OE L, CE H or WE H)
  *                              p.3, p.5            socket      at29c010a_write_inhibit_with_oe_low -
  *   DATA polling (I/O7) once the program cycle starts; a read during the load

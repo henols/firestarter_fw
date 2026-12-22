@@ -40,7 +40,7 @@
  *   Write with SDP on and the prefix
  *                              p.10, p.18          -           at28c256_protected_write_with_the_prefix -
  *   SDP disable + data         p.17 note 4         -           at28c256_sdp_disable_with_data
- *                                                                                      write_disables_sdp_and_writes_two_pages
+ *                                                                                      write_with_sdp_on_writes_two_pages
  *   SDP disable with no data   p.17 note 2         -           at28c256_sdp_disable_without_data
  *                                                                                      sdp_unlock_disables_protection
  *   Sequence addresses written as data (SDP off)
@@ -68,7 +68,7 @@
  *   DATA polling, toggle bit   p.4 4.4-4.5, p.11   -           at28c64b_page_write     all writes
  *   SDP enable, disable (1555H/0AAAH, + data)
  *                              p.4 4.6.2, p.10     -           at28c64b_sdp_on_13_address_bits
- *                                                                                      at28c64b_write_disables_sdp_on_13_address_bits
+ *                                                                                      at28c64b_write_with_sdp_on_and_13_address_bits
  *   Device identification (A9 at VH, 1FC0H-1FFFH)
  *                              p.4 4.7             id_address vh_level
  *                                                              at28c64b_identification_bytes -

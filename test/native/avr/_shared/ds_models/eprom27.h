@@ -583,7 +583,9 @@ public:
 
     /* The rules that can be judged only at the end of the operation. */
     void finish(uint64_t t) override {
-        if (s.margin_mode && margin) {
+        /* The FAIL exit of the flowchart comes before RESET MARGIN MODE, so
+         * only a flow that did not fail must reset the margin mode. */
+        if (s.margin_mode && margin && !algorithm_failed()) {
             rule(t, FIRMWARE, "margin_reset", "%s: MARGIN MODE still set at the end; RESET MARGIN MODE comes before "
                  "CHECK ALL BYTES [%s]", s.part, s.cite_flow);
         }

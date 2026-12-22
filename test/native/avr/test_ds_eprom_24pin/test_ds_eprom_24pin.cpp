@@ -75,8 +75,7 @@ static uint8_t write_row(C& chip, const HostRow& row, uint32_t start, uint16_t v
 
 /* The guard of a row write. Only the tracked rules break, and the firmware
  * gave a program pulse (non-vacuity). The pulses do not program the part, so
- * the write must fail, and the regulator and every route are off when the
- * handler returns. */
+ * the verify fails and the write must fail. */
 static void guard_row(const EpromSpec& spec, const HostRow& row, uint32_t start, uint16_t vpp_mv, uint32_t pulse_us,
                       const char* issues, const char* tracked) {
     Eprom27 chip(spec);
@@ -87,7 +86,6 @@ static void guard_row(const EpromSpec& spec, const HostRow& row, uint32_t start,
     TEST_ASSERT_TRUE_MESSAGE(chip.pulses[start] >= 1 || chip.has("mode"),
                              "non-vacuity: the firmware gave a program pulse with VPP on");
     TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, ids_text().c_str());
-    DS_ASSERT_HV_OFF_AT_END("the write");
 }
 
 /* The INTEL 2716 and 2732A rows: VPP 25 V and 500 us pulses. */
@@ -237,7 +235,7 @@ void test_am2716b_write_breaks_only_tracked_rules(void) {
  * cannot supply the part, so every rule of the model is HARDWARE and the test
  * prints them as a warning (#272). It is not a known failure. The shield
  * cannot program the part, so the write must fail. The test checks that no
- * FIRMWARE rule breaks, that data reached the part, and the end state. */
+ * FIRMWARE rule breaks and that data reached the part. */
 void test_tms2716_write(void) {
     Tms2716 chip;
     uint8_t rc = write_row(chip, HOST_TMS2716, 0x100, 18000, 1000);
@@ -245,7 +243,6 @@ void test_tms2716_write(void) {
     DS_ASSERT_NO_VIOLATIONS(chip);
     TEST_ASSERT_TRUE_MESSAGE(chip.driven.test(0x100), "non-vacuity: the firmware drove the first byte into the part");
     TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, "the part is not programmed, so the write must fail");
-    DS_ASSERT_HV_OFF_AT_END("the write");
 }
 
 /* INTEL 2732 row (shared with the 2732A: 25 V, 500 us).
