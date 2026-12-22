@@ -69,6 +69,7 @@
 #include <vector>
 
 #include "../ds_socket.h"
+#include "truth_table.h"
 
 namespace ds {
 
@@ -101,6 +102,8 @@ struct Wsm28FSpec {
     const char* cite_boot;     /* OE# at VHH for the boot block */
     const char* cite_dc;       /* VID */
     const char* cite_id;       /* the identifier addresses */
+    /* The truth table of the datasheet (truth_table.h). */
+    TruthTable truth;
 };
 
 class Wsm28F : public Chip {
@@ -112,6 +115,7 @@ public:
     bool vpp_pin_open = false;             /* fault: VPP does not reach the part (SR.3) */
     uint32_t programs = 0;
     uint32_t erases = 0;   /* erase confirms (D0H), also the ones that set an error bit */
+    uint32_t command_writes = 0; /* the bus writes that the command register took */
 
     /* p.12 Table 2: A9 at VID for the identifier. p.12 note 8: OE# at VHH
      * for the boot block. */
@@ -177,6 +181,7 @@ public:
         if (!we_low || rp_low) {
             return; /* p.11: RP# at VIL disables all functions */
         }
+        command_writes++;
         address %= s.size;
         update(end_us);
 
@@ -553,6 +558,11 @@ struct QuickPulse28FSpec {
     /* The bus operations table: a write needs VPP at VPPH (VPP). A write with
      * VPP at VPE selects no mode ("vpp_level"). */
     const char* cite_vpp_level;
+    /* The bus operations table gives WE# as X in the Read row with VPP at
+     * VPPL: the part drives D0..D7 with CE# and OE# low (AMD Table 1). */
+    bool read_we_x_at_vppl;
+    /* The truth table of the datasheet (truth_table.h). */
+    TruthTable truth;
 };
 
 enum { VPP_SWITCH_CE = 1, VPP_SWITCH_OE = 2, VPP_SWITCH_WE = 4 };
@@ -562,9 +572,16 @@ public:
     explicit QuickPulse28F(const QuickPulse28FSpec& spec) : s(spec), mem(spec.size, 0xFF) {}
 
     std::vector<uint8_t> mem;
+    uint32_t command_writes = 0; /* the bus writes that the command register took */
 
     /* The intelligent identifier with A9 at VID. */
     uint8_t high_voltage_pins() const override { return HV_A9; }
+
+    /* The bus operations table: CE# and OE# low, WE# high. With
+     * read_we_x_at_vppl, WE# is X while VPP is at VPPL (a logic level). */
+    bool outputs_enabled(const Pins& p) const override {
+        return p.ce_low && p.oe_low && (!p.we_low || (s.read_we_x_at_vppl && !is_hv(p.vpp)));
+    }
 
     /* VPP is pin 1 of the 32-pin package. */
     uint8_t vpp_pin(uint8_t pins) const override {
@@ -632,6 +649,7 @@ public:
             }
             return; /* the command register is active only at VPPH */
         }
+        command_writes++;
         if (auto_busy(end_us)) {
             /* M5M28F101A p.2: no write during an auto operation. Not given
              * for the other parts: the model ignores the write. */

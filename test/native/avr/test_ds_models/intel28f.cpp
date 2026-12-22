@@ -1030,6 +1030,174 @@ void test_qp_mx26c2000b_identifier_with_a9_at_vid(void) {
     ASSERT_CLEAN(b.c);
 }
 
+/* ------------------------------------------------------- truth tables */
+
+/* The bus line of RP# (pin 30) in the truth-table tests, as in
+ * test_wsm_deep_power_down. AUX is RP#. */
+const int kRpLine = 20;
+
+/* A copy of a 28F001BX-kind spec with RP# on kRpLine. */
+const Wsm28FSpec& with_rp(const Wsm28FSpec& base, Wsm28FSpec* keep) {
+    *keep = base;
+    keep->rp_line = kRpLine;
+    return *keep;
+}
+
+void wsm_truth_table(const Wsm28FSpec& spec, uint8_t mfr, uint8_t dev) {
+    TruthAdapter a = flash_truth<Wsm28F>(spec, mfr, dev);
+    a.aux_line = kRpLine;
+    a.idle.aux = T::H; /* RP# at VIH */
+    check_truth_table(spec.truth, a);
+}
+
+/* 28F001BX.pdf p.12 Table 2: 89H, 94H (-T). */
+void test_28f001bx_t_truth_table(void) {
+    static Wsm28FSpec keep;
+    wsm_truth_table(with_rp(p28f001bx_t(), &keep), 0x89, 0x94);
+}
+
+/* 28F001BX.pdf p.12 Table 2: 89H, 95H (-B). */
+void test_28f001bx_b_truth_table(void) {
+    static Wsm28FSpec keep;
+    wsm_truth_table(with_rp(p28f001bx_b(), &keep), 0x89, 0x95);
+}
+
+/* CAT28F001P.pdf p.7 Function Table: 31H, 94H (28F001T). */
+void test_cat28f001p_t_truth_table(void) {
+    static Wsm28FSpec keep;
+    wsm_truth_table(with_rp(cat28f001p_t(), &keep), 0x31, 0x94);
+}
+
+/* CAT28F001P.pdf p.7 Function Table: 31H, 95H (28F001B). */
+void test_cat28f001p_b_truth_table(void) {
+    static Wsm28FSpec keep;
+    wsm_truth_table(with_rp(cat28f001p_b(), &keep), 0x31, 0x95);
+}
+
+void qp_truth_table(const QuickPulse28FSpec& spec, uint8_t mfr, uint8_t dev) {
+    check_truth_table(spec.truth, flash_truth<QuickPulse28F>(spec, mfr, dev));
+}
+
+/* 28F010.pdf p.7 Table 2: 89H, B4H. */
+void test_28f010_truth_table(void) {
+    qp_truth_table(p28f010(), 0x89, 0xB4);
+}
+
+/* 28F020.pdf p.6 Table 2: 89H, BDH. */
+void test_28f020_truth_table(void) {
+    qp_truth_table(p28f020(), 0x89, 0xBD);
+}
+
+/* 28F256A.pdf p.6 Table 2: 89H, B9H. */
+void test_28f256a_truth_table(void) {
+    qp_truth_table(p28f256a(), 0x89, 0xB9);
+}
+
+/* 28F512.pdf p.6 Table 2: 89H, B8H. */
+void test_28f512_truth_table(void) {
+    qp_truth_table(p28f512(), 0x89, 0xB8);
+}
+
+/* AM28F010.pdf p.8 Table 1: 01h, A7h. */
+void test_am28f010_truth_table(void) {
+    qp_truth_table(am28f010(), 0x01, 0xA7);
+}
+
+/* AM28F020.pdf p.8 Table 1: 01h, 2Ah. */
+void test_am28f020_truth_table(void) {
+    qp_truth_table(am28f020(), 0x01, 0x2A);
+}
+
+/* AM28F256.pdf p.8 Table 1: 01h, A1h. */
+void test_am28f256_truth_table(void) {
+    qp_truth_table(am28f256(), 0x01, 0xA1);
+}
+
+/* AM28F512.pdf p.8 Table 1: 01H, 25H. */
+void test_am28f512_truth_table(void) {
+    qp_truth_table(am28f512(), 0x01, 0x25);
+}
+
+/* IS28F010.pdf p.4 Table 1: D5H, B4H. */
+void test_is28f010_truth_table(void) {
+    qp_truth_table(is28f010(), 0xD5, 0xB4);
+}
+
+/* TMS28F010A.pdf p.6 Table 1: 89h, B4h. */
+void test_tms28f010a_truth_table(void) {
+    qp_truth_table(tms28f010a(), 0x89, 0xB4);
+}
+
+/* MBM28F010.pdf p.6 3. (1): #04, #8F. */
+void test_mbm28f010_truth_table(void) {
+    qp_truth_table(mbm28f010(), 0x04, 0x8F);
+}
+
+/* M28F101.pdf p.4 Table 4: 20h, 07h. */
+void test_m28f101_truth_table(void) {
+    qp_truth_table(m28f101(), 0x20, 0x07);
+}
+
+/* M28F201.pdf p.3 Table 4: 20h, F4h. */
+void test_m28f201_truth_table(void) {
+    qp_truth_table(m28f201(), 0x20, 0xF4);
+}
+
+/* HN28F101.pdf p.18 Identifier Code: 07, 19. */
+void test_hn28f101_truth_table(void) {
+    qp_truth_table(hn28f101(), 0x07, 0x19);
+}
+
+/* M5M28F101AFP.pdf p.4 Common Device Identifier Code: 1CH, D0H. */
+void test_m5m28f101a_truth_table(void) {
+    qp_truth_table(m5m28f101a(), 0x1C, 0xD0);
+}
+
+/* MX26C2000B.pdf p.5 Table 1: C2H, C3H. */
+void test_mx26c2000b_truth_table(void) {
+    qp_truth_table(mx26c2000b(), 0xC2, 0xC3);
+}
+
+/* AM28F010.pdf p.8 Table 1: the Read row at VPPL has WE# X. With WE# low
+ * the part drives the array byte. At VPPH the Read row has WE# at VIH: with
+ * WE# low the outputs are off. */
+void test_qp_am28f010_read_with_we_low_at_vppl(void) {
+    Qp b(am28f010());
+    b.c.mem[0x123] = 0x3C;
+    b.d.address(0x123);
+    b.d.we(true);
+    b.d.oe(true);
+    b.d.ce(true);
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x3C, b.d.read(), "p.8 Table 1: Read at VPPL, WE# X");
+    b.d.ce(false);
+    b.d.oe(false);
+    b.d.vpp(VPP);
+    b.d.oe(true);
+    b.d.ce(true);
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xFF, b.d.read(), "p.8 Table 1: Read at VPPH needs WE# at VIH");
+    b.d.ce(false);
+    b.d.oe(false);
+    b.d.we(false);
+    TEST_ASSERT_EQUAL_UINT32(0, b.c.command_writes);
+    ASSERT_CLEAN(b.c);
+}
+
+/* 28F010.pdf p.7 Table 2: the Read row has WE# at VIH, also at VPPL. With
+ * WE# low the outputs are off. */
+void test_qp_read_needs_we_high(void) {
+    Qp b;
+    b.c.mem[0x123] = 0x3C;
+    b.d.address(0x123);
+    b.d.we(true);
+    b.d.oe(true);
+    b.d.ce(true);
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.d.read());
+    b.d.ce(false);
+    b.d.oe(false);
+    b.d.we(false);
+    ASSERT_CLEAN(b.c);
+}
+
 void run_intel28f_tests(void) {
     RUN_TEST(test_wsm_read_array);
     RUN_TEST(test_wsm_program);
@@ -1118,4 +1286,26 @@ void run_intel28f_tests(void) {
     RUN_TEST(test_qp_rule_write_while_busy);
     RUN_TEST(test_qp_rule_write_while_busy_auto);
     RUN_TEST(test_qp_rule_auto_erase_setup);
+    RUN_TEST(test_28f001bx_t_truth_table);
+    RUN_TEST(test_28f001bx_b_truth_table);
+    RUN_TEST(test_cat28f001p_t_truth_table);
+    RUN_TEST(test_cat28f001p_b_truth_table);
+    RUN_TEST(test_28f010_truth_table);
+    RUN_TEST(test_28f020_truth_table);
+    RUN_TEST(test_28f256a_truth_table);
+    RUN_TEST(test_28f512_truth_table);
+    RUN_TEST(test_am28f010_truth_table);
+    RUN_TEST(test_am28f020_truth_table);
+    RUN_TEST(test_am28f256_truth_table);
+    RUN_TEST(test_am28f512_truth_table);
+    RUN_TEST(test_is28f010_truth_table);
+    RUN_TEST(test_tms28f010a_truth_table);
+    RUN_TEST(test_mbm28f010_truth_table);
+    RUN_TEST(test_m28f101_truth_table);
+    RUN_TEST(test_m28f201_truth_table);
+    RUN_TEST(test_hn28f101_truth_table);
+    RUN_TEST(test_m5m28f101a_truth_table);
+    RUN_TEST(test_mx26c2000b_truth_table);
+    RUN_TEST(test_qp_am28f010_read_with_we_low_at_vppl);
+    RUN_TEST(test_qp_read_needs_we_high);
 }

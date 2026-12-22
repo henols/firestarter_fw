@@ -12,6 +12,9 @@
 
 #include <string.h>
 
+#include <memory>
+
+#include "../_shared/ds_models/truth_table.h"
 #include "../_shared/ds_pins.h"
 
 namespace ds {
@@ -42,5 +45,32 @@ struct IntelBench {
     void wait(uint64_t us) { d.wait(us); }
     void fill(uint32_t from, uint32_t len, uint8_t v) { memset(c.mem.data() + from, v, len); }
 };
+
+/* The adapter of the truth-table tests (truth_table.h) of these models.
+ *   - The address is 0: an identifier row needs the other address pins at
+ *     VIL (for example 28F010.pdf p.7 Table 2 note 2).
+ *   - A Write row writes 90H, the identifier command of each command table.
+ *     It is a command write and stores no byte: `did` is true when the
+ *     command register took the write (Part::command_writes).
+ *   - mfr and dev are the codes of the identifier rows of the table.
+ *   - step_us 10 us is longer than each setup and hold time that these
+ *     tables use: the longest is tVPEL, 1 us (MX26C2000B.pdf p.12); the
+ *     others are in ns. pulse_us 1 us is longer than tWP (ns).
+ * The spec must outlive the adapter. */
+template <class Part, class Spec>
+TruthAdapter flash_truth(const Spec& spec, uint8_t mfr, uint8_t dev) {
+    TruthAdapter a;
+    const Spec* sp = &spec;
+    a.make = [sp] { return std::unique_ptr<Chip>(new Part(*sp)); };
+    a.step_us = 10;
+    a.pulse_us = 1;
+    a.address = 0;
+    a.data = 0x90;
+    a.seed = [](Chip& c, uint32_t at, uint8_t v) { static_cast<Part&>(c).mem[at] = v; };
+    a.cell = [](Chip& c, uint32_t at) { return static_cast<Part&>(c).mem[at]; };
+    a.did = [](Chip& c) { return static_cast<Part&>(c).command_writes > 0; };
+    a.id = [mfr, dev](uint32_t at) { return (at & 1) ? dev : mfr; };
+    return a;
+}
 
 }  // namespace ds
