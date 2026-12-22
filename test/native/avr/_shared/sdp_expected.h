@@ -205,28 +205,31 @@ static const sdp_strobe_t SDP_FIXED_DIP28_28C64[] = {
 };
 #define SDP_FIXED_DIP28_28C64_LEN (int)(sizeof(SDP_FIXED_DIP28_28C64) / sizeof(SDP_FIXED_DIP28_28C64[0]))
 
+/* DIP24_2816 holds bus line 13 high (static_high_mask 0x2000): on a Rev 2.x shield socket
+ * pin 28 has +5 V only while line 13 is high. Line 13 is bit 5 of the high address latch,
+ * so each high-latch byte below carries 0x20. */
 static const sdp_strobe_t SDP_FIXED_DIP24_2816[] = {
     {2, 4, 1},
     {1, 0, 0x55}, {2, 1, 1}, {2, 1, 0},
-    {1, 0, 0x05}, {2, 2, 1}, {2, 2, 0},
+    {1, 0, 0x25}, {2, 2, 1}, {2, 2, 0},
     {1, 0, 0xAA}, {2, 0x20, 0}, {2, 0x20, 1},
     {2, 4, 1},
     {1, 0, 0xAA}, {2, 1, 1}, {2, 1, 0},
-    {1, 0, 0x02}, {2, 2, 1}, {2, 2, 0},
+    {1, 0, 0x22}, {2, 2, 1}, {2, 2, 0},
     {1, 0, 0x55}, {2, 0x20, 0}, {2, 0x20, 1},
     {2, 4, 1},
     {1, 0, 0x55}, {2, 1, 1}, {2, 1, 0},
-    {1, 0, 0x05}, {2, 2, 1}, {2, 2, 0},
+    {1, 0, 0x25}, {2, 2, 1}, {2, 2, 0},
     {1, 0, 0x80}, {2, 0x20, 0}, {2, 0x20, 1},
     {2, 4, 1},
     {1, 0, 0xAA}, {2, 0x20, 0}, {2, 0x20, 1},
     {2, 4, 1},
     {1, 0, 0xAA}, {2, 1, 1}, {2, 1, 0},
-    {1, 0, 0x02}, {2, 2, 1}, {2, 2, 0},
+    {1, 0, 0x22}, {2, 2, 1}, {2, 2, 0},
     {1, 0, 0x55}, {2, 0x20, 0}, {2, 0x20, 1},
     {2, 4, 1},
     {1, 0, 0x55}, {2, 1, 1}, {2, 1, 0},
-    {1, 0, 0x05}, {2, 2, 1}, {2, 2, 0},
+    {1, 0, 0x25}, {2, 2, 1}, {2, 2, 0},
     {1, 0, 0x20}, {2, 0x20, 0}, {2, 0x20, 1},
 };
 #define SDP_FIXED_DIP24_2816_LEN (int)(sizeof(SDP_FIXED_DIP24_2816) / sizeof(SDP_FIXED_DIP24_2816[0]))
@@ -292,18 +295,21 @@ static const sdp_strobe_t SDP_FIXED_LOCK_DIP28_28C64[] = {
 };
 #define SDP_FIXED_LOCK_DIP28_28C64_LEN (int)(sizeof(SDP_FIXED_LOCK_DIP28_28C64) / sizeof(SDP_FIXED_LOCK_DIP28_28C64[0]))
 
+/* DIP24_2816 holds bus line 13 high (static_high_mask 0x2000): on a Rev 2.x shield socket
+ * pin 28 has +5 V only while line 13 is high. Line 13 is bit 5 of the high address latch,
+ * so each high-latch byte below carries 0x20. */
 static const sdp_strobe_t SDP_FIXED_LOCK_DIP24_2816[] = {
     {2, 4, 1},
     {1, 0, 0x55}, {2, 1, 1}, {2, 1, 0},
-    {1, 0, 0x05}, {2, 2, 1}, {2, 2, 0},
+    {1, 0, 0x25}, {2, 2, 1}, {2, 2, 0},
     {1, 0, 0xAA}, {2, 0x20, 0}, {2, 0x20, 1},
     {2, 4, 1},
     {1, 0, 0xAA}, {2, 1, 1}, {2, 1, 0},
-    {1, 0, 0x02}, {2, 2, 1}, {2, 2, 0},
+    {1, 0, 0x22}, {2, 2, 1}, {2, 2, 0},
     {1, 0, 0x55}, {2, 0x20, 0}, {2, 0x20, 1},
     {2, 4, 1},
     {1, 0, 0x55}, {2, 1, 1}, {2, 1, 0},
-    {1, 0, 0x05}, {2, 2, 1}, {2, 2, 0},
+    {1, 0, 0x25}, {2, 2, 1}, {2, 2, 0},
     {1, 0, 0xA0}, {2, 0x20, 0}, {2, 0x20, 1},
 };
 #define SDP_FIXED_LOCK_DIP24_2816_LEN (int)(sizeof(SDP_FIXED_LOCK_DIP24_2816) / sizeof(SDP_FIXED_LOCK_DIP24_2816[0]))
