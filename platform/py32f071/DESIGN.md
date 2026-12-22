@@ -262,7 +262,9 @@ averages eight readings and scales to the existing 10-bit detection bands; ADC
 errors report UNKNOWN rather than selecting a route. A2 supplies the legacy
 Rev 0/1 discriminator.
 
-With no shield, floating ADC inputs can report a meaningless revision. Stock Rev 2.0–2.3 shields
+The first A3 reading, and the A2 reading, set the pin to digital input with its pull-up while the
+ADC samples it, then set it back to analog with no pull. A pin that nothing drives (Rev 0/1, or no
+shield) then reads near full scale and detects as Rev 0/1. Stock Rev 2.0–2.3 shields
 all detect as the Rev 2.0 class; confirm the physical revision and use the existing
 configuration override when needed. UNKNOWN and invalid revisions map to zero.
 On Rev 2.x, logical A18 aliases the physical pin-1 VPP switch, A16 moves to bit 5,

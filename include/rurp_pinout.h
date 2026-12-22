@@ -39,14 +39,19 @@ extern "C" {
 #define PIN_HW_REVISION_DETECT_ADC A3
 #endif
 
-// ADC hardware-revision bands use A3 with its internal pull-up disabled:
-// R41-only-to-GND is low, an external pull-up is mid, and floating is high.
-// The [200, 220) guard gap had no samples in measurements across three
-// shield revisions; the band identifies the A3 net, not R41 alone.
+// Hardware-revision detection reads A3 twice.
+// 1. With the internal pull-up: Rev 2.x has R41 from A3 to GND, which holds
+//    A3 well below ADC_A3_PULLUP_OPEN_MIN. Rev 0/1 has nothing on A3, so the
+//    pull-up takes it to about 1023. Without the pull-up such a pin floats
+//    and reads any value.
+// 2. Without the pull-up, only when step 1 found A3 driven: the bands below.
+//    R41-only-to-GND is low, an external pull-up is mid. The [200, 220)
+//    guard gap had no samples in measurements across three shield revisions.
 #ifdef HARDWARE_REVISION
+#define ADC_A3_PULLUP_OPEN_MIN 900  // step 1: at or above -> nothing on A3 -> Rev 0/1
 #define ADC_BAND_R41_4K7_HIGH 200  // upper edge of low band (R41-only-to-GND; Rev 2.0/2.1/2.2 + Rev 2.3 stock)
 #define ADC_BAND_R41_10K_LOW  220  // lower edge of mid band (external pull-up active — operator-reworked boards); [200, 220) -> REVISION_UNKNOWN guard gap
-#define ADC_BAND_R41_10K_HIGH 600  // upper edge of mid band; above -> high band / floating / no R41
+#define ADC_BAND_R41_10K_HIGH 600  // upper edge of mid band; above -> REVISION_UNKNOWN (driven in step 1, but high without the pull-up)
 #endif
 
 // ---- Section 2: Control-register bits (CTRL_*) -------------------------

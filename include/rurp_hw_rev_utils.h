@@ -45,30 +45,31 @@ uint8_t rurp_get_physical_hardware_revision() {
 
 void rurp_detect_hardware_revision() {
     uint16_t adc_a3;
-    if (!rurp_read_revision_adc10(false, &adc_a3)) {
+    if (!rurp_read_revision_adc10(false, true, &adc_a3)) {
+        revision = REVISION_UNKNOWN;
+    } else if (adc_a3 >= ADC_A3_PULLUP_OPEN_MIN) {
+        // Nothing pulls A3 down against the internal pull-up: no R41, so a
+        // Rev 0 or Rev 1 shield. The A2 divider, also read with the pull-up,
+        // selects between them.
+        uint16_t adc_a2;
+        revision = !rurp_read_revision_adc10(true, true, &adc_a2) ? REVISION_UNKNOWN
+            : (adc_a2 < 1000U ? REVISION_1 : REVISION_0);
+    } else if (!rurp_read_revision_adc10(false, false, &adc_a3)) {
         revision = REVISION_UNKNOWN;
     } else if (adc_a3 < ADC_BAND_R41_4K7_HIGH) {
         // Low band: R41 to GND only. Stock Rev 2.0, 2.1, 2.2 AND 2.3 all
-        // read here, because A3 is INPUT (high-Z) and R41's value does not
-        // set the level. All report REVISION_2_0. The operator sets the
-        // real revision with the EEPROM hw_revision override.
+        // read here. All report REVISION_2_0. The operator sets the real
+        // revision with the EEPROM hw_revision override.
         revision = REVISION_2_0;
     } else if (adc_a3 >= ADC_BAND_R41_10K_LOW && adc_a3 < ADC_BAND_R41_10K_HIGH) {
         // Mid band: an external pull-up to +5 V on the A3 net. Only a
         // reworked board reads here. A stock Rev 2.3 does not (see the
         // band notes in rurp_pinout.h).
         revision = REVISION_2_3;
-    } else if (adc_a3 >= ADC_BAND_R41_10K_HIGH) {
-        // High band — no R41 (pre-detect-resistor era). Disambiguate Rev 0 vs
-        // Rev 1 via the A2 divider check.
-        uint16_t adc_a2;
-        revision = !rurp_read_revision_adc10(true, &adc_a2) ? REVISION_UNKNOWN
-            : (adc_a2 < 1000U ? REVISION_1 : REVISION_0);
     } else {
-        // adc_a3 in the [ADC_BAND_R41_4K7_HIGH, ADC_BAND_R41_10K_LOW) guard gap —
-        // physical detect inconclusive. EEPROM hw_revision override is the
-        // escape hatch. 0xFE NOT 0xFF — 0xFF stays reserved as the
-        // EEPROM-override-absent sentinel.
+        // The guard gap, or high although the pull-up read found A3 driven:
+        // inconclusive. The EEPROM hw_revision override is the escape hatch.
+        // 0xFE NOT 0xFF: 0xFF stays the EEPROM-override-absent sentinel.
         revision = REVISION_UNKNOWN;
     }
 

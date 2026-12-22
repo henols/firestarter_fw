@@ -211,9 +211,13 @@ extern "C" {
     uint8_t rurp_map_ctrl_reg_for_hardware_revision(rurp_register_t data);
     /* One 10-bit revision-detect reading: divider=false reads the detect
      * input (A3 on the Uno-form shield, averaged), divider=true the legacy VPP
-     * divider (A2) check. Returns false on an ADC error. The AVR boards use
-     * src/boards/rurp_revision_adc.cpp; another board backend defines its own. */
-    bool rurp_read_revision_adc10(bool divider, uint16_t* out);
+     * divider (A2) check. pull_up turns on the MCU internal pull-up for the
+     * reading: without it, a pin that nothing drives (A3 on a Rev 0/1 shield)
+     * floats and reads any value. The pin is high-Z with no pull-up on return,
+     * because A2 is also the VPP measurement input. Returns false on an ADC
+     * error. The AVR boards use src/boards/rurp_revision_adc.cpp; another
+     * board backend defines its own. */
+    bool rurp_read_revision_adc10(bool divider, bool pull_up, uint16_t* out);
 #endif
 
 #ifdef __cplusplus

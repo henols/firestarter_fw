@@ -461,15 +461,21 @@ flag. Shipped hosts still send it. `constants.py` in `firestarter_app` records t
 
 ### Hardware Revision Detection
 
-`pinMode(PIN_HW_REVISION_DETECT_ADC)` sets `INPUT` (high-Z), not `INPUT_PULLUP`. The internal
-pull-up is off, so the R_top of the R41 detect divider is not active. The ADC band thresholds (200,
-220, 600) therefore identify the **A3-net composition**, not the R41 value:
+The shield has no pull-up on A3: Rev 2.x has R41 to ground, and Rev 0/1 has nothing. A3 on a
+Rev 0/1 shield therefore floats, and **a floating ADC input reads any value**, also the mid band.
+Detection reads A3 two times through `rurp_read_revision_adc10(divider, pull_up, out)`:
 
-- R41 only, to ground → low band.
-- An external pull-up → mid band.
-- Floating → high band.
+1. With the internal pull-up on. At or above `ADC_A3_PULLUP_OPEN_MIN`, nothing drives A3: Rev 0/1.
+   A2, also read with the pull-up on, selects Rev 1 (`< 1000`) or Rev 0.
+2. Otherwise with the pull-up off (high-Z). The bands (200, 220, 600) identify the **A3-net
+   composition**, not the R41 value: R41 only, to ground → low band; an external pull-up → mid
+   band; high → `REVISION_UNKNOWN`.
 
-The `ADC_BAND_R41_*` defines in `rurp_pinout.h` are the source of truth for these thresholds. The
+Never read A3 without the pull-up to decide Rev 0/1. Each board backend returns the pin high-Z with
+no pull-up, because A2 is also the VPP measurement input. On the PY32F071 the pull-up reading puts
+the pin in digital-input mode with its pull-up while the ADC samples it.
+
+The `ADC_A3_PULLUP_OPEN_MIN` and `ADC_BAND_R41_*` defines in `rurp_pinout.h` are the source of truth for these thresholds. The
 "Revision detection" section of `PINOUTS.md` names these defines, not their values. If you
 rename or add a band, update that section in the same change.
 
