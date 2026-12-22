@@ -4,7 +4,7 @@
  *
  * Permission is hereby granted under MIT license.
  *
- * The level of a VPP-on-P1 bus line while the chip is read (PR #101).
+ * The level of a VPP-on-P1 bus line while the chip is read.
  *
  * A 2764/27128 (28-pin, VPP on pin 1 = bus line 15) and a 2716 (24-pin, VPP
  * on pin 21 = bus line 11) need VPP at VCC in read mode. Both lines are
@@ -15,7 +15,7 @@
  * register as CTRL_ADDRESS_LINE_18. On Rev 0/1 that is the A18 latch bit, a
  * logic level, so a read drives it high. On Rev 2.x
  * rurp_map_ctrl_reg_for_hardware_revision() maps it onto the pin-1 VPP
- * switch, so driving it high switches VPE onto pin 1 (#142). With the
+ * switch, so driving it high switches VPE onto pin 1. With the
  * regulator off VPE idles at about 4.8 V, so a plain read turns the switch
  * on, after VPE has had RURP_VPE_DISCHARGE_MS to discharge. Every read with
  * the regulator on (the chip-ID read, the write path) keeps it off.

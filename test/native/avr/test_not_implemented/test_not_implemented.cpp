@@ -118,7 +118,7 @@ int main(int argc, char** argv) {
     RUN_TEST(test_removed_protocol_0x34_not_implemented);
     RUN_TEST(test_unknown_nonzero_protocol_0x99_not_implemented);
 
-    /* SC#1: protocol == 0 fail-closed (no mem_type fallback) */
+    /* protocol == 0 fail-closed (no mem_type fallback) */
     RUN_TEST(test_protocol_zero_fail_closes_not_implemented);
 
     RUN_TEST(test_protocol_0x0C_adjacent_not_implemented);

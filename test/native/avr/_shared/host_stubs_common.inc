@@ -102,7 +102,7 @@ static void strobe_push(uint8_t kind, uint8_t pin, uint8_t value) {
         s_strobes[s_strobe_count].value = value;
         s_strobe_count++;
     } else {
-        s_strobe_overflow = 1;  /* tail dropped; prefix stays valid — Pitfall 2 */
+        s_strobe_overflow = 1;  /* tail dropped; prefix stays valid */
     }
 }
 
@@ -305,10 +305,10 @@ extern "C" {
 // A CALIBRATED board: bandgap_mv deliberately differs from the nominal.
 //
 // At the nominal, mem_util_warn_if_uncalibrated fires on every voltage-gated
-// operation and sets RESPONSE_CODE_WARNING by itself -- which made every
-// "this voltage warns" assertion pass even with the VPP window check entirely
-// removed. Modelling a calibrated board puts the
-// response code back under the control of the thing being tested.
+// operation and sets RESPONSE_CODE_WARNING by itself, so every "this voltage
+// warns" assertion would pass even with no VPP window check. Modelling a
+// calibrated board puts the response code under the control of the thing
+// being tested.
 //
 // 1019 is a plausible calibrated value, not the nominal 1100.
 static rurp_configuration_t s_host_config = {CONFIG_VERSION, VALUE_R1, VALUE_R2, 0, 1019};

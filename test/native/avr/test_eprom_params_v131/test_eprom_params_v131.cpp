@@ -45,8 +45,8 @@ void tearDown(void) {}
  * between cases. FLAG_SKIP_ERASE keeps a CMD_WRITE dispatch from
  * wanting an erase path this suite never drives (configure_eprom only sets
  * up function pointers and the pulse_delay fallback for CMD_WRITE; neither
- * pointer is ever invoked here; write-init itself performs no blank check
- * at all any more, regardless of ctrl_flags). */
+ * pointer is ever invoked here; write-init performs no blank check,
+ * whatever ctrl_flags is). */
 static firestarter_handle_t make_handle(uint32_t protocol, uint32_t pulse_delay_us) {
     firestarter_handle_t h = {};
     h.protocol = protocol;
@@ -60,7 +60,7 @@ static firestarter_handle_t make_handle(uint32_t protocol, uint32_t pulse_delay_
 
 /* ─────────────────────────────────────────────────────────────────────────
  * Cases 1-3: the pulse_delay == 0 fallback, EXERCISED by a running test --
- * never merely asserted in prose (must_haves truth #1).
+ * never merely asserted in prose.
  * ───────────────────────────────────────────────────────────────────────── */
 
 void test_0x07_zero_pulse_delay_takes_the_1000us_fallback(void) {
@@ -85,8 +85,8 @@ void test_0x0B_zero_pulse_delay_takes_the_500us_fallback(void) {
 }
 
 /* ─────────────────────────────────────────────────────────────────────────
- * Cases 4-6: negative controls, 1:1 paired with 1-3 -- the non-vacuity proof
- * (T-140-13 / must_haves truth #3). Without these, cases 1-3 could pass on a
+ * Cases 4-6: negative controls, 1:1 paired with 1-3 -- the non-vacuity
+ * proof. Without these, cases 1-3 could pass on a
  * handle the fallback switch never actually touched.
  * ───────────────────────────────────────────────────────────────────────── */
 
@@ -109,8 +109,7 @@ void test_0x0B_nonzero_pulse_delay_is_left_alone(void) {
 }
 
 /* ─────────────────────────────────────────────────────────────────────────
- * Case 7: row resolution -- three protocols resolve to three distinct rows
- * (must_haves truth #4, first half).
+ * Case 7: row resolution -- three protocols resolve to three distinct rows.
  * ───────────────────────────────────────────────────────────────────────── */
 
 void test_each_protocol_resolves_to_its_own_distinct_row(void) {
@@ -151,11 +150,11 @@ static void assert_row_matches(uint32_t protocol, uint32_t expected_energy_cap_u
 
 void test_row_values_match_the_frozen_table(void) {
     assert_row_matches(0x07, 0UL, 25, VERIFY_PER_PULSE_PLUS_FINAL, VPP_PATH_DROP_RESISTOR,
-                        "0x07 row (plan 140-01 locked values)");
+                        "0x07 row");
     assert_row_matches(0x08, 0UL, 25, VERIFY_PER_PULSE_PLUS_FINAL, VPP_PATH_DROP_RESISTOR,
-                        "0x08 row (plan 140-01 locked values)");
+                        "0x08 row");
     assert_row_matches(0x0B, 50000UL, 255, VERIFY_PER_PULSE, VPP_PATH_DIRECT_VPE,
-                        "0x0B row (plan 140-01 locked values)");
+                        "0x0B row");
 }
 
 int main(int argc, char** argv) {

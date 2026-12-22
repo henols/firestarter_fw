@@ -121,7 +121,7 @@ void test_sram_dispatch_0x27_no_vpp_no_init(void) {
     }
 }
 
-/* Issue #120: real range behavior, not source-text assertions. The start-address
+/* Real range behavior, not source-text assertions. The start-address
  * refusal before configure_memory() is in the decoder (refusal ADDRESS_RANGE),
  * covered by the generated command vectors. */
 #include "memory_utils.h"

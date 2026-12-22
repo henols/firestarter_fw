@@ -44,7 +44,7 @@ using namespace ds;
 
 /* The AT29C256 as Memory_Datasheets/08/AT29C256.pdf p.1 draws it: /WE on
  * pin 1 (bus line 15), A14 on pin 27 (bus line 14). */
-/* not a host map: the datasheet pinout of the AT29C256 (#277) */
+/* not a host map: the datasheet pinout of the AT29C256 (I_AT29C256_PINS) */
 static const bus_config_t BUS_AT29C256_PART = pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14}, 15);
 
 static const PageFlashSpec& AT29C010A = at29c010a();
@@ -59,13 +59,13 @@ static const PageFlashSpec& W29EE011 = w29ee011();
 
 /* Known failures (DATASHEET_TESTS.md). */
 #define I_LOCK_DECODE "#259 #260"
-#define K_LOCK_DECODE "id_pause" /* #259: the decode byte; #260: no pause after the ID entry */
+#define K_LOCK_DECODE "id_pause" /* the decode byte, and no pause after the ID entry */
 #define I_ID_PAUSE "#260"
 #define K_ID_PAUSE "id_pause"
 #define I_SHORT_ID "#278"
 #define K_SHORT_ID "id_entry_short page_leave"
 #define I_AT29C256_PINS "#277"
-/* Rev 2.x only: VCC rises with the first address of the command (#303). */
+/* Rev 2.x only: VCC rises with the first address of the command (I_PWR). */
 #define I_PWR "#303"
 
 void setUp(void) {
@@ -254,7 +254,7 @@ void test_w29c020c_lock_status_reports_a_locked_boot_block(void) {
     TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x01, p[1], "W29C020C.pdf p.8 note (4): FF = lockout on; the decode must say locked");
 }
 
-/* The guard of #259 and #260: the firmware reads the right byte. Only the
+/* The guard of I_LOCK_DECODE: the firmware reads the right byte. Only the
  * decode and the pause after the ID entry are wrong. */
 void test_w29c020c_lock_status_breaks_only_tracked_rules(void) {
     PageFlash chip(W29C020C);
@@ -277,7 +277,7 @@ void test_at29c010a_chip_id_waits_after_entry_and_exit(void) {
     DS_ASSERT_OK(rc);
 }
 
-/* The guard of #260 on the AT29C010A: only the pauses are missing. */
+/* The guard of I_ID_PAUSE on the AT29C010A: only the pauses are missing. */
 void test_at29c010a_chip_id_breaks_only_tracked_rules(void) {
     PageFlash chip(AT29C010A);
     uint8_t rc = check_chip_id(chip, AT29C010A, HOST_AT29C010A);
@@ -297,7 +297,7 @@ void test_w29c020c_chip_id_waits_after_entry(void) {
     DS_ASSERT_OK(rc);
 }
 
-/* The guard of #260 on the W29C020C. */
+/* The guard of I_ID_PAUSE on the W29C020C. */
 void test_w29c020c_chip_id_breaks_only_tracked_rules(void) {
     PageFlash chip(W29C020C);
     uint8_t rc = check_chip_id(chip, W29C020C, HOST_W29C020C);
@@ -417,7 +417,7 @@ void test_at29c256_write(void) {
     assert_holds(chip.mem, 0x8000 - 128, 128);
 }
 
-/* The part without its power-up times (#303): the spec of a guard. On a
+/* The part without its power-up times (I_PWR): the spec of a guard. On a
  * Rev 0/1 shield VCC is on from the start, so the times have no effect. */
 static PageFlashSpec no_power_up(const PageFlashSpec& spec) {
     PageFlashSpec s = spec;
@@ -428,7 +428,7 @@ static PageFlashSpec no_power_up(const PageFlashSpec& spec) {
 
 /* The guard: with the pins as the row gives them on both sides, the write is
  * correct. So only the pin map is wrong. The guard part has no power-up time
- * (#303). */
+ * (I_PWR). */
 void test_at29c256_write_breaks_only_tracked_rules(void) {
     const PageFlashSpec spec = no_power_up(AT29C256);
     PageFlash chip(spec);
@@ -447,7 +447,7 @@ void test_at29c256_chip_erase(void) {
     TEST_ASSERT_EQUAL_UINT32(1, chip.chip_erases);
 }
 
-/* The guard: the erase is correct on the row pins (no power-up time, #303). */
+/* The guard: the erase is correct on the row pins (no power-up time, I_PWR). */
 void test_at29c256_chip_erase_breaks_only_tracked_rules(void) {
     assert_chip_erase(no_power_up(AT29C256), HOST_AT29C256);
 }
@@ -463,8 +463,8 @@ void test_at29c256_check_chip_id(void) {
     DS_ASSERT_OK(rc);
 }
 
-/* The guard: on the row pins only the pauses are missing (#260). The guard
- * part has no power-up time (#303). */
+/* The guard: on the row pins only the pauses are missing (I_ID_PAUSE). The guard
+ * part has no power-up time (I_PWR). */
 void test_at29c256_check_chip_id_breaks_only_tracked_rules(void) {
     const PageFlashSpec spec = no_power_up(AT29C256);
     PageFlash chip(spec);

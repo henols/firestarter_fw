@@ -1,6 +1,6 @@
 """PY32 pin-map capability flags: board behaviour comes from required flags in
 the board's pin-map header, never from the board name, and a header that
-misses a flag fails to compile (henols/firestarter#185)."""
+misses a flag fails to compile."""
 import pytest
 
 from ._host_build import INCLUDE, host_cc, run_compiler

@@ -103,8 +103,8 @@ void tearDown(void) {
  * - protocol=0x10 routes to configure_flash_intel → flash_intel_write_init
  * - chip_id=0 skips the chip-id branch so only the VPP check is exercised
  * - FLAG_SKIP_ERASE prevents erase from running against the mock and
- *   polluting response_code; write-init performs no blank check at all
- *   any more regardless of ctrl_flags (FWBLANK-01)
+ *   polluting response_code; write-init performs no blank check,
+ *   whatever ctrl_flags is
  */
 static firestarter_handle_t make_intel_handle(uint16_t vpp_setpoint, uint32_t ctrl_flags) {
     firestarter_handle_t h = {};
@@ -294,18 +294,15 @@ void test_window_floor_applies_below_the_crossover(void) {
 
 void test_window_percentage_applies_above_the_crossover(void) {
     // 25000 target: 3 % is 750, above the floor, so the ceiling is 25750.
-    // Under the old flat +500 the ceiling was 25500, inside the instrument's
-    // own worst-case error.
     TEST_ASSERT_NOT_EQUAL(RESPONSE_CODE_ERROR, run_at(25000, 25750, 0));
     TEST_ASSERT_EQUAL(RESPONSE_CODE_ERROR, run_at(25000, 25751, 0));
-    // The case the retune exists for: a reading the OLD threshold refused and
-    // the new one accepts, because 25501 is inside the measurement error.
+    // 25501 is inside the measurement error, so it is accepted.
     TEST_ASSERT_NOT_EQUAL(RESPONSE_CODE_ERROR, run_at(25000, 25501, 0));
 }
 
 void test_the_crossover_is_where_the_arithmetic_puts_it(void) {
     // 3 % of 18000 is 540, so 18000 is the first target that leaves the floor.
-    // 18500 was refused before and is accepted now; 18541 is still refused.
+    // 18540 is accepted; 18541 is refused.
     TEST_ASSERT_NOT_EQUAL(RESPONSE_CODE_ERROR, run_at(18000, 18540, 0));
     TEST_ASSERT_EQUAL(RESPONSE_CODE_ERROR, run_at(18000, 18541, 0));
     // One target below the crossover still uses the floor, not 3 %.

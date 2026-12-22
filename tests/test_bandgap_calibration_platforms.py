@@ -6,8 +6,8 @@ Permission is hereby granted under MIT license.
 Compile and execute the production command-frame decoder for an AVR-class
 target and for the PY32F071 target. Assert that the PY32 build refuses a
 bandgap write (bg), because that port never reads the stored bandgap, and that
-the AVR build accepts it. Both builds refuse the retired vcc bit (0x08): the
-host now back-solves the bandgap and sends it as bg.
+the AVR build accepts it. Both builds refuse the reserved vcc bit (0x08): the
+host back-solves the bandgap and sends it as bg.
 """
 
 
@@ -32,7 +32,7 @@ def _write_driver(tmp_path):
         '#include "command_decoder.h"\n'
         "\n"
         "static const uint8_t present[] = {\n"
-        "    0x08 /* retired vcc */, CF_CONFIG_PRESENT_BG, CF_CONFIG_PRESENT_R1};\n"
+        "    0x08 /* reserved vcc bit */, CF_CONFIG_PRESENT_BG, CF_CONFIG_PRESENT_R1};\n"
         "\n"
         "int main(void) {\n"
         "    for (unsigned i = 0; i < sizeof(present); i++) {\n"

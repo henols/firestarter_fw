@@ -32,7 +32,7 @@ extern "C" void hv_route_ceiling_set_voltage_mv(uint16_t mv) {
 }
 
 /* Rev 1: Rev 0 cannot measure the rail, so eprom_check_vpp would skip the
- * reading that the D-22 cases drive. */
+ * reading that the route-rule cases drive. */
 extern "C" uint8_t rurp_get_hardware_revision() {
     return REVISION_1;
 }

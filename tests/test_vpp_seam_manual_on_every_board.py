@@ -99,8 +99,8 @@ def test_every_real_build_has_a_macro_set():
 
 
 def _write_shim_tu(tmp_path):
-    """Write the measured RESEARCH shim into tmp_path, fresh every call --
-    never a committed fixture translation unit (D-03 declined one). Includes
+    """Write the shim into tmp_path, fresh every call -- never a
+    committed fixture translation unit. Includes
     rurp_vpp.h and <cstdio>, and its main prints the control mode and the
     result of rurp_set_vpp_target_mv(12000, 200, 50) in the exact form
     'mode=%d result=%d', each cast to int, then calls
@@ -189,7 +189,7 @@ def test_manual_control_on_every_board_macro_set(tmp_path, defines):
 
 
 def test_forced_capability_macro_fails_closed_in_the_source(tmp_path):
-    """Coverage 2 -- D-03 via RESEARCH C-4: the header's
+    """Coverage 2: the header's
     `#if !defined(...)` guard cannot reject an explicitly forced
     RURP_HAS_VPP_DAC=1 (measured: exits 0 with only the header present), so
     this leg compiles src/rurp_vpp.cpp itself -- whose own, separately
@@ -212,12 +212,11 @@ def test_forced_capability_macro_fails_closed_in_the_source(tmp_path):
 
 
 def test_unset_and_non_avr_fails_closed_in_the_header(tmp_path):
-    """Coverage 3 -- D-08: with neither __AVR__ nor an explicit
+    """Coverage 3: with neither __AVR__ nor an explicit
     RURP_HAS_VPP_DAC defined, include/rurp_vpp.h's #else arm must fire.
-    This is the arm every native translation unit would reach were the
-    seam ever included from include/rurp_shield.h (measured: pio test
-    -e native goes to 17 suites / 0 succeeded) -- this leg is the standing
-    explanation for why that include does not exist."""
+    This is the arm every native translation unit would reach if
+    include/rurp_shield.h included the seam, so rurp_shield.h must not
+    include it."""
     tu_path = _write_shim_tu(tmp_path)
     binary_path = tmp_path / "unset_non_avr"
 

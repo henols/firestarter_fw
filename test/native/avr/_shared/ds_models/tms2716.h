@@ -28,7 +28,7 @@
  *                   needs VCC (PE) at +12 V or 0 V and +26 V pulses on pin 18
  *
  * Every key is HARDWARE: the shield cannot supply the part, so it cannot do
- * any operation of the part. A test prints the rules as a warning (#272).
+ * any operation of the part. A test prints the rules as a warning.
  *
  * Not in the model, with the reason:
  *   - the program loop (p.2): Pins carries no level for pin 18, and +26 V on

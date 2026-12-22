@@ -197,7 +197,7 @@ void mem_util_check_vpp_window(firestarter_handle_t* handle, uint16_t vpp_mv) {
     }
 }
 
-/* Bench defaults from issue #194: +/-100 mV, 500 ms for the whole regulation. */
+/* Bench defaults: +/-100 mV, 500 ms for the whole regulation. */
 #define MEM_VPP_DAC_TOLERANCE_MV 100
 #define MEM_VPP_DAC_TIMEOUT_MS   500
 
@@ -277,8 +277,7 @@ void mem_util_report_voltage(firestarter_handle_t* handle, uint16_t measured_mv,
 /* Shared chip-ID-mismatch report:
  *   [actual_id_hi u8][actual_id_lo u8][expected_id_hi u8][expected_id_lo u8]
  *
- * Matching ids emit nothing -- the early return is the mismatch guard hoisted
- * out of the four former call sites.
+ * Matching ids emit nothing.
  *
  * Severity is the CALLER's decision, passed as warn_only, and must stay that
  * way: eprom.cpp's standalone CMD_CHECK_CHIP_ID path refuses unconditionally,

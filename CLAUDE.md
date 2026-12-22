@@ -87,6 +87,14 @@ drops it and saves about 720 B of flash on AVR. That build does not admit comman
 `is_memory_cmd()` and answers it with `MSG_ERR_UNKNOWN_CMD`. `build.yml` checks for the
 `march_execute` symbol in both directions.
 
+## Comments and messages
+
+Comments, docstrings and messages say what the code does now, and the hardware, datasheet or
+protocol facts that it depends on. Do not put decision logs in them: no planning, decision or
+phase tags, no references to planning documents, no change history ("no longer", "previously",
+"moved from"), no rejected alternatives, and no issue numbers. That history belongs in the commit
+message and the pull request. A reserved ID gets a rule, not its history: "Do not reuse this ID."
+
 ## Architecture
 
 ### Protocol Dispatch

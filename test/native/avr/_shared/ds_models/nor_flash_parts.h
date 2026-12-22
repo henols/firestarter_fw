@@ -64,7 +64,7 @@
  *                                                                                      am29f002nbt_sector_erase_of_an_8k_boot_sector
  *                                                                                      am29f002nbt_write_in_the_boot_block
  *   RESET# on pin 1 (the Am29F002NBT has none, p.6): low stops the part
- *                              p.10                reset_low   (the part table)        am29f002bt_* (#279)
+ *                              p.10                reset_low   (the part table)        am29f002bt_*
  *   The temporary sector unprotect (RESET# at VID): the socket has no high
  *   voltage on pin 1, so it is not modelled.
  *
@@ -130,25 +130,25 @@
  *                                                              at49f002_boot_block_sector_erase_does_nothing
  *                                                              sst29sf040_sector_erase_code_20 pm39f040_block_erase
  *                                                                                      <p>_chip_erase <p>_slow_chip_erase
- *                                                                                      <p>_sector_erase (#265, #281)
+ *                                                                                      <p>_sector_erase
  *   Unlock decode (cmd_mask) and the time between cycles (A29010, A29512)
  *                              cite_cmd, cite_cycle
  *                                                  cycle_gap   a29010_unlock_decodes_a11
- *                                                                                      all (#280)
+ *                                                                                      all
  *   Unlock bypass and the reset that ends an erase (M29F040B, M29F010B,
  *   M29F002)                   cite_cmd, cite_erase
  *                                                  reset_wait  m29f040b_unlock_bypass m29f040b_reset_ends_an_erase
- *                                                                                      <p>_slow_chip_erase (#265)
+ *                                                                                      <p>_slow_chip_erase
  *   Software ID (ids, id_mask; the EN29F A8 select; the ID pause of the
  *   Winbond parts)             cite_id             id_address id_pause
  *                                                              <p>_software_id en29f040_configuration_code
  *                                                              at49f002a_additional_device_code
- *                                                                                      <p>_chip_id (#282, #284)
+ *                                                                                      <p>_chip_id
  *   Lock query: per sector, per chip, or one or two boot block addresses
  *   with the defined bits (lock_bits)
  *                              cite_id, cite_lockout
  *                                                  id_address  <p>_lock_query
- *                                                                                      <p>_lock_status (#283)
+ *                                                                                      <p>_lock_status
  *   Boot block lockout 40h (AT49F, PM29F002: lockout_enters_id) or 70h
  *   with a write in the block (W39F010, two blocks)
  *                              cite_lockout        lockout_pause
@@ -164,7 +164,7 @@
  *   EN29F)                     cite_id             vh_level hw_id_address
  *                                                              <p>_hardware_id -
  *   /RESET on pin 1 (reset_line 21): low stops the part, outputs high
- *   impedance                  cite_reset          reset_low   <p>_reset_pin           all (#279)
+ *   impedance                  cite_reset          reset_low   <p>_reset_pin           all
  */
 
 #pragma once

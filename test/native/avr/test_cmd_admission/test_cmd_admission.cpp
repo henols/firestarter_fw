@@ -22,9 +22,7 @@ using namespace fakeit;
 void setUp(void) {
     ArduinoFakeReset();
     /* Stub Serial.write / Serial.flush so any LOG_* call reached indirectly
-     * (e.g. via a widened build_src_filter in a later plan) doesn't abort —
-     * mirrors test_configure_memory.cpp:36-62. This suite's own assertions
-     * never touch Serial output. */
+     * doesn't abort. This suite's own assertions never touch Serial output. */
     When(OverloadedMethod(ArduinoFake(Serial), write, size_t(uint8_t)))
         .AlwaysReturn(1);
     When(OverloadedMethod(ArduinoFake(Serial), write, size_t(const uint8_t*, size_t)))
@@ -84,11 +82,7 @@ void test_admission_count(void) {
  * These two macros are themselves defined inside a `#ifdef DEV_TOOLS` block
  * in firestarter.h:42-45, so this suite MUST NOT name them — doing so would
  * fail to compile under [env:native_nodevtools]. Bare numeric literals are
- * used instead, exactly the idiom firestarter_app's
- * test_revision_constants_parity.py:110-112 already uses for the identical
- * reason: "CMD_DEV_ADDRESS and CMD_DEV_REGISTER are #ifdef DEV_TOOLS in
- * firmware -- assert Python values as standalone literals only."
- * refusal in a release build, unchanged. */
+ * used instead. */
 void test_admission_rejects_dev_tool_ordinals_7_and_8(void) {
     TEST_ASSERT_FALSE_MESSAGE(is_memory_cmd(7),
         "cmd 7 (CMD_DEV_ADDRESS, DEV_TOOLS-conditional) must not be admitted");
@@ -98,7 +92,7 @@ void test_admission_rejects_dev_tool_ordinals_7_and_8(void) {
 
 void test_admission_boundary_around_cmd_lock_status(void) {
     TEST_ASSERT_FALSE_MESSAGE(is_memory_cmd(15),
-        "cmd 15 (CMD_HW_VERSION, highest pre-existing command) must not be admitted");
+        "cmd 15 (CMD_HW_VERSION) must not be admitted");
     TEST_ASSERT_FALSE_MESSAGE(is_memory_cmd(17),
         "cmd 17 (CMD_DEV_ADC, DEV_TOOLS-conditional, not a memory command) must not be admitted");
 #if RAM_TEST
@@ -114,7 +108,7 @@ void test_admission_boundary_around_cmd_lock_status(void) {
 
 void test_admission_rejects_cmd_idle_zero(void) {
     TEST_ASSERT_FALSE_MESSAGE(is_memory_cmd(CMD_IDLE),
-        "CMD_IDLE (0) must not be admitted -- RESEARCH F-B2's third delta");
+        "CMD_IDLE (0) must not be admitted");
 }
 
 /* Case 4 — a sample of non-memory commands unconditionally defined in both

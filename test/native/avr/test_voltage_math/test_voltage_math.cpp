@@ -196,10 +196,10 @@ static void test_an_out_of_band_bandgap_is_never_used(void) {
 }
 
 static void test_calibration_corrects_the_measured_leonardo(void) {
-    // The case this whole milestone exists for. Uncalibrated, the leonardo
-    // reads a true 12.0 V rail as 13173 mV -- above the +500 mV hard error
-    // threshold, so it refuses to write. Calibrated to its measured 1024 mV
-    // bandgap, the same ADC counts read within the window.
+    // Uncalibrated, the leonardo reads a true 12.0 V rail as 13173 mV --
+    // above the +500 mV hard error threshold, so it refuses to write.
+    // Calibrated to its measured 1024 mV bandgap, the same ADC counts read
+    // within the window.
     uint16_t uncal = rurp_scale_voltage_mv(344, 205, kR1, kR2, 1100);
     uint16_t cal = rurp_scale_voltage_mv(344, 205, kR1, kR2, 1024);
     TEST_ASSERT_EQUAL_UINT16(13173, uncal);

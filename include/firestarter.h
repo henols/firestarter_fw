@@ -56,22 +56,22 @@
 #define CMD_WRITE 2
 #define CMD_ERASE 3
 
-// Wire command 4 (former blank-check) retired in 3.1.0. Reserved forever:
-// older hosts can still send this ordinal, which must return UNKNOWN_CMD
-// instead of invoking an unrelated operation.
+// Wire command 4 is reserved. Do not reuse it: a host can still send this
+// ordinal, which must return UNKNOWN_CMD instead of invoking an unrelated
+// operation.
 
 #define CMD_CHECK_CHIP_ID 5
 
-// Wire command 6 (former standalone verify) retired in 3.1.0. Reserved
-// forever: older hosts can still send this ordinal, which must return
-// UNKNOWN_CMD instead of invoking an unrelated operation.
+// Wire command 6 is reserved. Do not reuse it: a host can still send this
+// ordinal, which must return UNKNOWN_CMD instead of invoking an unrelated
+// operation.
 
 #if DEV_TOOLS
 #define CMD_DEV_ADDRESS 7
 #define CMD_DEV_REGISTER 8
 
 // CMD_DEV_ADC exists only under -D DEV_TOOLS, which a pre-release build
-// injects and the stable build does not. Ordinals 4 and 6 are retired and
+// injects and the stable build does not. Ordinals 4 and 6 are reserved and
 // must never be reused. It is not a memory command: it configures no protocol
 // handler and is absent from is_memory_cmd() below.
 #define CMD_DEV_ADC 17
@@ -152,9 +152,8 @@ static inline bool is_memory_cmd(uint8_t cmd) {
 #define FLAG_CAN_ERASE 0x02
 #define FLAG_SKIP_ERASE 0x04
 
-// Wire control flag 0x08 (former skip-blank-check) retired in 3.1.0.
-// Reserved forever: older hosts may still transmit this bit, so it must
-// not be assigned a different control meaning.
+// Wire control flag 0x08 is reserved. Do not reuse it: a host may still
+// transmit this bit, so it must not get a different control meaning.
 
 #define FLAG_VPE_AS_VPP 0x10
 
@@ -165,8 +164,8 @@ static inline bool is_memory_cmd(uint8_t cmd) {
 
 // Declines the SDP (Software Data Protection) auto-unlock command sequence
 // on protocol 0x0D (eeprom_28c.cpp), so a write against an SDP-protected
-// AT28C part will not land -- an honest tradeoff reported via
-// MSG_WARN_SDP_UNLOCK_SKIPPED rather than a silent no-op.
+// AT28C part will not land. The firmware reports this with
+// MSG_WARN_SDP_UNLOCK_SKIPPED.
 #define FLAG_SKIP_SDP_UNLOCK 0x100
 
 // Skips the final full-block verify pass of a VERIFY_PER_PULSE_PLUS_FINAL

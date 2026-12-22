@@ -39,14 +39,12 @@ extern const byte_flip_t EEPROM_SDP_DISABLE[6];
  * setUp / tearDown
  * ───────────────────────────────────────────────────────────────────────── */
 
-/* Address-keyed mock state (Pattern 3, migrated from the retired
- * test_eeprom28c_chip_id via test_sdp_harness), reset per-case in setUp().
- * Reused across ALL seven cases here: for cases 1-5 the identity axis is
- * irrelevant (chip_id == 0 skips eeprom28c_check_chip_id entirely) and the
- * mock's virgin 0xFF at 0x5555 is exactly what makes eeprom28c_wait_for_write
- * time out without contributing any further strobes to the recorded stream
- * (Task 1 acceptance criterion: strobe_overflowed() == 0, 2000 poll
- * iterations contribute zero strobes). */
+/* Address-keyed mock state, reset per case in setUp(). For cases 1-5 the
+ * identity axis is irrelevant (chip_id == 0 skips eeprom28c_check_chip_id
+ * entirely), and the mock's virgin 0xFF at 0x5555 makes
+ * eeprom28c_wait_for_write time out without adding strobes to the recorded
+ * stream (strobe_overflowed() == 0: the 2000 poll iterations add zero
+ * strobes). */
 static uint32_t s_mfr_addr_keyed;
 static uint8_t  s_mfr_hi_keyed;
 static uint8_t  s_mfr_lo_keyed;
@@ -54,7 +52,7 @@ static int      s_reads_at_mfr_addr;
 static int      s_reads_at_poll_addr;
 static bool     s_poll_addr_toggles;
 
-/* the tick source is now a SCRIPTED QUEUE, replacing the
+/* The tick source is a scripted queue.
  * s_micros_script holds the scripted tick sequence; s_micros_cursor is the
  * monotonic read position (never wraps, never resets except via
  * sdp_script_micros() or setUp()'s file-static reset block below).
@@ -75,17 +73,15 @@ static uint32_t s_micros_tail;
 
 /* Installs `ticks` as the scripted sequence and resets the cursor to 0, so a
  * case reads as "script these ticks, then drive". `tail` defaults to 0 --
- * once the script is exhausted, subsequent micros() calls return 0 (the
- * same "elapsed always looks like 0 past the scripted ticks" default the
- * old alternator provided for every case that never opted into a non-zero
- * second tick). */
+ * once the script is exhausted, subsequent micros() calls return 0, so the
+ * elapsed time past the scripted ticks is 0. */
 static void sdp_script_micros(const std::vector<uint32_t>& ticks, uint32_t tail = 0) {
     s_micros_script = ticks;
     s_micros_cursor = 0;
     s_micros_tail = tail;
 }
 
-/* decodes the u32 parameter of the FIRST captured frame
+/* Decodes the u32 parameter of the FIRST captured frame
  * whose id byte matches `target_id`, walking captured_frames with the SAME
  * documented wire layout captured_frame_ids uses above (4-byte magic,
  * 2-byte big-endian length, 1 id byte, params, 1 crc byte, 1 anchor byte).
@@ -196,11 +192,10 @@ static firestarter_handle_t make_identity_handle(uint16_t expected_chip_id, uint
     return h;
 }
 
-/* Pattern 3: dispatch on ADDRESS, not call order. Virgin 0xFF everywhere
- * except the two planted manufacturer/device identity bytes; the SDP
- * completion-poll address (0x5555) is deliberately never satisfied. Migrated
- * from test_sdp_harness.cpp (116-05).
- * reason full-stream equality is possible at all. */
+/* Dispatch on ADDRESS, not call order. Virgin 0xFF everywhere except the
+ * two planted manufacturer/device identity bytes. The SDP completion-poll
+ * address (0x5555) is never satisfied, so the poll adds no strobes and
+ * full-stream equality is possible. */
 static uint8_t mock_get_data_keyed(firestarter_handle_t*, uint32_t addr) {
     if (addr == s_mfr_addr_keyed) {
         s_reads_at_mfr_addr++;
@@ -228,10 +223,9 @@ static void drive_write_init(firestarter_handle_t* h, rurp_register_t ctrl_seed)
     h->firestarter_operation_init(h);
 }
 
-/* Case 5's mechanism (RESEARCH Open Question 1, second leg): reaches the
- * stale-upper-address state via an ACTUAL preceding memory_get_data() read
- * rather than a directly-seeded cache, so a reviewer cannot object that a
- * hand-seeded cache is unrepresentative. DIP32_28C040's rw_line (22, chip
+/* Case 5's mechanism: reaches the stale-upper-address state through an
+ * actual preceding memory_get_data() read, not a directly seeded cache.
+ * DIP32_28C040's rw_line (22, chip
  * pin 31 = WE) folds READ_FLAG=1 into CONTROL bit 0x40 (CTRL_READ_WRITE) on
  * every real read through the production get_data path — one read is
  * sufficient.
@@ -287,7 +281,7 @@ static void drive_lock_op(firestarter_handle_t* h, rurp_register_t ctrl_seed) {
 }
 
 /*
- * LOAD-BEARING, unlike drive_lock_op: the erase's SDP-disable prefix
+ * Unlike drive_lock_op, this mock is necessary: the erase's SDP-disable prefix
  * (eeprom28c_sdp_unlock_execute, called first inside eeprom28c_erase_execute)
  * ends in eeprom28c_wait_for_sdp_completion, which polls via
  * handle->firestarter_get_data. Left as the real memory_get_data, each of
@@ -311,38 +305,38 @@ void test_case1_at28c256_stream_matches_fixed(void) {
     firestarter_handle_t h = make_sdp_handle(SDP_BUS_CONFIGS[0]); /* AT28C256 */
     drive_write_init(&h, 0x00);
     sdp_assert_stream_equals(SDP_FIXED_DIP28_28C256, SDP_FIXED_DIP28_28C256_LEN,
-        "Case 1: AT28C256/DIP28_28C256 -- eeprom28c_write_init's raw-address shipped "
-        "stream must match the FIX-01 remap-aware target");
+        "Case 1: AT28C256/DIP28_28C256 -- eeprom28c_write_init's "
+        "stream must match the remap-aware target");
     TEST_ASSERT_NOT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, h.response_code,
-        "Case 1: the completion poll is advisory only (D-05) and must never report ERROR "
+        "Case 1: the completion poll is advisory only and must never report ERROR "
         "for a write-init that emitted the correct sequence");
 }
 
-/* RED today, same mechanism as Case 1: on AT28C64/DIP28_28C64, remap(0x5555)
- * == 0x1555 (MSB 0x15, not 0x55) and remap(0x2AAA) == 0x0AAA (MSB 0x0A, not
- * 0x2A) -- again wrong for this pinout's real 13-address-line wiring. */
+/* Same mechanism as Case 1: on AT28C64/DIP28_28C64, remap(0x5555) == 0x1555
+ * (MSB 0x15, not 0x55) and remap(0x2AAA) == 0x0AAA (MSB 0x0A, not 0x2A), for
+ * this pinout's 13-address-line wiring. */
 void test_case2_at28c64_stream_matches_fixed(void) {
     firestarter_handle_t h = make_sdp_handle(SDP_BUS_CONFIGS[1]); /* AT28C64 */
     drive_write_init(&h, 0x00);
     sdp_assert_stream_equals(SDP_FIXED_DIP28_28C64, SDP_FIXED_DIP28_28C64_LEN,
-        "Case 2: AT28C64/DIP28_28C64 -- eeprom28c_write_init's raw-address shipped "
-        "stream must match the FIX-01 remap-aware target");
+        "Case 2: AT28C64/DIP28_28C64 -- eeprom28c_write_init's "
+        "stream must match the remap-aware target");
     TEST_ASSERT_NOT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, h.response_code,
-        "Case 2: the completion poll is advisory only (D-05) and must never report ERROR "
+        "Case 2: the completion poll is advisory only and must never report ERROR "
         "for a write-init that emitted the correct sequence");
 }
 
-/* RED today, same mechanism as Case 1: on AT28C16/DIP24_2816 (11 address
+/* Same mechanism as Case 1: on AT28C16/DIP24_2816 (11 address
  * lines), remap(0x5555) == 0x0555 (MSB 0x05) and remap(0x2AAA) == 0x02AA
  * (MSB 0x02). */
 void test_case3_at28c16_stream_matches_fixed(void) {
     firestarter_handle_t h = make_sdp_handle(SDP_BUS_CONFIGS[2]); /* AT28C16 */
     drive_write_init(&h, 0x00);
     sdp_assert_stream_equals(SDP_FIXED_DIP24_2816, SDP_FIXED_DIP24_2816_LEN,
-        "Case 3: AT28C16/DIP24_2816 -- eeprom28c_write_init's raw-address shipped "
-        "stream must match the FIX-01 remap-aware target");
+        "Case 3: AT28C16/DIP24_2816 -- eeprom28c_write_init's "
+        "stream must match the remap-aware target");
     TEST_ASSERT_NOT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, h.response_code,
-        "Case 3: the completion poll is advisory only (D-05) and must never report ERROR "
+        "Case 3: the completion poll is advisory only and must never report ERROR "
         "for a write-init that emitted the correct sequence");
 }
 
@@ -362,7 +356,7 @@ void test_case4_at28c010_stale_direct_seed(void) {
         "Case 4: AT28C010/DIP32_28C512_EEPROM, stale CTRL_ADDRESS_LINE_17|18 seed -- write #1 "
         "must clear the stale bits");
     TEST_ASSERT_NOT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, h_stale.response_code,
-        "Case 4: the completion poll is advisory only (D-05) and must never report ERROR");
+        "Case 4: the completion poll is advisory only and must never report ERROR");
 }
 
 /* Case 5: AT28C040 (DIP32_28C040). The stale CONTROL value comes from a REAL
@@ -383,17 +377,15 @@ void test_case5_at28c040_stale_via_real_read(void) {
     sdp_assert_stream_equals(SDP_FIXED_DIP32_STALE_CONTROL, SDP_FIXED_DIP32_STALE_CONTROL_LEN,
         "Case 5: AT28C040/DIP32_28C040 after a real read -- write #1 must clear CTRL_READ_WRITE");
     TEST_ASSERT_NOT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, h_stale.response_code,
-        "Case 5: the completion poll is advisory only (D-05) and must never report ERROR");
+        "Case 5: the completion poll is advisory only and must never report ERROR");
 }
 
 /*
- * RED today, named mechanical reason: a matching identity never sets an
- * error or warning, so eeprom28c_write_init proceeds into
- * flash_execute_command(EEPROM_SDP_DISABLE); eeprom28c_wait_for_write's
- * completion poll (0x5555 == 0x20) never succeeds against the address-keyed
- * mock's virgin 0xFF, times out after 2000 iterations, and unconditionally
- * sets RESPONSE_CODE_ERROR (eeprom_28c.cpp:151-153) -- so
- * NOT_EQUAL(RESPONSE_CODE_ERROR) fails today. */
+ * A matching identity sets no error or warning, so eeprom28c_write_init
+ * proceeds into flash_execute_command(EEPROM_SDP_DISABLE). The completion
+ * poll (0x5555 == 0x20) never succeeds against the address-keyed mock's
+ * virgin 0xFF and times out after 2000 iterations. The timeout must not set
+ * RESPONSE_CODE_ERROR. */
 void test_case6_matching_chip_id_proceeds(void) {
     s_mfr_addr_keyed = 32768 - 64; /* 0x7FC0 */
     s_mfr_hi_keyed = 0x1F;
@@ -405,16 +397,14 @@ void test_case6_matching_chip_id_proceeds(void) {
     clear_strobes();
     h.firestarter_operation_init(&h);
     TEST_ASSERT_NOT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, h.response_code,
-        "migrated (RED, CORRECTION 2): matching identity must proceed past SDP-disable, not "
+        "matching identity must proceed past SDP-disable, not "
         "time out and overwrite response_code with ERROR");
 }
 
-/* CORRECTION 2's finding, second-order evidence of the inverted completion
- * Before this plan, the two chip-ID mismatch ids -- MSG_WARN_CHIP_ID_MISMATCH
- * and MSG_ERR_CHIP_ID_MISMATCH -- appeared in ZERO test files anywhere in
- * this tree, so severity (which rides entirely in the id, not the
- * response_code) had no oracle at all. The response_code legs above and the
- * id legs below are complementary, not redundant: LOG_WARN_ID_BYTES
+/* The severity of a chip-ID mismatch rides in the id
+ * (MSG_WARN_CHIP_ID_MISMATCH or MSG_ERR_CHIP_ID_MISMATCH), not only in the
+ * response_code. The response_code legs and the id legs below are
+ * complementary, not redundant: LOG_WARN_ID_BYTES
  * (include/logging_id.h:119) and LOG_ERROR_ID_BYTES
  * (include/logging_id.h:110) are the SAME alias of LOG_ID_BYTES, so a
  * transposed id ships the wrong severity on the wire even when
@@ -431,7 +421,7 @@ void test_case7_mismatching_chip_id_with_force_warns(void) {
     clear_strobes();
     h.firestarter_operation_init(&h);
     TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_WARNING, h.response_code,
-        "migrated (RED, CORRECTION 2): mismatching identity + FLAG_FORCE must WARN, not have its "
+        "mismatching identity + FLAG_FORCE must WARN, not have its "
         "severity destroyed by the unconditional SDP-disable completion wait");
 
     /* WARN direction, by id: severity rides entirely in the id, so this leg
@@ -449,7 +439,7 @@ void test_case7_mismatching_chip_id_with_force_warns(void) {
         "Case 7 (chip-ID severity fork, WARN direction): MSG_ERR_CHIP_ID_MISMATCH must NOT also "
         "appear under FLAG_FORCE -- this pins the fork in both directions, not just the presence half");
 
-    /* ERROR direction, by id -- Case 11's anti-hollow re-drive shape:
+    /* ERROR direction, by id (the same re-drive shape as Case 11):
      * without this second drive, the WARN-direction id assertions above
      * could pass for a reason unrelated to the flag (e.g. an id that is
      * always emitted regardless of FLAG_FORCE). Re-driving without the flag
@@ -487,7 +477,7 @@ void test_case8_completion_poll_preserves_prior_severity(void) {
     s_poll_addr_toggles = true; /* the completion poll can never conclude */
     drive_write_init(&h, 0x00);
     TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_WARNING, h.response_code,
-        "Case 8: the completion poll is advisory only (D-05) and must never overwrite "
+        "Case 8: the completion poll is advisory only and must never overwrite "
         "a prior response_code, even when it never settles");
 }
 
@@ -496,10 +486,10 @@ void test_case9_skip_flag_suppresses_unlock_stream(void) {
     drive_write_init(&h, 0x00);
 
     TEST_ASSERT_EQUAL_MESSAGE(0, strobe_overflowed(),
-        "Case 9 (OBS-02): recorded stream must not overflow");
+        "Case 9: recorded stream must not overflow");
 
     TEST_ASSERT_EQUAL_MESSAGE(0, sdp_first_divergence(SDP_FIXED_DIP28_28C256, SDP_FIXED_DIP28_28C256_LEN),
-        "Case 9 (OBS-02): FLAG_SKIP_SDP_UNLOCK set -- the recorded stream must diverge from the "
+        "Case 9: FLAG_SKIP_SDP_UNLOCK set -- the recorded stream must diverge from the "
         "full unlock stream (SDP_FIXED_DIP28_28C256) starting at index 0");
 
     for (int i = 0; i < strobe_count(); i++) {
@@ -509,7 +499,7 @@ void test_case9_skip_flag_suppresses_unlock_stream(void) {
         for (size_t j = 0; j < sizeof(EEPROM_SDP_DISABLE) / sizeof(EEPROM_SDP_DISABLE[0]); j++) {
             char msg[224];
             snprintf(msg, sizeof(msg),
-                "Case 9 (OBS-02): recorded DATA entry at index %d (value 0x%02X) matches "
+                "Case 9: recorded DATA entry at index %d (value 0x%02X) matches "
                 "EEPROM_SDP_DISABLE[%u]'s payload byte 0x%02X -- the unlock sequence must be "
                 "TOTALLY ABSENT from the stream when FLAG_SKIP_SDP_UNLOCK is set",
                 i, (unsigned)strobe_value(i), (unsigned)j, (unsigned)EEPROM_SDP_DISABLE[j].byte);
@@ -518,7 +508,7 @@ void test_case9_skip_flag_suppresses_unlock_stream(void) {
     }
 
     TEST_ASSERT_EQUAL_MESSAGE(0, strobe_count(),
-        "Case 9 (OBS-02, secondary corroboration ONLY -- see the index-0 divergence and the "
+        "Case 9 (secondary corroboration ONLY -- see the index-0 divergence and the "
         "payload-byte-absence walk above for the load-bearing proof)");
 }
 
@@ -526,11 +516,11 @@ void test_case10_flag_absent_emits_full_unlock_stream(void) {
     firestarter_handle_t h = make_sdp_handle(SDP_BUS_CONFIGS[0], 0); /* AT28C256, flag NOT set */
     drive_write_init(&h, 0x00);
     sdp_assert_stream_equals(SDP_FIXED_DIP28_28C256, SDP_FIXED_DIP28_28C256_LEN,
-        "Case 10 (OBS-02, D-08 constraint 3): FLAG_SKIP_SDP_UNLOCK absent -- eeprom28c_write_init's "
-        "stream must match the full FIX-01 remap-aware target, from the SAME handle factory Case 9 "
+        "Case 10: FLAG_SKIP_SDP_UNLOCK absent -- eeprom28c_write_init's "
+        "stream must match the full remap-aware target, from the SAME handle factory Case 9 "
         "used, differing only by the flag bit");
     TEST_ASSERT_NOT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, h.response_code,
-        "Case 10: the completion poll is advisory only (D-05) and must never report ERROR for a "
+        "Case 10: the completion poll is advisory only and must never report ERROR for a "
         "write-init that emitted the correct sequence");
 }
 
@@ -561,14 +551,14 @@ void test_case11_tblc_budget_exceeded_warns(void) {
         }
     }
     TEST_ASSERT_TRUE_MESSAGE(warn_idx != -1,
-        "Case 11 (OBS-03, D-09): an over-budget elapsed value must make MSG_WARN_SDP_TBLC_EXCEEDED "
+        "Case 11: an over-budget elapsed value must make MSG_WARN_SDP_TBLC_EXCEEDED "
         "appear in the captured serial frames -- a runtime check never observed to fire is "
         "indistinguishable from a dead branch");
     TEST_ASSERT_TRUE_MESSAGE(done_idx != -1 && warn_idx > done_idx,
-        "Case 11 (OBS-03): MSG_WARN_SDP_TBLC_EXCEEDED must appear AFTER MSG_INFO_SDP_UNLOCK_DONE_US "
+        "Case 11: MSG_WARN_SDP_TBLC_EXCEEDED must appear AFTER MSG_INFO_SDP_UNLOCK_DONE_US "
         "in the captured frame order -- the budget check runs after the after-line");
     TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_OK, h.response_code,
-        "Case 11 (D-02/D-05): the budget WARN must never write handle->response_code -- severity "
+        "Case 11: the budget WARN must never write handle->response_code -- severity "
         "lives in the message id's band alone");
 
     sdp_script_micros({0, 0});
@@ -590,7 +580,7 @@ void test_case12_flag_absent_emits_exactly_two_report_frames(void) {
     std::vector<uint8_t> ids;
     captured_frame_ids(&ids);
     TEST_ASSERT_EQUAL_MESSAGE(2, (int)ids.size(),
-        "Case 12 (OBS-05): the flag-absent default path must emit EXACTLY two report frames");
+        "Case 12: the flag-absent default path must emit EXACTLY two report frames");
     TEST_ASSERT_EQUAL_HEX8_MESSAGE((uint8_t)MSG_INFO_SDP_UNLOCK, ids.size() > 0 ? ids[0] : (uint8_t)0xFF,
         "Case 12: frame 0 must be MSG_INFO_SDP_UNLOCK");
     TEST_ASSERT_EQUAL_HEX8_MESSAGE((uint8_t)MSG_INFO_SDP_UNLOCK_DONE_US, ids.size() > 1 ? ids[1] : (uint8_t)0xFF,
@@ -606,7 +596,7 @@ void test_case12_flag_absent_emits_exactly_two_report_frames(void) {
     std::vector<uint8_t> ids_skip;
     captured_frame_ids(&ids_skip);
     TEST_ASSERT_EQUAL_MESSAGE(1, (int)ids_skip.size(),
-        "Case 12 (skip mirror, D-02): the skip path must emit EXACTLY one frame");
+        "Case 12 (skip mirror): the skip path must emit EXACTLY one frame");
     TEST_ASSERT_EQUAL_HEX8_MESSAGE((uint8_t)MSG_WARN_SDP_UNLOCK_SKIPPED, ids_skip.size() > 0 ? ids_skip[0] : (uint8_t)0xFF,
         "Case 12 (skip mirror): the one frame must be MSG_WARN_SDP_UNLOCK_SKIPPED");
     TEST_ASSERT_FALSE_MESSAGE(ids_contains(ids_skip, (uint8_t)MSG_INFO_SDP_UNLOCK),
@@ -625,36 +615,36 @@ void test_case13_lock_dip28_28c256_stream_matches_fixed(void) {
     firestarter_handle_t h = make_lock_handle(SDP_BUS_CONFIGS[0]); /* AT28C256 */
     drive_lock_op(&h, 0x00);
     sdp_assert_stream_equals(SDP_FIXED_LOCK_DIP28_28C256, SDP_FIXED_LOCK_DIP28_28C256_LEN,
-        "Case 13 (LOCK-01): AT28C256/DIP28_28C256 -- the production CMD_SDP_LOCK op's stream must "
-        "match the dump-authored FIXED lock golden");
+        "Case 13: AT28C256/DIP28_28C256 -- the production CMD_SDP_LOCK op's stream must "
+        "match the lock golden");
 }
 
 void test_case14_lock_dip28_28c64_stream_matches_fixed(void) {
     firestarter_handle_t h = make_lock_handle(SDP_BUS_CONFIGS[1]); /* AT28C64 */
     drive_lock_op(&h, 0x00);
     sdp_assert_stream_equals(SDP_FIXED_LOCK_DIP28_28C64, SDP_FIXED_LOCK_DIP28_28C64_LEN,
-        "Case 14 (LOCK-01): AT28C64/DIP28_28C64 -- the production CMD_SDP_LOCK op's stream must "
-        "match the dump-authored FIXED lock golden");
+        "Case 14: AT28C64/DIP28_28C64 -- the production CMD_SDP_LOCK op's stream must "
+        "match the lock golden");
 }
 
 void test_case15_lock_dip24_2816_stream_matches_fixed(void) {
     firestarter_handle_t h = make_lock_handle(SDP_BUS_CONFIGS[2]); /* AT28C16 */
     drive_lock_op(&h, 0x00);
     sdp_assert_stream_equals(SDP_FIXED_LOCK_DIP24_2816, SDP_FIXED_LOCK_DIP24_2816_LEN,
-        "Case 15 (LOCK-01): AT28C16/DIP24_2816 -- the production CMD_SDP_LOCK op's stream must "
-        "match the dump-authored FIXED lock golden");
+        "Case 15: AT28C16/DIP24_2816 -- the production CMD_SDP_LOCK op's stream must "
+        "match the lock golden");
 }
 
-/* Case 16 uses the SAME deliberately stale upper-address CONTROL seed
- * (CTRL_ADDRESS_LINE_17 | CTRL_ADDRESS_LINE_18) the DIP32 golden was recorded
- * under (see sdp_expected.h's SDP_FIXED_LOCK_DIP32_28C512_EEPROM comment) --
- * a zero seed would leave this pinout's remap the identity function and
- * prove almost nothing beyond the OE-edge reordering. */
+/* Case 16 uses the stale upper-address CONTROL seed
+ * (CTRL_ADDRESS_LINE_17 | CTRL_ADDRESS_LINE_18) of the DIP32 golden (see
+ * sdp_expected.h's SDP_FIXED_LOCK_DIP32_28C512_EEPROM comment). A zero seed
+ * leaves this pinout's remap the identity function and shows little beyond
+ * the OE-edge order. */
 void test_case16_lock_dip32_28c512_eeprom_stream_matches_fixed_stale_seed(void) {
     firestarter_handle_t h = make_lock_handle(SDP_BUS_CONFIGS[3]); /* AT28C010 */
     drive_lock_op(&h, CTRL_ADDRESS_LINE_17 | CTRL_ADDRESS_LINE_18);
     sdp_assert_stream_equals(SDP_FIXED_LOCK_DIP32_28C512_EEPROM, SDP_FIXED_LOCK_DIP32_28C512_EEPROM_LEN,
-        "Case 16 (LOCK-01): AT28C010/DIP32_28C512_EEPROM, driven under the SAME deliberately stale "
+        "Case 16: AT28C010/DIP32_28C512_EEPROM, driven under the same stale "
         "upper-address CONTROL seed (CTRL_ADDRESS_LINE_17|18) its golden was recorded under");
 }
 
@@ -662,7 +652,7 @@ void test_case16_lock_dip32_28c512_eeprom_stream_matches_fixed_stale_seed(void) 
  * protected-write prefix) and to FLASH_ENABLE_WRITE_PROTECTION -- the ONLY
  * thing that makes this sequence a LOCK rather than the first three writes
  * of a byte write is that NO DATA WRITE FOLLOWS it. A table comparison
- * cannot show an absence (Pitfall 4): this case asserts it POSITIONALLY, on
+ * cannot show an absence: this case asserts it POSITIONALLY, on
  * the live stream, three ways -- length equality against the golden, the
  * final entry being a PIN edge (not DATA), and no DATA entry anywhere after
  * the third write's payload index. */
@@ -672,13 +662,13 @@ void test_case17_lock_terminates_after_three_writes_no_trailing_data(void) {
 
     TEST_ASSERT_EQUAL_MESSAGE(0, strobe_overflowed(), "Case 17: lock stream must not overflow");
     TEST_ASSERT_EQUAL_MESSAGE(SDP_FIXED_LOCK_DIP28_28C256_LEN, strobe_count(),
-        "Case 17 (LOCK-05): the lock stream's length must equal the golden's length -- "
+        "Case 17: the lock stream's length must equal the golden's length -- "
         "EEPROM_SDP_ENABLE is byte-identical to FLASH_ENABLE_WRITE (the protected-write prefix), so "
         "the only discriminator between a lock and a byte write is that no data write follows");
 
     int last = strobe_count() - 1;
     TEST_ASSERT_EQUAL_MESSAGE(STROBE_KIND_PIN, strobe_kind(last),
-        "Case 17 (LOCK-05): the final recorded entry must be a PIN edge (CE deassert), never a DATA "
+        "Case 17: the final recorded entry must be a PIN edge (CE deassert), never a DATA "
         "entry -- the absence of a trailing data write is the whole safety claim, and a table "
         "comparison structurally cannot observe it");
     TEST_ASSERT_EQUAL_MESSAGE(CHIP_ENABLE, strobe_pin(last), "Case 17: final entry's pin must be CHIP_ENABLE");
@@ -686,22 +676,21 @@ void test_case17_lock_terminates_after_three_writes_no_trailing_data(void) {
 
     /* write #3's payload sits at LEN-3 (payload, CE-low, CE-high are the last
      * three entries of any un-elided write) -- derived from the golden's own
-     * length rather than a second magic number. No DATA entry may appear at
-     * or after this index+1: if a future edit appended a dummy byte write,
-     * this loop fails loudly rather than staying silently green. */
+     * length. No DATA entry may appear at or after this index+1: an appended
+     * byte write fails this loop. */
     int payload_index = SDP_FIXED_LOCK_DIP28_28C256_LEN - 3;
     for (int i = payload_index + 1; i < strobe_count(); i++) {
         char msg[176];
         snprintf(msg, sizeof(msg),
-            "Case 17 (LOCK-05): index %d must not be a DATA entry -- no data write may follow the "
+            "Case 17: index %d must not be a DATA entry -- no data write may follow the "
             "third command write's payload (index %d)", i, payload_index);
         TEST_ASSERT_NOT_EQUAL_MESSAGE(STROBE_KIND_DATA, strobe_kind(i), msg);
     }
 }
 
 /* The lock stream must diverge from the SIX-WRITE UNLOCK stream at an EXACT
- * index -- never `!= -1` (Pitfall 4: a golden pinned to the wrong
- * expectation stays green under a bare not-equal check). Drives the
+ * index -- never `!= -1` (a golden pinned to the wrong expectation stays
+ * green under a bare not-equal check). Drives the
  * production lock op and snapshots it (the next drive calls clear_strobes()),
  * then drives the production unlock (eeprom28c_write_init). */
 void test_case18_lock_diverges_from_unlock_at_exact_index(void) {
@@ -717,7 +706,7 @@ void test_case18_lock_diverges_from_unlock_at_exact_index(void) {
 
     int div = sdp_first_divergence(lock_snapshot, lock_len);
     TEST_ASSERT_EQUAL_MESSAGE(27, div,
-        "Case 18 (LOCK-05 stream half): the lock stream diverges from the SDP-disable unlock stream "
+        "Case 18: the lock stream diverges from the SDP-disable unlock stream "
         "at EXACTLY index 27 -- write #3's payload byte (0xA0 in the lock vs 0x80 in the unlock)");
 }
 
@@ -734,7 +723,7 @@ void test_case19_lock_diverges_from_chip_erase_at_exact_index(void) {
 
     int div = sdp_first_divergence(lock_snapshot, lock_len);
     TEST_ASSERT_EQUAL_MESSAGE(27, div,
-        "Case 19 (LOCK-05 stream half): the lock stream diverges from the production chip-erase "
+        "Case 19: the lock stream diverges from the production chip-erase "
         "stream at EXACTLY index 27 -- the erase begins with the SDP-disable sequence, whose third "
         "payload (0x80) is where the lock's 0xA0 differs");
 }
@@ -756,18 +745,17 @@ void test_case20_lock_report_shape_and_response_code(void) {
         }
     }
     TEST_ASSERT_TRUE_MESSAGE(lock_idx != -1,
-        "Case 20 (D-12): MSG_INFO_SDP_LOCK must appear in the captured frame ids, with FLAG_VERBOSE "
-        "NOT set -- pinning the unconditional bare LOG_ID spelling (118 D-01)");
+        "Case 20: MSG_INFO_SDP_LOCK must appear in the captured frame ids, with FLAG_VERBOSE "
+        "NOT set -- the lock report is unconditional");
     TEST_ASSERT_TRUE_MESSAGE(done_idx != -1,
-        "Case 20 (D-12): MSG_INFO_SDP_LOCK_DONE_US must also appear, also with FLAG_VERBOSE NOT set");
+        "Case 20: MSG_INFO_SDP_LOCK_DONE_US must also appear, also with FLAG_VERBOSE NOT set");
     TEST_ASSERT_TRUE_MESSAGE(lock_idx != -1 && done_idx != -1 && lock_idx < done_idx,
-        "Case 20 (D-12): MSG_INFO_SDP_LOCK must appear BEFORE MSG_INFO_SDP_LOCK_DONE_US -- the "
+        "Case 20: MSG_INFO_SDP_LOCK must appear BEFORE MSG_INFO_SDP_LOCK_DONE_US -- the "
         "ordered positions, not just membership, so the 'starting' line cannot follow the "
         "'emitted' line");
 
     TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_OK, h.response_code,
-        "Case 20 (D-12): handle->response_code must still be RESPONSE_CODE_OK after the lock op -- "
-        "see this case's header comment for the full reasoning and the two rejected alternatives");
+        "Case 20: handle->response_code must still be RESPONSE_CODE_OK after the lock op");
 
     TEST_ASSERT_FALSE_MESSAGE(ids_contains(ids, (uint8_t)MSG_INFO_SDP_UNLOCK),
         "Case 20: the lock path must never emit MSG_INFO_SDP_UNLOCK -- the lock and unlock report "
@@ -779,14 +767,12 @@ void test_case20_lock_report_shape_and_response_code(void) {
         "only to the unlock's skip path");
 }
 
-/* Case 21: the budget WARN fires. Mirrors Case 11's shape for the six-write
- * unlock budget, but for the three-write lock. AT28C_TBLC_MAX_US (100) is
- * #define'd inside eeprom_28c.cpp's own translation unit (eeprom_28c.cpp:58)
- * and is NOT exported via eeprom_28c.h, so it is mirrored here as a named
- * local constant with an explicit citation -- the budget is computed as
- * three times that value from the sequence length, never as a literal 300. */
+/* Case 21: the budget WARN fires. The same shape as Case 11 (the six-write
+ * unlock budget), for the three-write lock. AT28C_TBLC_MAX_US (100) is
+ * private to eeprom_28c.cpp, so this test copies it into a named local
+ * constant. The budget is three times that value. */
 void test_case21_lock_tblc_budget_warn_fires(void) {
-    const uint32_t TEST_MIRROR_AT28C_TBLC_MAX_US = 100; /* mirrors eeprom_28c.cpp:58 */
+    const uint32_t TEST_MIRROR_AT28C_TBLC_MAX_US = 100; /* AT28C_TBLC_MAX_US in eeprom_28c.cpp */
     const uint32_t lock_seq_len = 3;                    /* EEPROM_SDP_ENABLE's length */
     uint32_t lock_budget_us = lock_seq_len * TEST_MIRROR_AT28C_TBLC_MAX_US; /* 300 us */
     uint32_t over_budget_elapsed = lock_budget_us + 1;
@@ -802,12 +788,10 @@ void test_case21_lock_tblc_budget_warn_fires(void) {
     std::vector<uint8_t> ids;
     captured_frame_ids(&ids);
     TEST_ASSERT_TRUE_MESSAGE(ids_contains(ids, (uint8_t)MSG_WARN_SDP_TBLC_EXCEEDED),
-        "Case 21 (D-14): an over-budget elapsed value must make MSG_WARN_SDP_TBLC_EXCEEDED appear "
-        "in the captured frame ids -- F-118-01 measured 572 us against the unlock's 600 us budget "
-        "(only 4.7% headroom) on real hardware, so the lock's 300 us budget is genuinely "
-        "load-bearing at n=3, not a latent invariant that never fires");
+        "Case 21: an over-budget elapsed value must make MSG_WARN_SDP_TBLC_EXCEEDED appear "
+        "in the captured frame ids");
     TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_OK, h.response_code,
-        "Case 21 (117 D-05 / 118 D-02): the budget WARN must never write handle->response_code -- "
+        "Case 21: the budget WARN must never write handle->response_code -- "
         "severity lives in the message id's band alone");
 }
 
@@ -819,7 +803,7 @@ void test_case22_lock_tblc_budget_warn_does_not_fire_at_normal_elapsed(void) {
     std::vector<uint8_t> ids;
     captured_frame_ids(&ids);
     TEST_ASSERT_FALSE_MESSAGE(ids_contains(ids, (uint8_t)MSG_WARN_SDP_TBLC_EXCEEDED),
-        "Case 22 (D-14 anti-hollow control): with a normal (in-budget) elapsed value, "
+        "Case 22 (control): with a normal (in-budget) elapsed value, "
         "MSG_WARN_SDP_TBLC_EXCEEDED must NOT appear");
     TEST_ASSERT_TRUE_MESSAGE(ids_contains(ids, (uint8_t)MSG_INFO_SDP_LOCK),
         "Case 22: MSG_INFO_SDP_LOCK must still be present -- proves frames WERE captured, so the "
@@ -879,11 +863,11 @@ void test_case23_standalone_unlock_matches_auto_unlock_stream(void) {
 
     /* The stream comparison is the PRIMARY assertion for this case. */
     TEST_ASSERT_EQUAL_MESSAGE(-1, sdp_first_divergence(unlock_snapshot, unlock_len),
-        "Case 23 (D-13): the standalone unlock's stream must be element-wise IDENTICAL to the "
+        "Case 23: the standalone unlock's stream must be element-wise IDENTICAL to the "
         "auto-unlock's stream -- both call the same shared helper with the same table and the "
         "same completion wait");
     sdp_assert_stream_equals(unlock_snapshot, unlock_len,
-        "Case 23 (D-13): standalone unlock == auto-unlock (byte-identical streams)");
+        "Case 23: standalone unlock == auto-unlock (byte-identical streams)");
 }
 
 /* Case 24: a handle whose firestarter_operation_main is NULL (no dispatch
@@ -906,30 +890,24 @@ void test_case24_null_main_refusal_emits_not_supported_and_error_response(void) 
     bool finished = op_execute_stateful_operation(NULL, &h);
 
     TEST_ASSERT_TRUE_MESSAGE(finished,
-        "Case 24 (D-06/D-07): op_execute_stateful_operation must return true on a NULL main -- "
-        "the engine now reports finished directly and the nine eprom_* wrappers forward that "
-        "result without inverting it, unchanged observable semantics from before this task");
+        "Case 24: op_execute_stateful_operation must return true on a NULL main -- "
+        "the engine reports finished directly and the eprom_* wrappers forward that "
+        "result without inverting it");
     TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, h.response_code,
-        "Case 24 (D-06/D-07): the NULL-main fall-through must now set RESPONSE_CODE_ERROR, "
-        "replacing the pre-119-07 silent RESPONSE_CODE_OK phantom success");
+        "Case 24: the NULL-main fall-through must set RESPONSE_CODE_ERROR, "
+        "not a silent RESPONSE_CODE_OK");
 
     std::vector<uint8_t> ids;
     captured_frame_ids(&ids);
     TEST_ASSERT_TRUE_MESSAGE(ids_contains(ids, (uint8_t)MSG_ERR_NOT_SUPPORTED),
-        "Case 24 (D-06/D-07): MSG_ERR_NOT_SUPPORTED must appear in the captured frame ids -- the "
-        "generic refusal reuses this existing id (already eprom_erase's FLAG_CAN_ERASE refusal); no "
-        "new catalog id was added");
+        "Case 24: MSG_ERR_NOT_SUPPORTED must appear in the captured frame ids -- the "
+        "generic refusal uses the same id as eprom_erase's FLAG_CAN_ERASE refusal");
 }
 
-/* Case 25 helper -- deviation from the plan's literal drive shape, discovered
- * mid-task (Rule 1/3: the plan's "keep the op_execute_simple_operation drive
- * as-is" instruction crashed on contact with the REAL state machine once
- * main stopped being NULL; see the case comment below for the full trace).
- *
- * A continuous virtual "OK" byte stream feeding op_wait_for_ack's internal
- * ACK poll (op_get_message -> rurp_communication_available/peak/read, which
- * route through the REAL src/boards/rurp_serial_utils.cpp -> Serial, pulled
- * into this suite's link by Phase 6's [env:native] widening). LOAD-BEARING:
+/* Case 25 helper: a continuous virtual "OK" byte stream that feeds
+ * op_wait_for_ack's internal ACK poll (op_get_message ->
+ * rurp_communication_available/peak/read, which route through the REAL
+ * src/boards/rurp_serial_utils.cpp -> Serial). It is necessary because
  * this suite's setUp() mocks millis() to a constant 0 and delay() to a
  * no-op (both required elsewhere in this file, e.g. Case 8's completion
  * poll) -- so an op_wait_for_ack() call that is NOT fed an immediate ACK
@@ -950,13 +928,10 @@ static int case25_serial_read() {
 }
 
 /*
- * DEVIATION (discovered running this case, Rule 1/3): with main non-NULL,
- * op_execute_stateful_operation no longer short-circuits at the top -- it
- * enters the REAL INIT/MAIN/END housekeeping state machine
- * (operation_utils.cpp), which gates every phase transition behind
- * op_wait_for_ack(). A single call therefore no longer completes the
- * operation (it did, trivially, when main was NULL and the guard fired
- * immediately): reaching completion needs FOUR calls to
+ * With main non-NULL, op_execute_stateful_operation enters the REAL
+ * INIT/MAIN/END housekeeping state machine (operation_utils.cpp), which gates
+ * every phase transition behind op_wait_for_ack(). Completion needs FOUR
+ * calls to
  * op_execute_simple_operation (INIT-start ack, MAIN-start ack + the actual
  * erase run, END-start ack, and the final ack that flips
  * is_all_operations_done()'s message check), each consuming one ACK. The
@@ -966,7 +941,7 @@ void test_case25_cmd_erase_on_0x0d_dispatches_and_succeeds_erase03(void) {
     firestarter_handle_t h = make_erase_handle(SDP_BUS_CONFIGS[0]); /* protocol 0x0D, ctrl_flags 0 */
     configure_memory(&h);
     TEST_ASSERT_NOT_NULL_MESSAGE(h.firestarter_operation_main,
-        "Case 25 precondition (ERASE-03): configure_eeprom28c now carries a case CMD_ERASE: arm "
+        "Case 25 precondition: configure_eeprom28c has a case CMD_ERASE: arm "
         "assigning eeprom28c_erase_execute, so main must be non-NULL on 0x0D");
     h.firestarter_get_data = mock_get_data_keyed;
     reset_register_cache(0x00, 0x00, 0x00);
@@ -986,28 +961,21 @@ void test_case25_cmd_erase_on_0x0d_dispatches_and_succeeds_erase03(void) {
     }
 
     TEST_ASSERT_TRUE_MESSAGE(finished,
-        "Case 25 (ERASE-03, mechanism-corrected/intent-satisfied -- never as failed): "
-        "op_execute_simple_operation must reach completion (true) within MAX_CALLS iterations of "
-        "the real ACK-gated INIT/MAIN/END state machine -- eprom_erase reports the erase as "
-        "finished, the same call-site contract as before this task, now honestly (the erase actually "
-        "ran instead of silently doing nothing)");
+        "Case 25: op_execute_simple_operation must reach completion (true) within MAX_CALLS "
+        "iterations of the real ACK-gated INIT/MAIN/END state machine");
     TEST_ASSERT_EQUAL_MESSAGE(4, calls,
-        "Case 25 (ERASE-03): completion must take exactly four engine calls -- the INIT-start "
+        "Case 25: completion must take exactly four engine calls -- the INIT-start "
         "ack, the MAIN-start ack plus the erase run, the END-start ack, and the final ack that "
-        "flips the all-operations-done message check -- the count this case's own DEVIATION "
-        "comment above documents. Without this assertion the case is vacuous: the un-flipped "
-        "loop was measured exiting after one call while this case still reported PASSED");
+        "flips the all-operations-done message check");
     TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_OK, h.response_code,
-        "Case 25 (ERASE-03): CMD_ERASE on 0x0D must now report RESPONSE_CODE_OK -- the new dispatch "
-        "arm routes to a real operation instead of leaving main NULL for the generic op-layer "
-        "refusal");
+        "Case 25: CMD_ERASE on 0x0D must report RESPONSE_CODE_OK -- the dispatch arm routes to "
+        "a real operation, not to the generic op-layer refusal");
 
     std::vector<uint8_t> ids;
     captured_frame_ids(&ids);
     TEST_ASSERT_FALSE_MESSAGE(ids_contains(ids, (uint8_t)MSG_ERR_NOT_SUPPORTED),
-        "Case 25 (ERASE-03): MSG_ERR_NOT_SUPPORTED must NOT appear in the captured frame ids for a "
-        "CMD_ERASE attempt on protocol 0x0D -- an unexpected refusal here is exactly the regression "
-        "this leg now guards against, kept as a negative-presence check rather than deleted");
+        "Case 25: MSG_ERR_NOT_SUPPORTED must NOT appear in the captured frame ids for a "
+        "CMD_ERASE attempt on protocol 0x0D");
 }
 
 /* ─────────────────────────────────────────────────────────────────────────
@@ -1060,7 +1028,7 @@ static uint8_t mock_get_data_page_load_always_wrong(firestarter_handle_t*, uint3
 /* Case 26 -- the report line fires on a completing write, with the correct
  * worst value. Two pages (data_size 72, AT28C_PAGE_SIZE_FALLBACK 64: one flush at the
  * page-64 boundary, one at the last byte), so the flush path runs more than
- * once. The scripted tick queue is deliberately NON-MONOTONIC with its
+ * once. The scripted tick queue is NON-MONOTONIC with its
  * largest gap at byte index 40 -- neither the first byte (0) nor the last
  * (71) -- so this case proves the tracker keeps a RUNNING MAXIMUM rather
  * than reporting the first or the last interval. Every micros() read the
@@ -1070,7 +1038,7 @@ static uint8_t mock_get_data_page_load_always_wrong(firestarter_handle_t*, uint3
  * is actually just the tail repeated. */
 void test_case26_write_execute_reports_worst_interval_on_completing_write(void) {
     const size_t   data_size = 72; /* > AT28C_PAGE_SIZE_FALLBACK (64): two flush windows */
-    const size_t   spike_after_byte = 40; /* the (spike_after_byte+1)-th byte's load -- deliberately mid-write */
+    const size_t   spike_after_byte = 40; /* the (spike_after_byte+1)-th byte's load -- mid-write */
     const uint32_t spike_us = 77;
 
     std::vector<uint32_t> ticks;
@@ -1097,14 +1065,14 @@ void test_case26_write_execute_reports_worst_interval_on_completing_write(void) 
     std::vector<uint8_t> ids;
     captured_frame_ids(&ids);
     TEST_ASSERT_TRUE_MESSAGE(ids_contains(ids, (uint8_t)MSG_INFO_PAGE_LOAD_WORST_US),
-        "Case 26 (D-16): MSG_INFO_PAGE_LOAD_WORST_US must appear in the captured frame ids after a "
+        "Case 26: MSG_INFO_PAGE_LOAD_WORST_US must appear in the captured frame ids after a "
         "completing write");
 
     uint32_t decoded = 0;
     bool found = sdp_decode_u32_param_for_id((uint8_t)MSG_INFO_PAGE_LOAD_WORST_US, &decoded);
     TEST_ASSERT_TRUE_MESSAGE(found, "Case 26: MSG_INFO_PAGE_LOAD_WORST_US frame must be decodable");
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(spike_us, decoded,
-        "Case 26 (T-119-08-VACUOUSVALUE): the DECODED worst-interval parameter must equal the "
+        "Case 26: the DECODED worst-interval parameter must equal the "
         "scripted maximum (77 us, at byte index 40 -- neither the first nor the last byte) -- "
         "membership alone would pass a tracker that reported zero or the first/last interval "
         "instead of the running maximum");
@@ -1140,9 +1108,8 @@ void test_case27_write_execute_reports_worst_interval_on_aborting_write(void) {
     std::vector<uint8_t> ids;
     captured_frame_ids(&ids);
     TEST_ASSERT_TRUE_MESSAGE(ids_contains(ids, (uint8_t)MSG_INFO_PAGE_LOAD_WORST_US),
-        "Case 27 (T-119-08-UNREACHABLE): MSG_INFO_PAGE_LOAD_WORST_US must still appear even though "
-        "the write aborted on its first page -- the single-exit restructure is what makes this "
-        "reachable");
+        "Case 27: MSG_INFO_PAGE_LOAD_WORST_US must still appear even though "
+        "the write aborted on its first page -- the write has a single exit");
     TEST_ASSERT_TRUE_MESSAGE(ids_contains(ids, (uint8_t)MSG_ERR_EEPROM_TIMEOUT),
         "Case 27: the page-write failure's own error id (MSG_ERR_EEPROM_TIMEOUT) must also appear");
 
@@ -1169,17 +1136,17 @@ void test_case28_write_execute_no_tblc_budget_warn(void) {
     std::vector<uint8_t> ids;
     captured_frame_ids(&ids);
     TEST_ASSERT_FALSE_MESSAGE(ids_contains(ids, (uint8_t)MSG_WARN_SDP_TBLC_EXCEEDED),
-        "Case 28 (T-119-08-DECLINEDWARN): MSG_WARN_SDP_TBLC_EXCEEDED must NOT appear on the "
+        "Case 28: MSG_WARN_SDP_TBLC_EXCEEDED must NOT appear on the "
         "page-load path, even at a scripted interval (1000 us) far above AT28C_TBLC_MAX_US (100) "
-        "-- D-16 declines a runtime budget compare in this hot path");
+        "-- the page-load path has no runtime budget compare");
     TEST_ASSERT_TRUE_MESSAGE(ids_contains(ids, (uint8_t)MSG_INFO_PAGE_LOAD_WORST_US),
         "Case 28: MSG_INFO_PAGE_LOAD_WORST_US must still be present -- proves frames WERE captured, "
         "so the WARN's absence is meaningful rather than vacuous");
 }
 
-/* Case 29 -- response_code is untouched by the report line. Mirrors
- * test_case8_completion_poll_preserves_prior_severity's invariant onto this
- * new emission: a prior severity must survive a completing write's report
+/* Case 29 -- response_code is untouched by the report line. The same
+ * invariant as test_case8_completion_poll_preserves_prior_severity: a prior
+ * severity must survive a completing write's report
  * line exactly as it survives the completion poll. */
 void test_case29_write_execute_report_preserves_response_code(void) {
     firestarter_handle_t h = make_page_load_handle(0, 4); /* single flush window, well inside one page */
@@ -1226,28 +1193,13 @@ void test_case30_write_init_no_blank_check_with_flag_clear_erase01(void) {
     drive_write_init(&h, 0x00);
 
     TEST_ASSERT_FALSE_MESSAGE(is_operation_in_progress(&h),
-        "Case 30 (ERASE-01): is_operation_in_progress must be FALSE after exactly one "
-        "eeprom28c_write_init call -- write-init assigns no operation-end at all any "
-        "more (the region-scoped blank check that used to gate it left the firmware "
-        "in 3.1.0), so this reads FALSE unconditionally now, not merely "
-        "on this call");
-    /* The companion "must be NULL" assertion on the removed heap-allocated
-     * handle field is GONE, and so is the field itself: the region-scoped
-     * blank check's saved-address cursor was a file-scope static, never a
-     * heap allocation, and it left the firmware in 3.1.0 along with the
-     * rest of that machinery, so there is no allocation and no cursor left
-     * to observe. This is the loss of a redundant PROBE, not of coverage --
-     * is_operation_in_progress above and the removed allocation used to be
-     * unconditionally adjacent statements in the same then-branch of the
-     * same if, with no intervening control flow, early return or condition,
-     * so a FALSE result there strictly implied the branch -- and therefore
-     * the allocation -- never executed. The behaviour under test is still
-     * pinned by the assertion above. */
+        "Case 30: is_operation_in_progress must be FALSE after exactly one "
+        "eeprom28c_write_init call -- write-init assigns no operation-end and runs no "
+        "blank check");
     sdp_assert_stream_equals(SDP_FIXED_DIP28_28C256, SDP_FIXED_DIP28_28C256_LEN,
-        "Case 30 (ERASE-01): with the skip-blank-check control flag now retired, the "
-        "AT28C256/DIP28_28C256 stream must still be byte-identical to the golden -- the "
-        "D-07 policy expressed as a stream identity: a pre-write blank check contributes "
-        "zero strobes regardless");
+        "Case 30: with control flag 0x08 clear, the "
+        "AT28C256/DIP28_28C256 stream must be byte-identical to the golden -- "
+        "write-init runs no pre-write blank check");
 }
 
 /* Case 31 -- the whole 0x0D chip-erase stream: the SDP-disable sequence, then
@@ -1257,7 +1209,7 @@ void test_case31_erase_stream_matches_fixed_erase04(void) {
     firestarter_handle_t h = make_erase_handle(SDP_BUS_CONFIGS[0]); /* AT28C256 / DIP28_28C256 */
     drive_erase_op(&h, 0x00);
     sdp_assert_stream_equals(SDP_FIXED_ERASE_DIP28_28C256, SDP_FIXED_ERASE_DIP28_28C256_LEN,
-        "Case 31 (ERASE-04): AT28C256/DIP28_28C256 -- the production chip-erase stream");
+        "Case 31: AT28C256/DIP28_28C256 -- the production chip-erase stream");
     TEST_ASSERT_NOT_EQUAL(RESPONSE_CODE_ERROR, h.response_code);
 }
 

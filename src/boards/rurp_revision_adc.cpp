@@ -15,7 +15,7 @@
 #include "rurp_pinout.h"
 #include "rurp_shield.h"
 
-/* Preserve AVR behavior: A3 averaged eight times; legacy A2 check once. */
+/* A3 is averaged eight times; the Rev 0/1 A2 divider check reads once. */
 bool rurp_read_revision_adc10(bool divider, uint16_t *out)
 {
     const uint8_t pin = divider ? PIN_VPP_VOLTAGE_ADC : PIN_HW_REVISION_DETECT_ADC;

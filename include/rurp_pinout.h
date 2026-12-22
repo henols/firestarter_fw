@@ -130,14 +130,13 @@ extern "C" {
  *   ------------------------------------------------------------
  *   RSS (typical) 1.42 %        linear sum (worst case) 3.30 %
  *
- * HIGH is a relative headroom with an absolute floor. It was a flat 500 mV,
- * which is +4.2 % at a 12000 mV target but only +2.0 % at 25000 -- tighter
- * than the instrument can resolve, potentially rejecting a correctly set
- * rail. The absolute floor protects lower-voltage parts.
+ * HIGH is a relative headroom with an absolute floor. A flat 500 mV is only
+ * +2.0 % at a 25000 mV target -- tighter than the instrument can resolve, so
+ * it can reject a correctly set rail. The absolute floor protects
+ * lower-voltage parts.
  *
- * LOW stays at 5 %, comfortably outside the worst case, so it raises no false
- * warning and can now see a real shortfall -- which before calibration it
- * could not when uncalibrated readings exceeded the tolerance window.
+ * LOW is 5 %, comfortably outside the worst case, so it raises no false
+ * warning and still sees a real shortfall.
  *
  * Neither figure is used for ROUTING. RURP_VPP_DROP_PATH_MAX_DELIVERABLE_MV
  * above decides the route from path capability, never from a reading.

@@ -13,7 +13,7 @@
  * write is /WE low with /CE, a read has /WE high) and the March C- RAM test
  * (CMD_RAM_TEST) against a good part and two faulty ones. A volatile part
  * gets only the RAM test: a write and a read are two commands, and the part
- * keeps its data only while VCC is on (#304).
+ * keeps its data only while VCC is on.
  */
 
 #include <deque>
@@ -82,7 +82,7 @@ static firestarter_handle_t command(Sram& chip, const HostRow& row, uint8_t cmd)
 
 /* HM6264A.pdf p. 9: a volatile part keeps its data only while VCC is on.
  * A write and a read are two commands, so the only operation on a volatile
- * SRAM is the RAM test (#304). The RAM test covers the HM6264A read and write
+ * SRAM is the RAM test. The RAM test covers the HM6264A read and write
  * cycles (p. 3 Truth Table, p. 7-8). */
 
 /* March C- on a good HM6264A: every element passes. */
@@ -248,7 +248,7 @@ struct SramKnown {
 /* The first entry that matches the part, the operation and the shield wins.
  * So the Rev 2.x entries come first. */
 static const SramKnown kSramKnown[] = {
-    /* Rev 2.x only (#302, #303). */
+    /* Rev 2.x only (I_VCC24, I_PWR). */
     {"hm6116", OP_RAM_TEST, I_VCC24, "vcc_off", R_VCC24, DS_REV2},
     {"ds1220ab", OP_WRITE_READ, I_VCC24, "vcc_off", R_VCC24, DS_REV2},
     {"ds1220ab", OP_RAM_TEST, I_VCC24, "vcc_off", R_VCC24, DS_REV2},
@@ -398,7 +398,7 @@ static void run_part_tests(void) {
         for (int op = 0; op < OP_COUNT; op++) {
             /* A volatile part (it has a VDR) keeps its data only while VCC
              * is on. A write and a read are two commands, so its only
-             * operation is the RAM test (#304). */
+             * operation is the RAM test. */
             if (op == OP_WRITE_READ && p.spec().retention) {
                 continue;
             }

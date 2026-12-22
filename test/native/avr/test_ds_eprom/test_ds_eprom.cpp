@@ -309,7 +309,7 @@ void test_w27c512_electrical_erase(void) {
 }
 
 
-/* Guard (every CI): the same erase. Only the rules of #255 break, the
+/* Guard (every CI): the same erase. Only the rules of I_ERASE break, the
  * firmware gives one erase pulse, and the regulator and every route are off
  * at the end. The pulse breaks erase_pins, so the model erases nothing
  * (eprom27.h): the strict test checks the blank part. */
@@ -823,7 +823,7 @@ void test_mx26c1000_write_breaks_only_tracked_rules(void) {
 }
 /* p.2, p.4: A9 at VH, VPP = VCC, codes C2h D2h. */
 void test_mx26c1000_check_chip_id(void) {
-    /* Rev 2.x: pin 1 is VPE or 0 V, a HARDWARE warning (#254). On Rev 0/1
+    /* Rev 2.x: pin 1 is VPE or 0 V, a HARDWARE warning (I_IDVPP). On Rev 0/1
      * the read-high of A18 puts pin 1 at VCC through D33. */
     strict_chip_id(MX26C1000, 0xC2D2);
 }
@@ -853,7 +853,7 @@ void test_mx26c4000_write_breaks_only_tracked_rules(void) {
 }
 /* p.3, p.5: A9 at VID, VPP = VPPL, codes C2h C0h. */
 void test_mx26c4000_check_chip_id(void) {
-    /* Rev 2.x: pin 1 is VPE or 0 V, a HARDWARE warning (#254). On Rev 0/1
+    /* Rev 2.x: pin 1 is VPE or 0 V, a HARDWARE warning (I_IDVPP). On Rev 0/1
      * the read-high of A18 puts pin 1 at VCC through D33. */
     strict_chip_id(MX26C4000, 0xC2C0);
 }

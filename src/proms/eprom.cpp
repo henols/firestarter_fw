@@ -44,8 +44,8 @@ void configure_eprom(firestarter_handle_t* handle) {
     LOG_DEBUG_ID_SUB(DBG_CONFIGURING_EPROM);
 
     // DAC regulation has no validated erase or chip-ID voltage unless the host
-    // supplies one (FLAG_OP_VOLTAGE: vpp_mv is that operation's voltage, issue
-    // #194). Refuse a standalone erase or chip-ID without it, and the automatic
+    // supplies one (FLAG_OP_VOLTAGE: vpp_mv is that operation's voltage).
+    // Refuse a standalone erase or chip-ID without it, and the automatic
     // pre-erase of a write, before any handler or high-voltage bit exists.
     // --force does not override this. A
     // write that asks for a chip-ID check is refused unless --force, which

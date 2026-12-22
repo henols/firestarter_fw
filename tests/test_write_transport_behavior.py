@@ -7,7 +7,7 @@ the driver needs no stub for the rest of that file. Assertions operate on the
 frames the firmware emits and the bytes it hands to the memory handler, never
 on source text.
 
-The host side of each scenario follows what firestarter_app 3.2.4 sends:
+The host side of each scenario follows what the host sends:
 "OK" acks, '#' data frames and a "DONE" only in answer to a data request
 after its file is exhausted.
 """
@@ -47,7 +47,7 @@ static std::vector<uint32_t> chunks;  // sizes of emitted read chunks
 static std::vector<uint8_t> written;  // bytes handed to the write handler
 static uint32_t written_at = 0xFFFFFFFF;
 
-// The 3.2.4 host write loop: on each data request it sends the next chunk
+// The host write loop: on each data request it sends the next chunk
 // of its file, or DONE once the file is exhausted.
 static int host_file = -1;  // bytes left in the host's file; -1 = no host
 static uint8_t host_chunk = 32;
@@ -221,7 +221,7 @@ int main() {
     puts("PASS reopen ends write");
     return 0;
 #endif
-    // 3.2.4 bounded write: region-end = address + file size. The file fills
+    // Bounded write: region-end = address + file size. The file fills
     // the region, so the firmware ends at op_end and the host sends no DONE.
     reset(CMD_WRITE, 16, 1024, 16 + 48);
     host_file = 48;
@@ -242,8 +242,8 @@ int main() {
     assert(written.size() == 32);
     puts("PASS early DONE refused");
 
-    // Without region-end a DONE ends the write at any cursor. A 3.2.4 host
-    // sends no region-end for an empty file, and DONE at the first request.
+    // Without region-end a DONE ends the write at any cursor: an empty file
+    // has no region-end, and the host sends DONE at the first request.
     reset(CMD_WRITE, 0, 1024, 0);
     host_file = 40;
     run(eprom_write);
