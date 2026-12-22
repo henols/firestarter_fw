@@ -18,6 +18,11 @@
 
 #include <string.h>
 
+#include <algorithm>
+#include <map>
+#include <memory>
+#include <string>
+
 #include "../_shared/ds_models/nor_flash_parts.h"
 #include "../_shared/ds_pins.h"
 #include "selftest.h"
@@ -1177,6 +1182,273 @@ void test_nor_rule_program_not_erased_s29c(void) {
     ASSERT_ONLY_RULE(b.c, "program_not_erased", "Memory_Datasheets/17/S29C51002.pdf p.9");
 }
 
+/* ------------------------------------------- fixes from the truth tables */
+
+/* A9 and /OE at VID, /CE low and a /WE pulse of `us` at `a`. */
+static void hv_we_pulse(Bench& b, uint32_t a, uint64_t us) {
+    b.d.address(a);
+    b.d.a9(VPE);
+    b.d.oe_hv(VPE);
+    b.d.ce(true);
+    b.d.we(true);
+    b.d.wait(us);
+    b.d.we(false);
+    b.d.ce(false);
+    b.d.oe_hv(LOGIC_LOW);
+}
+
+/* HY29F040A.pdf p.4 Table 1 note 3 and Memory_Datasheets/16/MBM29F002.pdf
+ * p.10 Table 2 note 3: /WE can be VIL in a read; /OE high then starts the
+ * write. */
+static void ref_read_with_we_low(const NorSpec& s) {
+    Bench b(s);
+    b.c.mem[0x1234] = 0xA5;
+    b.d.address(0x1234);
+    b.d.ce(true);
+    b.d.oe(true);
+    b.d.we(true);
+    TEST_ASSERT_EQUAL_HEX8(0xA5, b.d.read());
+    b.d.data(0xF0);
+    b.d.oe(false);
+    b.d.we(false);
+    b.d.ce(false);
+    b.d.release();
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(1, b.c.bus_writes, "/OE high starts the write");
+    ASSERT_CLEAN(b.c);
+}
+void test_hy29f040a_read_with_we_low(void) { ref_read_with_we_low(hy29f040a()); }
+void test_mbm29f002t_read_with_we_low(void) { ref_read_with_we_low(mbm29f002t()); }
+
+/* The parts without the note: /WE low turns the outputs off. */
+void test_am29f040b_read_with_we_low_is_off(void) {
+    Bench b(am29f040b());
+    b.c.mem[0x1234] = 0xA5;
+    b.d.address(0x1234);
+    b.d.ce(true);
+    b.d.oe(true);
+    b.d.we(true);
+    TEST_ASSERT_FALSE(b.c.outputs_enabled(b.d.p));
+}
+
+/* Memory_Datasheets/16/HY29F002T.pdf p.6 Table 3, p.8 Figure 1, p.29: the
+ * protect is A9 and OE# at VID and WE# low for tWPP1 (min 100 us). */
+void test_hy29f002t_sector_protect(void) {
+    Bench b(hy29f002t());
+    hv_we_pulse(b, 0x10000, b.s.protect_pulse_us - 1);
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x00, b.read(0x10002), "a pulse shorter than tWPP1");
+    hv_we_pulse(b, 0x10000, b.s.protect_pulse_us);
+    TEST_ASSERT_EQUAL_HEX8(0x01, b.read(0x10002));
+    TEST_ASSERT_EQUAL_HEX8(0x00, b.read(0x20002));
+    b.d.a9(LOGIC_LOW);
+    ASSERT_CLEAN(b.c);
+}
+
+/* Memory_Datasheets/16/AS29F002.pdf p.3 Operating modes: "Enable sector
+ * protect" with A6 L, "Sector unprotect" with A6 H (all sectors, p.4). */
+void test_as29f002t_sector_protect_and_unprotect(void) {
+    Bench b(as29f002t());
+    hv_we_pulse(b, 0x10002, b.s.protect_pulse_us);
+    TEST_ASSERT_EQUAL_HEX8(0x01, b.read(0x10002));
+    hv_we_pulse(b, 0x10042, b.s.unprotect_pulse_us);
+    TEST_ASSERT_EQUAL_HEX8(0x00, b.read(0x10002));
+    b.d.a9(LOGIC_LOW);
+    ASSERT_CLEAN(b.c);
+}
+
+/* Memory_Datasheets/17/EN29F010.pdf p.5 Table 3: SECTOR PROTECTION (A6 L),
+ * VERIFY SECTOR UNPROTECTION (A6 H), SECTOR UNPROTECTION (A6 H, A1 H);
+ * Table 4: the device ID with A8 X. */
+void test_en29f010_sector_protect_and_unprotect(void) {
+    Bench b(en29f010());
+    hv_we_pulse(b, 0x04000, b.s.protect_pulse_us);
+    TEST_ASSERT_EQUAL_HEX8(0x01, b.read(0x04002));
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x01, b.read(0x04042), "the verify with A6 H");
+    TEST_ASSERT_EQUAL_HEX8(0x20, b.read(0x00101));
+    hv_we_pulse(b, 0x04042, b.s.unprotect_pulse_us);
+    TEST_ASSERT_EQUAL_HEX8(0x00, b.read(0x04042));
+    b.d.a9(LOGIC_LOW);
+    ASSERT_CLEAN(b.c);
+}
+
+/* Memory_Datasheets/16/F49B002UA.pdf p.4 Table 3: A3 or A2 high gives 7FH,
+ * both low 8CH. */
+void test_f49b002ua_hardware_id_a3_a2(void) {
+    Bench b(f49b002ua());
+    b.d.a9(VPE);
+    TEST_ASSERT_EQUAL_HEX8(0x7F, b.read(0x4));
+    TEST_ASSERT_EQUAL_HEX8(0x7F, b.read(0x8));
+    TEST_ASSERT_EQUAL_HEX8(0x7F, b.read(0xC));
+    TEST_ASSERT_EQUAL_HEX8(0x8C, b.read(0x0));
+    TEST_ASSERT_EQUAL_HEX8(0x00, b.read(0x1));
+    b.d.a9(LOGIC_LOW);
+    ASSERT_CLEAN(b.c);
+}
+
+/* Memory_Datasheets/16/MX29F001.pdf p.12: in the protect verify the address
+ * bits except A1 are don't care (A0 too). */
+void test_mx29f001_protect_verify_a0_dont_care(void) {
+    Bench b(mx29f001t());
+    hv_we_pulse(b, 0x00000, b.s.protect_pulse_us);
+    TEST_ASSERT_EQUAL_HEX8(0x01, b.read(0x00002));
+    TEST_ASSERT_EQUAL_HEX8(0x01, b.read(0x00003));
+    TEST_ASSERT_EQUAL_HEX8(0x01, b.read(0x1FFFF));
+    b.d.a9(LOGIC_LOW);
+    ASSERT_CLEAN(b.c);
+}
+
+/* Memory_Datasheets/17/NX29F010.pdf p.5 Table 4: A8-A2 X in the
+ * hardware ID. */
+void test_nx29f010_hardware_id_a8_a2_dont_care(void) {
+    Bench b(nx29f010());
+    b.d.a9(VPE);
+    TEST_ASSERT_EQUAL_HEX8(0x01, b.read(0x1FC));
+    TEST_ASSERT_EQUAL_HEX8(0x20, b.read(0x1FD));
+    TEST_ASSERT_EQUAL_HEX8(0x00, b.read(0x1FE));
+    b.d.a9(LOGIC_LOW);
+    ASSERT_CLEAN(b.c);
+}
+
+/* ------------------------------------------------------------ truth tables */
+
+/* The code that an identifier row reads at `at`: NorSpec::truth_ids, the
+ * values of the datasheet table. */
+static uint8_t nor_truth_id(const NorSpec& s, uint32_t at) {
+    for (const NorId& x : s.truth_ids) {
+        if (x.address == at) {
+            return x.value;
+        }
+    }
+    char b[96];
+    snprintf(b, sizeof(b), "%s: truth_ids has no code at 0x%05X", s.part, (unsigned)at);
+    TEST_FAIL_MESSAGE(b);
+    return 0;
+}
+
+/* Drives every row of the truth table of the part (NorSpec::truth). A row
+ * runs at address 0, or at each address of NorSpec::truth_address. RESET#
+ * is the aux pin on bus line reset_line, high at rest. A Write row is a
+ * write cycle that reaches the command interface (NorFlash::bus_writes); a
+ * protect row is a protect or unprotect operation (NorFlash::protect_ops). */
+static void check_nor_truth(const NorSpec& s) {
+    TruthAdapter a;
+    a.make = [&s] { return std::unique_ptr<Chip>(new NorFlash(s)); };
+    if (s.reset_line) {
+        a.aux_line = s.reset_line;
+        a.idle.aux = T::H;
+    }
+    /* The datasheet setup and hold times are in ns: 10 us is longer. The
+     * row time is the protect (or unprotect) pulse width of the part. */
+    a.step_us = 10;
+    a.pulse_us = std::max<uint64_t>(1, std::max(s.protect_pulse_us, s.unprotect_pulse_us));
+    a.data = 0x00;
+    a.seed = [](Chip& c, uint32_t at, uint8_t v) {
+        NorFlash& n = static_cast<NorFlash&>(c);
+        n.mem[at % n.mem.size()] = v;
+    };
+    a.cell = [](Chip& c, uint32_t at) {
+        NorFlash& n = static_cast<NorFlash&>(c);
+        return n.mem[at % n.mem.size()];
+    };
+    a.did = [](Chip& c) {
+        NorFlash& n = static_cast<NorFlash&>(c);
+        return n.bus_writes > 0 || n.protect_ops > 0;
+    };
+    a.id = [&s](uint32_t at) { return nor_truth_id(s, at); };
+
+    for (const NorTruthAddress& x : s.truth_address) {
+        bool found = false;
+        for (const TruthRow& r : s.truth.rows) {
+            found = found || strcmp(r.name, x.row) == 0;
+        }
+        TEST_ASSERT_TRUE_MESSAGE(found, (std::string(s.part) + ": truth_address names no row: " + x.row).c_str());
+    }
+    std::map<uint32_t, TruthTable> by_address;
+    for (const TruthRow& r : s.truth.rows) {
+        bool listed = false;
+        for (const NorTruthAddress& x : s.truth_address) {
+            if (strcmp(r.name, x.row) == 0) {
+                listed = true;
+                by_address[x.address].rows.push_back(r);
+            }
+        }
+        if (!listed) {
+            by_address[0].rows.push_back(r);
+        }
+    }
+    for (auto& g : by_address) {
+        g.second.cite = s.truth.cite;
+        a.address = g.first;
+        check_truth_table(g.second, a);
+    }
+}
+
+#define NOR_TRUTH_TEST(name) \
+    void test_##name##_truth_table(void) { check_nor_truth(name()); }
+NOR_TRUTH_TEST(am29f040b)
+NOR_TRUTH_TEST(am29f002bt)
+NOR_TRUTH_TEST(am29f002nbt)
+NOR_TRUTH_TEST(hy29f040a)
+NOR_TRUTH_TEST(sst39sf040)
+NOR_TRUTH_TEST(at49f002)
+NOR_TRUTH_TEST(at49f002n)
+NOR_TRUTH_TEST(at49f002t)
+NOR_TRUTH_TEST(at49f002nt)
+NOR_TRUTH_TEST(at49f002a)
+NOR_TRUTH_TEST(at49f002an)
+NOR_TRUTH_TEST(at49f002at)
+NOR_TRUTH_TEST(at49f002ant)
+NOR_TRUTH_TEST(at49f040)
+NOR_TRUTH_TEST(w49f002u)
+NOR_TRUTH_TEST(sst29sf512)
+NOR_TRUTH_TEST(sst29sf010)
+NOR_TRUTH_TEST(sst29sf020)
+NOR_TRUTH_TEST(sst29sf040)
+NOR_TRUTH_TEST(am29f010b)
+NOR_TRUTH_TEST(a29002t)
+NOR_TRUTH_TEST(a29002u)
+NOR_TRUTH_TEST(a290021t)
+NOR_TRUTH_TEST(a290021u)
+NOR_TRUTH_TEST(as29f002t)
+NOR_TRUTH_TEST(as29f002b)
+NOR_TRUTH_TEST(f49b002ua)
+NOR_TRUTH_TEST(hy29f002t)
+NOR_TRUTH_TEST(m29f002t)
+NOR_TRUTH_TEST(m29f002b)
+NOR_TRUTH_TEST(m29f002nt)
+NOR_TRUTH_TEST(mbm29f002t)
+NOR_TRUTH_TEST(mbm29f002b)
+NOR_TRUTH_TEST(mx29f001t)
+NOR_TRUTH_TEST(mx29f001b)
+NOR_TRUTH_TEST(mx29f002t)
+NOR_TRUTH_TEST(mx29f002b)
+NOR_TRUTH_TEST(mx29f002nt)
+NOR_TRUTH_TEST(mx29f002nb)
+NOR_TRUTH_TEST(mx29f004t)
+NOR_TRUTH_TEST(mx29f004b)
+NOR_TRUTH_TEST(mx29f022t)
+NOR_TRUTH_TEST(mx29f022b)
+NOR_TRUTH_TEST(mx29f022nt)
+NOR_TRUTH_TEST(mx29f022nb)
+NOR_TRUTH_TEST(pm29f002t)
+NOR_TRUTH_TEST(pm29f002b)
+NOR_TRUTH_TEST(a29010)
+NOR_TRUTH_TEST(a29512)
+NOR_TRUTH_TEST(a29040)
+NOR_TRUTH_TEST(en29f010)
+NOR_TRUTH_TEST(en29f512)
+NOR_TRUTH_TEST(en29f040)
+NOR_TRUTH_TEST(m29f040b)
+NOR_TRUTH_TEST(m29f010b)
+NOR_TRUTH_TEST(nx29f010)
+NOR_TRUTH_TEST(pm39f010)
+NOR_TRUTH_TEST(pm39f020)
+NOR_TRUTH_TEST(pm39f040)
+NOR_TRUTH_TEST(s29c51002t)
+NOR_TRUTH_TEST(s29c51002b)
+NOR_TRUTH_TEST(v29c51002t)
+NOR_TRUTH_TEST(v29c51002b)
+NOR_TRUTH_TEST(w39f010)
+
 /* Memory_Datasheets/13/W49F002U.pdf p.13: TPU.READ 100 us, TPU.WRITE 5 ms.
  * A program before TPU.WRITE is inhibited. */
 void test_w49f002u_power_up_times(void) {
@@ -1311,4 +1583,77 @@ void run_nor_flash_tests(void) {
     RUN_TEST(test_nor_rule_id_address_top_boot_lock);
     RUN_TEST(test_nor_rule_program_not_erased_s29c);
     RUN_TEST(test_w49f002u_power_up_times);
+    RUN_TEST(test_hy29f040a_read_with_we_low);
+    RUN_TEST(test_mbm29f002t_read_with_we_low);
+    RUN_TEST(test_am29f040b_read_with_we_low_is_off);
+    RUN_TEST(test_hy29f002t_sector_protect);
+    RUN_TEST(test_as29f002t_sector_protect_and_unprotect);
+    RUN_TEST(test_en29f010_sector_protect_and_unprotect);
+    RUN_TEST(test_f49b002ua_hardware_id_a3_a2);
+    RUN_TEST(test_mx29f001_protect_verify_a0_dont_care);
+    RUN_TEST(test_nx29f010_hardware_id_a8_a2_dont_care);
+    RUN_TEST(test_am29f040b_truth_table);
+    RUN_TEST(test_am29f002bt_truth_table);
+    RUN_TEST(test_am29f002nbt_truth_table);
+    RUN_TEST(test_hy29f040a_truth_table);
+    RUN_TEST(test_sst39sf040_truth_table);
+    RUN_TEST(test_at49f002_truth_table);
+    RUN_TEST(test_at49f002n_truth_table);
+    RUN_TEST(test_at49f002t_truth_table);
+    RUN_TEST(test_at49f002nt_truth_table);
+    RUN_TEST(test_at49f002a_truth_table);
+    RUN_TEST(test_at49f002an_truth_table);
+    RUN_TEST(test_at49f002at_truth_table);
+    RUN_TEST(test_at49f002ant_truth_table);
+    RUN_TEST(test_at49f040_truth_table);
+    RUN_TEST(test_w49f002u_truth_table);
+    RUN_TEST(test_sst29sf512_truth_table);
+    RUN_TEST(test_sst29sf010_truth_table);
+    RUN_TEST(test_sst29sf020_truth_table);
+    RUN_TEST(test_sst29sf040_truth_table);
+    RUN_TEST(test_am29f010b_truth_table);
+    RUN_TEST(test_a29002t_truth_table);
+    RUN_TEST(test_a29002u_truth_table);
+    RUN_TEST(test_a290021t_truth_table);
+    RUN_TEST(test_a290021u_truth_table);
+    RUN_TEST(test_as29f002t_truth_table);
+    RUN_TEST(test_as29f002b_truth_table);
+    RUN_TEST(test_f49b002ua_truth_table);
+    RUN_TEST(test_hy29f002t_truth_table);
+    RUN_TEST(test_m29f002t_truth_table);
+    RUN_TEST(test_m29f002b_truth_table);
+    RUN_TEST(test_m29f002nt_truth_table);
+    RUN_TEST(test_mbm29f002t_truth_table);
+    RUN_TEST(test_mbm29f002b_truth_table);
+    RUN_TEST(test_mx29f001t_truth_table);
+    RUN_TEST(test_mx29f001b_truth_table);
+    RUN_TEST(test_mx29f002t_truth_table);
+    RUN_TEST(test_mx29f002b_truth_table);
+    RUN_TEST(test_mx29f002nt_truth_table);
+    RUN_TEST(test_mx29f002nb_truth_table);
+    RUN_TEST(test_mx29f004t_truth_table);
+    RUN_TEST(test_mx29f004b_truth_table);
+    RUN_TEST(test_mx29f022t_truth_table);
+    RUN_TEST(test_mx29f022b_truth_table);
+    RUN_TEST(test_mx29f022nt_truth_table);
+    RUN_TEST(test_mx29f022nb_truth_table);
+    RUN_TEST(test_pm29f002t_truth_table);
+    RUN_TEST(test_pm29f002b_truth_table);
+    RUN_TEST(test_a29010_truth_table);
+    RUN_TEST(test_a29512_truth_table);
+    RUN_TEST(test_a29040_truth_table);
+    RUN_TEST(test_en29f010_truth_table);
+    RUN_TEST(test_en29f512_truth_table);
+    RUN_TEST(test_en29f040_truth_table);
+    RUN_TEST(test_m29f040b_truth_table);
+    RUN_TEST(test_m29f010b_truth_table);
+    RUN_TEST(test_nx29f010_truth_table);
+    RUN_TEST(test_pm39f010_truth_table);
+    RUN_TEST(test_pm39f020_truth_table);
+    RUN_TEST(test_pm39f040_truth_table);
+    RUN_TEST(test_s29c51002t_truth_table);
+    RUN_TEST(test_s29c51002b_truth_table);
+    RUN_TEST(test_v29c51002t_truth_table);
+    RUN_TEST(test_v29c51002b_truth_table);
+    RUN_TEST(test_w39f010_truth_table);
 }
