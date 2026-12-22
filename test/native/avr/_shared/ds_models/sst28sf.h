@@ -75,6 +75,7 @@ public:
     explicit Sst28SF(const Sst28SFSpec& spec) : s(spec), mem(spec.size, 0xFF) {}
 
     std::vector<uint8_t> mem;
+    const std::vector<uint8_t>* memory() const override { return &mem; }
 
     uint32_t programs = 0;
     uint32_t sector_erases = 0;

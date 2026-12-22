@@ -111,6 +111,7 @@ public:
     explicit Wsm28F(const Wsm28FSpec& spec) : s(spec), mem(spec.size, 0xFF) {}
 
     std::vector<uint8_t> mem;
+    const std::vector<uint8_t>* memory() const override { return &mem; }
     std::set<uint32_t> failing_addresses;  /* fault: the program of these bytes fails (SR.4) */
     bool vpp_pin_open = false;             /* fault: VPP does not reach the part (SR.3) */
     uint32_t programs = 0;
@@ -575,6 +576,7 @@ public:
     explicit QuickPulse28F(const QuickPulse28FSpec& spec) : s(spec), mem(spec.size, 0xFF) {}
 
     std::vector<uint8_t> mem;
+    const std::vector<uint8_t>* memory() const override { return &mem; }
     uint32_t command_writes = 0; /* the bus writes that the command register took */
 
     /* The intelligent identifier with A9 at VID. */

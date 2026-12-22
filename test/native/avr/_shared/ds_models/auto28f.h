@@ -116,6 +116,7 @@ public:
     explicit Auto28F(const Auto28FSpec& spec) : s(spec), mem(spec.size, 0xFF) {}
 
     std::vector<uint8_t> mem;
+    const std::vector<uint8_t>* memory() const override { return &mem; }
 
     /* AMD self-test: the next program does not verify, so DQ5 goes to 1
      * after dq5_program_us. */
