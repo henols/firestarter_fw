@@ -54,8 +54,6 @@
  *   Chip erase (CE L, OE at VH, WE L; tS tH 5 us, tW 10 ms)
  *                              p.11 T6-1, p.15     erase_ts erase_tw erase_th vh_level
  *                                                              at28c256_chip_erase_with_oe_at_vh -
- *   Absolute maximum (OE, A9 13.5 V)
- *                              p.7                 hv_abs      -                       -
  *   Power-on delay (5 ms typical: the part ignores a write)
  *                              p.10                tPUW        x28c256_power_up_times  all writes (Rev 2.x)
  *   VCC sense                  p.10                (the socket gives 5 V or 0 V)
@@ -79,8 +77,6 @@
  *                                                              at28c64b_chip_erase_with_oe_at_vh -
  *   No software chip erase     (not in the datasheet)
  *                                                  -           at28c64b_has_no_software_chip_erase -
- *   Absolute maximum (OE, A9 13.5 V)
- *                              p.5 7               hv_abs      -                       -
  *
  * CAT28C64B (Catalyst Doc. 1011 Rev. F, 8 KB, 32-byte page)
  *   Read, byte write (WE or CE controlled), write inhibit
@@ -192,8 +188,6 @@
  *                              AT28C010 p.7        erase_ts erase_tw erase_th
  *                                                              at28c010_chip_erase_with_oe_at_vh
  *                                                              at28c010_chip_erase_with_a_short_th -
- *   Absolute maximum (OE, A9 13.5 V)
- *                              p.2                 hv_abs      -                       -
  *   Conflicts: AT28C040 p.2 and p.3 "extra 256 bytes", p.3 7FF80H-7FFFFH
  *   (128): the model takes the address range. p.8 note 4 "1 to 25 bytes",
  *   the page is 256: the model takes 256. Not given: the A15-A18 of the SDP
@@ -278,9 +272,6 @@ inline const Eeprom28Spec& at28c256() {
         e.hv_erase_th_us = 5;
         e.hv_erase_tw_us = 10000;      /* p.15 6.10 note 2 */
         e.cite_hv_erase = "AT28C256.pdf p.15 6.10";
-        e.vh = {11500, 12500};         /* p.11 Table 6-1 note 3, p.15 note 3 */
-        e.hv_abs_max_mv = 13500;       /* p.7 4.1: OE and A9 */
-        e.cite_abs = "AT28C256.pdf p.7 4.1";
         e.t_puw_us = 5000;
         e.cite_pu = "AT28C256.pdf p.10 VCC power-on delay, 5 ms (typical)";
         return e;
@@ -308,9 +299,6 @@ inline const Eeprom28Spec& at28c64b() {
         e.hv_erase_th_us = 1;
         e.hv_erase_tw_us = 10000;
         e.cite_hv_erase = "AT28C64B.pdf p.9 18";
-        e.vh = {11500, 12500};         /* p.5 6 note 3 */
-        e.hv_abs_max_mv = 13500;       /* p.5 7: OE and A9 */
-        e.cite_abs = "AT28C64B.pdf p.5 7";
         e.t_puw_us = 5000;
         e.cite_pu = "AT28C64B.pdf p.4 VCC power-on delay, 5 ms (typical)";
         return e;
@@ -418,7 +406,7 @@ inline const Eeprom28Spec& x28c256() {
 /* The AT28C010 and AT28C040 (Atmel, Memory_Datasheets/31): a page load with
  * SDP, DATA polling and the toggle bit, 128 identification bytes. */
 inline Eeprom28Spec at28c0x0(const char* part, const char* cite, const char* sdp,
-                             const char* poll, const char* id, const char* abs, uint32_t size, uint32_t page) {
+                             const char* poll, const char* id, uint32_t size, uint32_t page) {
     Eeprom28Spec e{};
     e.part = part;
     e.cite = cite;
@@ -438,9 +426,6 @@ inline Eeprom28Spec at28c0x0(const char* part, const char* cite, const char* sdp
     e.id_base = size - 128;        /* the top 128 bytes */
     e.id_bytes = 128;
     e.cite_id = id;
-    e.vh = {11500, 12500};
-    e.hv_abs_max_mv = 13500;       /* p.2: OE and A9 */
-    e.cite_abs = abs;
     return e;
 }
 
@@ -450,8 +435,7 @@ inline const Eeprom28Spec& at28c010() {
         Eeprom28Spec e = at28c0x0("AT28C010", "Memory_Datasheets/31/AT28C010.pdf p.3 Page Write",
                                   "Memory_Datasheets/31/AT28C010.pdf p.3, p.8",
                                   "Memory_Datasheets/31/AT28C010.pdf p.3, p.9",
-                                  "Memory_Datasheets/31/AT28C010.pdf p.4 Device Identification",
-                                  "Memory_Datasheets/31/AT28C010.pdf p.2", 0x20000, 128);
+                                  "Memory_Datasheets/31/AT28C010.pdf p.4 Device Identification", 0x20000, 128);
         e.hv_erase_ts_us = 5;          /* p.7 Chip Erase Waveforms */
         e.hv_erase_th_us = 10000;      /* p.7: tW = tH = 10 ms */
         e.hv_erase_tw_us = 10000;
@@ -470,8 +454,7 @@ inline const Eeprom28Spec& at28c040() {
         Eeprom28Spec e = at28c0x0("AT28C040", "Memory_Datasheets/31/AT28C040.pdf p.3 Page Write",
                                          "Memory_Datasheets/31/AT28C040.pdf p.3, p.8",
                                          "Memory_Datasheets/31/AT28C040.pdf p.3, p.9",
-                                         "Memory_Datasheets/31/AT28C040.pdf p.3 Device Identification",
-                                         "Memory_Datasheets/31/AT28C040.pdf p.2", 0x80000, 256);
+                                         "Memory_Datasheets/31/AT28C040.pdf p.3 Device Identification", 0x80000, 256);
         e.t_puw_us = 5000;
         e.cite_pu = "Memory_Datasheets/31/AT28C040.pdf p.3 VCC power-on delay, 5 ms (typical)";
         return e;
@@ -482,7 +465,7 @@ inline const Eeprom28Spec& at28c040() {
 /* A byte-write part with the chip clear (/OE at VH, tS = tH = 1 us, tW 10 ms)
  * and 32 identification bytes at the top. */
 inline Eeprom28Spec byte28(const char* part, const char* cite, const char* poll, uint32_t size, uint64_t t_wc_us,
-                           const char* id, const char* hv_erase, const char* abs) {
+                           const char* id, const char* hv_erase) {
     Eeprom28Spec e{};
     e.part = part;
     e.cite = cite;
@@ -498,9 +481,6 @@ inline Eeprom28Spec byte28(const char* part, const char* cite, const char* poll,
     e.hv_erase_th_us = 1;
     e.hv_erase_tw_us = 10000;
     e.cite_hv_erase = hv_erase;
-    e.vh = {11500, 12500};         /* 12.0 V +- 0.5 V */
-    e.hv_abs_max_mv = 13500;       /* OE and A9 */
-    e.cite_abs = abs;
     return e;
 }
 
@@ -511,8 +491,7 @@ inline const Eeprom28Spec& mc28c16a() {
         Eeprom28Spec e = byte28("28C16A", "Memory_Datasheets/32/28C16A.pdf p.4, p.6 2.4",
                                 "Memory_Datasheets/32/28C16A.pdf p.6 2.5", 0x800, 1000,
                                 "Memory_Datasheets/32/28C16A.pdf p.6 2.6",
-                                "Memory_Datasheets/32/28C16A.pdf p.5 Figure 1-4, p.6 2.7",
-                                "Memory_Datasheets/32/28C16A.pdf p.2");
+                                "Memory_Datasheets/32/28C16A.pdf p.5 Figure 1-4, p.6 2.7");
         e.wc_from_fall = true;
         e.t_dv_ns = 1000;              /* p.4 note 2 */
         e.cite_wp = "Memory_Datasheets/32/28C16A.pdf p.4 note 2";
@@ -528,7 +507,7 @@ inline const Eeprom28Spec& at28c16() {
         Eeprom28Spec e = byte28("AT28C16", "Memory_Datasheets/32/AT28C16.pdf p.3 Byte Write",
                                 "Memory_Datasheets/32/AT28C16.pdf p.3", 0x800, 1000,
                                 "Memory_Datasheets/32/AT28C16.pdf p.3 Device Identification",
-                                "Memory_Datasheets/32/AT28C16.pdf p.3, p.7", "Memory_Datasheets/32/AT28C16.pdf p.2");
+                                "Memory_Datasheets/32/AT28C16.pdf p.3, p.7");
         e.wc_from_fall = true;
         e.t_wp_max_ns = 1000;          /* p.6 tWP 100-1000 ns */
         e.cite_wp = "Memory_Datasheets/32/AT28C16.pdf p.6";
@@ -564,8 +543,8 @@ inline const Eeprom28Spec& x2816a() {
  * open-drain RDY/BUSY output on pin 1 (bus line 15 of a 28-pin part), tWP
  * 100-1000 ns. The cycle starts at the end of the pulse (tDB, p.6). */
 inline Eeprom28Spec at28c_rdy(const char* part, const char* cite, uint32_t size, const char* id, const char* hv,
-                              const char* abs, const char* wp, const char* rdy) {
-    Eeprom28Spec e = byte28(part, cite, cite, size, 1000, id, hv, abs);
+                              const char* wp, const char* rdy) {
+    Eeprom28Spec e = byte28(part, cite, cite, size, 1000, id, hv);
     e.t_wp_max_ns = 1000;
     e.cite_wp = wp;
     e.has_rdy_busy = true;
@@ -579,7 +558,7 @@ inline const Eeprom28Spec& at28c17() {
     static Eeprom28Spec s = [] {
         Eeprom28Spec e = at28c_rdy("AT28C17", "Memory_Datasheets/33/AT28C17.pdf p.3", 0x800,
                       "Memory_Datasheets/33/AT28C17.pdf p.3 Device Identification", "Memory_Datasheets/33/AT28C17.pdf p.3, p.7",
-                      "Memory_Datasheets/33/AT28C17.pdf p.2", "Memory_Datasheets/33/AT28C17.pdf p.6",
+                      "Memory_Datasheets/33/AT28C17.pdf p.6",
                       "Memory_Datasheets/33/AT28C17.pdf p.3 RDY/BUSY");
         e.t_puw_us = 5000;
         e.cite_pu = "Memory_Datasheets/33/AT28C17.pdf p.3 VCC power on delay, 5 ms (typical)";
@@ -593,7 +572,7 @@ inline const Eeprom28Spec& at28c64() {
     static Eeprom28Spec s = [] {
         Eeprom28Spec e = at28c_rdy("AT28C64", "Memory_Datasheets/33/AT28C64.pdf p.3", 0x2000,
                       "Memory_Datasheets/33/AT28C64.pdf p.3 Device Identification", "Memory_Datasheets/33/AT28C64.pdf p.3, p.7",
-                      "Memory_Datasheets/33/AT28C64.pdf p.2", "Memory_Datasheets/33/AT28C64.pdf p.6",
+                      "Memory_Datasheets/33/AT28C64.pdf p.6",
                       "Memory_Datasheets/33/AT28C64.pdf p.3 RDY/BUSY");
         e.t_puw_us = 5000;
         e.cite_pu = "Memory_Datasheets/33/AT28C64.pdf p.3 VCC power on delay, 5 ms (typical)";

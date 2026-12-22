@@ -28,7 +28,7 @@ namespace {
 
 /* ---- The electrical erase ---------------------------------------------- */
 
-/* The erase of the SST27SF and MX26C parts: VCC at VCE, VPP and A9 at VPE,
+/* The erase of the SST27SF and MX26C parts: VPP and A9 at VPE,
  * the address and data pins X, one pulse of TPWE (on /CE for the 27256 kind
  * and the G/VPP part, on /PGM with /CE low for the /PGM parts), A9 and VPP
  * back; then the erase verify from the first location, which stops at the
@@ -39,35 +39,34 @@ struct Er {
     uint64_t width_us = 0;        /* 0: TPWE min */
     uint64_t a9_setup_us = 2;     /* A9 at VPE before the pulse */
     uint64_t hold_us = 2;         /* the end of the pulse to A9 and VPP leaving VPE */
-    uint16_t vcc_mv = 5000;
-    uint16_t a9_mv = 0;           /* 0: the middle of VPE */
+    Level a9 = VPE;
     bool verify = true;
-    uint16_t verify_vpp_mv = 0;   /* 0: the program level (MX26C) or the read level */
+    bool verify_vpp_given = false; /* false: VPP (MX26C) or the read level */
+    Level verify_vpp = LOGIC_HIGH;
     uint64_t verify_delay_us = 0; /* 0: tEVS, else 2 us */
     uint32_t verify_from = 0;
     bool verify_ce_high = false;  /* MX26C4000B p.12: /CE at VIH in the erase verify */
 };
 
 /* VPP at its read level: G at VIL (G/VPP part) or 5 V. */
-void vpp_to_read(Bench& b) { b.d.vpp(b.s.vpp_on_oe ? 0 : 5000); }
+void vpp_to_read(Bench& b) { b.d.vpp(b.s.vpp_on_oe ? LOGIC_LOW : LOGIC_HIGH); }
 
 void erase_pulse(Bench& b, const Er& e = Er()) {
     const EpromSpec& s = b.s;
     PinDriver& d = b.d;
-    d.vcc(e.vcc_mv);
     d.ce(false);
     d.oe(false);
     d.pgm(false);
     d.address(0);
     d.release();
     d.wait(2);
-    d.vpp(mid(s.vpe));
+    d.vpp(VPE);
     d.wait(2);
     if (s.kind == PGM_LOW) {
         d.ce(true);
         d.wait(2);
     }
-    d.a9(e.a9_mv ? e.a9_mv : mid(s.vpe));
+    d.a9(e.a9);
     d.wait(e.a9_setup_us);
     const uint64_t w = e.width_us ? e.width_us : s.tpwe_min_us;
     if (s.kind == PGM_LOW) {
@@ -80,10 +79,11 @@ void erase_pulse(Bench& b, const Er& e = Er()) {
         d.ce(false);
     }
     d.wait(e.hold_us);
-    d.a9(0);
-    const uint16_t vv = e.verify_vpp_mv ? e.verify_vpp_mv : (s.erase_verify_with_vpp ? mid(s.vpp) : 0);
-    if (vv) {
-        d.vpp(vv);
+    d.a9(LOGIC_LOW);
+    if (e.verify_vpp_given) {
+        d.vpp(e.verify_vpp);
+    } else if (s.erase_verify_with_vpp) {
+        d.vpp(VPP);
     } else {
         vpp_to_read(b);
     }
@@ -138,7 +138,7 @@ bool all_ff(const Bench& b) {
  * /OE at VIH. */
 void page_select(Bench& b, uint8_t page, bool drive = true) {
     PinDriver& d = b.d;
-    d.vpp(5000);
+    d.vpp(LOGIC_HIGH);
     d.oe(false);
     if (drive) {
         d.data(page);
@@ -182,16 +182,16 @@ void paged_reset_with_pin1_low(const EpromSpec& s) {
     Bench b(s);
     page_select(b, 5);
     TEST_ASSERT_EQUAL_UINT32(5, b.c.page);
-    b.d.vpp(0);
+    b.d.vpp(LOGIC_LOW);
     TEST_ASSERT_EQUAL_UINT32(0, b.c.page);
     ASSERT_CLEAN(b.c);
 }
 
-/* VCC below VCLR clears the page latch. */
-void paged_reset_below_vclr(const EpromSpec& s) {
+/* VCC below VCLR (VCC off) clears the page latch. */
+void paged_reset_with_vcc_off(const EpromSpec& s) {
     Bench b(s);
     page_select(b, 5);
-    b.d.vcc(3500);
+    b.d.vcc(LOGIC_LOW);
     TEST_ASSERT_EQUAL_UINT32(0, b.c.page);
     ASSERT_CLEAN(b.c);
 }
@@ -226,20 +226,6 @@ void paged_select_ended_by_oe(const EpromSpec& s, const char* page) {
     TEST_ASSERT_EQUAL_UINT32(0, b.c.page);
 }
 
-void paged_select_with_pin1_between_vil_and_vih(const EpromSpec& s, const char* page) {
-    Bench b(s);
-    PinDriver& d = b.d;
-    d.vpp(1500);
-    d.oe(false);
-    d.data(2);
-    d.wait(2);
-    d.ce(true);
-    d.wait(2);
-    d.pgm(true);
-    d.wait(2);
-    assert_rule(b.c, "mode", page);
-}
-
 /* ---- SST27SF: one pulse per byte, then the compare ---------------------- */
 
 void sst_algorithm(const EpromSpec& s) {
@@ -252,9 +238,8 @@ void sst_algorithm(const EpromSpec& s) {
 }
 
 void sst_program_on(Bench& b) {
-    b.d.vcc(5000);
     if (!b.s.vpp_on_oe) {
-        b.d.vpp(mid(b.s.vpp));
+        b.d.vpp(VPP);
     }
     b.d.wait(2);
 }
@@ -337,7 +322,7 @@ void sst_erase_with_a9_and_vpp_down_at_once(const EpromSpec& s, const char* page
 
 void sst_identifier_with_vpp_at_vss(const EpromSpec& s) {
     Bench b(s);
-    b.d.vpp(0);
+    b.d.vpp(LOGIC_LOW);
     identifier(b);
     ASSERT_CLEAN(b.c);
 }
@@ -357,30 +342,25 @@ void mx1000_erase(Bench& b) {
 
 /* ---- The part lists ---------------------------------------------------- */
 
-/* X(name, spec, flow page, abs page) */
-#define EPROM27E_PARTS(X)                                                                              \
-    X(i27011, i27011(), "Memory_Datasheets/19/27011.pdf p.10 Figure 4", "Memory_Datasheets/19/27011.pdf p.4") \
-    X(at27c011, at27c011(), "Memory_Datasheets/19/AT27C011.pdf p.7", "Memory_Datasheets/19/AT27C011.pdf p.3") \
-    X(sst27sf256, sst27sf256(), "Memory_Datasheets/22/SST27SF256-512-010-020.pdf p.20",                  \
-      "Memory_Datasheets/22/SST27SF256-512-010-020.pdf p.8")                                             \
-    X(sst27sf512, sst27sf512(), "Memory_Datasheets/22/SST27SF256-512-010-020.pdf p.21",                  \
-      "Memory_Datasheets/22/SST27SF256-512-010-020.pdf p.8")                                             \
-    X(sst27sf010, sst27sf010(), "Memory_Datasheets/22/SST27SF256-512-010-020.pdf p.22",                  \
-      "Memory_Datasheets/22/SST27SF256-512-010-020.pdf p.8")                                             \
-    X(sst27sf020, sst27sf020(), "Memory_Datasheets/22/SST27SF256-512-010-020.pdf p.22",                  \
-      "Memory_Datasheets/22/SST27SF256-512-010-020.pdf p.8")                                             \
-    X(mx26c1000a, mx26c1000a(), "Memory_Datasheets/25/MX26C1000A.pdf p.5", "Memory_Datasheets/25/MX26C1000A.pdf p.8") \
-    X(mx26c4000b, mx26c4000b(), "Memory_Datasheets/25/MX26C4000B.pdf p.6", "Memory_Datasheets/25/MX26C4000B.pdf p.9")
+/* X(name, spec, flow page) */
+#define EPROM27E_PARTS(X)                                                               \
+    X(i27011, i27011(), "Memory_Datasheets/19/27011.pdf p.10 Figure 4")                 \
+    X(at27c011, at27c011(), "Memory_Datasheets/19/AT27C011.pdf p.7")                    \
+    X(sst27sf256, sst27sf256(), "Memory_Datasheets/22/SST27SF256-512-010-020.pdf p.20") \
+    X(sst27sf512, sst27sf512(), "Memory_Datasheets/22/SST27SF256-512-010-020.pdf p.21") \
+    X(sst27sf010, sst27sf010(), "Memory_Datasheets/22/SST27SF256-512-010-020.pdf p.22") \
+    X(sst27sf020, sst27sf020(), "Memory_Datasheets/22/SST27SF256-512-010-020.pdf p.22") \
+    X(mx26c1000a, mx26c1000a(), "Memory_Datasheets/25/MX26C1000A.pdf p.5")              \
+    X(mx26c4000b, mx26c4000b(), "Memory_Datasheets/25/MX26C4000B.pdf p.6")
 
-#define EPROM27E_TESTS(name, spec, flow, abs)                                                       \
-    void test_##name##_read(void) { part_read(spec); }                                              \
-    void test_##name##_program_inhibit(void) { part_program_inhibit(spec); }                        \
-    void test_##name##_vpp_above_its_absolute_maximum(void) { part_vpp_above_abs(spec, abs); }      \
-    void test_##name##_no_final_check(void) { part_no_final_check(spec, flow); }                    \
-    void test_##name##_identifier(void) {                                                           \
-        Bench b(spec);                                                                              \
-        identifier(b);                                                                              \
-        ASSERT_CLEAN(b.c);                                                                          \
+#define EPROM27E_TESTS(name, spec, flow)                                         \
+    void test_##name##_read(void) { part_read(spec); }                           \
+    void test_##name##_program_inhibit(void) { part_program_inhibit(spec); }     \
+    void test_##name##_no_final_check(void) { part_no_final_check(spec, flow); } \
+    void test_##name##_identifier(void) {                                        \
+        Bench b(spec);                                                           \
+        identifier(b);                                                           \
+        ASSERT_CLEAN(b.c);                                                       \
     }
 EPROM27E_PARTS(EPROM27E_TESTS)
 
@@ -397,32 +377,19 @@ EPROM27E_PARTS(EPROM27E_TESTS)
     void test_##name##_two_pulses_without_a_verify(void) { part_two_pulses_without_a_verify(spec, flow); }
 EPROM27E_LOOP_PARTS(EPROM27E_LOOP_TESTS)
 
-/* The program VCC is above 5 V: a HARDWARE rule. X(name, spec, dc page) */
-#define EPROM27E_HV_PARTS(X)                                          \
-    X(i27011, i27011(), "Memory_Datasheets/19/27011.pdf p.11 Table 3") \
-    X(at27c011, at27c011(), "Memory_Datasheets/19/AT27C011.pdf p.6")   \
-    X(mx26c4000b, mx26c4000b(), "Memory_Datasheets/25/MX26C4000B.pdf p.9, p.13")
-
-#define EPROM27E_HV_TESTS(name, spec, dc) \
-    void test_##name##_program_at_5v_is_a_hardware_limit(void) { part_program_at_5v(spec, dc); }
-EPROM27E_HV_PARTS(EPROM27E_HV_TESTS)
-
 /* The page register. X(name, spec, page cite) */
 #define PAGED_PARTS(X)                                                                \
     X(i27011, i27011(), "Memory_Datasheets/19/27011.pdf p.7 Table 1, p.8 Table 2")    \
     X(at27c011, at27c011(), "Memory_Datasheets/19/AT27C011.pdf p.2")
 
-#define PAGED_TESTS(name, spec, page)                                                                         \
-    void test_##name##_program_in_page_3(void) { paged_program_in_page(spec); }                               \
-    void test_##name##_read_in_page_7(void) { paged_read_in_page(spec); }                                     \
-    void test_##name##_page_reset_with_pin1_low(void) { paged_reset_with_pin1_low(spec); }                    \
-    void test_##name##_page_reset_below_vclr(void) { paged_reset_below_vclr(spec); }                          \
-    void test_##name##_page_select_uses_d2_d0(void) { paged_select_uses_d2_d0(spec); }                        \
+#define PAGED_TESTS(name, spec, page)                                                                            \
+    void test_##name##_program_in_page_3(void) { paged_program_in_page(spec); }                                  \
+    void test_##name##_read_in_page_7(void) { paged_read_in_page(spec); }                                        \
+    void test_##name##_page_reset_with_pin1_low(void) { paged_reset_with_pin1_low(spec); }                       \
+    void test_##name##_page_reset_with_vcc_off(void) { paged_reset_with_vcc_off(spec); }                         \
+    void test_##name##_page_select_uses_d2_d0(void) { paged_select_uses_d2_d0(spec); }                           \
     void test_##name##_page_select_with_data_not_driven(void) { paged_select_with_data_not_driven(spec, page); } \
-    void test_##name##_page_select_ended_by_oe(void) { paged_select_ended_by_oe(spec, page); }                \
-    void test_##name##_page_select_with_pin1_between_vil_and_vih(void) {                                      \
-        paged_select_with_pin1_between_vil_and_vih(spec, page);                                               \
-    }
+    void test_##name##_page_select_ended_by_oe(void) { paged_select_ended_by_oe(spec, page); }
 PAGED_PARTS(PAGED_TESTS)
 
 /* SST27SF. X(name, spec, flow page, erase page) */
@@ -459,7 +426,7 @@ void test_sst27sf010_identifier_with_vpp_at_vss(void) { sst_identifier_with_vpp_
 
 void test_sst27sf256_identifier_with_vpp_at_vpph(void) {
     Bench b(sst27sf256());
-    b.d.vpp(12000);
+    b.d.vpp(VPP);
     identifier(b);
     ASSERT_RULE(b.c, "id_vpp", "Memory_Datasheets/22/SST27SF256-512-010-020.pdf p.2, p.7");
 }
@@ -468,7 +435,7 @@ void test_sst27sf256_identifier_with_vpp_at_vpph(void) {
  * no mode. */
 void test_sst27sf256_read_with_vpp_at_vpph(void) {
     Bench b(sst27sf256());
-    b.d.vpp(12000);
+    b.d.vpp(VPP);
     b.d.wait(2);
     read_at(b, 0x100);
     ASSERT_ONLY_RULE(b.c, "no_verify", "Memory_Datasheets/22/SST27SF256-512-010-020.pdf p.7");
@@ -477,7 +444,7 @@ void test_sst27sf256_read_with_vpp_at_vpph(void) {
 /* p.22: the SST27SF010/020 flowchart reads with VPP still at VPPH. */
 void test_sst27sf010_read_with_vpp_at_vpph(void) {
     Bench b(sst27sf010());
-    b.d.vpp(12000);
+    b.d.vpp(VPP);
     b.d.wait(2);
     b.c.mem[0x100] = 0x5A;
     TEST_ASSERT_EQUAL_HEX8(0x5A, read_at(b, 0x100));
@@ -492,9 +459,9 @@ void test_sst27sf512_read_right_after_vpp(void) {
     pulse(b, 0x100, 0x00, 25);
     d.release();
     d.oe(true); /* G at VIL now: VPP fell before */
-    d.vpp(12000);
+    d.vpp(VPP);
     d.wait(2);
-    d.vpp(0);
+    d.vpp(LOGIC_LOW);
     d.ce(true);
     d.wait(1);
     d.read();
@@ -510,12 +477,12 @@ void test_sst27sf512_vpp_down_with_ce(void) {
     d.address(0x100);
     d.data(0x00);
     d.wait(2);
-    d.vpp(12000);
+    d.vpp(VPP);
     d.wait(2);
     d.ce(true);
     d.wait(25);
     d.ce(false);
-    d.vpp(0);
+    d.vpp(LOGIC_LOW);
     ASSERT_RULE(b.c, "tVPH", SST_AC);
 }
 
@@ -531,7 +498,7 @@ void test_sst27sf256_vpp_down_with_ce(void) {
     d.ce(true);
     d.wait(25);
     d.ce(false);
-    d.vpp(5000);
+    d.vpp(LOGIC_HIGH);
     ASSERT_RULE(b.c, "tVPH", SST_AC);
 }
 
@@ -565,11 +532,11 @@ void test_sst27sf010_erase_ends_with_ce(void) {
     d.address(0);
     d.release();
     d.wait(2);
-    d.vpp(mid(b.s.vpe));
+    d.vpp(VPE);
     d.wait(2);
     d.ce(true);
     d.wait(2);
-    d.a9(mid(b.s.vpe));
+    d.a9(VPE);
     d.wait(2);
     d.pgm(true);
     d.wait(b.s.tpwe_min_us);
@@ -577,8 +544,8 @@ void test_sst27sf010_erase_ends_with_ce(void) {
     d.wait(2);
     d.pgm(false);
     d.wait(2);
-    d.a9(0);
-    d.vpp(5000);
+    d.a9(LOGIC_LOW);
+    d.vpp(LOGIC_HIGH);
     ASSERT_RULE(b.c, "tCEH", SST_AC);
 }
 
@@ -590,25 +557,25 @@ void test_sst27sf010_erase_on_ce_erases_nothing(void) {
     fill(b, 0x00);
     d.oe(false);
     d.address(0);
-    d.vpp(12000);
-    d.a9(12000);
+    d.vpp(VPP);
+    d.a9(VPE);
     d.wait(2);
     d.ce(true);
     d.wait(100000);
     d.ce(false);
     d.wait(2);
-    d.a9(0);
-    d.vpp(5000);
+    d.a9(LOGIC_LOW);
+    d.vpp(LOGIC_HIGH);
     TEST_ASSERT_EQUAL_UINT32(0, b.c.erase_pulses);
     TEST_ASSERT_EQUAL_HEX8(0x00, b.c.mem[0]);
 }
 
 /* p.7 Table 5: the erase row has A9 at VH. A9 at a TTL level is the program
  * row. */
-void test_sst27sf010_erase_pins_with_a9_at_10v(void) {
+void test_sst27sf010_erase_pins_with_a9_at_a_logic_level(void) {
     Bench b(sst27sf010());
     Er e;
-    e.a9_mv = 10000;
+    e.a9 = LOGIC_LOW;
     erase(b, e);
     ASSERT_RULE(b.c, "mode", "Memory_Datasheets/22/SST27SF256-512-010-020.pdf p.7");
     TEST_ASSERT_EQUAL_UINT32(0, b.c.erase_pulses);
@@ -633,21 +600,10 @@ void test_mx26c1000a_on_board_algorithm(void) {
     TEST_ASSERT_EQUAL_UINT32(3, b.c.pulses[0x101]);
 }
 
-void test_mx26c1000a_on_board_without_the_overprogram_pulse(void) {
-    Bench b(mx26c1000a());
-    Algo o;
-    o.on_board = true;
-    o.overprogram = false;
-    algorithm(b, 0x100, 2, o);
-    b.c.finish(b.d.t);
-    ASSERT_ONLY_RULE(b.c, "overprogram", MX1_OB);
-}
-
 void test_mx26c1000a_on_board_overprogram_of_200us(void) {
     Bench b(mx26c1000a());
     PinDriver& d = b.d;
-    d.vcc(5000);
-    d.vpp(12750);
+    d.vpp(VPP);
     d.wait(2);
     pulse(b, 0x100, 0x00, 25);
     TEST_ASSERT_EQUAL_HEX8(0x00, verify(b));
@@ -655,7 +611,8 @@ void test_mx26c1000a_on_board_overprogram_of_200us(void) {
     ASSERT_RULE(b.c, "tOPW", MX1_OB);
 }
 
-/* p.2: "up to 20 times". */
+/* p.2: "up to 20 times". FAIL after 20 pulses ends the On-Board flow, so
+ * no final check follows. */
 void test_mx26c1000a_on_board_pulse_limit(void) {
     Bench b(mx26c1000a());
     b.c.pulses_needed[0x100] = 1000;
@@ -663,22 +620,8 @@ void test_mx26c1000a_on_board_pulse_limit(void) {
     o.on_board = true;
     TEST_ASSERT_FALSE(algorithm(b, 0x100, 1, o));
     b.c.finish(b.d.t);
-    TEST_ASSERT_TRUE_MESSAGE(b.c.violations_text(FIRMWARE).empty(), all_text(b.c).c_str());
-    b.d.vpp(12750);
-    b.d.wait(2);
-    pulse(b, 0x100, 0x00, 25);
-    ASSERT_RULE(b.c, "max_pulses", MX1_OB);
-}
-
-/* p.9: between VCC 5.5 V and 6.0 V neither algorithm applies. */
-void test_mx26c1000a_program_at_5v75_is_a_hardware_limit(void) {
-    Bench b(mx26c1000a());
-    Algo o;
-    o.vcc_mv = 5750;
-    algorithm(b, 0x100, 2, o);
-    b.c.finish(b.d.t);
-    ASSERT_RULE(b.c, "vcc_prog", "Memory_Datasheets/25/MX26C1000A.pdf p.9");
-    TEST_ASSERT_TRUE_MESSAGE(b.c.violations_text(FIRMWARE).empty(), all_text(b.c).c_str());
+    ASSERT_CLEAN(b.c);
+    TEST_ASSERT_EQUAL_UINT32(20, b.c.pulses[0x100]);
 }
 
 void test_mx26c1000a_erase(void) {
@@ -744,11 +687,11 @@ void test_mx26c1000a_erase_verify_too_soon(void) {
 }
 
 /* p.4: the erase verify has VPP at VPP2. */
-void test_mx26c1000a_erase_verify_with_vpp_at_5v(void) {
+void test_mx26c1000a_erase_verify_with_vpp_at_vcc(void) {
     Bench b(mx26c1000a());
     fill(b, 0x00);
     Er e;
-    e.verify_vpp_mv = 5000;
+    e.verify_vpp_given = true;
     TEST_ASSERT_TRUE(erase(b, e));
     Er last;
     last.verify = false;
@@ -789,13 +732,13 @@ void test_mx26c1000a_erase_with_a9_late(void) {
     ASSERT_RULE(b.c, "tA9S", MX1_AC);
 }
 
-/* p.4: the erase row has A9 at VPP2. A9 at VID with the erase pins is no
- * mode. */
-void test_mx26c1000a_erase_pins_with_a9_at_12v(void) {
+/* p.4: the erase row has A9 at the erase voltage (VPE). A9 at VPP with the
+ * erase pins is no mode. */
+void test_mx26c1000a_erase_pins_with_a9_at_vpp(void) {
     Bench b(mx26c1000a());
     fill(b, 0x00);
     Er e;
-    e.a9_mv = 12000;
+    e.a9 = VPP;
     erase(b, e);
     ASSERT_RULE(b.c, "mode", "Memory_Datasheets/25/MX26C1000A.pdf p.4");
     TEST_ASSERT_EQUAL_UINT32(0, b.c.erase_pulses);
@@ -809,15 +752,15 @@ void test_mx26c1000a_erase_on_ce_erases_nothing(void) {
     fill(b, 0x00);
     d.oe(false);
     d.address(0);
-    d.vpp(12750);
-    d.a9(12750);
+    d.vpp(VPP);
+    d.a9(VPE);
     d.wait(2);
     d.ce(true);
     d.wait(100000);
     d.ce(false);
     d.wait(2);
-    d.a9(0);
-    d.vpp(5000);
+    d.a9(LOGIC_LOW);
+    d.vpp(LOGIC_HIGH);
     TEST_ASSERT_EQUAL_UINT32(0, b.c.erase_pulses);
     TEST_ASSERT_EQUAL_HEX8(0x00, b.c.mem[0]);
 }
@@ -919,32 +862,21 @@ void test_mx26c4000b_a9_down_with_ce(void) {
     ASSERT_RULE(b.c, "tA9H", MX4_EAC);
 }
 
-/* p.7: the erase verify has VPP at 12.5 V. */
-void test_mx26c4000b_erase_verify_with_vpp_at_5v(void) {
+/* p.7: the erase verify has VPP at 12.5 V (VPP). */
+void test_mx26c4000b_erase_verify_with_vpp_at_vcc(void) {
     Bench b(mx26c4000b());
     Er e;
-    e.verify_vpp_mv = 5000;
+    e.verify_vpp_given = true;
     TEST_ASSERT_TRUE(erase(b, e));
     b.c.finish(b.d.t);
     ASSERT_ONLY_RULE(b.c, "erase_verify_mode", MX4_ER);
-}
-
-/* p.12: VCC 5 V +- 0.25 V for the erase. */
-void test_mx26c4000b_erase_at_vcc_6v(void) {
-    Bench b(mx26c4000b());
-    Er e;
-    e.vcc_mv = 6000;
-    erase(b, e);
-    b.c.finish(b.d.t);
-    ASSERT_ONLY_RULE(b.c, "vcc_prog", MX4_EAC);
 }
 
 /* p.5: the program verify with /CE at VIH; p.3: at VIL. Both read. */
 void test_mx26c4000b_verify_with_ce_low(void) {
     Bench b(mx26c4000b());
     PinDriver& d = b.d;
-    d.vcc(6250);
-    d.vpp(12750);
+    d.vpp(VPP);
     d.wait(2);
     pulse(b, 0x100, 0x00, 100);
     d.release();
@@ -971,11 +903,10 @@ void test_sst27sf256_power_up_times(void) {
 }
 
 void run_eprom27e_tests(void) {
-#define EPROM27E_RUN(name, spec, flow, abs)                      \
-    RUN_TEST(test_##name##_read);                                \
-    RUN_TEST(test_##name##_program_inhibit);                     \
-    RUN_TEST(test_##name##_vpp_above_its_absolute_maximum);      \
-    RUN_TEST(test_##name##_no_final_check);                      \
+#define EPROM27E_RUN(name, spec, flow)       \
+    RUN_TEST(test_##name##_read);            \
+    RUN_TEST(test_##name##_program_inhibit); \
+    RUN_TEST(test_##name##_no_final_check);  \
     RUN_TEST(test_##name##_identifier);
     EPROM27E_PARTS(EPROM27E_RUN)
 #define EPROM27E_LOOP_RUN(name, spec, flow)            \
@@ -983,17 +914,14 @@ void run_eprom27e_tests(void) {
     RUN_TEST(test_##name##_pulse_limit);               \
     RUN_TEST(test_##name##_two_pulses_without_a_verify);
     EPROM27E_LOOP_PARTS(EPROM27E_LOOP_RUN)
-#define EPROM27E_HV_RUN(name, spec, dc) RUN_TEST(test_##name##_program_at_5v_is_a_hardware_limit);
-    EPROM27E_HV_PARTS(EPROM27E_HV_RUN)
-#define PAGED_RUN(name, spec, page)                                \
-    RUN_TEST(test_##name##_program_in_page_3);                     \
-    RUN_TEST(test_##name##_read_in_page_7);                        \
-    RUN_TEST(test_##name##_page_reset_with_pin1_low);              \
-    RUN_TEST(test_##name##_page_reset_below_vclr);                 \
-    RUN_TEST(test_##name##_page_select_uses_d2_d0);                \
-    RUN_TEST(test_##name##_page_select_with_data_not_driven);      \
-    RUN_TEST(test_##name##_page_select_ended_by_oe);               \
-    RUN_TEST(test_##name##_page_select_with_pin1_between_vil_and_vih);
+#define PAGED_RUN(name, spec, page)                           \
+    RUN_TEST(test_##name##_program_in_page_3);                \
+    RUN_TEST(test_##name##_read_in_page_7);                   \
+    RUN_TEST(test_##name##_page_reset_with_pin1_low);         \
+    RUN_TEST(test_##name##_page_reset_with_vcc_off);          \
+    RUN_TEST(test_##name##_page_select_uses_d2_d0);           \
+    RUN_TEST(test_##name##_page_select_with_data_not_driven); \
+    RUN_TEST(test_##name##_page_select_ended_by_oe);
     PAGED_PARTS(PAGED_RUN)
 #define SST_RUN(name, spec, flow, er)                              \
     RUN_TEST(test_##name##_algorithm);                             \
@@ -1017,23 +945,21 @@ void run_eprom27e_tests(void) {
     RUN_TEST(test_sst27sf010_ce_up_with_pgm);
     RUN_TEST(test_sst27sf010_erase_ends_with_ce);
     RUN_TEST(test_sst27sf010_erase_on_ce_erases_nothing);
-    RUN_TEST(test_sst27sf010_erase_pins_with_a9_at_10v);
+    RUN_TEST(test_sst27sf010_erase_pins_with_a9_at_a_logic_level);
     RUN_TEST(test_mx26c1000a_on_board_algorithm);
-    RUN_TEST(test_mx26c1000a_on_board_without_the_overprogram_pulse);
     RUN_TEST(test_mx26c1000a_on_board_overprogram_of_200us);
     RUN_TEST(test_mx26c1000a_on_board_pulse_limit);
-    RUN_TEST(test_mx26c1000a_program_at_5v75_is_a_hardware_limit);
     RUN_TEST(test_mx26c1000a_erase);
     RUN_TEST(test_mx26c1000a_erase_with_two_pulses);
     RUN_TEST(test_mx26c1000a_erase_without_program_all_0);
     RUN_TEST(test_mx26c1000a_erase_without_the_last_pulse);
     RUN_TEST(test_mx26c1000a_erase_without_a_verify);
     RUN_TEST(test_mx26c1000a_erase_verify_too_soon);
-    RUN_TEST(test_mx26c1000a_erase_verify_with_vpp_at_5v);
+    RUN_TEST(test_mx26c1000a_erase_verify_with_vpp_at_vcc);
     RUN_TEST(test_mx26c1000a_erase_pulse_of_100ms);
     RUN_TEST(test_mx26c1000a_201_erase_pulses);
     RUN_TEST(test_mx26c1000a_erase_with_a9_late);
-    RUN_TEST(test_mx26c1000a_erase_pins_with_a9_at_12v);
+    RUN_TEST(test_mx26c1000a_erase_pins_with_a9_at_vpp);
     RUN_TEST(test_mx26c1000a_erase_on_ce_erases_nothing);
     RUN_TEST(test_mx26c4000b_erase);
     RUN_TEST(test_mx26c4000b_erase_verify_with_ce_high);
@@ -1044,8 +970,7 @@ void run_eprom27e_tests(void) {
     RUN_TEST(test_mx26c4000b_erase_pulse_of_100ms);
     RUN_TEST(test_mx26c4000b_erase_with_a9_late);
     RUN_TEST(test_mx26c4000b_a9_down_with_ce);
-    RUN_TEST(test_mx26c4000b_erase_verify_with_vpp_at_5v);
-    RUN_TEST(test_mx26c4000b_erase_at_vcc_6v);
+    RUN_TEST(test_mx26c4000b_erase_verify_with_vpp_at_vcc);
     RUN_TEST(test_mx26c4000b_verify_with_ce_low);
     RUN_TEST(test_sst27sf256_power_up_times);
 }

@@ -2,7 +2,8 @@ name: Firestarter release
 # A release happens ONLY when a version tag is pushed. A push to a branch never
 # publishes; build.yml is CI only.
 #
-#   3.2.0b1, 3.2.0rc1  -> GitHub pre-release, images built WITH dev tools
+#   3.2.0b1, 3.2.0rc1  -> GitHub pre-release, images built WITH dev tools.
+#                         A beta (b) also runs the datasheet-cited suites.
 #   3.2.0              -> GitHub release, images WITHOUT dev tools; marked
 #                         Latest when it is the highest stable version
 #
@@ -79,6 +80,11 @@ jobs:
           if [[ "$TAG" =~ (b|rc)[0-9]+$ ]]; then
             PRERELEASE=true
           fi
+          # A beta runs the datasheet-cited suites. An rc and a stable tag do not.
+          BETA=false
+          if [[ "$TAG" =~ b[0-9]+$ ]]; then
+            BETA=true
+          fi
           # Only the highest stable version is Latest: firestarter_app's stable
           # channel reads /releases/latest.
           LATEST=false
@@ -89,6 +95,7 @@ jobs:
             fi
           fi
           echo "prerelease=$PRERELEASE" >> "$GITHUB_OUTPUT"
+          echo "beta=$BETA" >> "$GITHUB_OUTPUT"
           echo "latest=$LATEST" >> "$GITHUB_OUTPUT"
           echo "Releasing $TAG (pre-release: $PRERELEASE, latest: $LATEST)" | tee -a "$GITHUB_STEP_SUMMARY"
 
@@ -107,6 +114,31 @@ jobs:
 
       - name: Run native unit tests (no DEV_TOOLS)
         run: pio test -e native_nodevtools
+
+      # The datasheet-cited suites (test/native/avr/DATASHEET_TESTS.md), for a
+      # beta tag only. The known failures are IGNORED, so these two steps must
+      # pass: a failure is a regression, and it stops the release.
+      - name: Run the datasheet suites (beta only)
+        if: steps.tag.outputs.beta == 'true'
+        run: pio test -e native_ds
+
+      - name: Run the datasheet suites on a Rev 0/1 shield (beta only)
+        if: steps.tag.outputs.beta == 'true'
+        run: pio test -e native_ds_rev01
+
+      # The known failures switched on. These steps show the state of the
+      # known failures and do not stop the release.
+      - name: Run the datasheet suites with the known failures (beta only, informational)
+        if: steps.tag.outputs.beta == 'true'
+        continue-on-error: true
+        run: pio test -e native_ds_strict
+
+      - name: Run the Rev 0/1 datasheet suites with the known failures (beta only, informational)
+        if: steps.tag.outputs.beta == 'true'
+        continue-on-error: true
+        env:
+          PLATFORMIO_BUILD_FLAGS: -DDS_KNOWN_FAILURES=1
+        run: pio test -e native_ds_rev01
 
       - name: Run the Python test tree
         run: pytest tests/ -v

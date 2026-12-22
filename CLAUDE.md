@@ -31,7 +31,9 @@ tag into `include/version.h` before it builds, because the CMake build of the PY
 3. `pytest tests/ -v` (host compile-and-run regression tests).
 4. `pio run` three times: plain, with `-D DEV_TOOLS=1`, and with `-D RAM_TEST=0`.
 
-`release.yml` runs the same tests, then builds the configuration that the tag asks for.
+`release.yml` runs the same tests, then builds the configuration that the tag asks for. For a beta tag
+(`3.3.1b1`) it also runs the datasheet-cited suites: `native_ds` and `native_ds_rev01` must pass, and
+the two strict runs are informational.
 
 **The MicroPetal builds with PlatformIO too, but only when you name its env.** `pio run -e
 micropetal` uses the local platform in `platform/py32f071/pio/`, whose builder runs the CMake
@@ -500,22 +502,26 @@ the pointers that the expected `configure_<family>()` sets (`_shared/dispatch_ex
 
 The `test_ds_*` suites test each programming protocol against the datasheet of a real part. A
 suite runs the real handler. A virtual socket (`_shared/ds_socket.inc`, with the real register code
-under test) gives the pin levels and voltages to a behavioral model of the part
+under test) gives the pin levels to a behavioral model of the part
 (`_shared/ds_models/`). The model records each break of a datasheet rule, with its rule key, its
 PDF page and its category (FIRMWARE or HARDWARE). The PDFs are in `firestarter_app/datasheets/`.
 
 **The datasheets are the only ground truth.** A test, a model and the socket take no value from
 the firmware and no bench or `dev test` result. The socket takes the shield from the schematics in
-`document/`, and sets the jumpers as the host jumper rules say for the pin map.
+`document/` and the KiCad files. A pin is at one of four levels (`LOGIC_LOW`, `LOGIC_HIGH`, `VPP`,
+`VPE`), and each level always has the datasheet value. The latch bits select the rail level. A pin
+gets the rail when the board has a route to it: the tests do not use the jumper settings.
 
 **A datasheet rule is a hard rule, and a model is complete.** Never change a model or a test to
 match the firmware. A model implements every function of its part, also the ones that the firmware
 does not use. A test that the system fails is a known failure: it keeps its strict assertions, it
 starts with `DS_KNOWN_FAILURE("#NNN", "reason")`, and issue #NNN in `henols/firestarter` tracks it.
-`[env:native]`, `build.yml` and `release.yml` build with `DS_KNOWN_FAILURES=0`, so these tests are
-reported as ignored and a release is possible. `pio test -e native_ds_strict` sets
-`DS_KNOWN_FAILURES=1` and runs them. A guard test (`..._breaks_only_tracked_rules`) runs the same
-scenario in every CI and fails on a violation that the issue does not track. `test_ds_models` tests
+The suites run only on request (`pio test -e native_ds`) and in the release of a beta tag:
+`pio test -e native` and `build.yml` do not run them. `native_ds` and `native_ds_rev01` build
+with `DS_KNOWN_FAILURES=0`, so these tests are reported as ignored and a release is possible.
+`pio test -e native_ds_strict` sets `DS_KNOWN_FAILURES=1` and runs them. A guard test
+(`..._breaks_only_tracked_rules`) runs the same scenario in every run of the suites and fails on a
+violation that the issue does not track. `test_ds_models` tests
 the socket and the models with a pin-level driver (`_shared/ds_pins.h`), without the firmware. When
 a fix makes a test pass in `native_ds_strict`, remove its `DS_KNOWN_FAILURE` line and close the
 issue. The known-failure table, the rule categories, the limit of the virtual clock and the steps

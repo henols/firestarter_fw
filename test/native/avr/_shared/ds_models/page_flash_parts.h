@@ -59,13 +59,8 @@
  *   Hardware product ID (A9 at VH 12 V +-0.5 V, A1-A16 low)
  *                              p.5 notes 3, 4      vh_level hw_id_address
  *                                                              at29c010a_hardware_product_id -
- *   Absolute maximum           p.4: inputs 6.25 V, OE 13.5 V. A9 has no own
- *                              rating, but p.5 uses it at VH: the model takes VH max (12.5 V).
- *                                                  hv_abs      -                       -
  *   Optional chip erase (6 bytes, note 0550B p.1: tEC 20 ms max; SDP does not change)
  *                              p.4, note p.1       t_wc_write  at29c010a_chip_erase    at29c010a_chip_erase
- *   VCC 5 V +-10 % (-70: +-5 %; the model takes +-10 %)
- *                              p.5                 vcc_range   all tests (5 V)         all tests
  *   Power-on delay (5 ms typical: the part ignores a write)
  *                              p.3                 tPUW        at29c256_power_up_write_inhibit
  *                                                                                      all writes (Rev 2.x, 28-pin)
@@ -101,9 +96,6 @@
  *   Hardware product ID (A9 at VHH 12 V, A1-A17 low; "not included in all
  *   parts")                    p.5                 vh_level hw_id_address
  *                                                              w29c020c_hardware_product_id -
- *   Absolute maximum (A9 and OE 12.5 V)
- *                              p.10                hv_abs      -                       -
- *   VDD 5.0 V +-10 %           p.10                vcc_range   all tests (5 V)         all tests
  *
  * SST29EE010 (SST S71061 304-5 12/00, 128 KB, 128-byte page)
  *   Read, page write (TBLC 100 us max, the load ends TBLCO 200 us after the
@@ -129,10 +121,9 @@
  *   low, BF/07)                p.4 T1, p.6 T4, p.11 T13, p.21 F17
  *                                                  id_pause id_address
  *                                                              sst29ee010_software_product_id -
- *   No hardware product ID, no boot blocks, A9 14.0 V and other pins VDD +
- *   0.5 V absolute maximum     p.4, p.7            stray_hv (socket)
+ *   No hardware product ID, no boot blocks
+ *                              p.4, p.7            stray_hv (socket)
  *                                                              sst29ee010_has_no_hardware_product_id -
- *   VDD 5 V +-10 %             p.8 Table 5         vcc_range   all tests (5 V)         all tests
  *   VDD sense, noise filter    p.3                 (the socket has VCC on from the start; times in ns are
  *                                                  not checked)
  *
@@ -154,7 +145,7 @@
  *   Software chip erase (p.1: 10 ms; note: 20 ms max)
  *                              p.1, p.3, note p.1  t_wc_write  at29c256_chip_erase     at29c256_chip_erase (#277)
  *   High-voltage chip erase (CE L, OE at VH, WE L; no time given)
- *                              p.4                 vh_level hv_abs
+ *                              p.4                 vh_level
  *                                                              at29c256_chip_erase_with_oe_at_vh -
  *   Software product ID (PAUSE 10 mS, A1-A14 low, 1F/DC)
  *                              p.4 note 4, p.10    id_pause id_address id_mode_data
@@ -163,18 +154,14 @@
  *   Hardware product ID (A9 at 12.0 V +-0.5 V)
  *                              p.4                 vh_level hw_id_address
  *                                                              at29c256_hardware_product_id -
- *   Absolute maximum: inputs 6.25 V, OE 13.5 V, no A9 line (the model takes VH max)
- *                              p.3                 hv_abs      -                       -
- *   VCC 5 V +-10 % (-70: +-5 %)
- *                              p.4                 vcc_range   all tests (5 V)         all tests
  *   DIP pins: /WE pin 1, A14 pin 27 (the row has them the other way, #277)
  *                              p.1                 (socket)    -                       at29c256_write
  *
  * AT29LV256 (Memory_Datasheets/08/AT29LV256.pdf, Atmel 0563A, 32 KB, 64-byte sector). The host
- * refuses the row (VCC 3.3 V), so the part has self-tests only. They run at VCC 3.3 V.
+ * refuses the row (VCC 3.3 V), so the part has self-tests only.
  *   Sector write, only with AA/55/A0 (t_BLC 150 us, t_WC 20 ms)
  *                              p.2, p.7            t_wc_write page_leave
- *                                                              at29lv256_sector_write_at_3v3 -
+ *                                                              at29lv256_sector_write -
  *   Write without the code: timers for t_WC, no data
  *                              p.2                 -           at29lv256_write_without_the_code_stores_nothing -
  *   No SDP disable code        p.2, p.7            -           at29lv256_has_no_sdp_disable -
@@ -184,12 +171,9 @@
  *   Software product ID (PAUSE 20 mS, 1F/BC)
  *                              p.4 note 4, p.9     id_pause id_address
  *                                                              at29lv256_software_product_id -
- *   Hardware product ID (A9 at VH, A9 13.5 V absolute maximum)
- *                              p.3, p.4            vh_level hw_id_address hv_abs
+ *   Hardware product ID (A9 at VH)
+ *                              p.3, p.4            vh_level hw_id_address
  *                                                              at29lv256_hardware_product_id -
- *   VCC 3.0-3.6 V; I/O lines 0 to 3.6 V
- *                              p.3, p.4            vcc_range io_level
- *                                                              at29lv256_sector_write_at_3v3 -
  *
  * AT29C020 (Memory_Datasheets/09/AT29C020.pdf, Atmel 0291I-6/97, 256 KB, 256-byte sector)
  *   Sector write (A8-A17), bytes not loaded indeterminate
@@ -210,8 +194,7 @@
  *                              p.4 note 4, p.10    id_pause id_address id_mode_data
  *                                                              at29c020_software_product_id
  *                                                                                      at29c020_check_chip_id (#260)
- *   Hardware product ID; absolute maximum as the AT29C256; VCC 5 V +-10 %
- *                              p.3, p.4            vh_level hw_id_address hv_abs vcc_range
+ *   Hardware product ID        p.3, p.4            vh_level hw_id_address
  *                                                              at29c020_hardware_product_id -
  *
  * AT29C040A (Memory_Datasheets/09/AT29C040A.pdf, Atmel 0333H-04/02, 512 KB, 256-byte sector)
@@ -232,8 +215,7 @@
  *                              p.5 note 4, p.12    id_pause id_address id_mode_data
  *                                                              at29c040a_software_product_id
  *                                                                                      at29c040a_check_chip_id (#260)
- *   Hardware product ID; absolute maximum; VCC 5 V +-10 %
- *                              p.4, p.5            vh_level hw_id_address hv_abs vcc_range
+ *   Hardware product ID        p.4, p.5            vh_level hw_id_address
  *                                                              at29c040a_hardware_product_id -
  *
  * AT29C512 (Memory_Datasheets/09/AT29C512.pdf, Atmel 0456C-10/98, 64 KB, 128-byte sector)
@@ -250,8 +232,7 @@
  *                              p.4 note 4, p.10    id_pause id_address id_mode_data
  *                                                              at29c512_software_product_id
  *                                                                                      at29c512_check_chip_id (#260)
- *   Hardware product ID; absolute maximum; VCC 5 V +-10 % (-70: +-5 %)
- *                              p.3, p.4            vh_level hw_id_address hv_abs vcc_range
+ *   Hardware product ID        p.3, p.4            vh_level hw_id_address
  *                                                              at29c512_hardware_product_id -
  *
  * W29C010M (Memory_Datasheets/10/W29C010M.pdf, Winbond Revision A1, June 1998) and W29EE011
@@ -275,9 +256,8 @@
  *                                                              w29c010m_six_byte_product_id_entry
  *                                                              w29ee011_six_byte_product_id_entry
  *                                                                                      w29ee011_check_chip_id (#278)
- *   Hardware product ID (A9 at VHH 12 V, no tolerance; the model takes +-0.5 V); /OE 12.5 V,
- *   no A9 line (the model takes VH max); VDD 5.0 V +-10 %
- *                              p.5, p.9            vh_level hw_id_address hv_abs vcc_range
+ *   Hardware product ID (A9 at VHH 12 V)
+ *                              p.5, p.9            vh_level hw_id_address
  *                                                              w29c010m_hardware_product_id
  *                                                              w29ee011_hardware_product_id -
  *   Outputs at 3.3 V level (W29C010M: VOH max 3.4 V)
@@ -302,8 +282,7 @@
  *                              p.5, p.8            id_pause id_address
  *                                                              w29c040_software_product_id
  *                                                                                      w29c040_check_chip_id (#260)
- *   Hardware product ID; A9 and OE 12.5 V; VDD 5.0 V +-10 %
- *                              p.5, p.10           vh_level hw_id_address hv_abs vcc_range
+ *   Hardware product ID        p.5, p.10           vh_level hw_id_address
  *                                                              w29c040_hardware_product_id -
  *
  * W29C512A (Memory_Datasheets/10/W29C512A.pdf, Winbond Revision A2, 2002-02-05, 64 KB, 128-byte
@@ -318,8 +297,7 @@
  *   Software product ID (either entry, Pause 10 uS, DA/C8); no boot blocks
  *                              p.4, p.8            id_pause id_address
  *                                                              w29c512a_software_product_id -
- *   Hardware product ID; A9 and OE 12.5 V; VDD 5 V +-10 % (p.5) or +-5 % (p.9, p.11): the
- *   model takes +-10 %         p.5, p.9            vh_level hw_id_address hv_abs vcc_range
+ *   Hardware product ID        p.5, p.9            vh_level hw_id_address
  *                                                              w29c512a_hardware_product_id -
  */
 
@@ -345,7 +323,6 @@ inline const PageFlashSpec& at29c010a() {
         e.cite_erase = "AT29C010A.pdf p.4, " NOTE_0550B " p.1";
         e.cite_lockout = "AT29C010A.pdf p.12 Boot Block Lockout";
         e.cite_hw_id = "AT29C010A.pdf p.5 Operating Modes";
-        e.cite_abs = "AT29C010A.pdf p.4, p.5 note 3";
         e.size = 0x20000;
         e.page_size = 128;             /* p.2: A7-A16 */
         e.t_wc_us = 10000;             /* p.9 */
@@ -360,12 +337,9 @@ inline const PageFlashSpec& at29c010a() {
         e.device_id = 0xD5;
         e.has_boot_blocks = true;      /* p.4 */
         e.t_lockout_us = 20000;        /* p.12: PAUSE 20 mS */
-        e.vh = {11500, 12500};         /* p.5 note 3: 12.0 V +-0.5 V */
-        e.a9_abs_max_mv = 12500;       /* p.4 and p.5 note 3 */
+        e.has_vh = true;               /* p.5 note 3: 12.0 V +-0.5 V */
         e.t_erase_us = 20000;          /* note p.1: tEC 20 ms max */
         e.boot_block_size = 0x2000;    /* p.4: 8K bytes */
-        e.cite_vcc = "AT29C010A.pdf p.5";
-        e.vcc = {4500, 5500};          /* p.5: 5 V +-10 % (-70: +-5 %) */
         e.t_puw_us = 5000;
         e.cite_pu = "AT29C010A.pdf p.3 VCC power on delay, 5 ms (typical)";
         return e;
@@ -384,7 +358,6 @@ inline const PageFlashSpec& w29c020c() {
         e.cite_erase = "W29C020C.pdf p.7";
         e.cite_lockout = "W29C020C.pdf p.9";
         e.cite_hw_id = "W29C020C.pdf p.5";
-        e.cite_abs = "W29C020C.pdf p.10";
         e.size = 0x40000;
         e.page_size = 128;             /* p.3: A7-A17 */
         e.t_wc_us = 10000;             /* p.12 */
@@ -404,11 +377,8 @@ inline const PageFlashSpec& w29c020c() {
         e.t_lockout_us = 10000;
         /* p.5: VHH = 12 V, with no tolerance. The model takes +-0.5 V, and
          * the top is the absolute maximum of p.10. */
-        e.vh = {11500, 12500};
-        e.a9_abs_max_mv = 12500;       /* p.10: A9 and OE */
+        e.has_vh = true;
         e.boot_block_size = 0x2000;    /* p.4: 8K bytes */
-        e.cite_vcc = "W29C020C.pdf p.10";
-        e.vcc = {4500, 5500};          /* p.10: VDD = 5.0 V +-10 % */
         e.t_pur_us = 100;
         e.t_puw_us = 5000;
         e.cite_pu = "W29C020C.pdf p.11 TPU.READ, TPU.WRITE";
@@ -426,7 +396,6 @@ inline const PageFlashSpec& sst29ee010() {
         e.cite_sdp = "SST29EE010.pdf p.20 Figure 16";
         e.cite_id = "SST29EE010.pdf p.6 Table 4, p.11 Table 13";
         e.cite_erase = "SST29EE010.pdf p.3, p.11 Table 13";
-        e.cite_abs = "SST29EE010.pdf p.7";
         e.size = 0x20000;
         e.page_size = 128;             /* p.2: A7-A16 */
         e.t_wc_us = 10000;             /* p.11 Table 13 */
@@ -441,9 +410,6 @@ inline const PageFlashSpec& sst29ee010() {
         e.manufacturer_id = 0xBF;      /* p.4 Table 1 */
         e.device_id = 0x07;
         e.t_erase_us = 20000;          /* p.11 Table 13 TSCE */
-        e.a9_abs_max_mv = 14000;       /* p.7 */
-        e.cite_vcc = "SST29EE010.pdf p.8 Table 5";
-        e.vcc = {4500, 5500};          /* p.8 Table 5: VDD = 5 V +-10 % */
         e.t_pur_us = 100;
         e.t_puw_us = 5000;
         e.cite_pu = "SST29EE010.pdf p.9 TPU-READ, TPU-WRITE";
@@ -462,8 +428,6 @@ inline const PageFlashSpec& at29c256() {
         e.cite_id = "Memory_Datasheets/08/AT29C256.pdf p.10";
         e.cite_erase = "Memory_Datasheets/08/AT29C256.pdf p.1, p.3, " NOTE_0550B " p.1";
         e.cite_hw_id = "Memory_Datasheets/08/AT29C256.pdf p.4";
-        e.cite_abs = "Memory_Datasheets/08/AT29C256.pdf p.3, p.4 note 3";
-        e.cite_vcc = "Memory_Datasheets/08/AT29C256.pdf p.4";
         e.cite_hv_erase = "Memory_Datasheets/08/AT29C256.pdf p.4 Operating Modes";
         e.size = 0x8000;
         e.page_size = 64;              /* p.2: A6-A14 */
@@ -478,11 +442,8 @@ inline const PageFlashSpec& at29c256() {
         e.manufacturer_id = 0x1F;      /* p.4 note 4, p.10 note 5 */
         e.device_id = 0xDC;
         e.t_erase_us = 10000;          /* p.1: 10 ms; the note gives 20 ms max */
-        e.vh = {11500, 12500};         /* p.4 note 3: 12.0 V +-0.5 V */
-        e.a9_abs_max_mv = 12500;       /* p.3 has no A9 line; p.4 uses VH */
-        e.vcc = {4500, 5500};          /* p.4: 5 V +-10 % (-70: +-5 %) */
+        e.has_vh = true;               /* p.4 note 3: 12.0 V +-0.5 V */
         e.hv_erase = true;             /* p.4: CE L, OE VH, WE L */
-        e.oe_abs_max_mv = 13500;       /* p.3: OE 13.5 V */
         e.t_puw_us = 5000;
         e.cite_pu = "Memory_Datasheets/08/AT29C256.pdf p.3 VCC power on delay, 5 ms (typical)";
         return e;
@@ -500,9 +461,6 @@ inline const PageFlashSpec& at29lv256() {
         e.cite_id = "Memory_Datasheets/08/AT29LV256.pdf p.9";
         e.cite_erase = "Memory_Datasheets/08/AT29LV256.pdf p.3, " NOTE_0550B " p.1";
         e.cite_hw_id = "Memory_Datasheets/08/AT29LV256.pdf p.4";
-        e.cite_abs = "Memory_Datasheets/08/AT29LV256.pdf p.3";
-        e.cite_vcc = "Memory_Datasheets/08/AT29LV256.pdf p.4";
-        e.cite_io = "Memory_Datasheets/08/AT29LV256.pdf p.3 Input Levels";
         e.size = 0x8000;
         e.page_size = 64;              /* p.1, p.2: A6-A14 */
         e.t_wc_us = 20000;             /* p.7 */
@@ -519,10 +477,7 @@ inline const PageFlashSpec& at29lv256() {
         e.manufacturer_id = 0x1F;      /* p.4 note 4, p.9 note 5 */
         e.device_id = 0xBC;
         e.t_erase_us = 20000;          /* note p.1: tEC 20 ms max */
-        e.vh = {11500, 12500};         /* p.4 note 3 */
-        e.a9_abs_max_mv = 13500;       /* p.3 */
-        e.vcc = {3000, 3600};          /* p.4: 3.3 V +-0.3 V */
-        e.io_max_mv = 3600;            /* p.3: I/O lines 0 to 3.6 V */
+        e.has_vh = true;               /* p.4 note 3 */
         e.t_puw_us = 10000;
         e.cite_pu = "Memory_Datasheets/08/AT29LV256.pdf p.3 VCC power on delay, 10 ms (typical)";
         return e;
@@ -541,8 +496,6 @@ inline const PageFlashSpec& at29c020() {
         e.cite_erase = "Memory_Datasheets/09/AT29C020.pdf p.3, " NOTE_0550B " p.1";
         e.cite_lockout = "Memory_Datasheets/09/AT29C020.pdf p.10 Boot Block Lockout";
         e.cite_hw_id = "Memory_Datasheets/09/AT29C020.pdf p.4";
-        e.cite_abs = "Memory_Datasheets/09/AT29C020.pdf p.3, p.4 note 3";
-        e.cite_vcc = "Memory_Datasheets/09/AT29C020.pdf p.4";
         e.size = 0x40000;
         e.page_size = 256;             /* p.2: A8-A17 */
         e.t_wc_us = 10000;             /* p.7 */
@@ -559,9 +512,7 @@ inline const PageFlashSpec& at29c020() {
         e.has_boot_blocks = true;      /* p.3 */
         e.boot_block_size = 0x2000;    /* p.3: the first and the last 8K bytes */
         e.t_lockout_us = 10000;        /* p.10: PAUSE 10 mS */
-        e.vh = {11500, 12500};         /* p.4 note 3 */
-        e.a9_abs_max_mv = 12500;       /* p.3 has no A9 line; p.4 uses VH */
-        e.vcc = {4500, 5500};          /* p.4: 5 V +-10 % */
+        e.has_vh = true;               /* p.4 note 3 */
         e.t_puw_us = 5000;
         e.cite_pu = "Memory_Datasheets/09/AT29C020.pdf p.3 VCC power on delay, 5 ms (typical)";
         return e;
@@ -580,8 +531,6 @@ inline const PageFlashSpec& at29c040a() {
         e.cite_erase = "Memory_Datasheets/09/AT29C040A.pdf p.3, " NOTE_0550B " p.1";
         e.cite_lockout = "Memory_Datasheets/09/AT29C040A.pdf p.12 Boot Block Lockout";
         e.cite_hw_id = "Memory_Datasheets/09/AT29C040A.pdf p.5";
-        e.cite_abs = "Memory_Datasheets/09/AT29C040A.pdf p.4, p.5 note 3";
-        e.cite_vcc = "Memory_Datasheets/09/AT29C040A.pdf p.5";
         e.size = 0x80000;
         e.page_size = 256;             /* p.2: A8-A18 */
         e.t_wc_us = 10000;             /* p.9 */
@@ -600,9 +549,7 @@ inline const PageFlashSpec& at29c040a() {
         e.has_boot_blocks = true;      /* p.4 */
         e.boot_block_size = 0x4000;    /* p.4: 16K bytes each */
         e.t_lockout_us = 10000;        /* p.12: PAUSE 10 mS */
-        e.vh = {11500, 12500};         /* p.5 note 3 */
-        e.a9_abs_max_mv = 12500;       /* p.4 has no A9 line; p.5 uses VH */
-        e.vcc = {4500, 5500};          /* p.5: 5 V +-10 % */
+        e.has_vh = true;               /* p.5 note 3 */
         e.t_puw_us = 5000;
         e.cite_pu = "Memory_Datasheets/09/AT29C040A.pdf p.3 VCC power on delay, 5 ms (typical)";
         return e;
@@ -620,8 +567,6 @@ inline const PageFlashSpec& at29c512() {
         e.cite_id = "Memory_Datasheets/09/AT29C512.pdf p.10";
         e.cite_erase = "Memory_Datasheets/09/AT29C512.pdf p.3, " NOTE_0550B " p.1";
         e.cite_hw_id = "Memory_Datasheets/09/AT29C512.pdf p.4";
-        e.cite_abs = "Memory_Datasheets/09/AT29C512.pdf p.3, p.4 note 3";
-        e.cite_vcc = "Memory_Datasheets/09/AT29C512.pdf p.4";
         e.size = 0x10000;
         e.page_size = 128;             /* p.2: A7-A15 */
         e.t_wc_us = 10000;             /* p.7 */
@@ -635,9 +580,7 @@ inline const PageFlashSpec& at29c512() {
         e.manufacturer_id = 0x1F;      /* p.4 note 4, p.10 */
         e.device_id = 0x5D;
         e.t_erase_us = 20000;          /* note p.1 */
-        e.vh = {11500, 12500};         /* p.4 note 3 */
-        e.a9_abs_max_mv = 12500;       /* p.3 has no A9 line; p.4 uses VH */
-        e.vcc = {4500, 5500};          /* p.4: 5 V +-10 % (-70: +-5 %) */
+        e.has_vh = true;               /* p.4 note 3 */
         e.t_puw_us = 5000;
         e.cite_pu = "Memory_Datasheets/09/AT29C512.pdf p.3 VCC power on delay, 5 ms (typical)";
         return e;
@@ -657,8 +600,6 @@ inline PageFlashSpec winbond_128k(const char* part, const char* page, const char
     e.cite_id = id;
     e.cite_erase = erase;
     e.cite_hw_id = hw_id;
-    e.cite_abs = abs;
-    e.cite_vcc = vcc;
     e.size = 0x20000;
     e.page_size = 128;             /* p.3: A7-A16 */
     e.t_wc_us = 10000;             /* p.11 */
@@ -676,9 +617,7 @@ inline PageFlashSpec winbond_128k(const char* part, const char* page, const char
     /* p.5: VHH = 12 V, with no tolerance. As for the W29C020C, the model
      * takes +-0.5 V. p.9 rates /OE at 12.5 V and gives A9 no rating: the
      * model takes VH max. */
-    e.vh = {11500, 12500};
-    e.a9_abs_max_mv = 12500;
-    e.vcc = {4500, 5500};          /* p.9: VDD = 5.0 V +-10 % */
+    e.has_vh = true;
     return e;
 }
 
@@ -723,8 +662,6 @@ inline const PageFlashSpec& w29c040() {
         e.cite_erase = "Memory_Datasheets/10/W29C040.pdf p.7";
         e.cite_lockout = "Memory_Datasheets/10/W29C040.pdf p.9";
         e.cite_hw_id = "Memory_Datasheets/10/W29C040.pdf p.5";
-        e.cite_abs = "Memory_Datasheets/10/W29C040.pdf p.10";
-        e.cite_vcc = "Memory_Datasheets/10/W29C040.pdf p.10";
         e.size = 0x80000;
         e.page_size = 256;             /* p.3: A8-A18 */
         e.t_wc_us = 10000;             /* p.12 */
@@ -746,9 +683,7 @@ inline const PageFlashSpec& w29c040() {
          * A4 changed it to 7FFFF. The model takes both. */
         e.upper_lock_alt = 0x3FFFF;
         e.t_lockout_us = 10000;        /* p.9: Pause 10 mS */
-        e.vh = {11500, 12500};         /* p.5: VHH = 12 V; the top is the p.10 maximum */
-        e.a9_abs_max_mv = 12500;       /* p.10: A9 and OE */
-        e.vcc = {4500, 5500};          /* p.10: VDD = 5.0 V +-10 % */
+        e.has_vh = true;               /* p.5: VHH = 12 V */
         e.t_pur_us = 100;
         e.t_puw_us = 10000;
         e.cite_pu = "Memory_Datasheets/10/W29C040.pdf p.11 TPU.READ, TPU.WRITE";
@@ -767,8 +702,6 @@ inline const PageFlashSpec& w29c512a() {
         e.cite_id = "Memory_Datasheets/10/W29C512A.pdf p.4, p.8";
         e.cite_erase = "Memory_Datasheets/10/W29C512A.pdf p.7";
         e.cite_hw_id = "Memory_Datasheets/10/W29C512A.pdf p.5";
-        e.cite_abs = "Memory_Datasheets/10/W29C512A.pdf p.9";
-        e.cite_vcc = "Memory_Datasheets/10/W29C512A.pdf p.5, p.9";
         e.size = 0x10000;
         e.page_size = 128;             /* p.3: A7-A15 */
         e.t_wc_us = 10000;             /* p.11 */
@@ -782,11 +715,7 @@ inline const PageFlashSpec& w29c512a() {
         e.manufacturer_id = 0xDA;      /* p.4, p.8 */
         e.device_id = 0xC8;
         e.t_erase_us = 50000;          /* p.7: Pause 50 mS */
-        e.vh = {11500, 12500};         /* p.5: VHH = 12 V; the top is the p.9 maximum */
-        e.a9_abs_max_mv = 12500;       /* p.9: A9 and OE */
-        /* p.5 gives VDD 5 V +-10 %, p.9 and p.11 give +-5 %. The model
-         * takes +-10 %. */
-        e.vcc = {4500, 5500};
+        e.has_vh = true;               /* p.5: VHH = 12 V */
         e.t_pur_us = 100;
         e.t_puw_us = 5000;
         e.cite_pu = "Memory_Datasheets/10/W29C512A.pdf p.10 TPU.READ, TPU.WRITE";

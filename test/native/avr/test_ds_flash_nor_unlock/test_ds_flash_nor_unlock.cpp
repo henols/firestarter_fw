@@ -57,7 +57,7 @@ void tearDown(void) {}
 /* Attaches the part (no VPP pin) and gives the command as the host sends it
  * for the part's row. */
 static firestarter_handle_t command(NorFlash& chip, const HostRow& row, uint8_t cmd) {
-    attach(&chip, row.bus, NO_VPP, row.pins);
+    attach(&chip, row.bus, row.pins);
     return make_handle(PROTO_FLASH_NOR_UNLOCK, cmd, row.pins, (uint32_t)chip.mem.size(), row.bus, DB_FLAGS_ERASABLE);
 }
 

@@ -94,7 +94,7 @@ void test_wsm_read_array(void) {
  * 0 until the program ends (p.31 tWHQV1 15 us). */
 void test_wsm_program(void) {
     Wsm b;
-    b.d.vpp(kVpph);
+    b.d.vpp(VPP);
     b.program(0x100, 0x5A);
     TEST_ASSERT_EQUAL_HEX8(0x00, b.read(0) & 0x80);
     b.wait(b.s.program_us);
@@ -109,7 +109,7 @@ void test_wsm_program(void) {
  * CE#. OE# or CE# must go high before the next read updates it. */
 void test_wsm_status_latch_needs_a_new_read_cycle(void) {
     Wsm b;
-    b.d.vpp(kVpph);
+    b.d.vpp(VPP);
     b.program(0x100, 0x00);
     b.d.release();
     b.d.ce(true);
@@ -129,7 +129,7 @@ void test_wsm_status_latch_needs_a_new_read_cycle(void) {
  * during a program. */
 void test_wsm_read_status_during_a_program(void) {
     Wsm b;
-    b.d.vpp(kVpph);
+    b.d.vpp(VPP);
     b.program(0x10, 0x00);
     TEST_ASSERT_TRUE(b.c.busy());
     TEST_ASSERT_EQUAL_HEX8(0x00, b.status() & 0x80);
@@ -140,7 +140,7 @@ void test_wsm_read_status_during_a_program(void) {
 void test_wsm_block_erase(void) {
     Wsm b;
     b.fill(0, b.s.size, 0x00);
-    b.d.vpp(kVpph);
+    b.d.vpp(VPP);
     b.erase(0x1C123);
     TEST_ASSERT_TRUE(b.c.busy());
     b.wait(b.s.parameter_erase_us);
@@ -158,7 +158,7 @@ void test_wsm_block_erase(void) {
 void test_wsm_erase_suspend_and_resume(void) {
     Wsm b;
     b.fill(0, b.s.size, 0x00);
-    b.d.vpp(kVpph);
+    b.d.vpp(VPP);
     b.erase(0x00000);
     b.wait(1000);
     b.w(0, 0xB0);
@@ -192,10 +192,10 @@ void test_wsm_clear_status(void) {
  * set the next program sets SR.4 and does nothing, until 50H. */
 void test_wsm_vpp_low_sets_sr3(void) {
     Wsm b;
-    b.d.vpp(0);
+    b.d.vpp(LOGIC_LOW);
     b.program(0x10, 0x00);
     TEST_ASSERT_EQUAL_HEX8(0x88, b.read(0));
-    b.d.vpp(kVpph);
+    b.d.vpp(VPP);
     b.program(0x10, 0x00);
     TEST_ASSERT_EQUAL_HEX8(0x98, b.read(0));
     TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x10]);
@@ -211,9 +211,9 @@ void test_wsm_vpp_low_sets_sr3(void) {
  * and SR.3 (Table 4: "Operation Abort") is 1. */
 void test_wsm_vpp_drop_aborts_the_program(void) {
     Wsm b;
-    b.d.vpp(kVpph);
+    b.d.vpp(VPP);
     b.program(0x10, 0x00);
-    b.d.vpp(0);
+    b.d.vpp(LOGIC_LOW);
     TEST_ASSERT_FALSE(b.c.busy());
     TEST_ASSERT_EQUAL_HEX8(0x88, b.read(0));
     ASSERT_CLEAN(b.c);
@@ -224,7 +224,7 @@ void test_wsm_vpp_drop_aborts_the_program(void) {
  * stays 0, and SR.4 stays 0. */
 void test_wsm_zero_to_one_is_not_an_error(void) {
     Wsm b;
-    b.d.vpp(kVpph);
+    b.d.vpp(VPP);
     b.c.mem[0x10] = 0x0F;
     b.program(0x10, 0xF0);
     b.wait(b.s.program_us);
@@ -237,7 +237,7 @@ void test_wsm_zero_to_one_is_not_an_error(void) {
  * program or erase status bit. */
 void test_wsm_boot_block_is_locked(void) {
     Wsm b;
-    b.d.vpp(kVpph);
+    b.d.vpp(VPP);
     b.c.mem[0x1E000] = 0x00;
     b.program(0x1E001, 0x00);
     b.wait(b.s.program_us);
@@ -255,14 +255,25 @@ void test_wsm_boot_block_is_locked(void) {
  * until after the confirm unlocks the boot block. */
 void test_wsm_boot_block_with_oe_at_vhh(void) {
     Wsm b;
-    b.d.vpp(kVpph);
-    b.d.oe_hv(12000);
+    b.d.vpp(VPP);
+    b.d.oe_hv(VPE);
     b.program(0x1E000, 0x12);
-    b.d.oe_hv(0);
+    b.d.oe_hv(LOGIC_LOW);
     b.wait(b.s.program_us);
     TEST_ASSERT_EQUAL_HEX8(0x80, b.read(0));
     TEST_ASSERT_EQUAL_HEX8(0x12, b.c.mem[0x1E000]);
     ASSERT_CLEAN(b.c);
+}
+
+/* On a shield with one rail (the socket sets Chip::one_rail), a boot block
+ * program with OE# not at VHH (VPE) breaks the HARDWARE rule boot_block_rail. */
+void test_wsm_rule_boot_block_rail(void) {
+    Wsm b;
+    b.c.one_rail = true;
+    b.d.vpp(VPP);
+    b.program(0x1E000, 0x12);
+    ASSERT_ONLY_RULE(b.c, "boot_block_rail", "28F001BX.pdf p.18, p.26");
+    TEST_ASSERT_EQUAL_UINT32(1, (uint32_t)b.c.count(ds::HARDWARE));
 }
 
 /* 28F001BX.pdf p.13-14: 90H, 89H at 00000H and 94H at 00001H; it works with
@@ -281,10 +292,10 @@ void test_wsm_identifier_command(void) {
 void test_wsm_identifier_with_a9_at_vid(void) {
     Wsm b;
     TEST_ASSERT_EQUAL_HEX8(HV_A9 | HV_OE, b.c.high_voltage_pins());
-    b.d.a9(12000);
+    b.d.a9(VPE);
     TEST_ASSERT_EQUAL_HEX8(0x89, b.read(0));
     TEST_ASSERT_EQUAL_HEX8(0x94, b.read(1));
-    b.d.a9(0);
+    b.d.a9(LOGIC_LOW);
     ASSERT_CLEAN(b.c);
 }
 
@@ -298,7 +309,7 @@ void test_wsm_deep_power_down(void) {
     }();
     Wsm b(spec);
     b.d.lines(1u << 20);
-    b.d.vpp(kVpph);
+    b.d.vpp(VPP);
     b.program(0x10, 0x00);
     b.d.lines(0);
     TEST_ASSERT_TRUE(b.c.deep_power_down());
@@ -318,7 +329,7 @@ void test_wsm_bottom_boot_map(void) {
     b.w(0, 0x90);
     TEST_ASSERT_EQUAL_HEX8(0x95, b.read(1));
     b.w(0, 0xFF);
-    b.d.vpp(kVpph);
+    b.d.vpp(VPP);
     b.fill(0, b.s.size, 0x00);
     b.erase(0x2000);
     b.wait(b.s.parameter_erase_us);
@@ -347,7 +358,7 @@ void test_qp_read_only_with_vpp_low(void) {
 /* 28F010.pdf p.11 Figure 5: 40H, PA/PD, 10 us, C0H, 6 us, read, then 00H. */
 void test_qp_quick_pulse_programming(void) {
     Qp b;
-    b.d.vpp(kVpph);
+    b.d.vpp(VPP);
     b.program_pulse(0x100, 0x5A);
     b.wait(b.s.t_whwh1_us);
     b.w(0, 0xC0);
@@ -364,7 +375,7 @@ void test_qp_quick_pulse_programming(void) {
 void test_qp_quick_erase(void) {
     Qp b;
     b.fill(0, b.s.size, 0x00);
-    b.d.vpp(kVpph);
+    b.d.vpp(VPP);
     b.w(0, 0x20);
     b.w(0, 0x20);
     b.wait(10000);
@@ -381,7 +392,7 @@ void test_qp_quick_erase(void) {
 void test_qp_reset_aborts_the_setup(void) {
     Qp b;
     b.c.mem[5] = 0x00;
-    b.d.vpp(kVpph);
+    b.d.vpp(VPP);
     b.w(5, 0x40);
     b.w(5, 0xFF);
     b.w(5, 0xFF);
@@ -399,7 +410,7 @@ void test_qp_reset_aborts_the_setup(void) {
 /* 28F010.pdf p.8-9: 90H with VPP at VPPH; 89H at 0000H, B4H at 0001H. */
 void test_qp_identifier_command(void) {
     Qp b;
-    b.d.vpp(kVpph);
+    b.d.vpp(VPP);
     b.w(0, 0x90);
     TEST_ASSERT_EQUAL_HEX8(0x89, b.read(0));
     TEST_ASSERT_EQUAL_HEX8(0xB4, b.read(1));
@@ -411,31 +422,19 @@ void test_qp_identifier_command(void) {
 void test_qp_identifier_with_a9_at_vid(void) {
     Qp b;
     TEST_ASSERT_EQUAL_HEX8(HV_A9, b.c.high_voltage_pins());
-    b.d.a9(12000);
+    b.d.a9(VPE);
     TEST_ASSERT_EQUAL_HEX8(0x89, b.read(0));
     TEST_ASSERT_EQUAL_HEX8(0xB4, b.read(1));
-    b.d.a9(0);
+    b.d.a9(LOGIC_LOW);
     ASSERT_CLEAN(b.c);
 }
 
 /* ------------------------------------------------------ negative tests */
 
-void test_wsm_rule_hv_abs_a9(void) {
-    Wsm b;
-    b.d.a9(14000);
-    ASSERT_ONLY_RULE(b.c, "hv_abs", "28F001BX.pdf p.24");
-}
-
-void test_wsm_rule_hv_abs_oe(void) {
-    Wsm b;
-    b.d.oe_hv(14000);
-    ASSERT_ONLY_RULE(b.c, "hv_abs", "28F001BX.pdf p.24");
-}
-
 /* FFH during the program (28F001BX.pdf p.14, p.17). */
 void test_wsm_rule_command_while_busy(void) {
     Wsm b;
-    b.d.vpp(kVpph);
+    b.d.vpp(VPP);
     b.program(0x10, 0x00);
     b.w(0, 0xFF);
     ASSERT_ONLY_RULE(b.c, "command_while_busy", "28F001BX.pdf p.14-17");
@@ -445,7 +444,7 @@ void test_wsm_rule_command_while_busy(void) {
 /* 40H in erase suspend (28F001BX.pdf p.16). */
 void test_wsm_rule_command_in_suspend(void) {
     Wsm b;
-    b.d.vpp(kVpph);
+    b.d.vpp(VPP);
     b.erase(0);
     b.w(0, 0xB0);
     b.wait(b.s.suspend_us);
@@ -456,7 +455,7 @@ void test_wsm_rule_command_in_suspend(void) {
 /* 20H, then FFH (28F001BX.pdf p.17): SR.5 and SR.4 are 1. */
 void test_wsm_rule_command_sequence(void) {
     Wsm b;
-    b.d.vpp(kVpph);
+    b.d.vpp(VPP);
     b.w(0, 0x20);
     b.w(0, 0xFF);
     ASSERT_ONLY_RULE(b.c, "command_sequence", "28F001BX.pdf p.17");
@@ -469,27 +468,27 @@ void test_wsm_rule_reserved_command(void) {
     ASSERT_ONLY_RULE(b.c, "reserved_command", "28F001BX.pdf p.14 Table 3");
 }
 
-/* VPP at 9 V: between VPPL and VPPH (28F001BX.pdf p.17, p.26). */
+/* VPP at VPE: not VPPH (28F001BX.pdf p.17, p.26). */
 void test_wsm_rule_vpp_level(void) {
     Wsm b;
-    b.d.vpp(9000);
+    b.d.vpp(VPE);
     b.program(0x10, 0x00);
     ASSERT_ONLY_RULE(b.c, "vpp_level", "28F001BX.pdf p.17, p.26");
 }
 
-/* A9 at 11 V for the identifier (28F001BX.pdf p.25). */
+/* A9 at VPP, not VID (VPE), for the identifier (28F001BX.pdf p.25). */
 void test_wsm_rule_vh_level_a9(void) {
     Wsm b;
-    b.d.a9(11000);
+    b.d.a9(VPP);
     b.read(0);
     ASSERT_ONLY_RULE(b.c, "vh_level", "28F001BX.pdf p.25");
 }
 
-/* OE# at 10 V for the boot block (28F001BX.pdf p.18, p.26). */
+/* OE# at VPP, not VHH (VPE), for the boot block (28F001BX.pdf p.18, p.26). */
 void test_wsm_rule_vh_level_oe(void) {
     Wsm b;
-    b.d.vpp(kVpph);
-    b.d.oe_hv(10000);
+    b.d.vpp(VPP);
+    b.d.oe_hv(VPP);
     b.program(0x1E000, 0x12);
     ASSERT_ONLY_RULE(b.c, "vh_level", "28F001BX.pdf p.18, p.26");
 }
@@ -497,21 +496,15 @@ void test_wsm_rule_vh_level_oe(void) {
 /* A9 at VID with A1 high (28F001BX.pdf p.12 Table 2 note 4). */
 void test_wsm_rule_hw_id_address(void) {
     Wsm b;
-    b.d.a9(12000);
+    b.d.a9(VPE);
     b.read(2);
     ASSERT_ONLY_RULE(b.c, "hw_id_address", "28F001BX.pdf p.12 Table 2");
-}
-
-void test_qp_rule_hv_abs(void) {
-    Qp b;
-    b.d.a9(14000);
-    ASSERT_ONLY_RULE(b.c, "hv_abs", "28F010.pdf p.14");
 }
 
 /* 00H in place of C0H after the program (28F010.pdf p.11 Figure 5). */
 void test_qp_rule_operation_end(void) {
     Qp b;
-    b.d.vpp(kVpph);
+    b.d.vpp(VPP);
     b.program_pulse(0x10, 0x00);
     b.wait(b.s.t_whwh1_us);
     b.w(0, 0x00);
@@ -521,7 +514,7 @@ void test_qp_rule_operation_end(void) {
 /* C0H 2 us after the data write (28F010.pdf p.23). */
 void test_qp_rule_t_whwh1(void) {
     Qp b;
-    b.d.vpp(kVpph);
+    b.d.vpp(VPP);
     b.program_pulse(0x10, 0x00);
     b.w(0, 0xC0);
     ASSERT_ONLY_RULE(b.c, "t_whwh1", "28F010.pdf p.23");
@@ -531,7 +524,7 @@ void test_qp_rule_t_whwh1(void) {
 /* A verify read 2 us after C0H (28F010.pdf p.23). */
 void test_qp_rule_t_whgl(void) {
     Qp b;
-    b.d.vpp(kVpph);
+    b.d.vpp(VPP);
     b.program_pulse(0x10, 0x00);
     b.wait(b.s.t_whwh1_us);
     b.w(0, 0xC0);
@@ -542,7 +535,7 @@ void test_qp_rule_t_whgl(void) {
 /* A read before the verify command (28F010.pdf p.11 Figure 5). */
 void test_qp_rule_read_during_operation(void) {
     Qp b;
-    b.d.vpp(kVpph);
+    b.d.vpp(VPP);
     b.program_pulse(0x10, 0x00);
     b.read(0x10);
     ASSERT_ONLY_RULE(b.c, "read_during_operation", "28F010.pdf p.11 Figure 5");
@@ -551,7 +544,7 @@ void test_qp_rule_read_during_operation(void) {
 /* An erase of bytes that are not 00H (28F010.pdf p.10, p.12 Figure 6). */
 void test_qp_rule_erase_not_zeroed(void) {
     Qp b;
-    b.d.vpp(kVpph);
+    b.d.vpp(VPP);
     b.w(0, 0x20);
     b.w(0, 0x20);
     ASSERT_ONLY_RULE(b.c, "erase_not_zeroed", "28F010.pdf p.10");
@@ -560,7 +553,7 @@ void test_qp_rule_erase_not_zeroed(void) {
 /* 20H, then D0H (28F010.pdf p.8 Table 3). */
 void test_qp_rule_erase_setup(void) {
     Qp b;
-    b.d.vpp(kVpph);
+    b.d.vpp(VPP);
     b.w(0, 0x20);
     b.w(0, 0xD0);
     ASSERT_ONLY_RULE(b.c, "erase_setup", "28F010.pdf p.8 Table 3");
@@ -570,7 +563,7 @@ void test_qp_rule_erase_setup(void) {
 void test_qp_rule_t_whwh2(void) {
     Qp b;
     b.fill(0, b.s.size, 0x00);
-    b.d.vpp(kVpph);
+    b.d.vpp(VPP);
     b.w(0, 0x20);
     b.w(0, 0x20);
     b.wait(100);
@@ -581,23 +574,32 @@ void test_qp_rule_t_whwh2(void) {
 
 void test_qp_rule_reserved_command(void) {
     Qp b;
-    b.d.vpp(kVpph);
+    b.d.vpp(VPP);
     b.w(0, 0x50);
     ASSERT_ONLY_RULE(b.c, "reserved_command", "28F010.pdf p.8 Table 3");
 }
 
-/* A9 at 11 V for the identifier (28F010.pdf p.15). */
+/* A9 at VPP, not VID (VPE), for the identifier (28F010.pdf p.15). */
 void test_qp_rule_vh_level(void) {
     Qp b;
-    b.d.a9(11000);
+    b.d.a9(VPP);
     b.read(0);
     ASSERT_ONLY_RULE(b.c, "vh_level", "28F010.pdf p.15");
+}
+
+/* A command write with VPP at VPE: the bus operations table gives a write
+ * with VPP at VPPH (VPP) only (28F010.pdf p.7 Table 2). */
+void test_qp_rule_vpp_level(void) {
+    Qp b;
+    b.d.vpp(VPE);
+    b.w(0, 0x40);
+    ASSERT_ONLY_RULE(b.c, "vpp_level", "28F010.pdf p.7 Table 2");
 }
 
 /* A9 at VID with A4 high (28F010.pdf p.7 Table 2 note 2). */
 void test_qp_rule_hw_id_address(void) {
     Qp b;
-    b.d.a9(12000);
+    b.d.a9(VPE);
     b.read(0x10);
     ASSERT_ONLY_RULE(b.c, "hw_id_address", "28F010.pdf p.7 Table 2");
 }
@@ -609,7 +611,7 @@ void test_qp_rule_hw_id_address(void) {
  * program of every byte, and the erase algorithm. */
 static void qp_reference(const QuickPulse28FSpec& spec) {
     Qp b(spec);
-    b.d.vpp(kVpph);
+    b.d.vpp(VPP);
     b.w(0, 0x90);
     TEST_ASSERT_EQUAL_HEX8(spec.manufacturer_id, b.read(0));
     TEST_ASSERT_EQUAL_HEX8(spec.device_id, b.read(1));
@@ -618,9 +620,17 @@ static void qp_reference(const QuickPulse28FSpec& spec) {
     b.fill(0, spec.size, 0x00); /* the 00H program of every byte */
     TEST_ASSERT_EQUAL_HEX8(0xFF, b.erase_loop(0));
     b.w(0, 0x00);
-    b.d.vpp(0);
+    b.d.vpp(LOGIC_LOW);
     TEST_ASSERT_EQUAL_HEX8(0xFF, b.read(spec.size - 1));
     ASSERT_CLEAN(b.c);
+    /* The bus operations table of the part: a write needs VPP at VPPH. */
+    Qp v(spec);
+    v.d.vpp(VPE);
+    v.w(0, 0x90);
+    TEST_ASSERT_TRUE_MESSAGE(v.c.has("vpp_level"), ds::all_text(v.c).c_str());
+    TEST_ASSERT_TRUE_MESSAGE(v.c.text_of("vpp_level").find(spec.cite_vpp_level) != std::string::npos,
+                             v.c.text_of("vpp_level").c_str());
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(1, (uint32_t)v.c.violations.size(), ds::all_text(v.c).c_str());
 }
 
 void test_qp_28f020_algorithms(void) { qp_reference(p28f020()); }
@@ -644,7 +654,7 @@ void test_qp_m5m28f101a_algorithms(void) { qp_reference(m5m28f101a()); }
 /* 28F010.pdf p.11 Figure 5: up to 25 pulses on one byte. */
 void test_qp_25_program_pulses(void) {
     Qp b;
-    b.d.vpp(kVpph);
+    b.d.vpp(VPP);
     for (int i = 0; i < 25; i++) {
         b.program_loop(0x10, 0x00);
     }
@@ -663,7 +673,7 @@ static void erase_pulses(Qp& b, int n) {
 
 void test_qp_1000_erase_pulses(void) {
     Qp b;
-    b.d.vpp(kVpph);
+    b.d.vpp(VPP);
     erase_pulses(b, 1000);
     ASSERT_CLEAN(b.c);
 }
@@ -671,7 +681,7 @@ void test_qp_1000_erase_pulses(void) {
 /* Memory_Datasheets/37/MBM28F010.pdf p.19: X = 3000. */
 void test_qp_mbm28f010_3000_erase_pulses(void) {
     Qp b(mbm28f010());
-    b.d.vpp(kVpph);
+    b.d.vpp(VPP);
     erase_pulses(b, 3000);
     ASSERT_CLEAN(b.c);
 }
@@ -680,7 +690,7 @@ void test_qp_mbm28f010_3000_erase_pulses(void) {
  * read. */
 void test_qp_am28f010_identifier_with_80h(void) {
     Qp b(am28f010());
-    b.d.vpp(kVpph);
+    b.d.vpp(VPP);
     b.w(0, 0x80);
     TEST_ASSERT_EQUAL_HEX8(0x01, b.read(0));
     TEST_ASSERT_EQUAL_HEX8(0xA7, b.read(1));
@@ -693,7 +703,7 @@ void test_qp_am28f010_identifier_with_80h(void) {
  * program data and the second resets. */
 void test_qp_am28f010_reset(void) {
     Qp b(am28f010());
-    b.d.vpp(kVpph);
+    b.d.vpp(VPP);
     b.w(0, 0x20);
     b.w(0, 0xFF);
     TEST_ASSERT_TRUE(b.c.in_read_mode());
@@ -710,18 +720,18 @@ void test_qp_am28f010_reset(void) {
 /* Memory_Datasheets/35/AM28F010.pdf p.9: the identifier with A9 at VID and VPP at VCC. */
 void test_qp_am28f010_identifier_with_a9_at_vid(void) {
     Qp b(am28f010());
-    b.d.vpp(5000);
-    b.d.a9(12000);
+    b.d.vpp(LOGIC_HIGH);
+    b.d.a9(VPE);
     TEST_ASSERT_EQUAL_HEX8(0x01, b.read(0));
     TEST_ASSERT_EQUAL_HEX8(0xA7, b.read(1));
-    b.d.a9(0);
+    b.d.a9(LOGIC_LOW);
     ASSERT_CLEAN(b.c);
 }
 
 /* Memory_Datasheets/37/M28F201.pdf p.4: 80H or 90H for the identifier. */
 void test_qp_m28f201_identifier_with_80h(void) {
     Qp b(m28f201());
-    b.d.vpp(kVpph);
+    b.d.vpp(VPP);
     b.w(0, 0x80);
     TEST_ASSERT_EQUAL_HEX8(0x20, b.read(0));
     TEST_ASSERT_EQUAL_HEX8(0xF4, b.read(1));
@@ -733,17 +743,17 @@ void test_qp_m28f201_identifier_with_80h(void) {
  * 1CH and D0H; A9 at VID with VPP at 5 V gives D0H (p.4). */
 void test_qp_m5m28f101a_identifiers(void) {
     Qp b(m5m28f101a());
-    b.d.vpp(kVpph);
+    b.d.vpp(VPP);
     b.w(0, 0x80);
     TEST_ASSERT_EQUAL_HEX8(0x1C, b.read(0));
     TEST_ASSERT_EQUAL_HEX8(0xD9, b.read(1));
     b.w(0, 0x90);
     TEST_ASSERT_EQUAL_HEX8(0xD0, b.read(1));
     b.w(0, 0x00);
-    b.d.vpp(5000);
-    b.d.a9(12000);
+    b.d.vpp(LOGIC_HIGH);
+    b.d.a9(VPE);
     TEST_ASSERT_EQUAL_HEX8(0xD0, b.read(1));
-    b.d.a9(0);
+    b.d.a9(LOGIC_LOW);
     ASSERT_CLEAN(b.c);
 }
 
@@ -751,7 +761,7 @@ void test_qp_m5m28f101a_identifiers(void) {
  * the inverse of the data until the end (p.6 tDAP), then the data. */
 void test_qp_m5m28f101a_auto_program(void) {
     Qp b(m5m28f101a());
-    b.d.vpp(kVpph);
+    b.d.vpp(VPP);
     b.w(0x20, 0x10);
     b.w(0x20, 0x5A);
     TEST_ASSERT_EQUAL_HEX8(0xA5, b.read(0x20));
@@ -767,7 +777,7 @@ void test_qp_m5m28f101a_auto_program(void) {
 /* Memory_Datasheets/37/M5M28F101AFP.pdf p.3, p.10: 30H, 30H; D7 is 0 until the end, then FFH. */
 void test_qp_m5m28f101a_auto_erase(void) {
     Qp b(m5m28f101a());
-    b.d.vpp(kVpph);
+    b.d.vpp(VPP);
     TEST_ASSERT_EQUAL_HEX8(0x00, b.program_loop(0x40, 0x00)); /* p.2: a program enables the erase */
     b.w(0, 0x00);
     b.w(0, 0x30);
@@ -783,7 +793,7 @@ void test_qp_m5m28f101a_auto_erase(void) {
 void test_qp_m5m28f101a_over_erase_protection(void) {
     Qp b(m5m28f101a());
     b.fill(0, b.s.size, 0x00);
-    b.d.vpp(kVpph);
+    b.d.vpp(VPP);
     TEST_ASSERT_EQUAL_HEX8(0x00, b.erase_loop(0));
     TEST_ASSERT_EQUAL_HEX8(0xFF, b.erase_loop(0));
     ASSERT_CLEAN(b.c);
@@ -794,7 +804,7 @@ void test_qp_m5m28f101a_over_erase_protection(void) {
 void test_qp_hn28f101_auto_erase(void) {
     Qp b(hn28f101());
     b.c.mem[7] = 0x12;
-    b.d.vpp(kVpph);
+    b.d.vpp(VPP);
     b.w(0, 0x30);
     b.w(0, 0x30);
     TEST_ASSERT_EQUAL_HEX8(0x00, b.read(0) & 0x80);
@@ -808,7 +818,7 @@ void test_qp_hn28f101_auto_erase(void) {
 /* Memory_Datasheets/37/CAT28F001P.pdf p.7: 10H is also Program Setup; the identifier is 31H, 94H. */
 void test_wsm_cat28f001p_program_with_10h(void) {
     Wsm b(cat28f001p_t());
-    b.d.vpp(kVpph);
+    b.d.vpp(VPP);
     b.w(0x100, 0x10);
     b.w(0x100, 0x5A);
     b.wait(b.s.program_us);
@@ -825,7 +835,7 @@ void test_wsm_cat28f001p_program_with_10h(void) {
  * the model ignores the write and makes no rule. */
 void test_wsm_cat28f001p_code_not_in_the_table(void) {
     Wsm b(cat28f001p_b());
-    b.d.vpp(kVpph);
+    b.d.vpp(VPP);
     b.w(0, 0x33);
     b.w(0, 0x90);
     TEST_ASSERT_EQUAL_HEX8(0x95, b.read(1));
@@ -835,16 +845,10 @@ void test_wsm_cat28f001p_code_not_in_the_table(void) {
 
 /* ------------------------------------------ negative tests, new rules */
 
-void test_qp_rule_hv_abs_vpp(void) {
-    Qp b;
-    b.d.vpp(14500);
-    ASSERT_ONLY_RULE(b.c, "hv_abs", "28F010.pdf p.14");
-}
-
 /* A 26th pulse on one byte (28F010.pdf p.11 Figure 5). */
 void test_qp_rule_program_pulses(void) {
     Qp b;
-    b.d.vpp(kVpph);
+    b.d.vpp(VPP);
     for (int i = 0; i < 26; i++) {
         b.program_loop(0x10, 0x00);
     }
@@ -854,7 +858,7 @@ void test_qp_rule_program_pulses(void) {
 /* A 1001st erase pulse (28F010.pdf p.12 Figure 6). */
 void test_qp_rule_erase_pulses(void) {
     Qp b;
-    b.d.vpp(kVpph);
+    b.d.vpp(VPP);
     erase_pulses(b, 1001);
     ASSERT_ONLY_RULE(b.c, "erase_pulses", "28F010.pdf p.10, p.12 Figure 6");
 }
@@ -862,8 +866,8 @@ void test_qp_rule_erase_pulses(void) {
 /* A9 identifier with VPP at VPPH (Memory_Datasheets/35/AM28F010.pdf p.9: VPP at most VCC + 2 V). */
 void test_qp_rule_id_vpp(void) {
     Qp b(am28f010());
-    b.d.vpp(kVpph);
-    b.d.a9(12000);
+    b.d.vpp(VPP);
+    b.d.a9(VPE);
     b.read(0);
     ASSERT_ONLY_RULE(b.c, "id_vpp", "Memory_Datasheets/35/AM28F010.pdf p.9");
 }
@@ -872,16 +876,16 @@ void test_qp_rule_id_vpp(void) {
 void test_qp_rule_vpp_switch(void) {
     Qp b(tms28f010a());
     b.d.ce(true);
-    b.d.vpp(kVpph);
+    b.d.vpp(VPP);
     ASSERT_ONLY_RULE(b.c, "vpp_switch", "Memory_Datasheets/37/TMS28F010A.pdf p.16");
 }
 
 /* VPP down with /OE low (Memory_Datasheets/37/HN28F101.pdf p.12 note 1: also the fall). */
 void test_qp_hn28f101_rule_vpp_switch_down(void) {
     Qp b(hn28f101());
-    b.d.vpp(kVpph);
+    b.d.vpp(VPP);
     b.d.oe(true);
-    b.d.vpp(5000);
+    b.d.vpp(LOGIC_HIGH);
     ASSERT_ONLY_RULE(b.c, "vpp_switch", "Memory_Datasheets/37/HN28F101.pdf p.12");
 }
 
@@ -889,7 +893,7 @@ void test_qp_hn28f101_rule_vpp_switch_down(void) {
 void test_qp_rule_t_whwh2_max(void) {
     Qp b(hn28f101());
     b.fill(0, b.s.size, 0x00);
-    b.d.vpp(kVpph);
+    b.d.vpp(VPP);
     b.w(0, 0x20);
     b.w(0, 0x20);
     b.wait(12000);
@@ -900,7 +904,7 @@ void test_qp_rule_t_whwh2_max(void) {
 /* C0H 2 us into the program: the part ignores it (Memory_Datasheets/37/M5M28F101AFP.pdf p.2). */
 void test_qp_rule_write_while_busy(void) {
     Qp b(m5m28f101a());
-    b.d.vpp(kVpph);
+    b.d.vpp(VPP);
     b.program_pulse(0x10, 0x00);
     b.w(0, 0xC0);
     ASSERT_ONLY_RULE(b.c, "write_while_busy", "Memory_Datasheets/37/M5M28F101AFP.pdf p.2");
@@ -909,7 +913,7 @@ void test_qp_rule_write_while_busy(void) {
 /* A write during the auto program (Memory_Datasheets/37/M5M28F101AFP.pdf p.2). */
 void test_qp_rule_write_while_busy_auto(void) {
     Qp b(m5m28f101a());
-    b.d.vpp(kVpph);
+    b.d.vpp(VPP);
     b.w(0x10, 0x10);
     b.w(0x10, 0x00);
     b.w(0, 0x00);
@@ -919,7 +923,7 @@ void test_qp_rule_write_while_busy_auto(void) {
 /* 30H, then 20H (Memory_Datasheets/37/HN28F101.pdf p.6). */
 void test_qp_rule_auto_erase_setup(void) {
     Qp b(hn28f101());
-    b.d.vpp(kVpph);
+    b.d.vpp(VPP);
     b.w(0, 0x30);
     b.w(0, 0x20);
     ASSERT_ONLY_RULE(b.c, "erase_setup", "Memory_Datasheets/37/HN28F101.pdf p.6");
@@ -934,7 +938,7 @@ const uint16_t kMxVpph = 12750; /* p.10 VPP1 12.5-13.0 V */
  * with no 00H program first, whose verify starts at 0000H. */
 void test_qp_mx26c2000b_algorithms(void) {
     Qp b(mx26c2000b());
-    b.d.vpp(kMxVpph);
+    b.d.vpp(VPP);
     b.wait(2);
     b.w(0, 0x90);
     TEST_ASSERT_EQUAL_HEX8(0xC2, b.read(0));
@@ -943,7 +947,7 @@ void test_qp_mx26c2000b_algorithms(void) {
     TEST_ASSERT_EQUAL_HEX8(0x5A, b.program_loop(0x100, 0x5A));
     TEST_ASSERT_EQUAL_HEX8(0xFF, b.erase_loop(0));
     b.w(0, 0x00);
-    b.d.vpp(5000);
+    b.d.vpp(LOGIC_HIGH);
     TEST_ASSERT_EQUAL_HEX8(0xFF, b.read(0x100));
     ASSERT_CLEAN(b.c);
 }
@@ -952,7 +956,7 @@ void test_qp_mx26c2000b_algorithms(void) {
  * byte. */
 void test_qp_mx26c2000b_erase_verify_resumes(void) {
     Qp b(mx26c2000b());
-    b.d.vpp(kMxVpph);
+    b.d.vpp(VPP);
     b.wait(2);
     b.fill(0, b.s.size, 0x00);
     b.w(0, 0x20);
@@ -968,7 +972,7 @@ void test_qp_mx26c2000b_erase_verify_resumes(void) {
 /* p.3, p.6, p.8: at most 30 erase pulses. */
 void test_qp_mx26c2000b_31_erase_pulses(void) {
     Qp b(mx26c2000b());
-    b.d.vpp(kMxVpph);
+    b.d.vpp(VPP);
     b.wait(2);
     for (int i = 0; i < 30; i++) {
         b.erase_loop(0);
@@ -978,35 +982,21 @@ void test_qp_mx26c2000b_31_erase_pulses(void) {
     ASSERT_ONLY_RULE(b.c, "erase_pulses", MX2_PAGE " p.3, p.6, p.8");
 }
 
-/* p.4, p.5: the command register is active only with VPP at VPPH. The
- * database row gives 12.0 V: below VPP1 12.5 V and above VPPL. */
-void test_qp_mx26c2000b_write_with_vpp_at_12v(void) {
+/* p.4, p.5: the command register is active only with VPP at VPPH. VPE is
+ * above VPPL and is not VPPH. */
+void test_qp_mx26c2000b_write_with_vpp_at_vpe(void) {
     Qp b(mx26c2000b());
-    b.d.vpp(12000);
+    b.d.vpp(VPE);
     b.wait(2);
     b.program_loop(0x100, 0x00);
     TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x100]);
     ASSERT_ONLY_RULE(b.c, "vpp_level", MX2_PAGE " p.4, p.5");
 }
 
-/* p.4: "a write cycle is locked out for VCC less than 4V". */
-void test_qp_mx26c2000b_write_lockout(void) {
-    Qp b(mx26c2000b());
-    b.d.vpp(kMxVpph);
-    b.d.vcc(3500);
-    b.wait(100);
-    b.program_pulse(0x100, 0x00);
-    b.wait(b.s.t_whwh1_us);
-    b.w(0, 0xC0);
-    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x100]);
-    TEST_ASSERT_TRUE(b.c.in_read_mode());
-    ASSERT_CLEAN(b.c);
-}
-
 /* p.12 tVPEL 1 us. */
 void test_qp_mx26c2000b_ce_low_right_after_vpp(void) {
     Qp b(mx26c2000b());
-    b.d.vpp(kMxVpph);
+    b.d.vpp(VPP);
     b.w(0, 0x00);
     ASSERT_ONLY_RULE(b.c, "tVPEL", MX2_PAGE " p.12");
 }
@@ -1014,7 +1004,8 @@ void test_qp_mx26c2000b_ce_low_right_after_vpp(void) {
 /* p.11, p.12 tVCS 50 us. */
 void test_qp_mx26c2000b_ce_low_right_after_vcc(void) {
     Qp b(mx26c2000b());
-    b.d.vcc(4800);
+    b.d.vcc(LOGIC_LOW);
+    b.d.vcc(LOGIC_HIGH);
     b.wait(10);
     b.read(0);
     ASSERT_ONLY_RULE(b.c, "tVCS", MX2_PAGE " p.12");
@@ -1023,8 +1014,8 @@ void test_qp_mx26c2000b_ce_low_right_after_vcc(void) {
 /* p.5: the identifier with A9 at VID is a READ-ONLY row (VPP = VPPL). */
 void test_qp_mx26c2000b_identifier_with_vpp_high(void) {
     Qp b(mx26c2000b());
-    b.d.vpp(kMxVpph);
-    b.d.a9(12000);
+    b.d.vpp(VPP);
+    b.d.a9(VPE);
     b.wait(2);
     TEST_ASSERT_EQUAL_HEX8(0xC3, b.read(1));
     ASSERT_ONLY_RULE(b.c, "id_vpp", MX2_PAGE " p.5, p.11");
@@ -1032,10 +1023,10 @@ void test_qp_mx26c2000b_identifier_with_vpp_high(void) {
 
 void test_qp_mx26c2000b_identifier_with_a9_at_vid(void) {
     Qp b(mx26c2000b());
-    b.d.a9(12000);
+    b.d.a9(VPE);
     TEST_ASSERT_EQUAL_HEX8(0xC2, b.read(0));
     TEST_ASSERT_EQUAL_HEX8(0xC3, b.read(1));
-    b.d.a9(0);
+    b.d.a9(LOGIC_LOW);
     ASSERT_CLEAN(b.c);
 }
 
@@ -1052,6 +1043,7 @@ void run_intel28f_tests(void) {
     RUN_TEST(test_wsm_zero_to_one_is_not_an_error);
     RUN_TEST(test_wsm_boot_block_is_locked);
     RUN_TEST(test_wsm_boot_block_with_oe_at_vhh);
+    RUN_TEST(test_wsm_rule_boot_block_rail);
     RUN_TEST(test_wsm_identifier_command);
     RUN_TEST(test_wsm_identifier_with_a9_at_vid);
     RUN_TEST(test_wsm_deep_power_down);
@@ -1062,8 +1054,6 @@ void run_intel28f_tests(void) {
     RUN_TEST(test_qp_reset_aborts_the_setup);
     RUN_TEST(test_qp_identifier_command);
     RUN_TEST(test_qp_identifier_with_a9_at_vid);
-    RUN_TEST(test_wsm_rule_hv_abs_a9);
-    RUN_TEST(test_wsm_rule_hv_abs_oe);
     RUN_TEST(test_wsm_rule_command_while_busy);
     RUN_TEST(test_wsm_rule_command_in_suspend);
     RUN_TEST(test_wsm_rule_command_sequence);
@@ -1072,7 +1062,6 @@ void run_intel28f_tests(void) {
     RUN_TEST(test_wsm_rule_vh_level_a9);
     RUN_TEST(test_wsm_rule_vh_level_oe);
     RUN_TEST(test_wsm_rule_hw_id_address);
-    RUN_TEST(test_qp_rule_hv_abs);
     RUN_TEST(test_qp_rule_operation_end);
     RUN_TEST(test_qp_rule_t_whwh1);
     RUN_TEST(test_qp_rule_t_whgl);
@@ -1082,6 +1071,7 @@ void run_intel28f_tests(void) {
     RUN_TEST(test_qp_rule_t_whwh2);
     RUN_TEST(test_qp_rule_reserved_command);
     RUN_TEST(test_qp_rule_vh_level);
+    RUN_TEST(test_qp_rule_vpp_level);
     RUN_TEST(test_qp_rule_hw_id_address);
     RUN_TEST(test_qp_28f020_algorithms);
     RUN_TEST(test_qp_28f256a_algorithms);
@@ -1108,8 +1098,7 @@ void run_intel28f_tests(void) {
     RUN_TEST(test_qp_mx26c2000b_algorithms);
     RUN_TEST(test_qp_mx26c2000b_erase_verify_resumes);
     RUN_TEST(test_qp_mx26c2000b_31_erase_pulses);
-    RUN_TEST(test_qp_mx26c2000b_write_with_vpp_at_12v);
-    RUN_TEST(test_qp_mx26c2000b_write_lockout);
+    RUN_TEST(test_qp_mx26c2000b_write_with_vpp_at_vpe);
     RUN_TEST(test_qp_mx26c2000b_ce_low_right_after_vpp);
     RUN_TEST(test_qp_mx26c2000b_ce_low_right_after_vcc);
     RUN_TEST(test_qp_mx26c2000b_identifier_with_vpp_high);
@@ -1120,7 +1109,6 @@ void run_intel28f_tests(void) {
     RUN_TEST(test_qp_hn28f101_auto_erase);
     RUN_TEST(test_wsm_cat28f001p_program_with_10h);
     RUN_TEST(test_wsm_cat28f001p_code_not_in_the_table);
-    RUN_TEST(test_qp_rule_hv_abs_vpp);
     RUN_TEST(test_qp_rule_program_pulses);
     RUN_TEST(test_qp_rule_erase_pulses);
     RUN_TEST(test_qp_rule_id_vpp);

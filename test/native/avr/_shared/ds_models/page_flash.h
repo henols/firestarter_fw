@@ -51,8 +51,7 @@
  *   - Chip erase with /OE at VH (AT29C256): /CE and /WE low with /OE at VH
  *     erases every byte. The datasheet gives no time, so the model has no
  *     time rule for it.
- *     vh_level         /OE at a high voltage outside VH for the erase
- *     hv_abs           /OE above its absolute maximum
+ *     vh_level         /OE at a high voltage that is not VH (VPE) for the erase
  *   - Boot block lockout AA/55/80/AA/55/40, then 00 to 00000H (the lower
  *     block) or FF to the last address (the upper block), then a pause. A
  *     block is 8 KB or 16 KB (boot_block_size). A page in a locked block does
@@ -73,14 +72,10 @@
  *                      only the exit
  *   - Hardware product ID (parts with VH): /CE and /OE low, /WE high, A9 at
  *     VH, the other address bits low except A0.
- *     vh_level         A9 at a high voltage outside VH for an ID read
+ *     vh_level         A9 at VPP for an ID read (VH is VPE)
  *     hw_id_address    A9 at VH and an address bit other than A0 and A9 high
- *     hv_abs           A9 above its absolute maximum
- *   - Supply and levels, checked at each read and each write cycle:
- *     vcc_range        (HARDWARE) VCC outside the operating range
- *     io_level         (HARDWARE, AT29LV256) a 1 on D0..D7 above the I/O
- *                      limit. bus_high_mv is the level of a 1 (the shield
- *                      drives 5 V).
+ *   - The levels are the four of the socket (ds_socket.h, Level). VCC and a
+ *     logic high always have the datasheet value, also on a 3.3 V part.
  *   The socket records stray_hv for a high voltage on a pin that has no
  *   high-voltage function (/OE on the parts with no chip erase at VH, A9 on
  *   the SST29EE010).
@@ -105,7 +100,6 @@ struct PageFlashSpec {
     const char* cite_erase;    /* the software chip erase */
     const char* cite_lockout;  /* the boot block lockout enable */
     const char* cite_hw_id;    /* the hardware product ID (A9 at VH) */
-    const char* cite_abs;      /* the absolute maximum ratings */
     uint32_t size;
     uint32_t page_size;
     uint64_t t_wc_us;          /* write cycle, datasheet maximum */
@@ -125,12 +119,7 @@ struct PageFlashSpec {
     uint64_t t_erase_us;       /* software chip erase (0: not in the datasheet) */
     bool has_boot_blocks;      /* two 8 KB lockout blocks at the bottom and the top */
     uint64_t t_lockout_us;     /* the pause after the lockout command */
-    Band vh;                   /* VH on A9 for the hardware product ID (none: no such mode) */
-    uint16_t a9_abs_max_mv;    /* A9 absolute maximum */
-    const char* cite_vcc;      /* the VCC operating range */
-    Band vcc;                  /* VCC for a read or a write cycle (none: not checked) */
-    const char* cite_io;       /* the I/O input level limit */
-    uint16_t io_max_mv;        /* a 1 on D0..D7 must not be above this level (0: no limit) */
+    bool has_vh;               /* VH (VPE) on A9 gives the hardware product ID */
     uint32_t boot_block_size;  /* each lockout block, at the bottom and at the top */
     uint32_t upper_lock_alt;   /* a second address that the datasheet gives for the upper lockout byte (0: none) */
     bool no_short_id_entry;    /* only AA/55/80/AA/55/60 enters product ID mode */
@@ -143,7 +132,6 @@ struct PageFlashSpec {
     uint64_t t_puw_us;
     const char* cite_pu;
     bool hv_erase;             /* /CE and /WE low with /OE at VH erase the part */
-    uint16_t oe_abs_max_mv;    /* /OE absolute maximum (parts with hv_erase) */
 };
 
 class PageFlash : public Chip {
@@ -159,9 +147,6 @@ public:
     uint32_t chip_erases = 0;      /* software and /OE at VH */
     uint32_t hv_erases = 0;        /* chip erases with /OE at VH */
     bool cycle_never_ends = false; /* fault: the internal write cycle does not end */
-    /* The level of a 1 on D0..D7. The shield drives 5 V. A self-test sets a
-     * lower level to drive the part as a 3.3 V system does. */
-    uint16_t bus_high_mv = kLogicHighMv;
 
     bool idle(uint64_t t) {
         settle(t);
@@ -170,21 +155,13 @@ public:
     bool in_id_mode() const { return id_mode; }
 
     uint8_t high_voltage_pins() const override {
-        return (uint8_t)((s.vh.has() ? HV_A9 : 0) | (s.hv_erase ? HV_OE : 0));
+        return (uint8_t)((s.has_vh ? HV_A9 : 0) | (s.hv_erase ? HV_OE : 0));
     }
 
     void pins(const Pins& p, uint64_t t) override {
-        if (s.a9_abs_max_mv && p.a9_mv > s.a9_abs_max_mv) {
-            rule(t, FIRMWARE, "hv_abs", "%s: A9 at %u mV; the absolute maximum is %u mV [%s]", s.part, p.a9_mv,
-                 s.a9_abs_max_mv, s.cite_abs);
-        }
-        if (s.oe_abs_max_mv && p.oe_mv > s.oe_abs_max_mv) {
-            rule(t, FIRMWARE, "hv_abs", "%s: /OE at %u mV; the absolute maximum is %u mV [%s]", s.part, p.oe_mv,
-                 s.oe_abs_max_mv, s.cite_abs);
-        }
-        cur_a9_mv = p.a9_mv;
-        cur_oe_mv = p.oe_mv;
-        cur_vcc_mv = p.vcc_mv;
+        (void)t;
+        cur_a9 = p.a9;
+        cur_oe = p.oe;
         /* The toggle bit: a fall of /OE or /CE into a read. */
         const bool en = outputs_enabled(p);
         if (en && !was_enabled) {
@@ -199,16 +176,11 @@ public:
         }
         address %= s.size;
         settle(start_us);
-        check_levels(start_us, "write");
         if (before_power_up(start_us, s.t_puw_us, "tPUW", "a write", s.part, s.cite_pu)) {
             return; /* the write is inhibited */
         }
-        if (s.io_max_mv && data != 0 && bus_high_mv > s.io_max_mv) {
-            rule(start_us, HARDWARE, "io_level", "%s: data 0x%02X at %u mV on D0..D7; the I/O limit is %u mV [%s]",
-                 s.part, data, bus_high_mv, s.io_max_mv, s.cite_io);
-        }
         check_pause(start_us, "write");
-        if (s.hv_erase && cur_oe_mv > kHighVoltageMv) {
+        if (s.hv_erase && is_hv(cur_oe)) {
             hv_chip_erase(start_us);
             return;
         }
@@ -294,10 +266,9 @@ public:
     uint8_t read(uint32_t address, uint64_t t_us) override {
         address %= s.size;
         settle(t_us);
-        check_levels(t_us, "read");
         check_pause(t_us, "read");
         before_power_up(t_us, s.t_pur_us, "tPUR", "a read", s.part, s.cite_pu);
-        if (s.vh.has() && cur_a9_mv > kHighVoltageMv) {
+        if (s.has_vh && is_hv(cur_a9)) {
             return hardware_id(address, t_us);
         }
         if (phase == ERASE) {
@@ -345,9 +316,8 @@ private:
     uint8_t last_loaded_data = 0;
     bool toggle = false;
     bool was_enabled = false;
-    uint16_t cur_a9_mv = 0;
-    uint16_t cur_oe_mv = 0;
-    uint16_t cur_vcc_mv = kVccMv;
+    Level cur_a9 = LOGIC_LOW;
+    Level cur_oe = LOGIC_HIGH;
     std::vector<Cycle> buffer;
     std::vector<Cycle> seq;
     bool unlocked = false;  /* the load follows AA/55/A0 or the disable code */
@@ -381,19 +351,11 @@ private:
         pause_until = 0; /* one record per pause */
     }
 
-    /* VCC must be in the operating range for each access. */
-    void check_levels(uint64_t t, const char* access) {
-        if (s.vcc.has() && !s.vcc.contains(cur_vcc_mv)) {
-            rule(t, HARDWARE, "vcc_range", "%s: %s at VCC %u mV; VCC is %u-%u mV [%s]", s.part, access, cur_vcc_mv,
-                 s.vcc.min_mv, s.vcc.max_mv, s.cite_vcc);
-        }
-    }
-
     /* /CE and /WE low with /OE at VH: the chip erase of the mode table. */
     void hv_chip_erase(uint64_t t) {
-        if (!s.vh.contains(cur_oe_mv)) {
-            rule(t, FIRMWARE, "vh_level", "%s: /OE at %u mV for the chip erase; VH is %u-%u mV [%s]", s.part,
-                 cur_oe_mv, s.vh.min_mv, s.vh.max_mv, s.cite_hv_erase);
+        if (cur_oe != VPE) {
+            rule(t, FIRMWARE, "vh_level", "%s: /OE at %s for the chip erase; VH is VPE [%s]", s.part,
+                 level_name(cur_oe), s.cite_hv_erase);
         }
         end_load();
         if (lower_boot_block_locked || upper_boot_block_locked) {
@@ -426,9 +388,9 @@ private:
     }
 
     uint8_t hardware_id(uint32_t address, uint64_t t) {
-        if (!s.vh.contains(cur_a9_mv)) {
-            rule(t, FIRMWARE, "vh_level", "%s: A9 at %u mV for the product ID; VH is %u-%u mV [%s]", s.part,
-                 cur_a9_mv, s.vh.min_mv, s.vh.max_mv, s.cite_hw_id);
+        if (cur_a9 != VPE) {
+            rule(t, FIRMWARE, "vh_level", "%s: A9 at %s for the product ID; VH is VPE [%s]", s.part,
+                 level_name(cur_a9), s.cite_hw_id);
         }
         const uint32_t others = address & ~(uint32_t)0x201;
         if (others != 0) {

@@ -7,8 +7,13 @@
  * A UV (or electrically erasable) EPROM programmed with pulses (protocols
  * 0x07, 0x08 and 0x0B). The model works on pin levels: the socket (or the
  * self-test driver _shared/ds_pins.h) gives it every change of the address,
- * the data, /CE, /OE, /PGM and the voltages on VCC, VPP and A9
- * (Chip::pins), and every read (Chip::read). One EpromSpec per part gives
+ * the data, /CE, /OE, /PGM and the levels on VCC, VPP and A9
+ * (Chip::pins), and every read (Chip::read). The levels are the four of
+ * the socket (ds_socket.h, Level): the program and the program verify need
+ * VPP on the VPP pin, the identifier needs VPE on A9, and the erase needs VPE
+ * on the VPP pin and A9. A step of a flowchart that differs from another
+ * step only in its VCC value (CHECK ALL BYTES at 6 V and at 4.2 V) is one
+ * step here: VCC is LOGIC_HIGH, at the datasheet value, in each mode. One EpromSpec per part gives
  * the values and the pages (eprom27_parts.h).
  *
  * A datasheet rule is a hard rule. Each rule is checked every time it
@@ -16,24 +21,21 @@
  * once per key, with its page. The keys:
  *
  *   Electrical (each pin change)
- *     vpp_abs, a9_abs  a pin above its absolute maximum rating
- *     vpp_switch       (AM2716, MBM2716) VPP switched between +5 V and the
+ *  *     vpp_switch       (AM2716, MBM2716) VPP switched between +5 V and the
  *                      program level with /OE and CE/PGM high; (MBM2732)
  *                      with /CE low
- *     vcc_seq          VPP above VIH max while VCC is below the read range
- *                      ("VCC must be applied simultaneously with or before
- *                      VPP")
- *     vpp_standby      (2716) VPP at the program level in a mode where it
+ *     vcc_seq          VPP or VPE on the VPP pin while VCC is off ("VCC must
+ *                      be applied simultaneously with or before VPP")
+ *     vpp_standby      (2716) VPP at the VPP level in a mode where it
  *                      must be +5 V (standby or output disable)
  *     mode             /CE low with a high voltage on the pins that selects
  *                      no mode of the mode table; or the pins of the program
- *                      pulse with VPP high but not at the program level
+ *                      pulse with the VPP pin at VPE (not the VPP level)
  *   Program pulse (the pulse kind of the part: /CE low with VPP on G, /PGM
  *   low with /CE low, /CE high with /OE high, or PD/PGM low with VPP at the
  *   program level)
  *     tPW              width outside tPW min..max; the pulse programs nothing
- *     tVPS             VPP in its program range less than tVPS before the
- *                      pulse
+ *     tVPS             VPP on the VPP pin less than tVPS before the pulse
  *     tAS, tDS         address or data not stable tAS / tDS before the pulse;
  *                      data not driven
  *     tAH, tDH         address or data changed during the pulse or less than
@@ -47,11 +49,9 @@
  *     tCES             (/PGM parts) /CE not low tCES before /PGM fell; a
  *                      pulse that /CE starts programs nothing (AMD overlap
  *                      parts: a pulse can begin on /CE)
- *     tVCS             VCC at the program level less than tVCS before the
- *                      pulse
+ *     tVCS             VCC on less than tVCS before the pulse
  *     tVS              (W27C512) VPP rose with /CE low or less than TVS
  *                      after /CE rose
- *     vcc_prog         VCC outside the program range (HARDWARE)
  *   Algorithm
  *     verify_between   a second pulse on a byte with no verify read between
  *     max_pulses       a pulse past the initial pulses the algorithm allows
@@ -61,39 +61,42 @@
  *                      outside the fixed tOPW range (Am2716B, Am2732B); the
  *                      overprogram pulse after the pulse limit (2764)
  *     margin           (M27C512) a program pulse with MARGIN MODE not set
+ *                      (HARDWARE on the shield: MARGIN MODE needs VPP on G
+ *                      and VPE on A9 at the same time, and the shield has
+ *                      one rail, Chip::one_rail)
  *     margin_reset     (M27C512) margin mode still set at the end
  *     tA9HVPH, tVPHEL, tA10HEH, tA10LEH, tEXA10X, tEXVPX, tVPXA9X
  *                      (M27C512 Table 12) margin set/reset timing
  *     final_check      a programmed byte with no read at the final check
- *                      conditions after the last program pulse of the
- *                      operation ("compare all bytes" comes after the last
- *                      address: a later pulse can disturb a byte)
- *     final_vcc        the final check needs VCC levels the shield cannot
- *                      give (HARDWARE)
+ *                      conditions (the VPP pin at its read level) after the
+ *                      last program pulse of the operation ("compare all
+ *                      bytes" comes after the last address: a later pulse
+ *                      can disturb a byte)
  *   Read and verify
- *     verify_vpp       (TMS2532) a read with PD/PGM low and VPP at the program
- *                      level: that is a program pulse, and the outputs are
+ *     verify_vpp       (TMS2532) a read with PD/PGM low and the VPP pin at
+ *                      VPP: that is a program pulse, and the outputs are
  *                      inputs. The verify is a read at VPP +5 V
  *     tACC             data sampled less than the access time after /CE,
  *                      G or the address changed
  *     verify_g         (G/VPP parts) a read with G not at VIL: outputs Hi-Z
  *     verify_mode      a verify after a pulse without the verify conditions
- *                      (VPP at the program level, /PGM high)
+ *                      (the VPP pin at VPP, /PGM high)
  *     tVR              (G/VPP parts) /CE low less than tVR after VPP left G
  *     tQXGL            (M27C256B) /G fell less than tQXGL after the data
  *                      inputs changed
- *     verify_ce        (M27C256B) a read with /E low and VPP at the program
- *                      level: no mode (the verify is /E high, /G low)
- *     vpp_level        a read with VPP neither at its read level nor at the
- *                      program level
+ *     verify_ce        (M27C256B) a read with /E low and the VPP pin at VPP:
+ *                      no mode (the verify is /E high, /G low)
+ *     vpp_level        a read with the VPP pin neither at its read level
+ *                      (LOGIC_HIGH, or LOGIC_LOW where VSS is allowed) nor at
+ *                      VPP
  *     read_pgm         (2764A) a read with /PGM low
- *     vcc_verify       a verify at a VCC the shield cannot give (HARDWARE)
- *   Identifier (A9 at VID)
- *     a9_level         A9 above VIH max and outside VID
+ *   Identifier (A9 at VID: VPE)
+ *     a9_level         A9 at VPP: it must be a logic level or VID (VPE)
  *     no_id            A9 at a high voltage on a part with no identifier
  *     id_lines         an address line other than A0 high in identifier mode
- *     id_vpp           VPP not at VCC in identifier mode (HARDWARE when the
- *                      shield cannot give the VPP pin a logic high)
+ *     id_vpp           the VPP pin not at VCC (LOGIC_HIGH) in identifier
+ *                      mode (HARDWARE when the shield cannot give the VPP pin
+ *                      LOGIC_HIGH while A9 is at VPE)
  *   Erase (W27C512, SST27SF, MX26C1000A, MX26C4000B)
  *     tPWE             erase pulse width outside TPWE
  *     erase_pins       (W27C512) address pins not low or data pins not
@@ -112,17 +115,13 @@
  *                      erase pulse of the flowchart did not follow
  *     erase_verify     a byte not read (erase verify) after the last erase
  *     erase_verify_mode
- *                      (MX26C) an erase verify read with VPP not at the
- *                      program level
+ *                      (MX26C) an erase verify read with the VPP pin not at
+ *                      VPP
  *     tEVS             (MX26C1000A) an erase verify read less than tEVS after
  *                      the erase pulse
- *     erase_compare    after a whole erase verify pass, a byte not compared
- *                      to FF at VCC 5 V
- *     erase_vcc        the erase verify needs VCC 3.75 V (HARDWARE)
  *   Page register (Intel 27011, AT27C011: 8 pages of 16 KB, pin 1 VPP/RST)
  *     page_data        a page-select write with D0-D2 not driven
- *     mode             a page-select write that /OE low or pin 1 ends, or
- *                      pin 1 between VIL and VIH with the pulse pins
+ *     mode             a page-select write that /OE low or pin 1 ends
  *   One pulse per byte (SST27SF) and two algorithms (MX26C1000A)
  *     no_verify        (SST27SF256) a read with VPP at VPPH: the mode table
  *                      has no verify row
@@ -159,11 +158,6 @@ enum PulseKind { CE_LOW, PGM_LOW, CE_HIGH, PD_LOW };
 /* EpromSpec::vpp_switch */
 enum { VPP_SWITCH_FREE = 0, VPP_SWITCH_OE_CE_HIGH = 1, VPP_SWITCH_CE_LOW = 2 };
 
-/* TTL input levels (every datasheet of the family): VIL max 0.8 V, VIH min
- * 2.0 V. */
-static const uint16_t kVilMaxMv = 800;
-static const uint16_t kVihMinMv = 2000;
-
 /* EpromSpec::max_pulses: the datasheet says "verify after each pulse" but
  * gives no pulse limit (AMD Flashrite: "the maximum pulses allowed"). */
 static const uint8_t kNoPulseLimit = 0xFF;
@@ -184,7 +178,6 @@ struct EpromSpec {
     const char* cite_flow;    /* the programming algorithm */
     const char* cite_dc;      /* the programming DC table */
     const char* cite_ac;      /* the programming AC table */
-    const char* cite_abs;     /* the absolute maximum ratings */
     const char* cite_read;    /* the read AC table */
     const char* cite_vcc_seq; /* "VCC must be applied with or before VPP" */
     /* The power-up times: no read before t_pur_us, and no program or erase
@@ -195,19 +188,10 @@ struct EpromSpec {
     const char* cite_id;      /* the identifier */
     const char* cite_verify;  /* the program verify */
 
-    /* Voltages. */
-    Band vpp;              /* VPP while programming */
-    Band vpp_read;         /* the VPP pin outside programming (separate VPP pin) */
-    bool vpp_read_vss_ok;  /* M27C1001: "VPP = VCC or VSS" */
-    /* M27C256B Table 2: the read row is VPP = VCC, also at a VCC outside
-     * vcc_read (CHECK ALL BYTES at 6 V). */
-    bool vpp_read_at_vcc;
-    uint16_t vpp_abs_max_mv;
-    Band vcc_read;         /* VCC in read mode */
-    Band vcc_prog;         /* VCC while programming and verifying */
-    Band vid;              /* A9 in identifier mode; none: no identifier */
-    uint16_t a9_abs_max_mv;
-    uint16_t vih_max_mv;   /* the highest TTL high level */
+    /* Levels. A separate VPP pin is at VCC (LOGIC_HIGH) to read. */
+    bool vpp_read_vss_ok;  /* the read row also allows VSS (M27C1001: "VPP = VCC or VSS") */
+    bool vpp_read_any;     /* the read row has "VPP X": any level (AMD Flashrite) */
+    bool has_vid;          /* the identifier (A9 at VID) */
 
     /* Times in us. */
     uint64_t tpw_min_us, tpw_max_us;
@@ -248,8 +232,7 @@ struct EpromSpec {
     uint64_t t_exa10x_us;        /* tEXA10X: the set bit held after E rises */
     uint64_t t_exvpx_us;         /* tEXVPX: VPP held after E rises */
     uint64_t t_vpxa9x_us;        /* tVPXA9X: VPP low before A9 leaves VID */
-    uint16_t final_vcc1_mv;      /* the final check; 0: no final check */
-    uint16_t final_vcc2_mv;      /* the second final check; 0: none */
+    bool final_check;            /* the flowchart compares all bytes after the last pulse */
     bool vpp_5v_outside_program; /* 2716: VPP at +5 V in read, output disable, standby */
     bool id_other_lines_low;
     bool id_vpp_at_vcc;
@@ -274,38 +257,33 @@ struct EpromSpec {
      * (AM27C128 A13). */
     uint32_t id_any_mask;
     /* The NMOS standard method (2764, 27128, uPD2764): one pulse of
-     * std_tpw per byte at VCC std_vcc, no verify loop. 0: none. */
+     * std_tpw per byte, no verify loop. 0: none. */
     uint64_t std_tpw_min_us, std_tpw_max_us;
-    Band std_vcc;
     /* 2764, 27128, uPD2764: after max_pulses initial pulses with no good
      * verify, one overprogram pulse, then a verify (FAIL if it fails). */
     bool overprogram_at_limit;
 
-    /* Erase (W27C512). vpe.has() == false: UV erase only. */
-    Band vpe;
-    Band vce;                    /* VCC while erasing */
+    /* Erase (W27C512): VPE on the VPP pin and A9. false: UV erase only. */
+    bool erase_vpe;
     uint64_t tpwe_min_us, tpwe_max_us;
     uint8_t max_erase_pulses;
     uint64_t t_ahc_us;
-    uint16_t erase_verify_vcc_mv;
-    uint16_t erase_compare_vcc_mv; /* the compare to FF after the erase verify; 0: none */
     const char* cite_erase;
-    const char* cite_erase_dc; /* the DC erase table (VPE, VCE) */
 
     /* The parts of Memory_Datasheets/ folders 19, 22 and 25. */
     /* The page register (Intel 27011, AT27C011): page_size bytes per page,
      * the page number on D2..D0. A page-select write is the pulse pins with
-     * pin 1 at VIH; pin 1 at VIL resets the page to 0. 0: no page register. */
+     * pin 1 at VIH; pin 1 at VIL, or VCC off (below VCLR), resets the page to
+     * 0. 0: no page register. */
     uint32_t page_size;
-    uint16_t vclr_mv;            /* VCC below this clears the page latch to page 0 */
     const char* cite_page;       /* the page-select and page-reset rows */
-    /* MX26C1000A: a second program algorithm (On-Board). A byte whose first
-     * pulse is at a VCC in alt_vcc follows it: at most alt_max_pulses, one
-     * overprogram pulse of alt_topw, the final check at alt_final_vcc_mv. */
-    Band alt_vcc;
+    /* MX26C1000A: a second program algorithm (On-Board): at most
+     * alt_max_pulses, then one overprogram pulse of alt_topw. The two
+     * algorithms differ in VCC, which is always correct here, so the
+     * overprogram pulse after the verify selects the On-Board algorithm.
+     * 0: no second algorithm. */
     uint8_t alt_max_pulses;
     uint64_t alt_topw_min_us, alt_topw_max_us;
-    uint16_t alt_final_vcc_mv;
     const char* cite_alt_flow;
     /* SST27SF: one pulse per byte and no verify. The algorithm fails only at
      * the final compare. */
@@ -355,7 +333,7 @@ public:
             t_addr = t_data = t_ce = t_g = t_pgm = t_a10 = t_vcc = t;
             vpp_up = vpp_at_level(p);
             t_vpp_up = t_vpp_down = t;
-            a9_hv = p.a9_mv > s.vih_max_mv;
+            a9_hv = is_hv(p.a9);
             t_a9_up = t;
             page = 0; /* the page latch is cleared at power-up */
             check_levels(p, t);
@@ -363,8 +341,9 @@ public:
         }
         const Pins old = cur;
         cur = p;
-        /* Pin 1 at VIL (page reset) or VCC below VCLR clears the page latch. */
-        if (s.page_size && (p.vpp_mv <= kVilMaxMv || p.vcc_mv < s.vclr_mv)) {
+        /* Pin 1 at VIL (page reset) or VCC off (below VCLR) clears the page
+         * latch. */
+        if (s.page_size && (p.vpp == LOGIC_LOW || p.vcc == LOGIC_LOW)) {
             page = 0;
         }
 
@@ -397,7 +376,7 @@ public:
                      "[%s]", s.part, ull(t - t_data), ull(s.t_qxgl_us), s.cite_ac);
             }
         }
-        if (p.vcc_mv != old.vcc_mv) {
+        if (p.vcc != old.vcc) {
             t_vcc = t;
         }
         if (p.we_low != old.we_low) {
@@ -408,8 +387,8 @@ public:
             vpp_up = vpp_up_now;
             const bool both_high = !p.ce_low && !p.oe_low;
             if ((s.vpp_switch == VPP_SWITCH_OE_CE_HIGH && both_high) || (s.vpp_switch == VPP_SWITCH_CE_LOW && p.ce_low)) {
-                rule(t, FIRMWARE, "vpp_switch", "%s: VPP switched to %u mV with %s; VPP must not switch between its "
-                     "read level and the program level then [%s]", s.part, p.vpp_mv,
+                rule(t, FIRMWARE, "vpp_switch", "%s: VPP switched to %s with %s; VPP must not switch between its "
+                     "read level and the program level then [%s]", s.part, level_name(p.vpp),
                      both_high ? "/OE and CE/PGM high" : "/CE low", s.cite_vpp_switch);
             }
             if (vpp_up_now) {
@@ -431,7 +410,7 @@ public:
                 }
             }
         }
-        const bool a9_hv_now = p.a9_mv > s.vih_max_mv;
+        const bool a9_hv_now = is_hv(p.a9);
         if (a9_hv_now != a9_hv) {
             a9_hv = a9_hv_now;
             if (a9_hv_now) {
@@ -483,64 +462,53 @@ public:
         }
 
         /* Identifier mode: A9 at VID. The address pins, not the page. */
-        if (p.a9_mv > s.vih_max_mv) {
-            if (!s.vid.has()) {
-                rule(t, FIRMWARE, "no_id", "%s: A9 at %u mV; the part has no identifier and its inputs are TTL [%s]",
-                     s.part, p.a9_mv, s.cite_modes);
+        if (is_hv(p.a9)) {
+            if (!s.has_vid) {
+                rule(t, FIRMWARE, "no_id", "%s: A9 at %s; the part has no identifier and its inputs are TTL [%s]",
+                     s.part, level_name(p.a9), s.cite_modes);
                 return mem[address];
             }
             if (s.id_other_lines_low && (raw & ~((uint32_t)0x201 | s.id_any_mask)) != 0) {
                 rule(t, FIRMWARE, "id_lines", "%s: identifier read at address 0x%05X; all address lines other than A0 "
                      "must be at VIL [%s]", s.part, (unsigned)raw, s.cite_id);
             }
-            if (!s.vpp_on_oe && s.id_vpp_at_vcc && !s.vpp_read.contains(p.vpp_mv) &&
-                !(s.id_vpp_vss_ok && p.vpp_mv <= kVilMaxMv)) {
-                /* HARDWARE when the shield cannot put a logic high on the
-                 * VPP pin (Chip::vpp_pin_has_no_logic_high). */
-                rule(t, vpp_pin_has_no_logic_high ? HARDWARE : FIRMWARE, "id_vpp",
-                     "%s: identifier read with VPP at %u mV; it needs VPP %u-%u mV%s [%s]", s.part,
-                     p.vpp_mv, s.vpp_read.min_mv, s.vpp_read.max_mv, s.id_vpp_vss_ok ? " or VSS" : "", s.cite_id);
+            if (!s.vpp_on_oe && s.id_vpp_at_vcc && p.vpp != LOGIC_HIGH &&
+                !(s.id_vpp_vss_ok && p.vpp == LOGIC_LOW)) {
+                /* HARDWARE when the shield cannot give the VPP pin
+                 * LOGIC_HIGH while A9 is at VPE (Chip::vpp_high_needs_rail_off). */
+                rule(t, vpp_high_needs_rail_off ? HARDWARE : FIRMWARE, "id_vpp",
+                     "%s: identifier read with VPP at %s; it needs VPP at VCC (LOGIC_HIGH)%s [%s]", s.part,
+                     level_name(p.vpp), s.id_vpp_vss_ok ? " or VSS" : "", s.cite_id);
             }
             return (raw & 1) ? s.device_id : s.manufacturer_id;
         }
 
-        /* The VPP pin of a part with a separate VPP pin: the read level, or
-         * the program level (program verify). */
-        const bool vpp_prog = s.vpp.contains(p.vpp_mv);
-        const bool vpp_eq_vcc = s.vpp_read_at_vcc && p.vpp_mv + 250 >= p.vcc_mv && p.vpp_mv <= p.vcc_mv + 250;
-        if (!s.vpp_on_oe && !vpp_prog && !s.vpp_read.contains(p.vpp_mv) && !vpp_eq_vcc &&
-            !(s.vpp_read_vss_ok && p.vpp_mv <= kVilMaxMv)) {
-            rule(t, FIRMWARE, "vpp_level", "%s: read with VPP at %u mV; VPP must be %u-%u mV%s, or at the program "
-                 "level for a verify [%s]", s.part, p.vpp_mv, s.vpp_read.min_mv, s.vpp_read.max_mv,
-                 s.vpp_read_vss_ok ? " or VSS" : "", s.cite_modes);
+        /* The VPP pin of a part with a separate VPP pin: the read level
+         * (VCC), or VPP (program verify). */
+        const bool vpp_prog = p.vpp == VPP;
+        if (!s.vpp_on_oe && !s.vpp_read_any && !vpp_prog && p.vpp != LOGIC_HIGH &&
+            !(s.vpp_read_vss_ok && p.vpp == LOGIC_LOW)) {
+            rule(t, FIRMWARE, "vpp_level", "%s: read with VPP at %s; VPP must be at VCC (LOGIC_HIGH)%s, or at VPP "
+                 "for a verify [%s]", s.part, level_name(p.vpp), s.vpp_read_vss_ok ? " or VSS" : "", s.cite_modes);
         }
 
         /* M27C256B: the read row needs VPP = VCC and the verify row /E at VIH,
          * so /E low with VPP at the program level is no mode. */
         if (s.verify_needs_ce_high && p.ce_low && vpp_prog) {
-            rule(t, FIRMWARE, "verify_ce", "%s: read with /E low and VPP at %u mV; that is no mode. The verify is /E "
-                 "at VIH, /G at VIL [%s]", s.part, p.vpp_mv, s.cite_modes);
+            rule(t, FIRMWARE, "verify_ce", "%s: read with /E low and VPP at VPP; that is no mode. The verify is /E "
+                 "at VIH, /G at VIL [%s]", s.part, s.cite_modes);
         }
         /* SST27SF256: no verify row; a read needs VPP at VDD or VSS. */
         if (s.no_verify_row && !s.vpp_on_oe && vpp_prog) {
-            rule(t, FIRMWARE, "no_verify", "%s: read with VPP at %u mV; the mode table has no verify row, and the read "
-                 "needs VPP at VDD or VSS [%s]", s.part, p.vpp_mv, s.cite_modes);
+            rule(t, FIRMWARE, "no_verify", "%s: read with VPP at VPP; the mode table has no verify row, and the read "
+                 "needs VPP at VDD or VSS [%s]", s.part, s.cite_modes);
         }
 
         /* The verify after a pulse. */
         if (pending_verify(address)) {
             if (s.verify_with_vpp && !vpp_prog) {
-                rule(t, FIRMWARE, "verify_mode", "%s: verify of 0x%05X with VPP at %u mV; the verify needs VPP at "
-                     "%u-%u mV [%s]", s.part, (unsigned)address, p.vpp_mv, s.vpp.min_mv, s.vpp.max_mv,
-                     s.cite_verify);
-            }
-            /* 2764 p.4: the standard method verifies at its own VCC; the
-             * MX26C1000A On-Board algorithm at VCC 5 V. */
-            const bool std = std_bytes.count(address) != 0;
-            const Band vb = std ? s.std_vcc : (alt(address) ? s.alt_vcc : s.vcc_prog);
-            if (!vb.contains(p.vcc_mv)) {
-                rule(t, HARDWARE, "vcc_verify", "%s: verify at VCC %u mV; the verify needs VCC %u-%u mV [%s]", s.part,
-                     p.vcc_mv, vb.min_mv, vb.max_mv, std ? s.cite_dc : s.cite_verify);
+                rule(t, FIRMWARE, "verify_mode", "%s: verify of 0x%05X with VPP at %s; the verify needs VPP at VPP "
+                     "[%s]", s.part, (unsigned)address, level_name(p.vpp), s.cite_verify);
             }
             read_since_pulse.insert(address);
             if (mem[address] == target[address] && verified_after.count(address) == 0) {
@@ -551,33 +519,19 @@ public:
          * at VIL), margin mode reset. */
         if ((s.vpp_on_oe || !vpp_prog) && !margin) {
             final_read.insert(address);
-            if (near(p.vcc_mv, s.final_vcc1_mv)) {
-                final_v1.insert(address);
-            }
-            if (near(p.vcc_mv, s.final_vcc2_mv)) {
-                final_v2.insert(address);
-            }
         }
         if (erases_pending_verify) {
             /* MX26C: the erase verify row has VPP at the program level, and
              * the MX26C1000A reads tEVS after the erase pulse. */
             if (s.erase_verify_with_vpp && !vpp_prog) {
-                rule(t, FIRMWARE, "erase_verify_mode", "%s: erase verify read with VPP at %u mV; the erase verify "
-                     "needs VPP at %u-%u mV [%s]", s.part, p.vpp_mv, s.vpp.min_mv, s.vpp.max_mv, s.cite_erase);
+                rule(t, FIRMWARE, "erase_verify_mode", "%s: erase verify read with VPP at %s; the erase verify "
+                     "needs VPP at VPP [%s]", s.part, level_name(p.vpp), s.cite_erase);
             }
             if (s.t_evs_us && t < erase_end + s.t_evs_us) {
                 rule(t, FIRMWARE, "tEVS", "%s: erase verify read %llu us after the erase pulse; tEVS is %llu us [%s]",
                      s.part, ull(t - erase_end), ull(s.t_evs_us), erase_ac());
             }
-            /* p.12 Smart Erase: the compare to FF comes after a verify pass
-             * that read every byte. */
-            if (erase_read.size() == s.size && near(p.vcc_mv, s.erase_compare_vcc_mv)) {
-                erase_compared.insert(address);
-            }
             erase_read.insert(address);
-            if (near(p.vcc_mv, s.erase_verify_vcc_mv)) {
-                erase_verified.insert(address);
-            }
             if (mem[address] != 0xFF && !erase_verify_failed) {
                 erase_verify_failed = true;
                 erase_first_fail = address;
@@ -589,13 +543,13 @@ public:
     /* G/VPP parts: a read with /CE and the /OE signal low but G/VPP not at
      * VIL. The outputs are off, so the verify reads a floating bus. */
     void floating_read(const Pins& p, uint64_t t) override {
-        if (s.kind == PD_LOW && p.oe_low && s.vpp.contains(p.vpp_mv)) {
-            rule(t, FIRMWARE, "verify_vpp", "%s: read with PD/PGM low and VPP at %u mV; that is a program pulse and "
-                 "the outputs are inputs. The verify is the read at VPP +5 V [%s]", s.part, p.vpp_mv, s.cite_verify);
+        if (s.kind == PD_LOW && p.oe_low && p.vpp == VPP) {
+            rule(t, FIRMWARE, "verify_vpp", "%s: read with PD/PGM low and VPP at VPP; that is a program pulse and "
+                 "the outputs are inputs. The verify is the read at VPP +5 V [%s]", s.part, s.cite_verify);
         }
         if (s.vpp_on_oe && p.ce_low && p.oe_low && !g_low(p)) {
-            rule(t, FIRMWARE, "verify_g", "%s: read with G/VPP at %u mV; the outputs are off. The verify needs G at VIL "
-                 "[%s]", s.part, p.vpp_mv, s.cite_verify);
+            rule(t, FIRMWARE, "verify_g", "%s: read with G/VPP at %s; the outputs are off. The verify needs G at VIL "
+                 "[%s]", s.part, level_name(p.vpp), s.cite_verify);
         }
     }
 
@@ -605,10 +559,10 @@ public:
      * Table 1: Read and Verify need /PGM at VIH). */
     bool outputs_enabled(const Pins& p) const override {
         if (s.kind == PD_LOW) {
-            /* TMS2532 p.2: PD/PGM low reads; with VPP at 25 V it programs. */
-            return p.oe_low && !s.vpp.contains(p.vpp_mv);
+            /* TMS2532 p.2: PD/PGM low reads; with VPP at VPP it programs. */
+            return p.oe_low && p.vpp != VPP;
         }
-        if (s.verify_ce_high && !p.ce_low && p.oe_low && s.vpp.contains(p.vpp_mv)) {
+        if (s.verify_ce_high && !p.ce_low && p.oe_low && p.vpp == VPP) {
             return true; /* the program verify row */
         }
         return p.ce_low && g_low(p);
@@ -616,7 +570,16 @@ public:
 
     /* The datasheet allows VID on A9 for the identifier and MARGIN MODE, and
      * VPE on A9 for the erase. */
-    uint8_t high_voltage_pins() const override { return (s.vid.has() || s.vpe.has()) ? HV_A9 : 0; }
+    uint8_t high_voltage_pins() const override { return (s.has_vid || s.erase_vpe) ? HV_A9 : 0; }
+
+    /* The pin diagrams of the family: VPP is pin 21 of a 24-pin part and
+     * pin 1 of a 28-pin or 32-pin part. G/VPP is the /OE pin: 20, 22 or 24. */
+    uint8_t vpp_pin(uint8_t pins) const override {
+        if (s.vpp_on_oe) {
+            return (uint8_t)(24 - (32 - pins) / 2);
+        }
+        return pins == 24 ? 21 : 1;
+    }
 
     /* The rules that can be judged only at the end of the operation. */
     void finish(uint64_t t) override {
@@ -633,7 +596,7 @@ public:
         }
         /* A byte that got the last pulse of the algorithm with no good verify
          * ends the flow at FAIL: no final check follows. */
-        if (s.final_vcc1_mv && !algorithm_failed()) {
+        if (s.final_check && !algorithm_failed()) {
             for (const auto& kv : pulses) {
                 if (kv.second == 0 || std_bytes.count(kv.first)) {
                     continue;
@@ -641,17 +604,6 @@ public:
                 if (final_read.count(kv.first) == 0) {
                     rule(t, FIRMWARE, "final_check", "%s: byte 0x%05X was not read at the final check after the last "
                          "program pulse [%s]", s.part, (unsigned)kv.first, flow_cite(kv.first));
-                }
-                /* The HARDWARE rule stands alone: a missing final check must
-                 * not hide it. It applies only to a level outside the read
-                 * VCC (W27C512: the compare at 5 V is a normal read). */
-                /* The On-Board final check (MX26C1000A, VCC 5 V) is at a read
-                 * VCC. */
-                if (!alt(kv.first) && final_levels_outside_read() &&
-                    (final_v1.count(kv.first) == 0 || (s.final_vcc2_mv && final_v2.count(kv.first) == 0))) {
-                    rule(t, HARDWARE, "final_vcc", "%s: byte 0x%05X was not read at VCC %u mV%s after its last pulse; "
-                         "the final check needs these levels [%s]", s.part, (unsigned)kv.first, s.final_vcc1_mv,
-                         s.final_vcc2_mv ? " and at the second VCC level" : "", s.cite_flow);
                 }
             }
         }
@@ -668,20 +620,6 @@ public:
                 rule(t, FIRMWARE, "erase_verify", "%s: %u of %u bytes read after the last erase pulse; the erase "
                      "verify reads every byte [%s]", s.part, (unsigned)erase_read.size(), (unsigned)s.size,
                      s.cite_erase);
-            } else if (s.erase_compare_vcc_mv && erase_compared.size() < s.size) {
-                /* Only after a whole verify pass: a missing verify is not
-                 * also a missing compare. */
-                rule(t, FIRMWARE, "erase_compare", "%s: %u of %u bytes compared to FF at VCC %u mV after the erase "
-                     "verify; Smart Erase compares all bytes [%s]", s.part, (unsigned)erase_compared.size(),
-                     (unsigned)s.size, s.erase_compare_vcc_mv, s.cite_erase);
-            }
-            /* The HARDWARE rule stands alone: a missing erase verify must not
-             * hide it. Only a level that is not a read VCC (W27C512 3.75 V). */
-            if (s.erase_verify_vcc_mv && !s.vcc_read.contains(s.erase_verify_vcc_mv) &&
-                erase_verified.size() < s.size) {
-                rule(t, HARDWARE, "erase_vcc", "%s: the erase verify read %u of %u bytes at VCC %u mV; it needs "
-                     "every byte at that level [%s]", s.part, (unsigned)erase_verified.size(), (unsigned)s.size,
-                     s.erase_verify_vcc_mv, s.cite_erase);
             }
         }
     }
@@ -694,7 +632,7 @@ private:
     const EpromSpec& s;
     Pins cur;
     bool have = false;
-    std::set<uint32_t> alt_bytes;   /* bytes programmed with the second algorithm (alt_vcc) */
+    std::set<uint32_t> alt_bytes;   /* bytes programmed with the second algorithm (On-Board) */
     uint64_t t_a9_down = 0;
     uint64_t erase_end = 0;
     bool erase_started = false;     /* an erase pulse since the last program pulse */
@@ -702,7 +640,6 @@ private:
     bool last_erase_final = false;
 
     uint64_t t_addr = 0, t_data = 0, t_ce = 0, t_ce_rise = 0, t_g = 0, t_pgm = 0, t_a10 = 0, t_vcc = 0;
-    uint16_t start_vcc = 0;         /* VCC at the start of the pulse in progress */
     std::set<uint32_t> std_bytes;   /* bytes programmed with the standard method */
     bool vpp_up = false;
     uint64_t t_vpp_up = 0, t_vpp_down = 0;
@@ -729,12 +666,8 @@ private:
     std::set<uint32_t> overprogrammed;
     std::set<uint32_t> read_since_pulse;
     std::set<uint32_t> final_read;
-    std::set<uint32_t> final_v1;
-    std::set<uint32_t> final_v2;
     bool erases_pending_verify = false;
     std::set<uint32_t> erase_read;
-    std::set<uint32_t> erase_verified;
-    std::set<uint32_t> erase_compared;
     bool erase_verify_failed = false; /* a read after the last erase pulse was not FF */
     uint32_t erase_first_fail = 0;    /* the first address that failed it */
 
@@ -752,10 +685,6 @@ private:
         p.address = adapt_address(in.address, in.ce_low);
         return p;
     }
-    /* A VCC level of a flowchart, read with the programming VCC tolerance of
-     * the same datasheets (+- 0.25 V). */
-    static bool near(uint16_t mv, uint16_t want) { return want != 0 && mv + 250 >= want && mv <= want + 250; }
-
     /* The memory address of the address pins: the page register selects
      * the page (Intel 27011, AT27C011). */
     uint32_t in_page(uint32_t a) const { return s.page_size ? (page * s.page_size + a % s.page_size) % s.size : a; }
@@ -775,7 +704,12 @@ private:
             return false;
         }
         for (const auto& kv : pulses) {
-            const uint8_t limit = limit_of(kv.first);
+            uint8_t limit = limit_of(kv.first);
+            /* MX26C1000A: a byte that never verified can follow either
+             * algorithm, so the On-Board limit also ends the flow at FAIL. */
+            if (s.alt_max_pulses != 0 && limit != 0 && (limit == kNoPulseLimit || limit > s.alt_max_pulses)) {
+                limit = s.alt_max_pulses;
+            }
             if (limit == 0 || limit == kNoPulseLimit) {
                 continue;
             }
@@ -796,11 +730,6 @@ private:
         return s.std_tpw_max_us != 0 && width >= s.std_tpw_min_us && width <= s.std_tpw_max_us;
     }
 
-    /* The final check needs a VCC level that is not a read VCC. */
-    bool final_levels_outside_read() const {
-        return !s.vcc_read.contains(s.final_vcc1_mv) || (s.final_vcc2_mv && !s.vcc_read.contains(s.final_vcc2_mv));
-    }
-
     bool has_overprogram(uint32_t a) const {
         return alt(a) ? s.alt_topw_max_us != 0 : (s.overprogram_factor != 0 || s.topw_max_us != 0);
     }
@@ -810,15 +739,13 @@ private:
         return it != pulses.end() && it->second > 0 && read_since_pulse.count(address) == 0;
     }
 
-    /* VPP at the program or the erase level. */
-    bool vpp_at_level(const Pins& p) const { return s.vpp.contains(p.vpp_mv) || s.vpe.contains(p.vpp_mv); }
+    /* The VPP pin at the program level (VPP) or the erase level (VPE). */
+    bool vpp_at_level(const Pins& p) const { return p.vpp == VPP || (s.erase_vpe && p.vpp == VPE); }
 
-    /* G at VIL: for a G/VPP part the OE/VPP pin voltage, else /OE. */
-    bool g_low(const Pins& p) const { return s.vpp_on_oe ? p.vpp_mv <= kVilMaxMv : p.oe_low; }
-    /* G at VIH (a TTL high, not a high voltage). */
-    bool g_high(const Pins& p) const {
-        return s.vpp_on_oe ? (p.vpp_mv >= kVihMinMv && p.vpp_mv <= s.vih_max_mv) : !p.oe_low;
-    }
+    /* G at VIL: for a G/VPP part the OE/VPP pin level, else /OE. */
+    bool g_low(const Pins& p) const { return s.vpp_on_oe ? p.vpp == LOGIC_LOW : p.oe_low; }
+    /* G at VIH (a logic high, not a high voltage). */
+    bool g_high(const Pins& p) const { return s.vpp_on_oe ? p.vpp == LOGIC_HIGH : !p.oe_low; }
 
     void on_address_change(uint32_t from, uint32_t to, uint64_t t) {
         t_addr = t;
@@ -859,32 +786,23 @@ private:
     }
 
     void check_levels(const Pins& p, uint64_t t) {
-        if (p.vpp_mv > s.vpp_abs_max_mv) {
-            rule(t, FIRMWARE, "vpp_abs", "%s: %u mV on the VPP pin; the absolute maximum is %u mV [%s]", s.part,
-                 p.vpp_mv, s.vpp_abs_max_mv, s.cite_abs);
+        if (s.cite_vcc_seq && is_hv(p.vpp) && p.vcc == LOGIC_LOW) {
+            rule(t, FIRMWARE, "vcc_seq", "%s: VPP pin at %s with VCC off; VCC must be applied simultaneously with "
+                 "or before VPP [%s]", s.part, level_name(p.vpp), s.cite_vcc_seq);
         }
-        if (p.a9_mv > s.a9_abs_max_mv) {
-            rule(t, FIRMWARE, "a9_abs", "%s: %u mV on A9; the absolute maximum is %u mV [%s]", s.part, p.a9_mv,
-                 s.a9_abs_max_mv, s.cite_abs);
+        if (s.has_vid && p.a9 == VPP) {
+            rule(t, FIRMWARE, "a9_level", "%s: A9 at VPP; it must be a logic level or VID (VPE) [%s]", s.part,
+                 s.cite_id);
         }
-        if (s.cite_vcc_seq && p.vpp_mv > s.vih_max_mv && p.vcc_mv < s.vcc_read.min_mv) {
-            rule(t, FIRMWARE, "vcc_seq", "%s: VPP at %u mV with VCC at %u mV; VCC must be applied simultaneously with "
-                 "or before VPP [%s]", s.part, p.vpp_mv, p.vcc_mv, s.cite_vcc_seq);
-        }
-        if (p.a9_mv > s.vih_max_mv && !s.vid.contains(p.a9_mv) && !s.vpe.contains(p.a9_mv) &&
-            s.vid.has()) {
-            rule(t, FIRMWARE, "a9_level", "%s: A9 at %u mV; it must be a TTL level or VID %u-%u mV [%s]", s.part,
-                 p.a9_mv, s.vid.min_mv, s.vid.max_mv, s.cite_id);
-        }
-        if (s.vpp_5v_outside_program && s.vpp.contains(p.vpp_mv) && !p.ce_low && p.oe_low) {
-            rule(t, FIRMWARE, "vpp_standby", "%s: VPP at %u mV with CE high and OE low (standby); VPP must be +5 V "
-                 "except to program, verify and inhibit [%s]", s.part, p.vpp_mv, s.cite_modes);
+        if (s.vpp_5v_outside_program && p.vpp == VPP && !p.ce_low && p.oe_low) {
+            rule(t, FIRMWARE, "vpp_standby", "%s: VPP at VPP with CE high and OE low (standby); VPP must be +5 V "
+                 "except to program, verify and inhibit [%s]", s.part, s.cite_modes);
         }
     }
 
     /* Which pulse the pins select now. */
     PulseType selected(const Pins& p, uint64_t t) {
-        const bool a9_logic = p.a9_mv <= s.vih_max_mv;
+        const bool a9_logic = !is_hv(p.a9);
         if (s.kind != CE_LOW) {
             /* The control pins of the program pulse. The mode table gives
              * the pulse only with VPP at the program level: with VPP at
@@ -898,58 +816,54 @@ private:
             /* SST27SF010/020, MX26C1000A: the erase row is the program row
              * with A9 at the erase level. With A9 at another high voltage the
              * pins select no mode (the program row has A9 at AIN or X). */
-            if (s.kind == PGM_LOW && s.vpe.has() && pulse_pins && vpp_at_level(p) && !a9_logic) {
-                if (s.vpe.contains(p.vpp_mv) && s.vpe.contains(p.a9_mv)) {
+            if (s.kind == PGM_LOW && s.erase_vpe && pulse_pins && vpp_at_level(p) && !a9_logic) {
+                if (p.vpp == VPE && p.a9 == VPE) {
                     return ERASE;
                 }
-                report_mode(t, "%s: the pulse pins with VPP at %u mV and A9 at %u mV select no mode; erase needs VPP "
-                            "and A9 at %u-%u mV, program A9 at a TTL level [%s]", s.part, p.vpp_mv, p.a9_mv,
-                            s.vpe.min_mv, s.vpe.max_mv, s.cite_modes);
+                report_mode(t, "%s: the pulse pins with VPP at %s and A9 at %s select no mode; erase needs VPP and A9 "
+                            "at VPE, program A9 at a logic level [%s]", s.part, level_name(p.vpp), level_name(p.a9),
+                            s.cite_modes);
                 return NONE;
             }
-            if (pulse_pins && s.vpp.contains(p.vpp_mv)) {
+            if (pulse_pins && p.vpp == VPP) {
                 return PROGRAM;
             }
-            /* The page-select write: pin 1 (VPP/RST) at VIH. Between VIL and
-             * VIH the pins select no mode. At VIL the page resets (pins()). */
-            if (s.page_size && pulse_pins && p.vpp_mv > kVilMaxMv && p.vpp_mv <= s.vih_max_mv) {
-                if (p.vpp_mv >= kVihMinMv) {
-                    return PAGE;
-                }
-                report_mode(t, "%s: the page-select pins with pin 1 at %u mV select no mode; the page-select write "
-                            "needs pin 1 at VIH [%s]", s.part, p.vpp_mv, s.cite_page);
-                return NONE;
+            /* The page-select write: pin 1 (VPP/RST) at VIH. At VIL the page
+             * resets (pins()). */
+            if (s.page_size && pulse_pins && p.vpp == LOGIC_HIGH) {
+                return PAGE;
             }
-            if (!pulse_pins || p.vpp_mv <= s.vih_max_mv) {
+            if (!pulse_pins || !is_hv(p.vpp)) {
                 mode_reported_for_ce = false;
             } else {
-                report_mode(t, "%s: the program pulse pins with VPP at %u mV select no mode; program needs VPP at "
-                            "%u-%u mV [%s]", s.part, p.vpp_mv, s.vpp.min_mv, s.vpp.max_mv, s.cite_modes);
+                report_mode(t, "%s: the program pulse pins with VPP at %s select no mode; program needs VPP at VPP "
+                            "[%s]", s.part, level_name(p.vpp), s.cite_modes);
             }
             return NONE;
         }
         /* CE_LOW with VPP on G, or (27256 kind) on a separate VPP pin with /OE
          * at VIH. With /OE low that is a read or a verify, not a pulse. */
-        if (!p.ce_low || p.vpp_mv <= s.vih_max_mv || (!s.vpp_on_oe && p.oe_low)) {
+        if (!p.ce_low || !is_hv(p.vpp) || (!s.vpp_on_oe && p.oe_low)) {
             mode_reported_for_ce = false;
             return NONE;
         }
-        if (s.vpp.contains(p.vpp_mv) && a9_logic) {
+        if (p.vpp == VPP && a9_logic) {
             return PROGRAM;
         }
+        /* MARGIN MODE: VPP on G and VID (VPE) on A9 at the same time. */
         const bool a8_high = (p.address >> s.margin_select_bit) & 1;
-        if (s.margin_mode && s.vpp.contains(p.vpp_mv) && s.vid.contains(p.a9_mv) && a8_high) {
+        if (s.margin_mode && p.vpp == VPP && p.a9 == VPE && a8_high) {
             return MARGIN;
         }
-        if (s.vpe.contains(p.vpp_mv) && s.vpe.contains(p.a9_mv)) {
+        if (s.erase_vpe && p.vpp == VPE && p.a9 == VPE) {
             return ERASE;
         }
         if (!mode_reported_for_ce) {
             mode_reported_for_ce = true;
             const char* pin = s.vpp_on_oe ? "G/VPP" : "VPP";
-            rule(t, FIRMWARE, "mode", "%s: /CE low with %s at %u mV, A9 at %u mV and A8 %s selects no mode; "
-                 "program needs %s at %u-%u mV and A9 at a TTL level [%s]", s.part, pin, p.vpp_mv, p.a9_mv,
-                 a8_high ? "high" : "low", pin, s.vpp.min_mv, s.vpp.max_mv, s.cite_modes);
+            rule(t, FIRMWARE, "mode", "%s: /CE low with %s at %s, A9 at %s and A8 %s selects no mode; program needs "
+                 "%s at VPP and A9 at a logic level [%s]", s.part, pin, level_name(p.vpp), level_name(p.a9),
+                 a8_high ? "high" : "low", pin, s.cite_modes);
         }
         return NONE;
     }
@@ -1006,8 +920,8 @@ private:
             return;
         }
         if (t < t_vpp_up + s.t_vps_us) {
-            rule(t, FIRMWARE, "tVPS", "%s: %s pulse %llu us after VPP reached %u mV; tVPS is %llu us [%s]", s.part,
-                 ty == ERASE ? "erase" : "program", ull(t - t_vpp_up), p.vpp_mv, ull(s.t_vps_us), cite);
+            rule(t, FIRMWARE, "tVPS", "%s: %s pulse %llu us after VPP rose to %s; tVPS is %llu us [%s]", s.part,
+                 ty == ERASE ? "erase" : "program", ull(t - t_vpp_up), level_name(p.vpp), ull(s.t_vps_us), cite);
         }
         /* SST27SF, MX26C: the address and data pins are X in the erase row. */
         const bool pins_any = ty == ERASE && s.erase_pins_any;
@@ -1028,8 +942,8 @@ private:
                  ull(t - t_g), ull(s.t_oes_us), cite);
         }
         if (s.t_vcs_us && t < t_vcc + s.t_vcs_us) {
-            rule(t, FIRMWARE, "tVCS", "%s: %s pulse %llu us after VCC changed to %u mV; tVCS is %llu us [%s]", s.part,
-                 ty == ERASE ? "erase" : "program", ull(t - t_vcc), p.vcc_mv, ull(s.t_vcs_us), cite);
+            rule(t, FIRMWARE, "tVCS", "%s: %s pulse %llu us after VCC switched on; tVCS is %llu us [%s]", s.part,
+                 ty == ERASE ? "erase" : "program", ull(t - t_vcc), ull(s.t_vcs_us), cite);
         }
         if (s.kind == PGM_LOW && s.pgm_overlap) {
             /* The overlap of /CE and /PGM low: a pulse that begins on /PGM
@@ -1079,18 +993,7 @@ private:
                      p.data_driven ? "" : " (not driven)", s.cite_erase);
                 valid = false;
             }
-            if (!s.vce.contains(p.vcc_mv)) {
-                rule(t, HARDWARE, "vcc_prog", "%s: erase at VCC %u mV; VCE is %u-%u mV [%s]", s.part, p.vcc_mv,
-                     s.vce.min_mv, s.vce.max_mv, s.cite_erase_dc);
-            }
             return;
-        }
-        start_vcc = p.vcc_mv;
-        /* A part with a standard method: the width tells the method, so the
-         * VCC check waits for the end of the pulse. */
-        if (s.std_tpw_max_us == 0 && !s.vcc_prog.contains(p.vcc_mv) && !s.alt_vcc.contains(p.vcc_mv)) {
-            rule(t, HARDWARE, "vcc_prog", "%s: program pulse at VCC %u mV; VCC must be %u-%u mV [%s]", s.part,
-                 p.vcc_mv, s.vcc_prog.min_mv, s.vcc_prog.max_mv, s.cite_dc);
         }
     }
 
@@ -1102,8 +1005,8 @@ private:
              * rising. /OE low or pin 1 leaving VIH ends it in no mode ("OE
              * must be high during write cycle"). */
             if (p.we_low && p.ce_low) {
-                report_mode(t, "%s: the page-select write ended with /OE low or pin 1 at %u mV; it ends on /PGM or "
-                            "/CE [%s]", s.part, p.vpp_mv, s.cite_page);
+                report_mode(t, "%s: the page-select write ended with /OE low or pin 1 at %s; it ends on /PGM or "
+                            "/CE [%s]", s.part, level_name(p.vpp), s.cite_page);
                 return;
             }
             if (!p.data_driven) {
@@ -1176,8 +1079,6 @@ private:
             } else {
                 erase_read.clear();
             }
-            erase_verified.clear();
-            erase_compared.clear();
             erase_verify_failed = false;
             if (valid && ++erases >= erase_pulses_needed) {
                 uv_erase();
@@ -1214,18 +1115,8 @@ private:
         const uint32_t a = pulse_address;
         const uint8_t data = p.data;
         erase_started = false; /* the next erase starts a new erase algorithm */
-        /* MX26C1000A: the VCC of the first pulse tells the algorithm. */
-        const auto first = pulses.find(a);
-        if ((first == pulses.end() || first->second == 0) && s.alt_vcc.has() && s.alt_vcc.contains(start_vcc)) {
-            alt_bytes.insert(a);
-        }
-
         /* The standard method (2764 kind): one pulse per byte, no algorithm. */
         if (std_width(width)) {
-            if (!s.std_vcc.contains(start_vcc)) {
-                rule(t, HARDWARE, "vcc_prog", "%s: standard program pulse at VCC %u mV; VCC must be %u-%u mV [%s]",
-                     s.part, start_vcc, s.std_vcc.min_mv, s.std_vcc.max_mv, s.cite_dc);
-            }
             std_bytes.insert(a);
             read_since_pulse.erase(a);
             pulses[a]++;
@@ -1235,10 +1126,6 @@ private:
                 mem[a] &= data;
             }
             return;
-        }
-        if (s.std_tpw_max_us != 0 && !s.vcc_prog.contains(start_vcc)) {
-            rule(t, HARDWARE, "vcc_prog", "%s: program pulse at VCC %u mV; VCC must be %u-%u mV [%s]", s.part,
-                 start_vcc, s.vcc_prog.min_mv, s.vcc_prog.max_mv, s.cite_dc);
         }
 
         /* 2764 kind: after max_pulses initial pulses with no good verify, one
@@ -1257,8 +1144,6 @@ private:
             overprogrammed.insert(a);
             read_since_pulse.erase(a); /* the verify after it decides PASS or DEVICE FAILED */
             final_read.clear();
-            final_v1.clear();
-            final_v2.clear();
             const uint32_t need = pulses_needed.count(a) ? pulses_needed[a] : 1;
             if (valid && ++valid_pulses[a] >= need) {
                 mem[a] &= data;
@@ -1267,8 +1152,15 @@ private:
         }
 
         /* The overprogram pulse of a byte that verified (2764A; the
-         * MX26C1000A On-Board algorithm: one fixed pulse). */
+         * MX26C1000A On-Board algorithm: one fixed pulse). MX26C1000A: the
+         * fast algorithm has no overprogram pulse, so a pulse on a byte that
+         * verified within the On-Board pulse limit selects the On-Board
+         * algorithm. */
         auto v = verified_after.find(a);
+        if (s.alt_topw_max_us != 0 && v != verified_after.end() && !alt(a) && overprogrammed.count(a) == 0 &&
+            v->second <= s.alt_max_pulses) {
+            alt_bytes.insert(a);
+        }
         if (has_overprogram(a) && v != verified_after.end() && overprogrammed.count(a) == 0) {
             const bool on_board = alt(a);
             const bool fixed = on_board || s.topw_max_us != 0;
@@ -1307,15 +1199,15 @@ private:
                      (unsigned)(pulses[a] + 1), (unsigned)a, (unsigned)limit, flow_cite(a));
             }
             if (s.margin_mode && !margin) {
-                rule(t, FIRMWARE, "margin", "%s: program pulse with MARGIN MODE not set; PRESTO IIB sets it before "
+                /* SET MARGIN MODE needs VPP on G and VID (VPE) on A9 at the
+                 * same time: HARDWARE on a shield with one rail. */
+                rule(t, one_rail ? HARDWARE : FIRMWARE, "margin", "%s: program pulse with MARGIN MODE not set; PRESTO IIB sets it before "
                      "the first pulse [%s]", s.part, s.cite_flow);
             }
         }
         read_since_pulse.erase(a);
         /* The final check comes after the last pulse of the operation. */
         final_read.clear();
-        final_v1.clear();
-        final_v2.clear();
         pulses[a]++;
         target[a] = data;
         if (width < s.tpw_min_us || width > s.tpw_max_us) {

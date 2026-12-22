@@ -82,7 +82,7 @@ void test_auto_amd_read_only_with_vpp_low(void) {
  * complement of the data and DQ6 toggles. Then the part is in read mode. */
 void test_auto_amd_embedded_program(void) {
     Auto b;
-    b.d.vpp(kVpph);
+    b.d.vpp(VPP);
     b.program(0x100, 0x5A);
     TEST_ASSERT_EQUAL_HEX8(0x80, b.read(0x100) & 0x80);
     b.assert_toggles(0x100);
@@ -102,7 +102,7 @@ void test_auto_amd_embedded_program(void) {
 void test_auto_amd_embedded_erase(void) {
     Auto b;
     b.fill(0, b.s.size, 0x5A);
-    b.d.vpp(kVpph);
+    b.d.vpp(VPP);
     b.chip_erase();
     TEST_ASSERT_EQUAL_HEX8(0x00, b.read(0) & 0x80);
     b.assert_toggles(0x1234);
@@ -118,7 +118,7 @@ void test_auto_amd_embedded_erase(void) {
 void test_auto_amd_reset_after_program_setup(void) {
     Auto b;
     b.c.mem[0x10] = 0x3C;
-    b.d.vpp(kVpph);
+    b.d.vpp(VPP);
     b.w(0x10, 0x10);
     b.w(0x10, 0xFF);
     b.w(0x10, 0xFF);
@@ -133,7 +133,7 @@ void test_auto_amd_reset_after_program_setup(void) {
 void test_auto_amd_reset_aborts_the_erase(void) {
     Auto b;
     b.fill(0, 16, 0x5A);
-    b.d.vpp(kVpph);
+    b.d.vpp(VPP);
     b.chip_erase();
     b.wait(1000);
     b.w(0, 0x00);
@@ -147,7 +147,7 @@ void test_auto_amd_reset_aborts_the_erase(void) {
 void test_auto_amd_auto_select_command(void) {
     Auto b;
     b.c.mem[0] = 0x11;
-    b.d.vpp(kVpph);
+    b.d.vpp(VPP);
     b.w(0, 0x80);
     TEST_ASSERT_EQUAL_HEX8(0x01, b.read(0));
     TEST_ASSERT_EQUAL_HEX8(0xA2, b.read(1));
@@ -165,10 +165,10 @@ void test_auto_amd_auto_select_command(void) {
 void test_auto_amd_identifier_with_a9_at_vid(void) {
     Auto b;
     TEST_ASSERT_EQUAL_HEX8(HV_A9, b.c.high_voltage_pins());
-    b.d.a9(12000);
+    b.d.a9(VPE);
     TEST_ASSERT_EQUAL_HEX8(0x01, b.read(0));
     TEST_ASSERT_EQUAL_HEX8(0xA2, b.read(1));
-    b.d.a9(0);
+    b.d.a9(LOGIC_LOW);
     ASSERT_CLEAN(b.c);
 }
 
@@ -176,7 +176,7 @@ void test_auto_amd_identifier_with_a9_at_vid(void) {
  * Polling is then the only function: a Reset does not end it. */
 void test_auto_amd_dq5_reports_a_failure(void) {
     Auto b;
-    b.d.vpp(kVpph);
+    b.d.vpp(VPP);
     b.c.fail_next_program = true;
     b.program(0x100, 0x00);
     b.wait(b.s.dq5_program_us - 10);
@@ -194,7 +194,7 @@ void test_auto_amd_dq5_reports_a_failure(void) {
 void test_auto_amd_codes_not_in_the_table(void) {
     Auto b;
     b.c.mem[0] = 0x5A;
-    b.d.vpp(kVpph);
+    b.d.vpp(VPP);
     b.w(0, 0x20);
     b.w(0, 0xD0);
     b.w(0, 0x40);
@@ -209,7 +209,7 @@ void test_auto_amd_codes_not_in_the_table(void) {
 /* Memory_Datasheets/34/AM28F020A.pdf: the same algorithm, device code 29H. */
 void test_auto_am28f020a_algorithms(void) {
     Auto b(am28f020a());
-    b.d.vpp(kVpph);
+    b.d.vpp(VPP);
     b.w(0, 0x90);
     TEST_ASSERT_EQUAL_HEX8(0x01, b.read(0));
     TEST_ASSERT_EQUAL_HEX8(0x29, b.read(1));
@@ -230,7 +230,7 @@ void test_auto_am28f020a_algorithms(void) {
  * (the shield reads 1). Then the part is in read mode. */
 void test_auto_mx_auto_program(void) {
     Auto b(mx28f1000p());
-    b.d.vpp(kVpph);
+    b.d.vpp(VPP);
     b.program(0x100, 0xA5);
     TEST_ASSERT_EQUAL_HEX8(0x7F, b.read(0x100) | 0x40);
     b.assert_toggles(0x100);
@@ -245,7 +245,7 @@ void test_auto_mx_auto_program(void) {
 void test_auto_mx_auto_chip_erase(void) {
     Auto b(mx28f1000p());
     b.fill(0, b.s.size, 0x5A);
-    b.d.vpp(kVpph);
+    b.d.vpp(VPP);
     b.chip_erase();
     TEST_ASSERT_EQUAL_HEX8(0x00, b.read(0) & 0x80);
     b.wait(b.s.chip_erase_us);
@@ -260,7 +260,7 @@ void test_auto_mx_auto_chip_erase(void) {
 void test_auto_mx_auto_block_erase(void) {
     Auto b(mx28f1000p());
     b.fill(0, b.s.size, 0x5A);
-    b.d.vpp(kVpph);
+    b.d.vpp(VPP);
     b.w(0, 0x20);
     b.w(0x1C010, 0xD0);
     b.w(0x1E020, 0xD0);
@@ -281,7 +281,7 @@ void test_auto_mx_auto_block_erase(void) {
 void test_auto_mx_block_load_window_ends(void) {
     Auto b(mx28f1000p());
     b.fill(0, b.s.size, 0x5A);
-    b.d.vpp(kVpph);
+    b.d.vpp(VPP);
     b.w(0, 0x20);
     b.w(0x04000, 0xD0);
     b.wait(b.s.t_balc_max_us + 1);
@@ -298,7 +298,7 @@ void test_auto_mx_compat_block_erase(void) {
     Auto b(mx28f1000p());
     b.fill(0, b.s.size, 0x5A);
     b.fill(0x4000, 0x4000, 0x00);
-    b.d.vpp(kVpph);
+    b.d.vpp(VPP);
     b.w(0, 0x60);
     b.w(0x4000, 0x60);
     b.wait(b.s.compat_wait_us);
@@ -318,7 +318,7 @@ void test_auto_mx_compat_block_erase(void) {
 void test_auto_mx_compat_chip_erase(void) {
     Auto b(mx28f1000p());
     b.fill(0, b.s.size, 0x00);
-    b.d.vpp(kVpph);
+    b.d.vpp(VPP);
     b.w(0, 0x20);
     b.w(0, 0x20);
     b.wait(10000);
@@ -334,7 +334,7 @@ void test_auto_mx_compat_chip_erase(void) {
 void test_auto_mx_reset_aborts_the_setup(void) {
     Auto b(mx28f1000p());
     b.c.mem[0x10] = 0x3C;
-    b.d.vpp(kVpph);
+    b.d.vpp(VPP);
     b.w(0x10, 0x40);
     b.w(0x10, 0xFF);
     b.w(0x10, 0xFF);
@@ -350,7 +350,7 @@ void test_auto_mx_identifier_command(void) {
     b.c.mem[0] = 0x11;
     b.w(0, 0x90);
     TEST_ASSERT_EQUAL_HEX8(0x11, b.read(0));
-    b.d.vpp(kVpph);
+    b.d.vpp(VPP);
     b.w(0, 0x90);
     TEST_ASSERT_EQUAL_HEX8(0xC2, b.read(0));
     TEST_ASSERT_EQUAL_HEX8(0x1A, b.read(1));
@@ -363,10 +363,10 @@ void test_auto_mx_identifier_command(void) {
  * don't care. */
 void test_auto_mx_identifier_with_a9_at_vid(void) {
     Auto b(mx28f1000p());
-    b.d.a9(12000);
+    b.d.a9(VPE);
     TEST_ASSERT_EQUAL_HEX8(0xC2, b.read(0x100));
     TEST_ASSERT_EQUAL_HEX8(0x1A, b.read(0x101));
-    b.d.a9(0);
+    b.d.a9(LOGIC_LOW);
     ASSERT_CLEAN(b.c);
 }
 
@@ -375,7 +375,7 @@ void test_auto_mx_identifier_with_a9_at_vid(void) {
 void test_auto_mx28f2000p_blocks(void) {
     Auto b(mx28f2000p());
     b.fill(0, b.s.size, 0x5A);
-    b.d.vpp(kVpph);
+    b.d.vpp(VPP);
     b.w(0, 0x90);
     TEST_ASSERT_EQUAL_HEX8(0x2A, b.read(1));
     b.w(0, 0x20);
@@ -395,7 +395,7 @@ void test_auto_mx28f2000p_blocks(void) {
 void test_auto_mx28f2000t_blocks(void) {
     Auto b(mx28f2000t());
     b.fill(0, b.s.size, 0x5A);
-    b.d.vpp(kVpph);
+    b.d.vpp(VPP);
     b.w(0, 0x90);
     TEST_ASSERT_EQUAL_HEX8(0x3C, b.read(1));
     b.w(0, 0x20);
@@ -534,53 +534,57 @@ void test_sst_read_id_command(void) {
 void test_sst_identifier_with_a9_at_vh(void) {
     Sst b;
     TEST_ASSERT_EQUAL_HEX8(HV_A9, b.c.high_voltage_pins());
-    b.d.a9(12000);
+    b.d.a9(VPE);
     TEST_ASSERT_EQUAL_HEX8(0xBF, b.read(0));
     TEST_ASSERT_EQUAL_HEX8(0x04, b.read(1));
-    b.d.a9(0);
+    b.d.a9(LOGIC_LOW);
     ASSERT_CLEAN(b.c);
 }
 
 /* ------------------------------------------------------ negative tests */
 
-void test_auto_rule_hv_abs_a9(void) {
-    Auto b;
-    b.d.a9(14500);
-    ASSERT_ONLY_RULE(b.c, "hv_abs", "Memory_Datasheets/34/AM28F010A.pdf p.19");
-}
-
-void test_auto_rule_hv_abs_vpp(void) {
-    Auto b(mx28f1000p());
-    b.d.vpp(14500);
-    ASSERT_ONLY_RULE(b.c, "hv_abs", "Memory_Datasheets/37/MX28F1000P.pdf p.11, p.13 note 2");
-}
-
 /* MX28F1000P p.14 note 1: /CE and /OE high while VPP switches. */
 void test_auto_rule_vpp_switch(void) {
     Auto b(mx28f1000p());
     b.d.ce(true);
-    b.d.vpp(kVpph);
+    b.d.vpp(VPP);
     ASSERT_ONLY_RULE(b.c, "vpp_switch", "Memory_Datasheets/37/MX28F1000P.pdf p.13 note 4, p.14 note 1");
+}
+
+/* A write with VPP at VPE: the bus operations table gives a write with VPP
+ * at VPPH (VPP) only. */
+void test_auto_rule_vpp_level(void) {
+    Auto b;
+    b.d.vpp(VPE);
+    b.w(0, 0x90);
+    ASSERT_ONLY_RULE(b.c, "vpp_level", "Memory_Datasheets/34/AM28F010A.pdf p.9 Table 1");
+}
+
+void test_auto_rule_vpp_level_mx(void) {
+    Auto b(mx28f1000p());
+    b.d.vpp(VPE);
+    b.w(0, 0x90);
+    ASSERT_ONLY_RULE(b.c, "vpp_level", "Memory_Datasheets/37/MX28F1000P.pdf p.7 Table 2");
 }
 
 void test_auto_rule_vh_level(void) {
     Auto b;
-    b.d.a9(10000);
+    b.d.a9(VPP);
     b.read(0);
     ASSERT_ONLY_RULE(b.c, "vh_level", "Memory_Datasheets/34/AM28F010A.pdf p.10");
 }
 
 void test_auto_rule_id_vpp(void) {
     Auto b;
-    b.d.vpp(kVpph);
-    b.d.a9(12000);
+    b.d.vpp(VPP);
+    b.d.a9(VPE);
     b.read(0);
     ASSERT_ONLY_RULE(b.c, "id_vpp", "Memory_Datasheets/34/AM28F010A.pdf p.10");
 }
 
 void test_auto_rule_hw_id_address(void) {
     Auto b;
-    b.d.a9(12000);
+    b.d.a9(VPE);
     b.read(0x100);
     ASSERT_ONLY_RULE(b.c, "hw_id_address", "Memory_Datasheets/34/AM28F010A.pdf p.9 Table 1 note 7");
 }
@@ -588,7 +592,7 @@ void test_auto_rule_hw_id_address(void) {
 /* MX28F1000P p.21: a poll right after the block address. */
 void test_auto_rule_t_bal(void) {
     Auto b(mx28f1000p());
-    b.d.vpp(kVpph);
+    b.d.vpp(VPP);
     b.w(0, 0x20);
     b.w(0, 0xD0);
     b.read(0);
@@ -599,7 +603,7 @@ void test_auto_rule_t_bal(void) {
 void test_auto_rule_compat_erase_wait(void) {
     Auto b(mx28f1000p());
     b.fill(0, 0x4000, 0x00);
-    b.d.vpp(kVpph);
+    b.d.vpp(VPP);
     b.w(0, 0x60);
     b.w(0, 0x60);
     b.wait(1000);
@@ -612,7 +616,7 @@ void test_auto_rule_erase_not_zeroed(void) {
     Auto b(mx28f1000p());
     b.fill(0, 0x4000, 0x00);
     b.c.mem[0x3FFF] = 0x01;
-    b.d.vpp(kVpph);
+    b.d.vpp(VPP);
     b.w(0, 0x60);
     b.w(0, 0x60);
     ASSERT_ONLY_RULE(b.c, "erase_not_zeroed", "Memory_Datasheets/37/MX28F1000P.pdf p.23");
@@ -621,7 +625,7 @@ void test_auto_rule_erase_not_zeroed(void) {
 /* MX28F1000P p.23: one block erase more than N = 0 to 1024. */
 void test_auto_rule_erase_pulses(void) {
     Auto b(mx28f1000p());
-    b.d.vpp(kVpph);
+    b.d.vpp(VPP);
     for (uint32_t n = 0; n <= b.s.max_compat_erases; n++) {
         b.fill(0, 0x4000, 0x00);
         b.w(0, 0x60);
@@ -635,7 +639,7 @@ void test_auto_rule_erase_pulses(void) {
 /* MX28F1000P p.14, p.24: the verify read right after A0H. */
 void test_auto_rule_t_cesv(void) {
     Auto b(mx28f1000p());
-    b.d.vpp(kVpph);
+    b.d.vpp(VPP);
     b.w(0, 0xA0);
     b.read(0);
     ASSERT_ONLY_RULE(b.c, "t_cesv", "Memory_Datasheets/37/MX28F1000P.pdf p.14 tCESV, p.24");
@@ -663,22 +667,16 @@ void test_sst_rule_t_rst(void) {
     ASSERT_ONLY_RULE(b.c, "t_rst", "Memory_Datasheets/36/SST28SF040A.pdf p.11");
 }
 
-void test_sst_rule_hv_abs(void) {
-    Sst b;
-    b.d.a9(14500);
-    ASSERT_ONLY_RULE(b.c, "hv_abs", "Memory_Datasheets/36/SST28SF040A.pdf p.7");
-}
-
 void test_sst_rule_vh_level(void) {
     Sst b;
-    b.d.a9(11000);
+    b.d.a9(VPP);
     b.read(0);
     ASSERT_ONLY_RULE(b.c, "vh_level", "Memory_Datasheets/36/SST28SF040A.pdf p.8");
 }
 
 void test_sst_rule_hw_id_address(void) {
     Sst b;
-    b.d.a9(12000);
+    b.d.a9(VPE);
     b.read(0x100);
     ASSERT_ONLY_RULE(b.c, "hw_id_address", "Memory_Datasheets/36/SST28SF040A.pdf p.4");
 }
@@ -726,9 +724,9 @@ void run_auto28f_tests(void) {
     RUN_TEST(test_sst_reset_ends_the_erase);
     RUN_TEST(test_sst_read_id_command);
     RUN_TEST(test_sst_identifier_with_a9_at_vh);
-    RUN_TEST(test_auto_rule_hv_abs_a9);
-    RUN_TEST(test_auto_rule_hv_abs_vpp);
     RUN_TEST(test_auto_rule_vpp_switch);
+    RUN_TEST(test_auto_rule_vpp_level);
+    RUN_TEST(test_auto_rule_vpp_level_mx);
     RUN_TEST(test_auto_rule_vh_level);
     RUN_TEST(test_auto_rule_id_vpp);
     RUN_TEST(test_auto_rule_hw_id_address);
@@ -740,7 +738,6 @@ void run_auto28f_tests(void) {
     RUN_TEST(test_sst_rule_sdp_locked);
     RUN_TEST(test_sst_rule_write_while_busy);
     RUN_TEST(test_sst_rule_t_rst);
-    RUN_TEST(test_sst_rule_hv_abs);
     RUN_TEST(test_sst_rule_vh_level);
     RUN_TEST(test_sst_rule_hw_id_address);
     RUN_TEST(test_sst_power_up_times);

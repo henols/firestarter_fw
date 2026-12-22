@@ -25,13 +25,12 @@
  *   VPP drop aborts            p.17             -                   wsm_vpp_drop_aborts_the_program         -
  *   SR.4: program error        p.16-17          -                   wsm_zero_to_one_is_not_an_error         test_28f001bx_program_error_fails_the_write
  *   Boot block lock            p.4, p.18        -                   wsm_boot_block_is_locked                test_28f001bx_write_in_the_boot_block
- *   Boot block, OE# at VHH     p.12 note 8, p.18 vh_level           wsm_boot_block_with_oe_at_vhh           test_28f001bx_write_in_the_boot_block
+ *   Boot block, OE# at VHH     p.12 note 8, p.18 vh_level boot_block_rail wsm_boot_block_with_oe_at_vhh           test_28f001bx_write_in_the_boot_block
  *   Identifier command (90H)   p.13-14          -                   wsm_identifier_command                  test_28f001bx_check_chip_id
  *   Identifier, A9 at VID      p.12-13, p.25    vh_level            wsm_identifier_with_a9_at_vid           -
  *                                               hw_id_address
  *   Deep power-down (RP# low)  p.7, p.13        -                   wsm_deep_power_down                     -
  *   Reserved codes             p.14 note 5      reserved_command    -                                       -
- *   Absolute maximum           p.24             hv_abs              -                                       -
  *   -B memory map, 95H         p.11 Figure 7    -                   wsm_bottom_boot_map                     -
  *
  * 28F010 (28F010.pdf)
@@ -47,7 +46,6 @@
  *   Identifier, A9 at VID      p.7-8, p.15      vh_level            qp_identifier_with_a9_at_vid            -
  *                                               hw_id_address
  *   Reserved codes             p.8 Table 3      reserved_command    -                                       -
- *   Absolute maximum           p.14             hv_abs              -                                       -
  *
  * The 28F010 kind in Memory_Datasheets/ folders 35 and 37 (28F020, 28F256A,
  * 28F512, Am28F010/020/256/512, IS28F010, TMS28F010A, MBM28F010, M28F101,
@@ -57,7 +55,6 @@
  *   Program pulse limit        program_pulses      qp_25_program_pulses                    test_<part>_write
  *   Erase pulse limit          erase_pulses        qp_1000_erase_pulses                    test_<part>_erase
  *                                                  qp_mbm28f010_3000_erase_pulses
- *   VPP absolute maximum       hv_abs              qp_rule_hv_abs_vpp                      -
  *   Identifier VPP (A9 at VID) id_vpp              qp_am28f010_identifier_with_a9_at_vid   -
  *   80H identifier (AMD, M28F201, M5M) -           qp_am28f010_identifier_with_80h         -
  *                                                  qp_m28f201_identifier_with_80h
@@ -83,8 +80,7 @@
  *                                                                   qp_mx26c2000b_31_erase_pulses
  *   Erase verify from the      p.8              -                   qp_mx26c2000b_erase_verify_resumes      -
  *     failed byte
- *   Commands only at VPPH      p.4, p.5         vpp_level           qp_mx26c2000b_write_with_vpp_at_12v     test_mx26c2000_write
- *   Write lockout below 4 V    p.4              -                   qp_mx26c2000b_write_lockout             -
+ *   Commands only at VPPH      p.4, p.5         vpp_level           qp_mx26c2000b_write_with_vpp_at_vpe     test_mx26c2000_write
  *   tVPEL, tVCS                p.11, p.12       tVPEL tVCS          qp_mx26c2000b_ce_low_right_after_vpp    -
  *                                                                   qp_mx26c2000b_ce_low_right_after_vcc
  *   Identifier, A9 at VID      p.4, p.5, p.11   vh_level id_vpp     qp_mx26c2000b_identifier_with_vpp_high  test_mx26c2000_check_chip_id
@@ -106,7 +102,7 @@
  *   10H program setup          p.7              -                   wsm_cat28f001p_program_with_10h         test_cat28f001p_t_write_programs_each_byte
  *   Codes not in the table     p.7              -                   wsm_cat28f001p_code_not_in_the_table    -
  *   Block erase                p.9              command_sequence    wsm_block_erase                         test_cat28f001p_t_erase_leaves_the_part_blank
- *   Boot block, OE# at VHH     p.10             vh_level            wsm_boot_block_with_oe_at_vhh           test_cat28f001p_b_write_in_the_boot_block
+ *   Boot block, OE# at VHH     p.10             vh_level boot_block_rail wsm_boot_block_with_oe_at_vhh           test_cat28f001p_b_write_in_the_boot_block
  *   Identifier command (90H)   p.7-8            -                   wsm_identifier_command                  test_cat28f001p_t_check_chip_id
  *
  * Am28F010A and Am28F020A (Memory_Datasheets/34, Auto28F in auto28f.h; the
@@ -122,7 +118,6 @@
  *                                               hw_id_address
  *   DQ5 time limit             p.17, p.31       -                   auto_amd_dq5_reports_a_failure          -
  *   Codes not in Table 3       p.11             -                   auto_amd_codes_not_in_the_table         test_am28f010a_write
- *   Absolute maximum           p.19             hv_abs              -                                       -
  *   Am28F020A                  (its own file)   -                   auto_am28f020a_algorithms               test_am28f020a_*
  *
  * MX28F1000P, MX28F2000P, MX28F2000T (Memory_Datasheets/37, Auto28F; the
@@ -142,7 +137,6 @@
  *   Identifier command (90H)   p.7-8            -                   auto_mx_identifier_command              test_mx28f1000p_check_chip_id
  *   Identifier, A9 at VID      p.7              vh_level id_vpp     auto_mx_identifier_with_a9_at_vid       -
  *   VPP switch, /CE and /OE    p.13-14          vpp_switch          -                                       -
- *   Absolute maximum           p.11, p.13       hv_abs              -                                       -
  *
  * SST28SF040A (Memory_Datasheets/36/SST28SF040A.pdf, Sst28SF in sst28sf.h).
  *   Function                   Pages            Keys                Self-tests                              Firmware tests
@@ -156,7 +150,6 @@
  *   Read-ID (90H)              p.3-4, p.6       -                   sst_read_id_command                     test_sst28sf040a_check_chip_id
  *   Identifier, A9 at VH       p.6, p.8         vh_level            sst_identifier_with_a9_at_vh            -
  *                                               hw_id_address
- *   Absolute maximum (A9)      p.7              hv_abs              -                                       -
  *
  * Each key has a negative self-test (intel28f.cpp, wsm_rule_* and qp_rule_*;
  * auto28f.cpp, auto_rule_* and sst_rule_*).
@@ -206,16 +199,9 @@ inline const Wsm28FSpec& p28f001bx_t() {
         e.parameter_erase_us = 2100000ULL;
         e.main_erase_us = 3800000ULL;
         e.suspend_us = 20;             /* not in the datasheet */
-        e.vid = {11500, 13000};        /* p.25 */
-        e.vhh = {11400, 12600};        /* p.26 */
-        e.vpph = {11400, 12600};       /* p.26 */
-        e.vppl_max_mv = 6500;          /* p.26 */
-        e.a9_abs_max_mv = 13500;       /* p.24 */
-        e.oe_abs_max_mv = 13500;       /* p.24 */
         e.rp_line = -1;
         e.manufacturer_id = 0x89;      /* p.12 Table 2 */
         e.program_10h = false;         /* p.14 Table 3: 40H only */
-        e.cite_abs = "28F001BX.pdf p.24";
         e.cite_sequence = "28F001BX.pdf p.17";
         e.cite_reserved = "28F001BX.pdf p.14 Table 3 note 5";
         e.cite_busy = "28F001BX.pdf p.14-17";
@@ -250,10 +236,6 @@ inline const QuickPulse28FSpec& p28f010() {
         e.t_whwh1_us = 10;             /* p.23 */
         e.t_whwh2_us = 9500;           /* p.23 */
         e.t_whgl_us = 6;               /* p.23 */
-        e.vid = {11500, 13000};        /* p.15 */
-        e.vpph = {11400, 12600};       /* p.15 */
-        e.a9_abs_max_mv = 13500;       /* p.14 */
-        e.vpp_abs_max_mv = 14000;      /* p.14 */
         e.max_program_pulses = 25;     /* p.11 Figure 5: PLSCNT = 25 */
         e.max_erase_pulses = 1000;     /* p.12 Figure 6: PLSCNT = 1000 */
         e.cite_cmd = "28F010.pdf p.8 Table 3";
@@ -262,8 +244,8 @@ inline const QuickPulse28FSpec& p28f010() {
         e.cite_erase = "28F010.pdf p.10, p.12 Figure 6";
         e.cite_dc = "28F010.pdf p.15";
         e.cite_ac = "28F010.pdf p.23";
-        e.cite_abs = "28F010.pdf p.14";
         e.cite_id = "28F010.pdf p.7 Table 2 note 2, p.8";
+        e.cite_vpp_level = "28F010.pdf p.7 Table 2"; /* Write: VPP at VPPH */
         return e;
     }();
     return s;
@@ -275,9 +257,8 @@ inline const QuickPulse28FSpec& p28f010() {
  * ------------------------------------------------------------------------ */
 
 /* The values that most 28F010-kind parts share: tWHWH1 10 us, tWHWH2 9.5 ms,
- * tWHGL 6 us, VID 11.5-13.0 V, VPPH 11.4-12.6 V, A9 13.5 V and VPP 14.0 V
- * absolute maximum, 25 program pulses per byte and 1000 erase pulses. Each
- * spec cites the pages of its own datasheet for them. */
+ * tWHGL 6 us, 25 program pulses per byte and 1000 erase pulses. Each spec
+ * cites the pages of its own datasheet for them. */
 inline QuickPulse28FSpec qp_base(const char* part, uint32_t size, uint8_t manufacturer_id, uint8_t device_id) {
     QuickPulse28FSpec e{};
     e.part = part;
@@ -287,10 +268,6 @@ inline QuickPulse28FSpec qp_base(const char* part, uint32_t size, uint8_t manufa
     e.t_whwh1_us = 10;
     e.t_whwh2_us = 9500;
     e.t_whgl_us = 6;
-    e.vid = {11500, 13000};
-    e.vpph = {11400, 12600};
-    e.a9_abs_max_mv = 13500;
-    e.vpp_abs_max_mv = 14000;
     e.max_program_pulses = 25;
     e.max_erase_pulses = 1000;
     e.cite_ops = ""; /* used only with timer_ends_operation */
@@ -309,8 +286,8 @@ inline const QuickPulse28FSpec& p28f020() {
         e.cite_erase = "Memory_Datasheets/35/28F020.pdf p.9, p.11 Figure 5";
         e.cite_dc = "Memory_Datasheets/35/28F020.pdf p.14";
         e.cite_ac = "Memory_Datasheets/35/28F020.pdf p.21";
-        e.cite_abs = "Memory_Datasheets/35/28F020.pdf p.13";
         e.cite_id = "Memory_Datasheets/35/28F020.pdf p.6 Table 2, p.7";
+        e.cite_vpp_level = "Memory_Datasheets/35/28F020.pdf p.6 Table 2"; /* Write: VPP at VPPH */
         return e;
     }();
     return s;
@@ -325,8 +302,8 @@ inline const QuickPulse28FSpec& p28f256a() {
         e.cite_erase = "Memory_Datasheets/35/28F256A.pdf p.11 Figure 5"; /* p.25: the maximum is 1000, not 3000 */
         e.cite_dc = "Memory_Datasheets/35/28F256A.pdf p.14";
         e.cite_ac = "Memory_Datasheets/35/28F256A.pdf p.18";
-        e.cite_abs = "Memory_Datasheets/35/28F256A.pdf p.13";
         e.cite_id = "Memory_Datasheets/35/28F256A.pdf p.6 Table 2, p.7";
+        e.cite_vpp_level = "Memory_Datasheets/35/28F256A.pdf p.6 Table 2"; /* Write: VPP at VPPH */
         return e;
     }();
     return s;
@@ -341,8 +318,8 @@ inline const QuickPulse28FSpec& p28f512() {
         e.cite_erase = "Memory_Datasheets/35/28F512.pdf p.11 Figure 5";
         e.cite_dc = "Memory_Datasheets/35/28F512.pdf p.14";
         e.cite_ac = "Memory_Datasheets/35/28F512.pdf p.21";
-        e.cite_abs = "Memory_Datasheets/35/28F512.pdf p.13";
         e.cite_id = "Memory_Datasheets/35/28F512.pdf p.6 Table 2, p.7";
+        e.cite_vpp_level = "Memory_Datasheets/35/28F512.pdf p.6 Table 2"; /* Write: VPP at VPPH */
         return e;
     }();
     return s;
@@ -356,8 +333,7 @@ inline QuickPulse28FSpec amd28f(const char* part, uint32_t size, uint8_t device_
     QuickPulse28FSpec e = qp_base(part, size, 0x01, device_id);
     e.alt_id_command = 0x80;
     e.ff_resets = true;
-    e.a9_abs_max_mv = 14000;
-    e.a9_id_vpp = {0, 7000};
+    e.id_vpp = ID_VPP_LOGIC;
     return e;
 }
 
@@ -370,9 +346,9 @@ inline const QuickPulse28FSpec& am28f010() {
         e.cite_erase = "Memory_Datasheets/35/AM28F010.pdf p.11, p.13 Figure 1";
         e.cite_dc = "Memory_Datasheets/35/AM28F010.pdf p.23";
         e.cite_ac = "Memory_Datasheets/35/AM28F010.pdf p.27";
-        e.cite_abs = "Memory_Datasheets/35/AM28F010.pdf p.21";
         e.cite_id = "Memory_Datasheets/35/AM28F010.pdf p.9 Table 2";
         e.cite_id_vpp = "Memory_Datasheets/35/AM28F010.pdf p.9";
+        e.cite_vpp_level = "Memory_Datasheets/35/AM28F010.pdf p.8 Table 1"; /* Write: VPP at VPPH */
         return e;
     }();
     return s;
@@ -388,9 +364,9 @@ inline const QuickPulse28FSpec& am28f020() {
         e.cite_erase = "Memory_Datasheets/35/AM28F020.pdf p.11, p.12 Figure 1";
         e.cite_dc = "Memory_Datasheets/35/AM28F020.pdf p.23";
         e.cite_ac = "Memory_Datasheets/35/AM28F020.pdf p.27";
-        e.cite_abs = "Memory_Datasheets/35/AM28F020.pdf p.21";
         e.cite_id = "Memory_Datasheets/35/AM28F020.pdf p.9 Table 2";
         e.cite_id_vpp = "Memory_Datasheets/35/AM28F020.pdf p.9";
+        e.cite_vpp_level = "Memory_Datasheets/35/AM28F020.pdf p.8 Table 1"; /* Write: VPP at VPPH */
         return e;
     }();
     return s;
@@ -406,9 +382,9 @@ inline const QuickPulse28FSpec& am28f256() {
         e.cite_erase = "Memory_Datasheets/35/AM28F256.pdf p.11, p.12 Figure 1";
         e.cite_dc = "Memory_Datasheets/35/AM28F256.pdf p.23";
         e.cite_ac = "Memory_Datasheets/35/AM28F256.pdf p.27";
-        e.cite_abs = "Memory_Datasheets/35/AM28F256.pdf p.21";
         e.cite_id = "Memory_Datasheets/35/AM28F256.pdf p.9 Table 2";
         e.cite_id_vpp = "Memory_Datasheets/35/AM28F256.pdf p.9";
+        e.cite_vpp_level = "Memory_Datasheets/35/AM28F256.pdf p.8 Table 1"; /* Write: VPP at VPPH */
         return e;
     }();
     return s;
@@ -424,9 +400,9 @@ inline const QuickPulse28FSpec& am28f512() {
         e.cite_erase = "Memory_Datasheets/35/AM28F512.pdf p.11, p.12 Figure 1";
         e.cite_dc = "Memory_Datasheets/35/AM28F512.pdf p.23";
         e.cite_ac = "Memory_Datasheets/35/AM28F512.pdf p.27";
-        e.cite_abs = "Memory_Datasheets/35/AM28F512.pdf p.21";
         e.cite_id = "Memory_Datasheets/35/AM28F512.pdf p.9 Table 2";
         e.cite_id_vpp = "Memory_Datasheets/35/AM28F512.pdf p.9";
+        e.cite_vpp_level = "Memory_Datasheets/35/AM28F512.pdf p.8 Table 1"; /* Write: VPP at VPPH */
         return e;
     }();
     return s;
@@ -443,8 +419,8 @@ inline const QuickPulse28FSpec& is28f010() {
         e.cite_erase = "Memory_Datasheets/37/IS28F010.pdf p.8 Figure 2";
         e.cite_dc = "Memory_Datasheets/37/IS28F010.pdf p.10";
         e.cite_ac = "Memory_Datasheets/37/IS28F010.pdf p.13";
-        e.cite_abs = "Memory_Datasheets/37/IS28F010.pdf p.9";
         e.cite_id = "Memory_Datasheets/37/IS28F010.pdf p.4";
+        e.cite_vpp_level = "Memory_Datasheets/37/IS28F010.pdf p.4 Table 1"; /* Write: VPP at VPPH */
         return e;
     }();
     return s;
@@ -459,16 +435,16 @@ inline const QuickPulse28FSpec& tms28f010a() {
         QuickPulse28FSpec e = qp_base("TMS28F010A", 0x20000, 0x89, 0xB4); /* p.6, p.8 */
         e.vpp_switch_high = VPP_SWITCH_CE;
         e.vpp_switch_rise_only = true;
-        e.a9_id_vpp = {0, 7000};
+        e.id_vpp = ID_VPP_LOGIC;
         e.cite_cmd = "Memory_Datasheets/37/TMS28F010A.pdf p.7";
         e.cite_program = "Memory_Datasheets/37/TMS28F010A.pdf p.10 Figure 1";
         e.cite_erase = "Memory_Datasheets/37/TMS28F010A.pdf p.8, p.11 Figure 2";
         e.cite_dc = "Memory_Datasheets/37/TMS28F010A.pdf p.13";
         e.cite_ac = "Memory_Datasheets/37/TMS28F010A.pdf p.16";
-        e.cite_abs = "Memory_Datasheets/37/TMS28F010A.pdf p.13";
         e.cite_id = "Memory_Datasheets/37/TMS28F010A.pdf p.6, p.8";
         e.cite_vpp_switch = "Memory_Datasheets/37/TMS28F010A.pdf p.16";
         e.cite_id_vpp = "Memory_Datasheets/37/TMS28F010A.pdf p.6";
+        e.cite_vpp_level = "Memory_Datasheets/37/TMS28F010A.pdf p.6 Table 1"; /* Write: VPP at VPPH */
         return e;
     }();
     return s;
@@ -482,15 +458,15 @@ inline const QuickPulse28FSpec& mbm28f010() {
     static QuickPulse28FSpec s = [] {
         QuickPulse28FSpec e = qp_base("MBM28F010", 0x20000, 0x04, 0x8F); /* p.6 */
         e.max_erase_pulses = 3000;
-        e.a9_id_vpp = {0, 6500};
+        e.id_vpp = ID_VPP_LOGIC;
         e.cite_cmd = "Memory_Datasheets/37/MBM28F010.pdf p.5";
         e.cite_program = "Memory_Datasheets/37/MBM28F010.pdf p.18";
         e.cite_erase = "Memory_Datasheets/37/MBM28F010.pdf p.19";
         e.cite_dc = "Memory_Datasheets/37/MBM28F010.pdf p.6, p.9";
         e.cite_ac = "Memory_Datasheets/37/MBM28F010.pdf p.10";
-        e.cite_abs = "Memory_Datasheets/37/MBM28F010.pdf p.8";
         e.cite_id = "Memory_Datasheets/37/MBM28F010.pdf p.6";
         e.cite_id_vpp = "Memory_Datasheets/37/MBM28F010.pdf p.6, p.9";
+        e.cite_vpp_level = "Memory_Datasheets/37/MBM28F010.pdf p.5"; /* Write: VPP at VPPH */
         return e;
     }();
     return s;
@@ -509,8 +485,8 @@ inline const QuickPulse28FSpec& m28f101() {
         e.cite_erase = "Memory_Datasheets/37/M28F101.pdf p.17";
         e.cite_dc = "Memory_Datasheets/37/M28F101.pdf p.6";
         e.cite_ac = "Memory_Datasheets/37/M28F101.pdf p.11";
-        e.cite_abs = "Memory_Datasheets/37/M28F101.pdf p.3";
         e.cite_id = "Memory_Datasheets/37/M28F101.pdf p.4";
+        e.cite_vpp_level = "Memory_Datasheets/37/M28F101.pdf p.4 Table 3"; /* Write: VPP at VPPH */
         return e;
     }();
     return s;
@@ -527,8 +503,8 @@ inline const QuickPulse28FSpec& m28f201() {
         e.cite_erase = "Memory_Datasheets/37/M28F201.pdf p.16";
         e.cite_dc = "Memory_Datasheets/37/M28F201.pdf p.6";
         e.cite_ac = "Memory_Datasheets/37/M28F201.pdf p.10";
-        e.cite_abs = "Memory_Datasheets/37/M28F201.pdf p.3";
         e.cite_id = "Memory_Datasheets/37/M28F201.pdf p.4";
+        e.cite_vpp_level = "Memory_Datasheets/37/M28F201.pdf p.3 Table 3"; /* Write: VPP at VPPH */
         return e;
     }();
     return s;
@@ -552,20 +528,18 @@ inline const QuickPulse28FSpec& hn28f101() {
         e.max_program_pulses = 20;
         e.max_erase_pulses = 3000;
         e.auto_erase_us = 1000000ULL;
-        e.vid = {11500, 12500};
-        e.a9_abs_max_mv = 0xFFFF;
-        e.a9_id_vpp = {4500, 5500};
+        e.id_vpp = ID_VPP_HIGH;
         e.vpp_switch_high = VPP_SWITCH_CE | VPP_SWITCH_OE | VPP_SWITCH_WE;
         e.cite_cmd = "Memory_Datasheets/37/HN28F101.pdf p.6";
         e.cite_program = "Memory_Datasheets/37/HN28F101.pdf p.14";
         e.cite_erase = "Memory_Datasheets/37/HN28F101.pdf p.16";
         e.cite_dc = "Memory_Datasheets/37/HN28F101.pdf p.5";
         e.cite_ac = "Memory_Datasheets/37/HN28F101.pdf p.11";
-        e.cite_abs = "Memory_Datasheets/37/HN28F101.pdf p.7, p.10";
         e.cite_id = "Memory_Datasheets/37/HN28F101.pdf p.18";
         e.cite_auto = "Memory_Datasheets/37/HN28F101.pdf p.6, p.13";
         e.cite_vpp_switch = "Memory_Datasheets/37/HN28F101.pdf p.12";
         e.cite_id_vpp = "Memory_Datasheets/37/HN28F101.pdf p.18";
+        e.cite_vpp_level = "Memory_Datasheets/37/HN28F101.pdf p.5"; /* Write: VPP at VPPH */
         return e;
     }();
     return s;
@@ -590,17 +564,17 @@ inline const QuickPulse28FSpec& m5m28f101a() {
         e.auto_program_us = 400;
         e.auto_erase_us = 12500000ULL;
         e.erase_needs_arm = true;
-        e.a9_id_vpp = {4500, 5500};
+        e.id_vpp = ID_VPP_HIGH;
         e.cite_cmd = "Memory_Datasheets/37/M5M28F101AFP.pdf p.3, p.4";
         e.cite_ops = "Memory_Datasheets/37/M5M28F101AFP.pdf p.2, p.3";
         e.cite_program = "Memory_Datasheets/37/M5M28F101AFP.pdf p.9";
         e.cite_erase = "Memory_Datasheets/37/M5M28F101AFP.pdf p.9";
         e.cite_dc = "Memory_Datasheets/37/M5M28F101AFP.pdf p.4";
         e.cite_ac = "Memory_Datasheets/37/M5M28F101AFP.pdf p.6";
-        e.cite_abs = "Memory_Datasheets/37/M5M28F101AFP.pdf p.4";
         e.cite_id = "Memory_Datasheets/37/M5M28F101AFP.pdf p.4";
         e.cite_auto = "Memory_Datasheets/37/M5M28F101AFP.pdf p.3, p.10";
         e.cite_id_vpp = "Memory_Datasheets/37/M5M28F101AFP.pdf p.4";
+        e.cite_vpp_level = "Memory_Datasheets/37/M5M28F101AFP.pdf p.4"; /* Write: VPP at VPPH */
         return e;
     }();
     return s;
@@ -626,13 +600,6 @@ inline const Wsm28FSpec& cat28f001p_t() {
         e.boot_erase_us = 2100000ULL;  /* p.7 typical */
         e.parameter_erase_us = 2100000ULL;
         e.main_erase_us = 3800000ULL;
-        e.vid = {11500, 13000};        /* p.4 */
-        e.vhh = {11400, 12600};        /* p.5 */
-        e.vpph = {11400, 12600};       /* p.5 */
-        e.vppl_max_mv = 6500;          /* p.5 */
-        e.a9_abs_max_mv = 13500;       /* p.3 */
-        e.oe_abs_max_mv = 13500;       /* p.3 */
-        e.cite_abs = "Memory_Datasheets/37/CAT28F001P.pdf p.3";
         e.cite_sequence = "Memory_Datasheets/37/CAT28F001P.pdf p.10";
         e.cite_reserved = nullptr;
         e.cite_busy = "Memory_Datasheets/37/CAT28F001P.pdf p.9";
@@ -683,11 +650,7 @@ inline Auto28FSpec amd28fa(const char* part, uint32_t size, uint8_t dev, const c
     e.program_us = 14;             /* p.25 tWHWH3, p.31 */
     e.chip_erase_us = 5000000ULL;  /* p.25 tWHWH4 typical */
     e.dq5_program_us = 96000;      /* p.31 note 3 */
-    e.vid = {11500, 13000};        /* p.10, p.21 */
-    e.vpph = {11400, 12600};       /* p.21 */
-    e.a9_abs_max_mv = 14000;       /* p.19 */
-    e.vpp_abs_max_mv = 14000;      /* p.19 */
-    e.a9_id_vpp = {0, 7000};       /* p.10: VPP at most VCC + 2.0 V */
+    e.id_vpp = ID_VPP_LOGIC;       /* p.10: VPP at most VCC + 2.0 V */
     e.id_others_low = true;        /* p.9 Table 1 note 7 */
     e.cite_cmd = c("p.11 Table 3");
     e.cite_program = c("p.13, p.17");
@@ -697,9 +660,9 @@ inline Auto28FSpec amd28fa(const char* part, uint32_t size, uint8_t dev, const c
     e.cite_compat = "";
     e.cite_verify = "";
     e.cite_dc = c("p.10, p.21");
-    e.cite_abs = c("p.19");
     e.cite_id = c("p.9 Table 1 note 7, p.10 Table 2");
     e.cite_id_vpp = c("p.10");
+    e.cite_vpp_level = c("p.9 Table 1");
     e.cite_vpp_switch = "";
     return e;
 }
@@ -745,11 +708,7 @@ inline Auto28FSpec mx28f(const char* part, uint32_t size, uint8_t dev, const cha
     e.program_us = 15;             /* p.1 */
     e.chip_erase_us = 5000000ULL;  /* p.14 tAETC typical */
     e.block_erase_us = 5000000ULL; /* p.14 tAETB typical */
-    e.vid = {11500, 13000};        /* p.7 note 3 */
-    e.vpph = {11400, 12600};       /* p.1: 12.0 V +- 5% */
-    e.a9_abs_max_mv = 13500;       /* p.11 */
-    e.vpp_abs_max_mv = 14000;      /* p.13 note 2 */
-    e.a9_id_vpp = {0, 7000};       /* p.7 Table 2 note 1: VPPL is at most VCC + 2.0 V */
+    e.id_vpp = ID_VPP_LOGIC;       /* p.7 Table 2 note 1: VPPL is at most VCC + 2.0 V */
     e.id_others_low = false;       /* p.7 note 2: the other addresses are don't care */
     e.vpp_switch_high = VPP_SWITCH_CE | VPP_SWITCH_OE; /* p.13 note 4, p.14 note 1 */
     e.cite_cmd = c("p.6 Table 1");
@@ -760,9 +719,9 @@ inline Auto28FSpec mx28f(const char* part, uint32_t size, uint8_t dev, const cha
     e.cite_compat = c("p.23");
     e.cite_verify = c("p.14 tCESV, p.24");
     e.cite_dc = c("p.7");
-    e.cite_abs = c("p.11, p.13 note 2");
     e.cite_id = c("p.7 Table 2");
     e.cite_id_vpp = c("p.7 Table 2 note 1");
+    e.cite_vpp_level = c("p.7 Table 2");
     e.cite_vpp_switch = c("p.13 note 4, p.14 note 1");
     return e;
 }
@@ -830,14 +789,11 @@ inline const Sst28SFSpec& sst28sf040a() {
         e.sector_erase_us = 2000;     /* p.1 */
         e.chip_erase_us = 20000;      /* p.11 TSCE */
         e.t_rst_us = 4;               /* p.11 TRST */
-        e.vh = {11600, 12400};        /* p.8 Table 6 */
-        e.a9_abs_max_mv = 14000;      /* p.7 */
         e.cite_cmd = "Memory_Datasheets/36/SST28SF040A.pdf p.6 Table 4";
         e.cite_sdp = "Memory_Datasheets/36/SST28SF040A.pdf p.2, p.3, p.6 Table 4";
         e.cite_status = "Memory_Datasheets/36/SST28SF040A.pdf p.3";
         e.cite_ac = "Memory_Datasheets/36/SST28SF040A.pdf p.11 Table 13";
         e.cite_dc = "Memory_Datasheets/36/SST28SF040A.pdf p.8 Table 6";
-        e.cite_abs = "Memory_Datasheets/36/SST28SF040A.pdf p.7";
         e.cite_id = "Memory_Datasheets/36/SST28SF040A.pdf p.4 Table 1, p.6 Table 3";
         e.t_pur_us = 10000;
         e.t_puw_us = 10000;
@@ -859,16 +815,10 @@ inline const QuickPulse28FSpec& mx26c2000b() {
         e.t_whwh1_us = 10;             /* p.12 */
         e.t_whwh2_us = 100000;         /* p.12 */
         e.t_whgl_us = 6;               /* p.12 */
-        e.vid = {11500, 12500};
-        e.vpph = {12500, 13000};
-        e.a9_abs_max_mv = 13500;       /* p.10 "A9 & VPP" */
-        e.vpp_abs_max_mv = 13500;
         e.max_program_pulses = 25;     /* p.3, p.7 */
         e.max_erase_pulses = 30;       /* p.3, p.6, p.8 */
-        e.a9_id_vpp = {0, 5500};
+        e.id_vpp = ID_VPP_LOGIC;
         e.erase_no_preprogram = true;  /* p.3 */
-        e.vppl_max_mv = 5500;
-        e.vcc_lockout_mv = 4000;       /* p.4 */
         e.t_vpel_us = 1;               /* p.12 */
         e.t_vcs_us = 50;               /* p.11, p.12 */
         e.cite_cmd = "Memory_Datasheets/25/MX26C2000B.pdf p.13 Table 2";
@@ -876,7 +826,6 @@ inline const QuickPulse28FSpec& mx26c2000b() {
         e.cite_erase = "Memory_Datasheets/25/MX26C2000B.pdf p.3, p.6, p.8";
         e.cite_dc = "Memory_Datasheets/25/MX26C2000B.pdf p.4";
         e.cite_ac = "Memory_Datasheets/25/MX26C2000B.pdf p.12";
-        e.cite_abs = "Memory_Datasheets/25/MX26C2000B.pdf p.10";
         e.cite_id = "Memory_Datasheets/25/MX26C2000B.pdf p.4, p.5";
         e.cite_id_vpp = "Memory_Datasheets/25/MX26C2000B.pdf p.5, p.11";
         e.cite_vpp_level = "Memory_Datasheets/25/MX26C2000B.pdf p.4, p.5";

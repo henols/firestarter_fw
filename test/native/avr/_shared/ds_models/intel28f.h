@@ -32,9 +32,7 @@
  *     p. 18 the boot block: OE# at VHH from before the setup until after
  *           the confirm
  *     p. 22 SR.3 must be cleared (50H) before the next program or erase
- *     p. 24 absolute maximum: A9, RP#, OE# 13.5 V; VPP 14.0 V
- *     p. 25-26 VID 11.5-13.0 V, VHH 11.4-12.6 V, VPPL 0-6.5 V, VPPH
- *           11.4-12.6 V
+ *     p. 25-26 VID, VHH, VPPL (a logic level) and VPPH
  *     p. 31 tWHQV1 (program) 15 us; p. 32 10.7: boot and parameter block
  *           erase 14.9 s max, main block 20.9 s max
  *   28F010.pdf  Intel 28F010, Order Number 290207-010
@@ -51,10 +49,14 @@
  *     p. 10 two FFH writes after a setup command abort it; every byte must
  *           be 00H before an erase
  *     p. 11 Figure 5 Quick Pulse Programming; p. 12 Figure 6 Quick Erase
- *     p. 14 absolute maximum: A9 13.5 V; p. 15 VID 11.5-13.0 V, VPPH
- *           11.4-12.6 V
+ *     p. 15 VID and VPPH
  *     p. 23 tWHWH1 10 us, tWHWH2 9.5 ms, tWHGL 6 us (all minimum). The text
  *           layer of the PDF shows "ms" for us; the rendered page shows us.
+ *
+ * The levels are the four of the socket (ds_socket.h, Level): VPPH is VPP;
+ * VID and VHH are VPE; VPPL is a logic level. A boot block operation needs
+ * VPP on the VPP pin and VHH (VPE) on OE# at the same time: HARDWARE on the
+ * shield, which has one rail (Chip::one_rail).
  *
  * The feature matrix of each part is in intel28f_parts.h.
  */
@@ -86,18 +88,11 @@ struct Wsm28FSpec {
      * so an algorithm that does not poll SR.7 and SR.6 (p.21 Figure 10)
      * fails. */
     uint64_t suspend_us;
-    Band vid;          /* p.25 */
-    Band vhh;          /* p.26 */
-    Band vpph;         /* p.26 */
-    uint16_t vppl_max_mv;  /* p.26 */
-    uint16_t a9_abs_max_mv;
-    uint16_t oe_abs_max_mv;
     /* The bus line of pin 30 (RP#), or -1: RP# is at VIH. The line depends
      * on the pin map, so the suite sets it. */
     int rp_line;
     uint8_t manufacturer_id;
     bool program_10h;          /* 10H is also Program Setup */
-    const char* cite_abs;
     const char* cite_sequence; /* 20H, then not D0H: SR.5 and SR.4 */
     const char* cite_reserved; /* other codes are reserved; nullptr: not given, the write is ignored */
     const char* cite_busy;     /* the commands while the WSM runs */
@@ -122,6 +117,12 @@ public:
      * for the boot block. */
     uint8_t high_voltage_pins() const override { return HV_A9 | HV_OE; }
 
+    /* VPP is pin 1 of the 32-pin package. */
+    uint8_t vpp_pin(uint8_t pins) const override {
+        (void)pins;
+        return 1;
+    }
+
     bool in_read_array_mode() const { return mode == READ_ARRAY; }
     bool busy() const { return op != NONE && !suspended; }
     bool erase_suspended() const { return op == ERASE && suspended; }
@@ -131,22 +132,14 @@ public:
     /* p.12 Table 2: the outputs are on with CE# and OE# low, WE# high and
      * RP# high. OE# at VHH is not low. */
     bool outputs_enabled(const Pins& p) const override {
-        return p.ce_low && p.oe_low && !p.we_low && p.oe_mv <= 800 && !rp_low_from(p);
+        return p.ce_low && p.oe_low && !p.we_low && p.oe == LOGIC_LOW && !rp_low_from(p);
     }
 
     void pins(const Pins& p, uint64_t t) override {
         update(t);
-        if (p.a9_mv > s.a9_abs_max_mv) {
-            rule(t, FIRMWARE, "hv_abs", "%s: A9 at %u mV; the absolute maximum is %u mV [%s]", s.part,
-                 p.a9_mv, s.a9_abs_max_mv, s.cite_abs);
-        }
-        if (p.oe_mv > s.oe_abs_max_mv) {
-            rule(t, FIRMWARE, "hv_abs", "%s: OE# at %u mV; the absolute maximum is %u mV [%s]", s.part,
-                 p.oe_mv, s.oe_abs_max_mv, s.cite_abs);
-        }
-        cur_a9_mv = p.a9_mv;
-        cur_oe_mv = p.oe_mv;
-        cur_vpp_mv = vpp_pin_open ? 0 : p.vpp_mv;
+        cur_a9 = p.a9;
+        cur_oe = p.oe;
+        cur_vpp = vpp_pin_open ? LOGIC_LOW : p.vpp;
 
         const bool rp = rp_low_from(p);
         if (rp && !rp_low) {
@@ -164,7 +157,7 @@ public:
         rp_low = rp;
 
         /* p.17: VPP falls to VPPL during the operation: the WSM stops. */
-        if (busy() && cur_vpp_mv <= s.vppl_max_mv) {
+        if (busy() && !is_hv(cur_vpp)) {
             op = NONE;
             suspend_requested = false;
             sr |= 0x08;
@@ -219,7 +212,7 @@ public:
             case 0x50: sr &= (uint8_t)~0x38; break; /* p.15 */
             case 0x20:
                 mode = ERASE_SETUP;
-                setup_oe_mv = cur_oe_mv;
+                setup_oe = cur_oe;
                 break;
             case 0x10:
             case 0x40:
@@ -228,7 +221,7 @@ public:
                     break;
                 }
                 mode = PROGRAM_SETUP;
-                setup_oe_mv = cur_oe_mv;
+                setup_oe = cur_oe;
                 break;
             case 0xB0:
             case 0xD0:
@@ -252,7 +245,7 @@ public:
     uint8_t read(uint32_t address, uint64_t t_us) override {
         address %= s.size;
         update(t_us);
-        if (cur_a9_mv > kHighVoltageMv) {
+        if (is_hv(cur_a9)) {
             return hardware_identifier(address, t_us);
         }
         switch (mode) {
@@ -291,10 +284,10 @@ private:
     bool suspended = false;
     uint64_t remaining_us = 0;
 
-    uint16_t cur_a9_mv = 0;
-    uint16_t cur_oe_mv = kLogicHighMv;
-    uint16_t cur_vpp_mv = 0;
-    uint16_t setup_oe_mv = kLogicHighMv;
+    Level cur_a9 = LOGIC_LOW;
+    Level cur_oe = LOGIC_HIGH;
+    Level cur_vpp = LOGIC_LOW;
+    Level setup_oe = LOGIC_HIGH;
     bool rp_low = false;
     bool was_enabled = false;
 
@@ -365,37 +358,41 @@ private:
     }
 
     /* p.22: SR.3 set: the WSM sets the status bit of the operation and does
-     * nothing. p.12 note 6, p.15, p.17: VPP at VPPL sets SR.3. Between VPPL
-     * and VPPH the result is "spurious" (p.17, p.26 note 3). */
+     * nothing. p.12 note 6, p.15, p.17: VPP at VPPL (a logic level) sets
+     * SR.3. Above VPPL but not at VPPH (VPE) the result is "spurious" (p.17,
+     * p.26 note 3). */
     bool vpp_refuses(uint8_t error_bit, uint64_t t) {
         if (sr & 0x08) {
             sr |= error_bit;
             return true;
         }
-        if (cur_vpp_mv <= s.vppl_max_mv) {
+        if (!is_hv(cur_vpp)) {
             sr |= 0x08;
             return true;
         }
-        if (!s.vpph.contains(cur_vpp_mv)) {
+        if (cur_vpp != VPP) {
             rule(t, FIRMWARE, "vpp_level",
-                 "%s: VPP at %u mV for a program or erase; VPPH is %u-%u mV, and between VPPL and VPPH the result "
+                 "%s: VPP at %s for a program or erase; it must be VPPH (VPP), and between VPPL and VPPH the result "
                  "is not guaranteed [%s]",
-                 s.part, cur_vpp_mv, s.vpph.min_mv, s.vpph.max_mv, s.cite_vpp);
+                 s.part, level_name(cur_vpp), s.cite_vpp);
         }
         return false;
     }
 
-    /* p.18: OE# at VHH from before the setup command until after the
+    /* p.18: OE# at VHH (VPE) from before the setup command until after the
      * confirm. */
     bool boot_unlocked(uint64_t t) {
-        const bool setup_hv = setup_oe_mv > kHighVoltageMv;
-        const bool now_hv = cur_oe_mv > kHighVoltageMv;
-        if ((setup_hv && !s.vhh.contains(setup_oe_mv)) || (now_hv && !s.vhh.contains(cur_oe_mv))) {
-            rule(t, FIRMWARE, "vh_level",
-                 "%s: OE# at %u mV (setup) and %u mV (confirm) for the boot block; VHH is %u-%u mV [%s]",
-                 s.part, setup_oe_mv, cur_oe_mv, s.vhh.min_mv, s.vhh.max_mv, s.cite_boot);
+        if ((is_hv(setup_oe) && setup_oe != VPE) || (is_hv(cur_oe) && cur_oe != VPE)) {
+            rule(t, FIRMWARE, "vh_level", "%s: OE# at %s (setup) and %s (confirm) for the boot block; VHH is VPE [%s]",
+                 s.part, level_name(setup_oe), level_name(cur_oe), s.cite_boot);
         }
-        return s.vhh.contains(setup_oe_mv) && s.vhh.contains(cur_oe_mv);
+        const bool unlocked = setup_oe == VPE && cur_oe == VPE;
+        if (!unlocked && one_rail) {
+            /* With VPP on the VPP pin, OE# cannot be at VPE: one rail. */
+            rule(t, HARDWARE, "boot_block_rail", "%s: a boot block operation needs VPPH (VPP) on the VPP pin and VHH "
+                 "(VPE) on OE# at the same time; the shield has one rail [%s]", s.part, s.cite_boot);
+        }
+        return unlocked;
     }
 
     void start_program(uint32_t a, uint8_t d, uint64_t t) {
@@ -461,11 +458,11 @@ private:
         suspend_requested = false;
     }
 
-    /* p.12 Table 2, p.13 3.5.1: A9 at VID, A0 selects the code. */
+    /* p.12 Table 2, p.13 3.5.1: A9 at VID (VPE), A0 selects the code. */
     uint8_t hardware_identifier(uint32_t address, uint64_t t) {
-        if (!s.vid.contains(cur_a9_mv)) {
-            rule(t, FIRMWARE, "vh_level", "%s: A9 at %u mV for the identifier; VID is %u-%u mV [%s]",
-                 s.part, cur_a9_mv, s.vid.min_mv, s.vid.max_mv, s.cite_dc);
+        if (cur_a9 != VPE) {
+            rule(t, FIRMWARE, "vh_level", "%s: A9 at %s for the identifier; VID is VPE [%s]", s.part,
+                 level_name(cur_a9), s.cite_dc);
         }
         if ((address & ~(uint32_t)0x201) != 0) {
             rule(t, FIRMWARE, "hw_id_address",
@@ -477,6 +474,27 @@ private:
 };
 
 /* ------------------------------------------------------------------ 28F010 */
+
+/* The VPP pin for the identifier with A9 at VID. */
+enum IdVpp : uint8_t {
+    ID_VPP_ANY,   /* no rule */
+    ID_VPP_LOGIC, /* VPPL: a logic level ("at most VCC + 2 V") */
+    ID_VPP_HIGH   /* VPP at VCC (LOGIC_HIGH) */
+};
+
+/* The identifier rule of IdVpp: a rule key "id_vpp", HARDWARE when the
+ * shield cannot give the VPP pin LOGIC_HIGH while A9 is at VPE. */
+inline void check_id_vpp(Chip& c, IdVpp need, Level vpp, uint64_t t, const char* part, const char* cite) {
+    if (need == ID_VPP_LOGIC && is_hv(vpp)) {
+        c.rule(t, FIRMWARE, "id_vpp", "%s: identifier with A9 at VID and VPP at %s; VPP must be a logic level [%s]",
+               part, level_name(vpp), cite);
+    }
+    if (need == ID_VPP_HIGH && vpp != LOGIC_HIGH) {
+        c.rule(t, c.vpp_high_needs_rail_off ? HARDWARE : FIRMWARE, "id_vpp",
+               "%s: identifier with A9 at VID and VPP at %s; VPP must be at VCC (LOGIC_HIGH) [%s]", part,
+               level_name(vpp), cite);
+    }
+}
 
 /* The 28F010 kind: a command register, an operation that runs from the
  * rising edge of a write to the rising edge of the next write, and a host
@@ -513,11 +531,7 @@ struct QuickPulse28FSpec {
     /* After power-up the part does not erase until a byte is programmed or
      * an erase verify reads a byte that is not FFH (M5M28F101A p.2). */
     bool erase_needs_arm;
-    Band vid;
-    Band vpph;
-    uint16_t a9_abs_max_mv;   /* 0xFFFF: no rating */
-    uint16_t vpp_abs_max_mv;
-    Band a9_id_vpp;           /* VPP for the identifier with A9 at VID; no band: no limit */
+    IdVpp id_vpp;             /* VPP for the identifier with A9 at VID */
     /* The pins that must be high while VPP switches between VPPL and VPPH
      * (VPP_SWITCH_*), and if the rule is only for the rise. */
     uint8_t vpp_switch_high;
@@ -528,19 +542,16 @@ struct QuickPulse28FSpec {
     const char* cite_erase;    /* the erase algorithm */
     const char* cite_dc;       /* VID */
     const char* cite_ac;       /* tWHWH1, tWHWH2, tWHGL */
-    const char* cite_abs;
     const char* cite_id;       /* the identifier codes and addresses */
     const char* cite_auto;     /* the auto commands */
     const char* cite_vpp_switch;
     const char* cite_id_vpp;
     /* MX26C2000B (Memory_Datasheets/25/MX26C2000B.pdf). */
     bool erase_no_preprogram;   /* the erase needs no 00H program first */
-    /* A write with VPP above VPPL and below VPPH selects no mode ("vpp_level");
-     * 0: no rule. */
-    uint16_t vppl_max_mv;
-    uint16_t vcc_lockout_mv;    /* the part ignores a write below this VCC; 0: none */
     uint64_t t_vpel_us;         /* VPP at VPPH before /CE falls; 0: none */
     uint64_t t_vcs_us;          /* VCC set before /CE falls; 0: none */
+    /* The bus operations table: a write needs VPP at VPPH (VPP). A write with
+     * VPP at VPE selects no mode ("vpp_level"). */
     const char* cite_vpp_level;
 };
 
@@ -555,34 +566,32 @@ public:
     /* The intelligent identifier with A9 at VID. */
     uint8_t high_voltage_pins() const override { return HV_A9; }
 
+    /* VPP is pin 1 of the 32-pin package. */
+    uint8_t vpp_pin(uint8_t pins) const override {
+        (void)pins;
+        return 1;
+    }
+
     bool in_read_mode() const { return mode == READ; }
 
     void pins(const Pins& p, uint64_t t) override {
-        if (p.a9_mv > s.a9_abs_max_mv) {
-            rule(t, FIRMWARE, "hv_abs", "%s: A9 at %u mV; the absolute maximum is %u mV [%s]", s.part, p.a9_mv,
-                 s.a9_abs_max_mv, s.cite_abs);
-        }
-        if (p.vpp_mv > s.vpp_abs_max_mv) {
-            rule(t, FIRMWARE, "hv_abs", "%s: VPP at %u mV; the absolute maximum is %u mV [%s]", s.part, p.vpp_mv,
-                 s.vpp_abs_max_mv, s.cite_abs);
-        }
-        cur_a9_mv = p.a9_mv;
-        cur_vpp_mv = p.vpp_mv;
-        const bool high = s.vpph.contains(p.vpp_mv);
+        cur_a9 = p.a9;
+        cur_vpp = p.vpp;
+        const bool high = p.vpp == VPP;
         if (high && !vpp_high) {
             t_vpph_up = t;
         }
-        if (have && p.vcc_mv != cur_vcc_mv) {
+        if (have && p.vcc != cur_vcc) {
             t_vcc = t;
             vcc_changed = true;
         }
-        cur_vcc_mv = p.vcc_mv;
+        cur_vcc = p.vcc;
         if (have && p.ce_low && !ce_was_low) {
             /* MX26C2000B p.11-12: tVCS and tVPEL before /CE falls. A VCC
              * that did not change since power-up counts as set. */
             if (s.t_vcs_us && vcc_changed && t < t_vcc + s.t_vcs_us) {
-                rule(t, FIRMWARE, "tVCS", "%s: /CE fell %llu us after VCC changed to %u mV; tVCS is %llu us [%s]",
-                     s.part, (unsigned long long)(t - t_vcc), p.vcc_mv, (unsigned long long)s.t_vcs_us, s.cite_ac);
+                rule(t, FIRMWARE, "tVCS", "%s: /CE fell %llu us after VCC switched; tVCS is %llu us [%s]",
+                     s.part, (unsigned long long)(t - t_vcc), (unsigned long long)s.t_vcs_us, s.cite_ac);
             }
             if (s.t_vpel_us && high && t < t_vpph_up + s.t_vpel_us) {
                 rule(t, FIRMWARE, "tVPEL", "%s: /CE fell %llu us after VPP reached VPPH; tVPEL is %llu us [%s]",
@@ -595,8 +604,8 @@ public:
             const uint8_t low = (p.ce_low ? VPP_SWITCH_CE : 0) | (p.oe_low ? VPP_SWITCH_OE : 0) |
                                 (p.we_low ? VPP_SWITCH_WE : 0);
             if (low & s.vpp_switch_high) {
-                rule(t, FIRMWARE, "vpp_switch", "%s: VPP switched to %u mV with%s%s%s low; it must switch with them high [%s]",
-                     s.part, p.vpp_mv, (low & VPP_SWITCH_CE) ? " /CE" : "", (low & VPP_SWITCH_OE) ? " /OE" : "",
+                rule(t, FIRMWARE, "vpp_switch", "%s: VPP switched to %s with%s%s%s low; it must switch with them high [%s]",
+                     s.part, level_name(p.vpp), (low & VPP_SWITCH_CE) ? " /CE" : "", (low & VPP_SWITCH_OE) ? " /OE" : "",
                      (low & VPP_SWITCH_WE) ? " /WE" : "", s.cite_vpp_switch);
             }
         }
@@ -615,14 +624,11 @@ public:
             return;
         }
         address %= s.size;
-        if (s.vcc_lockout_mv && cur_vcc_mv < s.vcc_lockout_mv) {
-            return; /* MX26C2000B p.4: a write is locked out below 4 V */
-        }
         if (!vpp_high) {
-            if (s.vppl_max_mv && cur_vpp_mv > s.vppl_max_mv) {
-                rule(end_us, FIRMWARE, "vpp_level", "%s: %02Xh written with VPP at %u mV; a command write needs VPPH "
-                     "%u-%u mV, and VPPL is up to %u mV [%s]", s.part, data, cur_vpp_mv, s.vpph.min_mv, s.vpph.max_mv,
-                     s.vppl_max_mv, s.cite_vpp_level);
+            if (is_hv(cur_vpp)) {
+                rule(end_us, FIRMWARE, "vpp_level", "%s: %02Xh written with VPP at %s; a command write needs VPPH "
+                     "(VPP), and above VPPL it selects no mode [%s]", s.part, data, level_name(cur_vpp),
+                     s.cite_vpp_level);
             }
             return; /* the command register is active only at VPPH */
         }
@@ -670,7 +676,7 @@ public:
 
     uint8_t read(uint32_t address, uint64_t t_us) override {
         address %= s.size;
-        if (cur_a9_mv > kHighVoltageMv) {
+        if (is_hv(cur_a9)) {
             return hardware_identifier(address, t_us);
         }
         switch (mode) {
@@ -735,9 +741,9 @@ private:
     const QuickPulse28FSpec& s;
     Mode mode = READ;
     bool vpp_high = false;
-    uint16_t cur_a9_mv = 0;
-    uint16_t cur_vpp_mv = 0;
-    uint16_t cur_vcc_mv = 0;
+    Level cur_a9 = LOGIC_LOW;
+    Level cur_vpp = LOGIC_LOW;
+    Level cur_vcc = LOGIC_LOW;
     bool have = false;
     bool ce_was_low = false;
     bool vcc_changed = false;
@@ -932,16 +938,13 @@ private:
         }
     }
 
-    /* A9 at VID, A0 selects the code, the other addresses low. */
+    /* A9 at VID (VPE), A0 selects the code, the other addresses low. */
     uint8_t hardware_identifier(uint32_t address, uint64_t t) {
-        if (!s.vid.contains(cur_a9_mv)) {
-            rule(t, FIRMWARE, "vh_level", "%s: A9 at %u mV for the identifier; VID is %u-%u mV [%s]", s.part,
-                 cur_a9_mv, s.vid.min_mv, s.vid.max_mv, s.cite_dc);
+        if (cur_a9 != VPE) {
+            rule(t, FIRMWARE, "vh_level", "%s: A9 at %s for the identifier; VID is VPE [%s]", s.part,
+                 level_name(cur_a9), s.cite_dc);
         }
-        if (s.a9_id_vpp.has() && !s.a9_id_vpp.contains(cur_vpp_mv)) {
-            rule(t, FIRMWARE, "id_vpp", "%s: identifier with A9 at VID and VPP at %u mV; VPP must be %u-%u mV [%s]",
-                 s.part, cur_vpp_mv, s.a9_id_vpp.min_mv, s.a9_id_vpp.max_mv, s.cite_id_vpp);
-        }
+        check_id_vpp(*this, s.id_vpp, cur_vpp, t, s.part, s.cite_id_vpp);
         if ((address & ~(uint32_t)0x201) != 0) {
             rule(t, FIRMWARE, "hw_id_address",
                  "%s: identifier read at 0x%05X; the codes are at 0000H and 0001H, all other addresses low [%s]",

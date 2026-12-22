@@ -19,8 +19,7 @@
  *         0001H. DQ7 is the complement of the data until the end, DQ6
  *         toggles, and "The device is then ready for the next operation"
  *   p. 6  Table 4: Reset and Read-ID work while protected; SA is A18-A8
- *   p. 7  A9 at most 14.0 V; the other pins at most VDD + 0.5 V
- *   p. 8  VH 11.6-12.4 V for the identifier with A9
+ *   p. 8  VH for the identifier with A9 (VPE, ds_socket.h Level)
  *   p. 11 TBP 40 us, TSE 4 ms, TSCE 20 ms, TRST 4 us (maximum)
  *   p. 15 Figures 10 and 11: only A12-A0 of the seven reads are decoded
  *
@@ -54,14 +53,11 @@ struct Sst28SFSpec {
     uint64_t sector_erase_us;
     uint64_t chip_erase_us;
     uint64_t t_rst_us;
-    Band vh;
-    uint16_t a9_abs_max_mv;
     const char* cite_cmd;
     const char* cite_sdp;     /* writes need an unprotected part */
     const char* cite_status;  /* the end of a write operation */
     const char* cite_ac;
     const char* cite_dc;
-    const char* cite_abs;
     const char* cite_id;
     /* The power-up times: no read before t_pur_us and no write before
      * t_puw_us after VCC rises (0: none). The part ignores a write before
@@ -87,11 +83,8 @@ public:
     bool in_read_mode() const { return mode == READ && !busy; }
 
     void pins(const Pins& p, uint64_t t) override {
-        if (p.a9_mv > s.a9_abs_max_mv) {
-            rule(t, FIRMWARE, "hv_abs", "%s: A9 at %u mV; the absolute maximum is %u mV [%s]", s.part, p.a9_mv,
-                 s.a9_abs_max_mv, s.cite_abs);
-        }
-        cur_a9_mv = p.a9_mv;
+        (void)t;
+        cur_a9 = p.a9;
     }
 
     void strobe(uint32_t address, uint8_t data, bool we_low, uint64_t start_us, uint64_t end_us) override {
@@ -165,7 +158,7 @@ public:
 
     uint8_t read(uint32_t address, uint64_t t) override {
         address %= s.size;
-        if (cur_a9_mv > kHighVoltageMv) {
+        if (is_hv(cur_a9)) {
             return hardware_identifier(address, t);
         }
         settle(t);
@@ -191,7 +184,7 @@ private:
     Mode mode = READ;
     bool protect = true; /* p.3: protected after power-up */
     uint8_t sdp_pos = 0;
-    uint16_t cur_a9_mv = 0;
+    Level cur_a9 = LOGIC_LOW;
     bool busy = false;
     Op op = PROGRAM;
     uint64_t op_start = 0;
@@ -273,11 +266,11 @@ private:
         }
     }
 
-    /* A9 at VH, A0 selects the code, A18-A1 low (p.6 Table 3). */
+    /* A9 at VH (VPE), A0 selects the code, A18-A1 low (p.6 Table 3). */
     uint8_t hardware_identifier(uint32_t address, uint64_t t) {
-        if (!s.vh.contains(cur_a9_mv)) {
-            rule(t, FIRMWARE, "vh_level", "%s: A9 at %u mV for the identifier; VH is %u-%u mV [%s]", s.part,
-                 cur_a9_mv, s.vh.min_mv, s.vh.max_mv, s.cite_dc);
+        if (cur_a9 != VPE) {
+            rule(t, FIRMWARE, "vh_level", "%s: A9 at %s for the identifier; VH is VPE [%s]", s.part,
+                 level_name(cur_a9), s.cite_dc);
         }
         if ((address & ~(uint32_t)0x201) != 0) {
             rule(t, FIRMWARE, "hw_id_address",

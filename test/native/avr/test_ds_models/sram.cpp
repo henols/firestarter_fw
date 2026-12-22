@@ -38,13 +38,8 @@ const SramSpec& hm6264a_cs2() {
     return s;
 }
 
-/* The VCC of a test: 5 V, or the middle of the range of a 3.3 V part. */
-uint16_t nominal(const SramSpec& s) {
-    return (s.vcc.has() && !s.vcc.contains(kVccMv)) ? (uint16_t)((s.vcc.min_mv + s.vcc.max_mv) / 2) : kVccMv;
-}
-
 struct Bench {
-    explicit Bench(const SramSpec& spec) : c(spec), d(c, false, nominal(spec)) {
+    explicit Bench(const SramSpec& spec) : c(spec), d(c, false) {
         d.lines(1u << kCs2Line);
     }
     Sram c;
@@ -233,13 +228,6 @@ void test_sram_open_address_line(void) {
 
 /* ------------------------------------------------------ negative tests */
 
-/* /OE at 8 V (HM6264A.pdf p.3: 7.0 V). */
-void test_sram_rule_hv_abs(void) {
-    Bench b(hm6264a_cs2());
-    b.d.oe_hv(8000);
-    ASSERT_ONLY_RULE(b.c, "hv_abs", "HM6264A.pdf p.3");
-}
-
 /* The address changes while /CE and /WE are low (HM6264A.pdf p.6, p.8). */
 void test_sram_rule_address_change_in_write(void) {
     Bench b(hm6264a_cs2());
@@ -293,46 +281,35 @@ static void ref_ce_write(const SramSpec& s) {
     ASSERT_CLEAN(b.c);
 }
 
-/* An access above the VCC range. */
-static void ref_vcc_range(const SramSpec& s) {
-    Bench b(s);
-    b.d.vcc((uint16_t)(s.vcc.max_mv + 100));
-    b.read(0);
-    assert_only_rule(b.c, "vcc_range", s.cite_vcc);
-}
-
-/* Data retention: /CE high, VCC at VDR keeps the data; below VDR it is
- * lost. */
+/* Data retention: the data is kept down to VDR. VCC off is below VDR: the
+ * data is lost. */
 static void ref_retention(const SramSpec& s) {
-    if (!s.vdr_mv) {
+    if (!s.retention) {
         return;
     }
     Bench b(s);
     b.we_write(0x10, 0x3C);
-    b.d.vcc(s.vdr_mv);
-    b.d.wait(1000);
-    b.d.vcc(nominal(s));
     TEST_ASSERT_EQUAL_HEX8(0x3C, b.read(0x10));
-    b.d.vcc((uint16_t)(s.vdr_mv - 100));
-    b.d.vcc(nominal(s));
+    b.d.vcc(LOGIC_LOW);
+    b.d.vcc(LOGIC_HIGH);
     TEST_ASSERT_NOT_EQUAL(0x3C, b.read(0x10));
     ASSERT_CLEAN(b.c);
 }
 
-/* The power-fail protection: below VPFD the inputs are "don't care" and the
- * outputs are off; after VCC is back, the part stays deselected for tREC.
- * The battery keeps the data. */
+/* The power-fail protection: below VPFD (VCC off) the inputs are "don't
+ * care" and the outputs are off; after VCC is back, the part stays
+ * deselected for tREC. The battery keeps the data. */
 static void ref_power_fail(const SramSpec& s) {
-    if (!s.vpfd.has()) {
+    if (!s.power_fail) {
         return;
     }
     Bench b(s);
     b.we_write(0x10, 0x3C);
-    b.d.vcc((uint16_t)(s.vpfd.min_mv - 100));
+    b.d.vcc(LOGIC_LOW);
     b.d.wait(s.wpt_us + 1);
     b.we_write(0x10, 0xC3);
     TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xFF, b.read(0x10), "the outputs are off below VPFD");
-    b.d.vcc(nominal(s));
+    b.d.vcc(LOGIC_HIGH);
     b.d.wait(s.trec_us + 1);
     TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x3C, b.read(0x10), "the write below VPFD was ignored");
     ASSERT_CLEAN(b.c);
@@ -341,13 +318,13 @@ static void ref_power_fail(const SramSpec& s) {
 /* /CE low in tREC after VCC is back: the part stays deselected, and the
  * access breaks "tREC". */
 static void ref_trec(const SramSpec& s) {
-    if (!s.vpfd.has() || !s.trec_us) {
+    if (!s.power_fail || !s.trec_us) {
         return;
     }
     Bench b(s);
-    b.d.vcc((uint16_t)(s.vpfd.min_mv - 100));
+    b.d.vcc(LOGIC_LOW);
     b.d.wait(s.wpt_us + 1);
-    b.d.vcc(nominal(s));
+    b.d.vcc(LOGIC_HIGH);
     TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xFF, b.read(0x10), "deselected for tREC");
     assert_only_rule(b.c, "tREC", s.cite_pf);
 }
@@ -444,7 +421,6 @@ void test_hm6264a_retention(void) {
 #define SRAM_PART_SELFTESTS(name, SPEC)                                         \
     void test_##name##_read_and_write(void) { ref_read_and_write(SPEC); }      \
     void test_##name##_ce_write(void) { ref_ce_write(SPEC); }                  \
-    void test_##name##_vcc_range(void) { ref_vcc_range(SPEC); }                \
     void test_##name##_retention(void) { ref_retention(SPEC); }                \
     void test_##name##_power_fail(void) { ref_power_fail(SPEC); }              \
     void test_##name##_trec(void) { ref_trec(SPEC); }                          \
@@ -457,7 +433,6 @@ void test_hm6264a_retention(void) {
 #define SRAM_PART_RUN(name)                     \
     RUN_TEST(test_##name##_read_and_write);     \
     RUN_TEST(test_##name##_ce_write);           \
-    RUN_TEST(test_##name##_vcc_range);          \
     RUN_TEST(test_##name##_retention);          \
     RUN_TEST(test_##name##_power_fail);         \
     RUN_TEST(test_##name##_trec);               \
@@ -484,8 +459,8 @@ SRAM_PARTS(SRAM_DEFINE)
 void test_m48t02_bok(void) {
     Bench b(m48t02());
     b.c.battery_low = true;
-    b.d.vcc(4000);
-    b.d.vcc(kVccMv);
+    b.d.vcc(LOGIC_LOW);
+    b.d.vcc(LOGIC_HIGH);
     b.d.wait(m48t02().trec_us + 1);
     b.we_write(0x10, 0x11);
     TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x00, b.read(0x10), "p.10: the first write is blocked");
@@ -509,9 +484,9 @@ void test_m48t08_int(void) {
     static const SramSpec s = m48t08_lines(12);
     Bench b(s);
     TEST_ASSERT_FALSE(b.c.int_low());
-    b.d.vcc(4400);
+    b.d.vcc(LOGIC_LOW);
     TEST_ASSERT_TRUE(b.c.int_low());
-    b.d.vcc(kVccMv);
+    b.d.vcc(LOGIC_HIGH);
     TEST_ASSERT_FALSE(b.c.int_low());
     ASSERT_CLEAN(b.c);
 }
@@ -601,8 +576,8 @@ void test_m48t59_ft(void) {
 void test_m48t59_battery_low(void) {
     Bench b(m48t59());
     b.c.battery_low = true;
-    b.d.vcc(4000);
-    b.d.vcc(kVccMv);
+    b.d.vcc(LOGIC_LOW);
+    b.d.vcc(LOGIC_HIGH);
     b.d.wait(m48t59().trec_us + 1);
     TEST_ASSERT_EQUAL_HEX8(0x10, b.read(0x1FF0) & 0x10);
     ASSERT_CLEAN(b.c);
@@ -615,8 +590,8 @@ void test_m48t59_power_on_defaults(void) {
     b.we_write(0x1FF6, 0xA0);
     b.we_write(0x1FFC, 0x41);
     b.we_write(0x1FF8, 0xC0);
-    b.d.vcc(4000);
-    b.d.vcc(kVccMv);
+    b.d.vcc(LOGIC_LOW);
+    b.d.vcc(LOGIC_HIGH);
     b.d.wait(m48t59().trec_us + 1);
     TEST_ASSERT_EQUAL_HEX8(0x00, b.read(0x1FF7));
     TEST_ASSERT_EQUAL_HEX8(0x00, b.read(0x1FF6));
@@ -671,8 +646,8 @@ void test_fm1208_dynamic_power_loss(void) {
     b.we_write(0x20, 0x11);
     dnv(b, true);
     b.we_write(0x20, 0x34);
-    b.d.vcc(2000);
-    b.d.vcc(kVccMv);
+    b.d.vcc(LOGIC_LOW);
+    b.d.vcc(LOGIC_HIGH);
     dnv(b, false);
     TEST_ASSERT_EQUAL_HEX8(0x11, b.read(0x20));
     ASSERT_CLEAN(b.c);
@@ -706,31 +681,41 @@ void test_sram_rule_oe_low_in_write(void) {
 /* p.8 note 1: VDD to 0 V for 1 us, then back: a good power cycle. */
 static void ref_power_cycle(const SramSpec& s) {
     Bench b(s);
-    b.d.vcc(0);
+    b.d.vcc(LOGIC_LOW);
     b.d.wait(1);
-    b.d.vcc(kVccMv);
+    b.d.vcc(LOGIC_HIGH);
     ASSERT_CLEAN(b.c);
 }
 
 void test_fm1608_power_cycle(void) { ref_power_cycle(fm1608()); }
 void test_fm1808_power_cycle(void) { ref_power_cycle(fm1808()); }
 
-/* VDD to 3.9 V and back, not to 0 V. */
+/* VDD off and back in the same us: less than tPOFF at 0 V. */
 void test_sram_rule_power_cycle(void) {
     Bench b(fm1608());
-    b.d.vcc(3900);
-    b.d.vcc(kVccMv);
+    b.d.vcc(LOGIC_LOW);
+    b.d.vcc(LOGIC_HIGH);
     assert_only_rule(b.c, "power_cycle", "Memory_Datasheets/40/FM1608.pdf p.8");
 }
 
-/* ------------------------------------------------- the other rules */
-
-/* VCC above the absolute maximum of a 3.3 V part (DS1230W p.3: 4.6 V). */
-void test_sram_rule_vcc_abs(void) {
-    Bench b(ds1230w());
-    b.d.vcc(5000);
-    assert_only_rule(b.c, "vcc_abs", "Memory_Datasheets/40/DS1230W.pdf p.3");
+/* The first power-up of a part in the socket is not a power cycle: the part
+ * was at 0 V before it. The first pin state has VCC off, the next has VCC on
+ * at the same time. */
+void test_fm1608_first_power_up_is_not_a_power_cycle(void) {
+    Sram c(fm1608());
+    Pins p{};
+    p.vcc = LOGIC_LOW;
+    p.vpp = LOGIC_LOW;
+    p.a9 = LOGIC_LOW;
+    p.oe = LOGIC_HIGH;
+    p.data = 0xFF;
+    c.pins(p, 0);
+    p.vcc = LOGIC_HIGH;
+    c.pins(p, 0);
+    ASSERT_CLEAN(c);
 }
+
+/* ------------------------------------------------- the other rules */
 
 /* M48T59 /IRQ/FT pulls low (FT at 512 Hz) while the shield drives its bus
  * line high (p.12: the pin needs a pull-up resistor). */
@@ -759,7 +744,6 @@ void run_sram_tests(void) {
     RUN_TEST(test_fm16w08_we_controlled_write);
     RUN_TEST(test_sram_stuck_bit);
     RUN_TEST(test_sram_open_address_line);
-    RUN_TEST(test_sram_rule_hv_abs);
     RUN_TEST(test_sram_rule_address_change_in_write);
 #define SRAM_RUN(name) SRAM_PART_RUN(name);
     SRAM_PARTS(SRAM_RUN)
@@ -781,6 +765,6 @@ void run_sram_tests(void) {
     RUN_TEST(test_sram_rule_dynamic_refresh);
     RUN_TEST(test_sram_rule_oe_low_in_write);
     RUN_TEST(test_sram_rule_power_cycle);
-    RUN_TEST(test_sram_rule_vcc_abs);
+    RUN_TEST(test_fm1608_first_power_up_is_not_a_power_cycle);
     RUN_TEST(test_sram_rule_open_drain_driven);
 }

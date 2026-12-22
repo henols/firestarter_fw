@@ -11,8 +11,7 @@
  *     p. 2  pins: CS2 is pin 26 (active high)
  *     p. 3  Truth Table: WE L, CS1 L, CS2 H is a write with OE H (write
  *           cycle 1) and with OE L (write cycle 2); WE H, CS1 L, CS2 H, OE L
- *           is a read; CS1 H or CS2 L: not selected. Absolute maximum:
- *           terminal voltage 7.0 V
+ *           is a read; CS1 H or CS2 L: not selected
  *     p. 6  tAW (address valid to the end of write), tWR (from the end of
  *           write to the next address change)
  *     p. 8  note 1: a write is the overlap of a low CS1, a high CS2 and a
@@ -26,27 +25,25 @@
  *           rise of WE or CE; with WE low before CE falls the part does not
  *           drive the bus, whatever OE is
  *     p. 5  every access needs its own fall of CE (Figure 2)
- *     p. 7  absolute maximum: input voltage 7.0 V
  *     p. 13 Functional Truth Table, note 10: OE controls only the outputs
  *
  * The parts of Memory_Datasheets folders 01-03 and 38-40 (the pages are in
  * the specs and the feature matrix of sram_parts.h) add these functions:
  *
- *   VCC        the operating range of each part. An access with VCC outside
- *              it breaks "vcc_range"; VCC above the absolute maximum breaks
- *              "vcc_abs". Both are HARDWARE: the shield supplies 5 V.
- *   Retention  a volatile SRAM keeps its data down to VDR. Below VDR the
+ *   VCC        on (LOGIC_HIGH) or off (LOGIC_LOW). On, it has the datasheet
+ *              value of the part (ds_socket.h, Level). Off, it is 0 V: below
+ *              VDR, VPFD and each other threshold of the part.
+ *   Retention  a volatile SRAM keeps its data down to VDR. With VCC off the
  *              data is not defined: the model inverts every bit, so that a
  *              test sees the loss.
  *   Power fail an NV SRAM (DS12xx, BQ401x, M48T) is write-protected and
  *              deselected when VCC is below VPFD (VTP): "all outputs become
  *              high impedance, and all inputs are treated as don't care".
- *              The model protects below VPFD max (each datasheet: VPFD max
- *              is the VCC minimum, so the part can protect itself there),
- *              after the delay wpt_us (BQ401x tWPT max, M48T08 tPFX max).
- *              After VCC is back above VPFD max, the part stays deselected
- *              for trec_us (tREC, tCER). The battery keeps the data. /CE
- *              low in that time breaks "tREC" (FIRMWARE).
+ *              The model protects while VCC is off, after the delay wpt_us
+ *              (BQ401x tWPT max, M48T08 tPFX max). After VCC comes on, the
+ *              part stays deselected for trec_us (tREC, tCER). The battery
+ *              keeps the data. /CE low in that time breaks "tREC"
+ *              (FIRMWARE).
  *   Clock      the M48T TIMEKEEPER registers at the top of the address
  *              space: 8 bytes (control, seconds .. year), 16 on the M48T59
  *              (plus flags, alarm, interrupts, watchdog). The registers are
@@ -66,14 +63,15 @@
  *   M48T02 BOK a low battery at power-up blocks the first write.
  *   F-RAM      /CE low longer than tCA max breaks "ce_low_max". FM1608 and
  *              FM1808: VDD below 4.0 V must go to 0 V for 1 us before it
- *              comes back ("power_cycle").
+ *              comes back. VCC off is 0 V, so VCC off for less than 1 us
+ *              breaks "power_cycle" (FIRMWARE: the firmware sets the time).
  *   FM1208     D/NV (pin 22), latched at the fall of /CE, selects the
  *              nonvolatile (low) or the dynamic (high) store of a row. The
  *              first access to a row in the other mode converts the row.
  *              A row in the dynamic store must be accessed every 1 ms
  *              ("dynamic_refresh"); else its data is lost. A write with /OE
  *              low is "Not Allowed" ("oe_low_in_write"). No operation below
- *              2.5 V. At power down, the dynamic data that was not
+ *              2.5 V (VCC off). At power down, the dynamic data that was not
  *              converted is lost.
  *
  * The write and read pulse times are in nanoseconds. The virtual clock does
@@ -109,31 +107,25 @@ struct ClockSpec {
 struct SramSpec {
     const char* part;
     const char* cite_write;
-    const char* cite_abs;
     uint32_t size;
     /* The bus line of CS2 (HM6264A pin 26), or -1: the part has no CS2. The
      * line depends on the pin map, so the suite sets it. */
     int cs2_line;
     /* FM16W08: the address is latched at the fall of /CE (p.3, p.4). */
     bool latch_address;
-    uint16_t abs_max_mv;
 
     /* The functions below are zero (or -1) when the part does not have
      * them. */
-    Band vcc;               /* the operating range */
-    uint16_t vcc_abs_mv;    /* the absolute maximum of VCC */
-    const char* cite_vcc;
-    uint16_t vdr_mv;        /* volatile: the data is kept down to VDR */
+    bool retention;         /* volatile: the data is kept down to VDR (lost with VCC off) */
     const char* cite_vdr;
-    Band vpfd;              /* NV SRAM: the power-fail deselect voltage */
+    bool power_fail;        /* NV SRAM: deselected below VPFD (VCC off) */
     uint32_t wpt_us;        /* from VPFD to the write protection */
     uint32_t trec_us;       /* deselected after VCC is back above VPFD */
     const char* cite_pf;
-    uint16_t inhibit_mv;    /* FM1208: no operation below this VCC */
+    bool inhibit;           /* FM1208: no operation below 2.5 V (VCC off) */
     uint32_t ce_low_max_us; /* F-RAM: tCA max */
     const char* cite_ce_low;
-    uint16_t power_cycle_mv; /* FM1608/FM1808: below this, VDD must go to 0 V */
-    uint32_t power_off_us;   /* for tPOFF */
+    uint32_t power_off_us;   /* FM1608/FM1808: tPOFF, VDD at 0 V (0: no such rule) */
     const char* cite_power_cycle;
     bool oe_low_write_not_allowed; /* FM1208: "Not Allowed" */
     const char* cite_oe_write;
@@ -229,18 +221,7 @@ public:
     }
 
     void pins(const Pins& p, uint64_t t) override {
-        uint16_t hv = p.oe_mv;
-        hv = p.a9_mv > hv ? p.a9_mv : hv;
-        hv = p.vpp_mv > hv ? p.vpp_mv : hv;
-        if (hv > kLogicHighMv && hv > s.abs_max_mv) {
-            rule(t, FIRMWARE, "hv_abs", "%s: a pin at %u mV; the absolute maximum is %u mV [%s]", s.part, hv,
-                 s.abs_max_mv, s.cite_abs);
-        }
-        if (s.vcc_abs_mv && p.vcc_mv > s.vcc_abs_mv) {
-            rule(t, HARDWARE, "vcc_abs", "%s: VCC at %u mV; the absolute maximum is %u mV [%s]", s.part, p.vcc_mv,
-                 s.vcc_abs_mv, s.cite_vcc);
-        }
-        power(p.vcc_mv, t);
+        power(p.vcc != LOGIC_LOW, t);
         advance(t);
         open_drain(p, t);
 
@@ -261,10 +242,6 @@ public:
             ce_long = true;
             rule(t, FIRMWARE, "ce_low_max", "%s: /CE low for %llu us; the maximum is %u us [%s]", s.part,
                  ull(t - ce_fall_t), s.ce_low_max_us, s.cite_ce_low);
-        }
-        if (sel && !blocked && (p.we_low || p.oe_low) && s.vcc.has() && !s.vcc.contains(p.vcc_mv)) {
-            rule(t, HARDWARE, "vcc_range", "%s: an access at VCC %u mV; VCC is %u-%u mV [%s]", s.part, p.vcc_mv,
-                 s.vcc.min_mv, s.vcc.max_mv, s.cite_vcc);
         }
 
         if (s.latch_address && ce_fall) {
@@ -351,9 +328,8 @@ private:
     uint64_t fail_t = 0;
     uint64_t recover_until = 0;
     bool retention_lost = false;
-    bool below_cycle = false;
-    uint64_t zero_since = 0;
-    bool zero_ok = false;
+    uint64_t off_since = 0; /* the time VCC went off, +1 (0: VCC is on) */
+    bool was_on = false;    /* VCC was on before: a part in a new socket is at 0 V */
     bool bok_block = false;
 
     /* FM1208 */
@@ -378,22 +354,22 @@ private:
 
     /* ------------------------------------------------------------ power */
 
-    void power(uint16_t vcc, uint64_t t) {
-        if (s.vdr_mv) {
-            if (vcc < s.vdr_mv && !retention_lost) {
+    void power(bool on, uint64_t t) {
+        if (s.retention) {
+            if (!on && !retention_lost) {
                 retention_lost = true; /* below VDR the data is not defined */
                 for (uint8_t& c : cells) {
                     c = (uint8_t)~c;
                 }
-            } else if (vcc >= s.vdr_mv) {
+            } else if (on) {
                 retention_lost = false;
             }
         }
-        if (s.power_cycle_mv) {
-            power_cycle(vcc, t);
+        if (s.power_off_us) {
+            power_cycle(on, t);
         }
         bool off = false;
-        if (s.inhibit_mv && vcc < s.inhibit_mv) {
+        if (s.inhibit && !on) {
             off = true;
             if (s.dnv_line >= 0) {
                 /* FM1208 p.4: dynamic data that is not converted before the
@@ -403,8 +379,8 @@ private:
                 }
             }
         }
-        if (s.vpfd.has()) {
-            if (vcc < s.vpfd.max_mv) {
+        if (s.power_fail) {
+            if (!on) {
                 if (!failing) {
                     failing = true;
                     fail_t = t;
@@ -421,31 +397,21 @@ private:
     }
 
     /* FM1608 p.8 note 1: below 4.0 V, VDD must go to 0 V (+0.1 V) for
-     * tPOFF before it comes back. */
-    void power_cycle(uint16_t vcc, uint64_t t) {
-        if (vcc < s.power_cycle_mv) {
-            if (!below_cycle) {
-                below_cycle = true;
-                zero_ok = false;
-                zero_since = 0;
+     * tPOFF before it comes back. VCC off is 0 V. The first power-up is not
+     * a power cycle: before it, the part was at 0 V for longer than tPOFF. */
+    void power_cycle(bool on, uint64_t t) {
+        if (!on) {
+            if (!off_since) {
+                off_since = t + 1; /* +1: a time of 0 is "not set" */
             }
-            if (vcc <= 100) {
-                if (!zero_since) {
-                    zero_since = t + 1; /* +1: a time of 0 is "not set" */
-                }
-            } else if (zero_since) {
-                zero_ok = zero_ok || t + 1 - zero_since >= s.power_off_us;
-                zero_since = 0;
-            }
-        } else if (below_cycle) {
-            below_cycle = false;
-            if (zero_since) {
-                zero_ok = zero_ok || t + 1 - zero_since >= s.power_off_us;
-            }
-            if (!zero_ok) {
-                rule(t, HARDWARE, "power_cycle",
-                     "%s: VDD came back above %u mV without %u us at 0 V [%s]", s.part, s.power_cycle_mv,
-                     s.power_off_us, s.cite_power_cycle);
+        } else {
+            const bool cycle = was_on && off_since != 0;
+            const uint64_t off_us = cycle ? t + 1 - off_since : 0;
+            off_since = 0;
+            was_on = true;
+            if (cycle && off_us < s.power_off_us) {
+                rule(t, FIRMWARE, "power_cycle", "%s: VDD off for %llu us; it must stay at 0 V for %u us [%s]",
+                     s.part, ull(off_us), s.power_off_us, s.cite_power_cycle);
             }
         }
     }

@@ -21,7 +21,7 @@
  * checked here.
  *
  * No chip-ID test: AT28C256.pdf p. 11 "Device Identification" describes 64
- * user bytes at 7FC0H-7FFFH with A9 at 12 V, not a manufacturer code, and no
+ * user bytes at 7FC0H-7FFFH with A9 at VH (VPE), not a manufacturer code, and no
  * 0x0D row in the chip database enables chip_id_check.
  *
  * The specs and the feature matrix are in _shared/ds_models/eeprom28c_parts.h.
@@ -73,7 +73,7 @@ void tearDown(void) {}
 /* Attaches the part (no VPP pin) and gives the command as the host sends it
  * for the row. */
 static firestarter_handle_t command(Eeprom28& chip, const Eeprom28Spec& spec, const HostRow& row, uint8_t cmd) {
-    attach(&chip, row.bus, NO_VPP, row.pins);
+    attach(&chip, row.bus, row.pins);
     firestarter_handle_t h = make_handle(PROTO_EEPROM_PARALLEL, cmd, row.pins, spec.size, row.bus, DB_FLAGS_ERASABLE);
     h.page_size = (uint16_t)spec.page_size;
     return h;
@@ -368,7 +368,7 @@ struct Repaired {
 };
 
 static firestarter_handle_t command(Eeprom28& chip, const Fx28& fx, uint8_t cmd) {
-    attach(&chip, fx.bus, NO_VPP, fx.pins);
+    attach(&chip, fx.bus, fx.pins);
     firestarter_handle_t h = make_handle(PROTO_EEPROM_PARALLEL, cmd, fx.pins, fx.spec.size, fx.bus, DB_FLAGS_ERASABLE);
     h.page_size = fx.page;
     h.ctrl_flags |= fx.flags;

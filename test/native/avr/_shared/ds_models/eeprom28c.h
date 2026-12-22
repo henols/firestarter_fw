@@ -64,7 +64,6 @@
  *   - High voltages:
  *     vh_level      A9 or /OE at a high voltage outside VH when the part uses
  *                   it (an identification access, a chip erase)
- *     hv_abs        A9 or /OE above the absolute maximum
  *   The socket records stray_hv for a high voltage on a part that allows
  *   none (CAT28C64B, CAT28C256, X2864A, X2816A, X28C256).
  */
@@ -104,9 +103,6 @@ struct Eeprom28Spec {
     uint64_t hv_erase_th_us;
     uint64_t hv_erase_tw_us;
     const char* cite_hv_erase;
-    Band vh;                   /* VH on A9 and /OE */
-    uint16_t hv_abs_max_mv;    /* A9 and /OE absolute maximum */
-    const char* cite_abs;
     uint32_t id_bytes;         /* the identification bytes (0: 64) */
     bool byte_write;           /* no page load: each write starts the internal cycle */
     bool wc_from_fall;         /* byte write: tWC counts from the fall of /WE or /CE */
@@ -156,7 +152,7 @@ public:
 
     /* Read: /CE and /OE low and /WE high. /OE at a high voltage is not low. */
     bool outputs_enabled(const Pins& p) const override {
-        return p.ce_low && p.oe_low && p.oe_mv <= kLogicLowMaxMv && !p.we_low;
+        return p.ce_low && p.oe_low && p.oe == LOGIC_LOW && !p.we_low;
     }
 
     uint8_t high_voltage_pins() const override {
@@ -164,13 +160,9 @@ public:
     }
 
     void pins(const Pins& p, uint64_t t) override {
-        const bool a9_hv = p.a9_mv > kHighVoltageMv;
-        const bool oe_hv = p.oe_mv > kHighVoltageMv;
-        if (s.hv_abs_max_mv && (p.a9_mv > s.hv_abs_max_mv || p.oe_mv > s.hv_abs_max_mv)) {
-            rule(t, FIRMWARE, "hv_abs", "%s: A9 at %u mV, /OE at %u mV; the absolute maximum is %u mV [%s]", s.part,
-                 p.a9_mv, p.oe_mv, s.hv_abs_max_mv, s.cite_abs);
-        }
-        cur_a9_mv = p.a9_mv;
+        const bool a9_hv = is_hv(p.a9);
+        const bool oe_hv = is_hv(p.oe);
+        cur_a9 = p.a9;
 
         /* The toggle bit: a fall of /OE or /CE into a read. */
         const bool en = outputs_enabled(p);
@@ -324,7 +316,7 @@ public:
             return 0xFF; /* D0-D7 high impedance: the bus floats */
         }
         bool id = false;
-        if (cur_a9_mv > kHighVoltageMv && s.id_base) {
+        if (is_hv(cur_a9) && s.id_base) {
             address |= 1u << 9;
             id = check_id_access(address, t_us);
         }
@@ -343,9 +335,6 @@ public:
     }
 
 private:
-    /* A level at or below this is a logic low on /OE. */
-    static const uint16_t kLogicLowMaxMv = 800;
-
     struct Cycle {
         uint32_t address;
         uint8_t data;
@@ -375,7 +364,7 @@ private:
     bool pending_disable = false;
     bool pending_erase = false;
 
-    uint16_t cur_a9_mv = 0;
+    Level cur_a9 = LOGIC_LOW;
     bool was_writing = false;
     bool write_a9_hv = false;
     bool write_oe_hv = false;
@@ -410,9 +399,9 @@ private:
     /* A9 at VH: the address must be one of the identification bytes, and A9
      * must be at VH. */
     bool check_id_access(uint32_t address, uint64_t t) {
-        if (!s.vh.contains(cur_a9_mv)) {
-            rule(t, FIRMWARE, "vh_level", "%s: A9 at %u mV; the identification bytes need VH %u-%u mV [%s]", s.part,
-                 cur_a9_mv, s.vh.min_mv, s.vh.max_mv, s.cite_id);
+        if (cur_a9 != VPE) {
+            rule(t, FIRMWARE, "vh_level", "%s: A9 at %s; the identification bytes need VH (VPE) [%s]", s.part,
+                 level_name(cur_a9), s.cite_id);
         }
         if (address < s.id_base || address >= s.id_base + id_mem.size()) {
             rule(t, FIRMWARE, "id_address",
@@ -438,9 +427,9 @@ private:
             in_hv_pulse = true;
             hv_pulse_start = t;
             write_oe_hv = true; /* the socket's write cycle of this pulse is not a byte write */
-            if (!s.vh.contains(p.oe_mv)) {
-                rule(t, FIRMWARE, "vh_level", "%s: /OE at %u mV for the chip erase; VH is %u-%u mV [%s]", s.part,
-                     p.oe_mv, s.vh.min_mv, s.vh.max_mv, s.cite_hv_erase);
+            if (p.oe != VPE) {
+                rule(t, FIRMWARE, "vh_level", "%s: /OE at %s for the chip erase; VH is VPE [%s]", s.part,
+                     level_name(p.oe), s.cite_hv_erase);
             }
             if (t < t_oe_vh + s.hv_erase_ts_us) {
                 rule(t, FIRMWARE, "erase_ts", "%s: /WE fell %llu us after /OE reached VH; tS min is %llu us [%s]",

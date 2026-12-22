@@ -89,7 +89,7 @@ struct Bench {
     }
     /* The chip erase with /OE at VH: /CE low, /OE to `vh`, tS, /WE low for
      * tW, /WE high, tH, /OE back. */
-    void hv_erase(uint16_t vh, uint64_t ts, uint64_t tw, uint64_t th) {
+    void hv_erase(Level vh, uint64_t ts, uint64_t tw, uint64_t th) {
         d.ce(true);
         d.oe_hv(vh);
         d.wait(ts);
@@ -97,7 +97,7 @@ struct Bench {
         d.wait(tw);
         d.we(false);
         d.wait(th);
-        d.oe_hv(0);
+        d.oe_hv(LOGIC_LOW);
         d.ce(false);
     }
 };
@@ -347,13 +347,13 @@ void test_at28c256_software_chip_erase(void) {
  * array. */
 void test_at28c256_identification_bytes(void) {
     Bench b(at28c256());
-    b.d.a9(12000);
+    b.d.a9(VPE);
     b.byte(0x7FC0, 0x42);
     b.byte(0x7FFF, 0x43);
     b.wait_cycle();
     TEST_ASSERT_EQUAL_HEX8(0x42, b.read(0x7FC0));
     TEST_ASSERT_EQUAL_HEX8(0x43, b.read(0x7FFF));
-    b.d.a9(0);
+    b.d.a9(LOGIC_LOW);
     TEST_ASSERT_EQUAL_HEX8(0xFF, b.read(0x7FC0));
     TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x7FC0]);
     TEST_ASSERT_EQUAL_HEX8(0x42, b.c.id_mem[0]);
@@ -365,7 +365,7 @@ void test_at28c256_identification_bytes(void) {
 void test_at28c256_chip_erase_with_oe_at_vh(void) {
     Bench b(at28c256());
     memset(b.c.mem.data(), 0x00, b.c.mem.size());
-    b.hv_erase(12000, 5, 10000, 5);
+    b.hv_erase(VPE, 5, 10000, 5);
     TEST_ASSERT_EQUAL_UINT32(1, b.c.hv_erases);
     TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x0000]);
     TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x7FFF]);
@@ -422,7 +422,7 @@ void test_at28c64b_sdp_on_13_address_bits(void) {
 /* AT28C64B.pdf p.4 4.7: A9 at 12 V +- 0.5 V, 1FC0H-1FFFH. */
 void test_at28c64b_identification_bytes(void) {
     Bench b(at28c64b());
-    b.d.a9(12000);
+    b.d.a9(VPE);
     b.byte(0x1FC5, 0x99);
     b.wait_cycle();
     TEST_ASSERT_EQUAL_HEX8(0x99, b.read(0x1FC5));
@@ -434,7 +434,7 @@ void test_at28c64b_identification_bytes(void) {
 void test_at28c64b_chip_erase_with_oe_at_vh(void) {
     Bench b(at28c64b());
     memset(b.c.mem.data(), 0x00, b.c.mem.size());
-    b.hv_erase(12000, 1, 10000, 1);
+    b.hv_erase(VPE, 1, 10000, 1);
     TEST_ASSERT_EQUAL_UINT32(1, b.c.hv_erases);
     TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x1234]);
     ASSERT_CLEAN(b.c);
@@ -625,34 +625,34 @@ void test_at28c256_byte_in_another_page(void) {
 
 void test_at28c256_identification_address_outside_the_bytes(void) {
     Bench b(at28c256());
-    b.d.a9(12000);
+    b.d.a9(VPE);
     b.read(0x0200);
     ASSERT_ONLY_RULE(b.c, "id_address", "AT28C256.pdf p.11");
 }
 
 void test_at28c256_identification_with_a9_not_at_vh(void) {
     Bench b(at28c256());
-    b.d.a9(10000);
+    b.d.a9(VPP);
     b.read(0x7FC0);
     ASSERT_ONLY_RULE(b.c, "vh_level", "AT28C256.pdf p.11");
 }
 
 void test_at28c256_chip_erase_with_oe_not_at_vh(void) {
     Bench b(at28c256());
-    b.hv_erase(10000, 5, 10000, 5);
+    b.hv_erase(VPP, 5, 10000, 5);
     ASSERT_ONLY_RULE(b.c, "vh_level", "AT28C256.pdf p.15");
 }
 
 void test_at28c256_chip_erase_with_a_short_ts(void) {
     Bench b(at28c256());
-    b.hv_erase(12000, 4, 10000, 5);
+    b.hv_erase(VPE, 4, 10000, 5);
     ASSERT_ONLY_RULE(b.c, "erase_ts", "AT28C256.pdf p.15");
 }
 
 void test_at28c256_chip_erase_with_a_short_tw(void) {
     Bench b(at28c256());
     memset(b.c.mem.data(), 0x00, b.c.mem.size());
-    b.hv_erase(12000, 5, 9999, 5);
+    b.hv_erase(VPE, 5, 9999, 5);
     ASSERT_ONLY_RULE(b.c, "erase_tw", "AT28C256.pdf p.15");
     TEST_ASSERT_EQUAL_UINT32(0, b.c.hv_erases);
     TEST_ASSERT_EQUAL_HEX8(0x00, b.c.mem[0x0000]);
@@ -660,7 +660,7 @@ void test_at28c256_chip_erase_with_a_short_tw(void) {
 
 void test_at28c256_chip_erase_with_a_short_th(void) {
     Bench b(at28c256());
-    b.hv_erase(12000, 5, 10000, 4);
+    b.hv_erase(VPE, 5, 10000, 4);
     ASSERT_ONLY_RULE(b.c, "erase_th", "AT28C256.pdf p.15");
 }
 
@@ -668,20 +668,14 @@ void test_at28c256_chip_erase_with_a_short_th(void) {
 void test_at28c256_chip_erase_ended_by_oe(void) {
     Bench b(at28c256());
     b.d.ce(true);
-    b.d.oe_hv(12000);
+    b.d.oe_hv(VPE);
     b.d.wait(5);
     b.d.we(true);
     b.d.wait(10000);
-    b.d.oe_hv(0);
+    b.d.oe_hv(LOGIC_LOW);
     b.d.we(false);
     b.d.ce(false);
     ASSERT_ONLY_RULE(b.c, "erase_th", "AT28C256.pdf p.15");
-}
-
-void test_at28c256_a9_above_the_absolute_maximum(void) {
-    Bench b(at28c256());
-    b.d.a9(14000);
-    ASSERT_ONLY_RULE(b.c, "hv_abs", "AT28C256.pdf p.7");
 }
 
 /* ------------------------------------------------------------ CAT28C256 */
@@ -800,7 +794,7 @@ void test_at28c010_page_write(void) {
 /* p.4: A9 at 12 V +- 0.5 V, the 128 bytes at 1FF80H-1FFFFH. */
 void test_at28c010_identification_bytes(void) {
     Bench b(at28c010());
-    b.d.a9(12000);
+    b.d.a9(VPE);
     b.byte(0x1FF80, 0x42);
     b.wait_cycle();
     TEST_ASSERT_EQUAL_HEX8(0x42, b.read(0x1FF80));
@@ -812,7 +806,7 @@ void test_at28c010_identification_bytes(void) {
 void test_at28c010_chip_erase_with_oe_at_vh(void) {
     Bench b(at28c010());
     memset(b.c.mem.data(), 0x00, b.c.mem.size());
-    b.hv_erase(12000, 5, 10000, 10000);
+    b.hv_erase(VPE, 5, 10000, 10000);
     TEST_ASSERT_EQUAL_UINT32(1, b.c.hv_erases);
     TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x1FFFF]);
     ASSERT_CLEAN(b.c);
@@ -835,7 +829,7 @@ void test_at28c040_page_write(void) {
 void test_at28c040_identification_bytes(void) {
     Bench b(at28c040());
     TEST_ASSERT_EQUAL_HEX8(HV_A9, b.c.high_voltage_pins());
-    b.d.a9(12000);
+    b.d.a9(VPE);
     b.byte(0x7FFFF, 0x43);
     b.wait_cycle();
     TEST_ASSERT_EQUAL_HEX8(0x43, b.read(0x7FFFF));
@@ -862,7 +856,7 @@ void test_28c16a_byte_write(void) {
 /* p.6 2.6: A9 at 12 V +- 0.5 V, the 32 bytes at 7E0H-7FFH. */
 void test_28c16a_identification_bytes(void) {
     Bench b(mc28c16a());
-    b.d.a9(12000);
+    b.d.a9(VPE);
     b.byte(0x07E0, 0x42);
     b.wait_cycle();
     TEST_ASSERT_EQUAL_HEX8(0x42, b.read(0x07E0));
@@ -875,7 +869,7 @@ void test_28c16a_chip_clear_with_oe_at_vh(void) {
     Bench b(mc28c16a());
     memset(b.c.mem.data(), 0x00, b.c.mem.size());
     b.c.id_mem[0] = 0x42;
-    b.hv_erase(12000, 1, 10000, 1);
+    b.hv_erase(VPE, 1, 10000, 1);
     TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x0000]);
     TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x42, b.c.id_mem[0], "the extra row stays");
     ASSERT_CLEAN(b.c);
@@ -928,7 +922,7 @@ void test_at28c17_byte_write_and_rdy_busy(void) {
 /* p.3: A9 at 12 +- 0.5 V, 7E0H-7FFH. */
 void test_at28c17_identification_bytes(void) {
     Bench b(at28c17());
-    b.d.a9(12000);
+    b.d.a9(VPE);
     b.byte(0x07FF, 0x42);
     b.wait_cycle();
     TEST_ASSERT_EQUAL_HEX8(0x42, b.c.id_mem[31]);
@@ -939,7 +933,7 @@ void test_at28c17_identification_bytes(void) {
 void test_at28c17_chip_clear_with_oe_at_vh(void) {
     Bench b(at28c17());
     memset(b.c.mem.data(), 0x00, b.c.mem.size());
-    b.hv_erase(12000, 1, 10000, 1);
+    b.hv_erase(VPE, 1, 10000, 1);
     TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x07FF]);
     ASSERT_CLEAN(b.c);
 }
@@ -952,7 +946,7 @@ void test_at28c64_byte_write_and_rdy_busy(void) {
     TEST_ASSERT_TRUE(b.c.busy(b.d.t));
     b.d.wait(b.s.t_wc_us);
     TEST_ASSERT_FALSE(b.c.busy(b.d.t));
-    b.d.a9(12000);
+    b.d.a9(VPE);
     b.byte(0x1FE0, 0x42);
     b.d.wait(b.s.t_wc_us);
     TEST_ASSERT_EQUAL_HEX8(0x42, b.c.id_mem[0]);
@@ -1070,7 +1064,7 @@ void test_at28c17_write_during_the_write_cycle(void) {
 /* The 32 identification bytes: 7DFH is outside them. */
 void test_28c16a_identification_address_outside_the_bytes(void) {
     Bench b(mc28c16a());
-    b.d.a9(12000);
+    b.d.a9(VPE);
     b.read(0x07DF);
     ASSERT_ONLY_RULE(b.c, "id_address", "Memory_Datasheets/32/28C16A.pdf p.6 2.6");
 }
@@ -1078,7 +1072,7 @@ void test_28c16a_identification_address_outside_the_bytes(void) {
 /* AT28C010 tH is 10 ms. */
 void test_at28c010_chip_erase_with_a_short_th(void) {
     Bench b(at28c010());
-    b.hv_erase(12000, 5, 10000, 9999);
+    b.hv_erase(VPE, 5, 10000, 9999);
     ASSERT_ONLY_RULE(b.c, "erase_th", "Memory_Datasheets/31/AT28C010.pdf p.7");
 }
 
@@ -1162,7 +1156,6 @@ void run_eeprom28c_tests(void) {
     RUN_TEST(test_at28c256_chip_erase_with_a_short_tw);
     RUN_TEST(test_at28c256_chip_erase_with_a_short_th);
     RUN_TEST(test_at28c256_chip_erase_ended_by_oe);
-    RUN_TEST(test_at28c256_a9_above_the_absolute_maximum);
     RUN_TEST(test_cat28c256_page_write);
     RUN_TEST(test_cat28c256_sdp_on_15_address_bits);
     RUN_TEST(test_cat28c256_allows_no_high_voltage);
