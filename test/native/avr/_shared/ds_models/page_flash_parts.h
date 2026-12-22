@@ -325,18 +325,15 @@ namespace ds {
  *   Product Identification
  *     Hardware               VIL VIL VIH  A1-An = VIL, A9 = VH, A0   Manufacturer, Device Code
  *     Software                            A0 = VIL, A0 = VIH         Manufacturer, Device Code
- * The check (truth_table.h) cannot run four of these rows, so they are not
- * in the table:
- *   - Program Inhibit (X X VIH) and (X VIL X): with /CE and /OE low and /WE
- *     high an X gives the Read row, where the part drives DOUT. The I/O cell
- *     is empty, but the check wants the outputs off.
- *   - Output Disable (X VIH X): with /CE and /WE low an X gives the Program
- *     row, a write. The check wants no write.
- *   - Software: the row gives no pin levels. The part is in the product ID
- *     mode only after the entry code (p.10 or p.12 flow).
+ * The I/O cell of the two Program Inhibit rows is empty: WRITE_INHIBIT.
+ * The check (truth_table.h) cannot run the two Software rows, so they are
+ * not in the table: they give no pin levels, and the part is in the product
+ * ID mode only after the entry code (p.10 or p.12 flow).
  * "5V Chip Erase" has the pin levels of one write cycle: the row is one bus
- * cycle of the six-byte erase code (note 0550B p.1). */
-inline TruthTable at29_truth(const char* cite, bool chip_erase_5v, bool hv_chip_erase) {
+ * cycle of the six-byte erase code (note 0550B p.1). `inhibit` is the name
+ * of the two inhibit rows in the file. */
+inline TruthTable at29_truth(const char* cite, bool chip_erase_5v, bool hv_chip_erase,
+                             const char* inhibit = "Program Inhibit") {
     TruthTable t{cite, {}};
     t.rows.push_back({"Read", T::L, T::L, T::H, T::X, T::X, T::X, T::X, T::X, Mode::READ, Pulse::NONE});
     t.rows.push_back({"Program", T::L, T::H, T::L, T::X, T::X, T::X, T::X, T::X, Mode::WRITE, Pulse::NONE});
@@ -345,6 +342,12 @@ inline TruthTable at29_truth(const char* cite, bool chip_erase_5v, bool hv_chip_
     }
     t.rows.push_back(
         {"Standby/Write Inhibit", T::H, T::X, T::X, T::X, T::X, T::X, T::X, T::X, Mode::STANDBY, Pulse::NONE});
+    t.rows.push_back(
+        {inhibit, T::X, T::X, T::H, T::X, T::X, T::X, T::X, T::X, Mode::WRITE_INHIBIT, Pulse::NONE});
+    t.rows.push_back(
+        {inhibit, T::X, T::L, T::X, T::X, T::X, T::X, T::X, T::X, Mode::WRITE_INHIBIT, Pulse::NONE});
+    t.rows.push_back(
+        {"Output Disable", T::X, T::H, T::X, T::X, T::X, T::X, T::X, T::X, Mode::OUTPUT_DISABLE, Pulse::NONE});
     if (hv_chip_erase) {
         /* VH = 12.0 V +-0.5 V (note 3) is VPE. */
         t.rows.push_back(
@@ -370,13 +373,7 @@ inline TruthTable at29_truth(const char* cite, bool chip_erase_5v, bool hv_chip_
  *   5-Volt Software Chip Erase   VIL VIH VIL  AIN                       DIN (not W29C040)
  *   Product ID                   VIL VIL VIH  A0 = VIL; A1-An = VIL; A9 = VHH   Manufacturer Code
  *                                VIL VIL VIH  A0 = VIH; A1-An = VIL; A9 = VHH   Device Code
- * The check (truth_table.h) cannot run three of these rows, so they are not
- * in the table:
- *   - Write Inhibit (X VIL X) and (X X VIH): DQ is "High Z/DOUT". With /CE
- *     and /OE low and /WE high an X gives the Read row. The check wants the
- *     outputs off.
- *   - Output Disable (X VIH X): with /CE and /WE low an X gives the Write
- *     row, a write. The check wants no write.
+ * DQ of the two Write Inhibit rows is "High Z/DOUT": WRITE_INHIBIT.
  * "5-Volt Software Chip Erase" has the pin levels of one write cycle: the
  * row is one bus cycle of the six-byte erase code (p.7). */
 inline TruthTable winbond_truth(const char* cite, bool chip_erase_5v) {
@@ -384,6 +381,12 @@ inline TruthTable winbond_truth(const char* cite, bool chip_erase_5v) {
     t.rows.push_back({"Read", T::L, T::L, T::H, T::X, T::X, T::X, T::X, T::X, Mode::READ, Pulse::NONE});
     t.rows.push_back({"Write", T::L, T::H, T::L, T::X, T::X, T::X, T::X, T::X, Mode::WRITE, Pulse::NONE});
     t.rows.push_back({"Standby", T::H, T::X, T::X, T::X, T::X, T::X, T::X, T::X, Mode::STANDBY, Pulse::NONE});
+    t.rows.push_back(
+        {"Write Inhibit", T::X, T::L, T::X, T::X, T::X, T::X, T::X, T::X, Mode::WRITE_INHIBIT, Pulse::NONE});
+    t.rows.push_back(
+        {"Write Inhibit", T::X, T::X, T::H, T::X, T::X, T::X, T::X, T::X, Mode::WRITE_INHIBIT, Pulse::NONE});
+    t.rows.push_back(
+        {"Output Disable", T::X, T::H, T::X, T::X, T::X, T::X, T::X, T::X, Mode::OUTPUT_DISABLE, Pulse::NONE});
     if (chip_erase_5v) {
         t.rows.push_back({"5-Volt Software Chip Erase", T::L, T::H, T::L, T::X, T::X, T::X, T::X, T::X, Mode::WRITE,
                           Pulse::NONE});
@@ -499,17 +502,19 @@ inline const PageFlashSpec& sst29ee010() {
         e.t_pur_us = 100;
         e.t_puw_us = 5000;
         e.cite_pu = "SST29EE010.pdf p.9 TPU-READ, TPU-WRITE";
-        /* p.6 Table 3. The check (truth_table.h) cannot run the two Write
-         * Inhibit rows (X VIL X) and (X X VIH): DQ is "High Z/ DOUT", and
-         * with CE# and OE# low and WE# high an X gives the Read row. The
-         * check wants the outputs off. The last four rows have the pin
-         * levels of one write cycle: each row is one bus cycle of a Table 4
-         * code. The ID read after the entry code is not in the check. */
+        /* p.6 Table 3. DQ of the two Write Inhibit rows is "High Z/ DOUT":
+         * WRITE_INHIBIT. The last four rows have the pin levels of one
+         * write cycle: each row is one bus cycle of a Table 4 code. The ID
+         * read after the entry code is not in the check. */
         e.truth = {"SST29EE010.pdf p.6 Table 3 Operation Modes Selection",
                    {
                        {"Read", T::L, T::L, T::H, T::X, T::X, T::X, T::X, T::X, Mode::READ, Pulse::NONE},
                        {"Page-Write", T::L, T::H, T::L, T::X, T::X, T::X, T::X, T::X, Mode::WRITE, Pulse::NONE},
                        {"Standby", T::H, T::X, T::X, T::X, T::X, T::X, T::X, T::X, Mode::STANDBY, Pulse::NONE},
+                       {"Write Inhibit", T::X, T::L, T::X, T::X, T::X, T::X, T::X, T::X, Mode::WRITE_INHIBIT,
+                        Pulse::NONE},
+                       {"Write Inhibit", T::X, T::X, T::H, T::X, T::X, T::X, T::X, T::X, Mode::WRITE_INHIBIT,
+                        Pulse::NONE},
                        {"Software Chip-Erase", T::L, T::H, T::L, T::X, T::X, T::X, T::X, T::X, Mode::WRITE,
                         Pulse::NONE},
                        {"Product Identification Software Mode", T::L, T::H, T::L, T::X, T::X, T::X, T::X, T::X,
@@ -550,7 +555,7 @@ inline const PageFlashSpec& at29c256() {
         e.hv_erase = true;             /* p.4: CE L, OE VH, WE L */
         e.t_puw_us = 5000;
         e.cite_pu = "Memory_Datasheets/08/AT29C256.pdf p.3 VCC power on delay, 5 ms (typical)";
-        e.truth = at29_truth("Memory_Datasheets/08/AT29C256.pdf p.4 Operating Modes", true, true);
+        e.truth = at29_truth("Memory_Datasheets/08/AT29C256.pdf p.4 Operating Modes", true, true, "Write Inhibit");
         return e;
     }();
     return s;
