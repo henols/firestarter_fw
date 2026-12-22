@@ -82,9 +82,13 @@ guard runs the same scenario and asserts:
   succeed.
 - the parts that the firmware does correctly (for example 25 pulses and then
   `MAX_PULSES`).
-- after a write, an erase or a chip ID of a high-voltage protocol: the
-  regulator and every route (A9, /OE, pin 1) are off when the handler
-  returns (`DS_ASSERT_HV_OFF_AT_END`).
+- in the EPROM suites (`test_ds_eprom`, `test_ds_eprom_24pin`), after a
+  failed write, an erase or a chip ID: the regulator and every route (A9,
+  /OE, pin 1) are off when the handler returns (`DS_ASSERT_HV_OFF_AT_END`).
+  This is a firmware design rule of protocols 0x07, 0x08 and 0x0B, not a
+  datasheet rule. The other suites do not check it. No datasheet gives a
+  rule for VPP at the end of a command, and `command_done()` switches the
+  regulator and every route off after each command.
 
 The guard does not replace the strict test.
 
