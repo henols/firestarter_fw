@@ -1109,6 +1109,152 @@ void test_x28c256_write_after_t_puw(void) {
     ASSERT_CLEAN(on.c);
 }
 
+/* ---------------------------------------------------------- truth tables */
+
+namespace {
+
+const uint8_t kTruthData = 0x00;          /* the byte of a write row */
+const uint64_t kTruthSettle = 1000000000; /* a time after every load and cycle */
+
+/* The rows of the table with (erase true) or without the ERASE rows. */
+TruthTable truth_rows(const TruthTable& t, bool erase) {
+    TruthTable out{t.cite, {}};
+    for (const TruthRow& r : t.rows) {
+        if ((r.mode == Mode::ERASE) == erase) {
+            out.rows.push_back(r);
+        }
+    }
+    return out;
+}
+
+/* Drives the truth table of the part (eeprom28c_parts.h) through the model.
+ * The identification bytes hold 40h + their index, so an ID read is not
+ * the main array. The address is the first identification byte (an ID row
+ * needs it), else 1554h.
+ *
+ * did: the load ends and the cycle runs (Eeprom28::idle), then the byte of
+ * the row must be in the main array or the identification bytes at one of
+ * the addresses of the row (A0 and A9 from the row). An internal cycle that
+ * stores nothing fails the test. A chip erase with /OE at VH counts in
+ * hv_erases.
+ *
+ * Timing: the setup and hold minimums of these parts are in ns, below the
+ * 1 us clock. The write rows run with 1 us steps and a 1 us pulse (tWP min
+ * is 100 ns or less). A part with tWP max 1000 ns (AT28C16, AT28C17,
+ * AT28C64, p.6) runs them with 0 us steps: /WE is low for the 1 us read
+ * only. The ERASE rows run with the chip erase times of the part: steps of
+ * max(tS, tH) and a pulse of tW. */
+void check_28c_truth(const Eeprom28Spec& spec) {
+    const Eeprom28Spec* s = &spec;
+    TruthAdapter a;
+    a.make = [s] {
+        Eeprom28* c = new Eeprom28(*s);
+        for (size_t i = 0; i < c->id_mem.size(); i++) {
+            c->id_mem[i] = (uint8_t)(0x40 + i);
+        }
+        return std::unique_ptr<Chip>(c);
+    };
+    a.address = s->id_base ? s->id_base : 0x1554u % s->size;
+    a.data = kTruthData;
+    a.seed = [s](Chip& c, uint32_t at, uint8_t v) { static_cast<Eeprom28&>(c).mem[at % s->size] = v; };
+    a.cell = [s](Chip& c, uint32_t at) { return static_cast<Eeprom28&>(c).mem[at % s->size]; };
+    const uint32_t base = a.address;
+    a.did = [s, base](Chip& c) {
+        Eeprom28& e = static_cast<Eeprom28&>(c);
+        e.idle(kTruthSettle);
+        bool stored = false;
+        for (uint32_t bits : {0x000u, 0x001u, 0x200u, 0x201u}) {
+            const uint32_t at = ((base & ~0x201u) | bits) % s->size;
+            stored = stored || e.mem[at] == kTruthData;
+            if (s->id_base && at >= s->id_base && at - s->id_base < e.id_mem.size()) {
+                stored = stored || e.id_mem[at - s->id_base] == kTruthData;
+            }
+        }
+        TEST_ASSERT_FALSE_MESSAGE(e.write_cycles > 0 && !stored, "an internal cycle ran and stored nothing");
+        return stored || e.hv_erases > 0;
+    };
+    if (s->id_base) {
+        a.id = [s](uint32_t at) { return (uint8_t)(0x40 + (at % s->size) - s->id_base); };
+    }
+    a.step_us = s->t_wp_max_ns ? 0 : 1;
+    a.pulse_us = s->t_wp_max_ns ? 0 : 1;
+    check_truth_table(truth_rows(s->truth, false), a);
+
+    const TruthTable erase = truth_rows(s->truth, true);
+    if (!erase.rows.empty()) {
+        a.step_us = s->hv_erase_ts_us > s->hv_erase_th_us ? s->hv_erase_ts_us : s->hv_erase_th_us;
+        a.pulse_us = s->hv_erase_tw_us;
+        check_truth_table(erase, a);
+    }
+}
+
+}  // namespace
+
+/* AT28C256.pdf p.11 Table 6-1 Operating Modes: every row. */
+void test_at28c256_truth_table(void) {
+    check_28c_truth(at28c256());
+}
+
+/* AT28C64B.pdf p.5 6. Operating Modes: every row. */
+void test_at28c64b_truth_table(void) {
+    check_28c_truth(at28c64b());
+}
+
+/* CAT28C64B.pdf p.3 Mode Selection: every row. */
+void test_cat28c64b_truth_table(void) {
+    check_28c_truth(cat28c64b());
+}
+
+/* X2864A.pdf p.2 Mode Selection: every row. */
+void test_x2864a_truth_table(void) {
+    check_28c_truth(x2864a());
+}
+
+/* CAT28C256.pdf p.4 Mode Selection: every row. */
+void test_cat28c256_truth_table(void) {
+    check_28c_truth(cat28c256());
+}
+
+/* X28C256.pdf p.11 Mode Selection: every row. */
+void test_x28c256_truth_table(void) {
+    check_28c_truth(x28c256());
+}
+
+/* AT28C010.pdf p.4 Operating Modes: every row. */
+void test_at28c010_truth_table(void) {
+    check_28c_truth(at28c010());
+}
+
+/* AT28C040.pdf p.4 Operating Modes: every row. */
+void test_at28c040_truth_table(void) {
+    check_28c_truth(at28c040());
+}
+
+/* 28C16A.pdf p.6 2.0 table and p.5 Table 1-5: every row. */
+void test_28c16a_truth_table(void) {
+    check_28c_truth(mc28c16a());
+}
+
+/* AT28C16.pdf p.4 Operating Modes: every row. */
+void test_at28c16_truth_table(void) {
+    check_28c_truth(at28c16());
+}
+
+/* X2816A.pdf p.2 Mode Selection: every row. */
+void test_x2816a_truth_table(void) {
+    check_28c_truth(x2816a());
+}
+
+/* AT28C17.pdf p.4 Operating Modes: every row. */
+void test_at28c17_truth_table(void) {
+    check_28c_truth(at28c17());
+}
+
+/* AT28C64.pdf p.4 Operating Modes: every row. */
+void test_at28c64_truth_table(void) {
+    check_28c_truth(at28c64());
+}
+
 void run_eeprom28c_tests(void) {
     RUN_TEST(test_at28c256_read);
     RUN_TEST(test_at28c256_byte_write_we_controlled);
@@ -1196,4 +1342,17 @@ void run_eeprom28c_tests(void) {
     RUN_TEST(test_at28c010_chip_erase_with_a_short_th);
     RUN_TEST(test_x28c256_power_up_times);
     RUN_TEST(test_x28c256_write_after_t_puw);
+    RUN_TEST(test_at28c256_truth_table);
+    RUN_TEST(test_at28c64b_truth_table);
+    RUN_TEST(test_cat28c64b_truth_table);
+    RUN_TEST(test_x2864a_truth_table);
+    RUN_TEST(test_cat28c256_truth_table);
+    RUN_TEST(test_x28c256_truth_table);
+    RUN_TEST(test_at28c010_truth_table);
+    RUN_TEST(test_at28c040_truth_table);
+    RUN_TEST(test_28c16a_truth_table);
+    RUN_TEST(test_at28c16_truth_table);
+    RUN_TEST(test_x2816a_truth_table);
+    RUN_TEST(test_at28c17_truth_table);
+    RUN_TEST(test_at28c64_truth_table);
 }

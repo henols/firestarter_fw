@@ -76,6 +76,7 @@
 #include <vector>
 
 #include "../ds_socket.h"
+#include "truth_table.h"
 
 namespace ds {
 
@@ -123,6 +124,8 @@ struct Eeprom28Spec {
     uint64_t t_pur_us;
     uint64_t t_puw_us;
     const char* cite_pu;
+    /* The mode table of the datasheet (truth_table.h). */
+    TruthTable truth;
 };
 
 class Eeprom28 : public Chip {
