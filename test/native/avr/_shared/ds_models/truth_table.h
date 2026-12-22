@@ -40,7 +40,8 @@
  *   2. It holds the row (or gives the pulse) and reads D0..D7 there.
  *   3. It puts the idle levels back in the opposite order.
  * It checks:
- *   - outputs_enabled() is true only for READ, VERIFY and ID;
+ *   - outputs_enabled() is true only for READ, VERIFY and ID (not checked
+ *     for WRITE_INHIBIT, a row whose I/O the datasheet does not give);
  *   - READ and VERIFY return the cell, ID returns TruthAdapter::id;
  *   - TruthAdapter::did is true for WRITE, PROGRAM and ERASE, and false for
  *     all other modes (a row that is not a write stores nothing);
@@ -78,6 +79,8 @@ enum class Mode : uint8_t {
     ID,              /* the identifier: the part drives the ID code */
     ERASE,           /* an erase by pin levels (for example /OE at VH) */
     NOT_ALLOWED,     /* the datasheet forbids the row: the model records a rule */
+    WRITE_INHIBIT,   /* no write; the datasheet gives no I/O state ("-"), so the
+                        outputs are not checked */
 };
 
 /* The pin that the datasheet draws as a pulse in a row. */
@@ -167,7 +170,8 @@ inline const char* t_name(T t) {
 
 inline const char* mode_name(Mode m) {
     static const char* const names[] = {"READ",    "OUTPUT_DISABLE", "STANDBY", "WRITE", "PROGRAM",
-                                        "PROGRAM_INHIBIT", "VERIFY", "ID", "ERASE", "NOT_ALLOWED"};
+                                        "PROGRAM_INHIBIT", "VERIFY", "ID", "ERASE", "NOT_ALLOWED",
+                                        "WRITE_INHIBIT"};
     return names[(int)m];
 }
 
@@ -397,7 +401,9 @@ inline void check_truth_table(const TruthTable& table, const TruthAdapter& a) {
             continue;
         }
         TEST_ASSERT_TRUE_MESSAGE(chip->violations.empty(), (where + ": " + chip->keys_text()).c_str());
-        TEST_ASSERT_EQUAL_MESSAGE(drives_data(r.mode), en, (where + ": the part drives D0..D7").c_str());
+        if (r.mode != Mode::WRITE_INHIBIT) {
+            TEST_ASSERT_EQUAL_MESSAGE(drives_data(r.mode), en, (where + ": the part drives D0..D7").c_str());
+        }
         if (r.mode == Mode::READ || r.mode == Mode::VERIFY) {
             TEST_ASSERT_EQUAL_HEX8_MESSAGE(seeded, got, (where + ": the read returns the cell").c_str());
         } else if (r.mode == Mode::ID) {
