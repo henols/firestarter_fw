@@ -73,6 +73,23 @@ static uint8_t write_row(C& chip, const HostRow& row, uint32_t start, uint16_t v
     return write_pattern(&h, start, 4);
 }
 
+/* The guard of a row write. Only the tracked rules break, and the firmware
+ * gave a program pulse (non-vacuity). The pulses do not program the part, so
+ * the write must fail, and the regulator and every route are off when the
+ * handler returns. */
+static void guard_row(const EpromSpec& spec, const HostRow& row, uint32_t start, uint16_t vpp_mv, uint32_t pulse_us,
+                      const char* issues, const char* tracked) {
+    Eprom27 chip(spec);
+    uint8_t rc = write_row(chip, row, start, vpp_mv, pulse_us);
+    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, issues, tracked);
+    /* With VPP at VPE (#310) the pins select no mode: the model records
+     * "mode" for the pulse and counts no program pulse. */
+    TEST_ASSERT_TRUE_MESSAGE(chip.pulses[start] >= 1 || chip.has("mode"),
+                             "non-vacuity: the firmware gave a program pulse with VPP on");
+    TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, ids_text().c_str());
+    DS_ASSERT_HV_OFF_AT_END("the write");
+}
+
 /* The INTEL 2716 and 2732A rows: VPP 25 V and 500 us pulses. */
 static uint8_t write(Eprom27& chip, const HostRow& row, uint32_t start) {
     return write_row(chip, row, start, DB_VPP, 500);
@@ -93,9 +110,7 @@ void test_2716_write_with_one_50_ms_active_high_pulse(void) {
 /* Guard (every CI): the same write. Only the tracked rules break, and no
  * high voltage reaches a pin other than VPP. */
 void test_2716_write_breaks_only_tracked_rules(void) {
-    Eprom27 chip(i2716());
-    write(chip, HOST_2716, 0x100);
-    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_VPE " " I_2716, K_VPE " " K_2716);
+    guard_row(i2716(), HOST_2716, 0x100, DB_VPP, 500, I_VPE " " I_2716, K_VPE " " K_2716);
 }
 
 /* 2732A.pdf p.4 and p.6: one CE low pulse of 20-55 ms (50 typical) per byte
@@ -111,9 +126,7 @@ void test_2732a_write_with_one_50_ms_pulse(void) {
 
 /* Guard (every CI): the same write. Only the tracked rules break. */
 void test_2732a_write_breaks_only_tracked_rules(void) {
-    Eprom27 chip(i2732a());
-    write(chip, HOST_2732, 0x200);
-    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_VPE " " I_2732A, K_VPE " " K_2732A);
+    guard_row(i2732a(), HOST_2732, 0x200, DB_VPP, 500, I_VPE " " I_2732A, K_VPE " " K_2732A);
 }
 
 /* =================================================================== */
@@ -146,9 +159,7 @@ void test_tms2516_write(void) {
 }
 
 void test_tms2516_write_breaks_only_tracked_rules(void) {
-    Eprom27 chip(tms2516());
-    write_row(chip, HOST_TMS2516, 0x100, 25000, 500);
-    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_VPE " " I_2716, K_VPE " " K_2716);
+    guard_row(tms2516(), HOST_TMS2516, 0x100, 25000, 500, I_VPE " " I_2716, K_VPE " " K_2716);
 }
 
 /* AMD AM2716 row (18 V, 500 us). Memory_Datasheets/29/AM2716.pdf p.1, p.4:
@@ -161,9 +172,7 @@ void test_am2716_write(void) {
 }
 
 void test_am2716_write_breaks_only_tracked_rules(void) {
-    Eprom27 chip(am2716());
-    write_row(chip, HOST_AM2716, 0x100, 18000, 500);
-    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_VPE " " I_2716, K_VPE " " K_2716);
+    guard_row(am2716(), HOST_AM2716, 0x100, 18000, 500, I_VPE " " I_2716, K_VPE " " K_2716);
 }
 
 /* FUJITSU MBM2716 row (12 V, 500 us). Memory_Datasheets/29/MBM2716.pdf p.2,
@@ -176,9 +185,7 @@ void test_mbm2716_write(void) {
 }
 
 void test_mbm2716_write_breaks_only_tracked_rules(void) {
-    Eprom27 chip(mbm2716());
-    write_row(chip, HOST_MBM2716, 0x100, 12000, 500);
-    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_VPE " " I_2716, K_VPE " " K_2716);
+    guard_row(mbm2716(), HOST_MBM2716, 0x100, 12000, 500, I_VPE " " I_2716, K_VPE " " K_2716);
 }
 
 /* FAIRCHILD and NSC NMC27C16 rows (18 V, 500 us).
@@ -191,9 +198,7 @@ void test_nmc27c16_write(void) {
 }
 
 void test_nmc27c16_write_breaks_only_tracked_rules(void) {
-    Eprom27 chip(nmc27c16());
-    write_row(chip, HOST_NMC27C16, 0x100, 18000, 500);
-    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_VPE " " I_2716, K_VPE " " K_2716);
+    guard_row(nmc27c16(), HOST_NMC27C16, 0x100, 18000, 500, I_VPE " " I_2716, K_VPE " " K_2716);
 }
 
 /* FAIRCHILD and NSC NMC27C16B rows (13 V, 500 us).
@@ -208,9 +213,7 @@ void test_nmc27c16b_write(void) {
 }
 
 void test_nmc27c16b_write_breaks_only_tracked_rules(void) {
-    Eprom27 chip(nmc27c16b());
-    write_row(chip, HOST_NMC27C16B, 0x100, 13000, 500);
-    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_VPE " " I_2716 " " I_FAST24, K_VPE " " K_FAST_2716);
+    guard_row(nmc27c16b(), HOST_NMC27C16B, 0x100, 13000, 500, I_VPE " " I_2716 " " I_FAST24, K_VPE " " K_FAST_2716);
 }
 
 
@@ -226,22 +229,23 @@ void test_am2716b_write(void) {
 }
 
 void test_am2716b_write_breaks_only_tracked_rules(void) {
-    Eprom27 chip(am2716b());
-    write_row(chip, HOST_AM2716B, 0x100, 13000, 500);
-    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_VPE " " I_2716 " " I_FAST24, K_VPE " " K_FAST_2716);
+    guard_row(am2716b(), HOST_AM2716B, 0x100, 13000, 500, I_VPE " " I_2716 " " I_FAST24, K_VPE " " K_FAST_2716);
 }
 
 /* TI TMS2716 row (18 V, 1000 us). Memory_Datasheets/28/TMS2716.pdf p.1-3: a
  * three-supply part (VBB -5 V on pin 21, VDD +12 V on pin 19). The shield
  * cannot supply the part, so every rule of the model is HARDWARE and the test
  * prints them as a warning (#272). It is not a known failure. The shield
- * cannot program the part, so the test does not check the result of the
- * write: it checks only that no FIRMWARE rule breaks. */
+ * cannot program the part, so the write must fail. The test checks that no
+ * FIRMWARE rule breaks, that data reached the part, and the end state. */
 void test_tms2716_write(void) {
     Tms2716 chip;
-    write_row(chip, HOST_TMS2716, 0x100, 18000, 1000);
-    TEST_ASSERT_EQUAL_UINT32_MESSAGE(0, chip.count(ds::FIRMWARE), chip.violations_text(ds::FIRMWARE).c_str());
+    uint8_t rc = write_row(chip, HOST_TMS2716, 0x100, 18000, 1000);
     DS_WARN_HARDWARE_LIMITS(chip, I_TMS2716);
+    DS_ASSERT_NO_VIOLATIONS(chip);
+    TEST_ASSERT_TRUE_MESSAGE(chip.driven.count(0x100) == 1, "non-vacuity: the firmware drove the first byte into the part");
+    TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, "the part is not programmed, so the write must fail");
+    DS_ASSERT_HV_OFF_AT_END("the write");
 }
 
 /* INTEL 2732 row (shared with the 2732A: 25 V, 500 us).
@@ -255,9 +259,7 @@ void test_2732_write(void) {
 }
 
 void test_2732_write_breaks_only_tracked_rules(void) {
-    Eprom27 chip(i2732());
-    write_row(chip, HOST_2732, 0x200, 25000, 500);
-    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_VPE, K_VPE);
+    guard_row(i2732(), HOST_2732, 0x200, 25000, 500, I_VPE, K_VPE);
 }
 
 /* SGS-THOMSON and ST ETC2732 rows (18 V, 1000 us).
@@ -270,9 +272,7 @@ void test_etc2732_write(void) {
 }
 
 void test_etc2732_write_breaks_only_tracked_rules(void) {
-    Eprom27 chip(etc2732());
-    write_row(chip, HOST_ETC2732, 0x200, 18000, 1000);
-    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_VPE " " I_DB24, K_VPE " tPW");
+    guard_row(etc2732(), HOST_ETC2732, 0x200, 18000, 1000, I_VPE " " I_DB24, K_VPE " tPW");
 }
 
 /* SGS-THOMSON and ST M2732A rows (21 V, 500 us).
@@ -285,9 +285,7 @@ void test_m2732a_write(void) {
 }
 
 void test_m2732a_write_breaks_only_tracked_rules(void) {
-    Eprom27 chip(m2732a());
-    write_row(chip, HOST_M2732A, 0x200, 21000, 500);
-    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_VPE " " I_2732A " " I_TDH, K_VPE " tPW tDH");
+    guard_row(m2732a(), HOST_M2732A, 0x200, 21000, 500, I_VPE " " I_2732A " " I_TDH, K_VPE " tPW tDH");
 }
 
 /* FUJITSU MBM2732 row (18 V, 200 us). Memory_Datasheets/30/MBM2732.pdf p.3,
@@ -300,9 +298,7 @@ void test_mbm2732_write(void) {
 }
 
 void test_mbm2732_write_breaks_only_tracked_rules(void) {
-    Eprom27 chip(mbm2732());
-    write_row(chip, HOST_MBM2732, 0x200, 18000, 200);
-    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_VPE " " I_DB24, K_VPE " tPW");
+    guard_row(mbm2732(), HOST_MBM2732, 0x200, 18000, 200, I_VPE " " I_DB24, K_VPE " tPW");
 }
 
 /* TI TMS2732A row (18 V, 1000 us). Memory_Datasheets/30/TMS2732A.pdf p.2,
@@ -315,9 +311,7 @@ void test_tms2732a_write(void) {
 }
 
 void test_tms2732a_write_breaks_only_tracked_rules(void) {
-    Eprom27 chip(tms2732a());
-    write_row(chip, HOST_TMS2732A, 0x200, 18000, 1000);
-    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_VPE " " I_DB24, K_VPE " tPW");
+    guard_row(tms2732a(), HOST_TMS2732A, 0x200, 18000, 1000, I_VPE " " I_DB24, K_VPE " tPW");
 }
 
 /* NSC NMC27C32B row (12 V, 200 us). Memory_Datasheets/30/NMC27C32B.pdf
@@ -331,9 +325,7 @@ void test_nmc27c32b_nsc_write(void) {
 }
 
 void test_nmc27c32b_nsc_write_breaks_only_tracked_rules(void) {
-    Eprom27 chip(nmc27c32b());
-    write_row(chip, HOST_NMC27C32B_NSC, 0x200, 12000, 200);
-    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_VPE " " I_DB24 " " I_FAST24 " " I_TDH, K_VPE " " K_FAST_2732);
+    guard_row(nmc27c32b(), HOST_NMC27C32B_NSC, 0x200, 12000, 200, I_VPE " " I_DB24 " " I_FAST24 " " I_TDH, K_VPE " " K_FAST_2732);
 }
 
 /* FAIRCHILD NMC27C32B row (13 V, 200 us). Memory_Datasheets/30/NMC27C32B.pdf
@@ -347,9 +339,7 @@ void test_nmc27c32b_write(void) {
 }
 
 void test_nmc27c32b_write_breaks_only_tracked_rules(void) {
-    Eprom27 chip(nmc27c32b());
-    write_row(chip, HOST_NMC27C32B, 0x200, 13000, 200);
-    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_VPE " " I_DB24 " " I_FAST24 " " I_TDH, K_VPE " " K_FAST_2732);
+    guard_row(nmc27c32b(), HOST_NMC27C32B, 0x200, 13000, 200, I_VPE " " I_DB24 " " I_FAST24 " " I_TDH, K_VPE " " K_FAST_2732);
 }
 
 
@@ -365,9 +355,7 @@ void test_am2732b_write(void) {
 }
 
 void test_am2732b_write_breaks_only_tracked_rules(void) {
-    Eprom27 chip(am2732b());
-    write_row(chip, HOST_AM2732B, 0x200, 13000, 500);
-    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_VPE " " I_DB24 " " I_FAST24 " " I_TDH, K_VPE " " K_FAST_2732);
+    guard_row(am2732b(), HOST_AM2732B, 0x200, 13000, 500, I_VPE " " I_DB24 " " I_FAST24 " " I_TDH, K_VPE " " K_FAST_2732);
 }
 
 int main(int argc, char** argv) {

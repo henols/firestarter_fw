@@ -301,22 +301,29 @@ PWR_TESTS(at28c256_sdp_unlock_disables_protection, sdp_unlock_disables_protectio
  * on all outputs. A byte that did not store reads back its old value, and the
  * write must fail. */
 void test_at28c256_byte_that_does_not_store_fails_the_write(void) {
-    Eeprom28 chip(AT28C256);
+    /* No power-up time (#303): only the stuck byte can fail the write. */
+    const Eeprom28Spec spec = no_power_up(AT28C256);
+    Eeprom28 chip(spec);
     chip.stuck_addresses.insert(0x05);
-    firestarter_handle_t h = command(chip, AT28C256, HOST_AT28C256, CMD_WRITE);
+    firestarter_handle_t h = command(chip, spec, HOST_AT28C256, CMD_WRITE);
     uint8_t rc = write_pattern(&h, 0, 64);
     TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, "a byte that did not store must fail the write");
-    TEST_ASSERT_TRUE_MESSAGE(sent(MSG_ERR_VERIFY), ids_text().c_str());
+    std::vector<uint8_t> p;
+    TEST_ASSERT_TRUE_MESSAGE(sent_params(MSG_ERR_VERIFY, &p) && p.size() == 5, ids_text().c_str());
+    const uint32_t at = (uint32_t)p[2] << 16 | (uint32_t)p[3] << 8 | p[4];
+    TEST_ASSERT_EQUAL_HEX32_MESSAGE(0x05, at, "the verify error names the byte that did not store");
 }
 
 /* AT28C256.pdf p. 10 "DATA Polling" and p. 14 Table 6-4 (t_WC 10 ms max): a
  * part whose write cycle does not end shows the complement of DQ7 for ever.
  * The write must fail; it must not wait for ever or report success. */
 void test_at28c256_write_cycle_that_never_ends_fails_the_write(void) {
-    Eeprom28 chip(AT28C256);
+    /* No power-up time (#303): only the endless cycle can fail the write. */
+    const Eeprom28Spec spec = no_power_up(AT28C256);
+    Eeprom28 chip(spec);
     chip.cycle_never_ends = true;
     uint8_t data[4] = {0x01, 0x02, 0x03, 0x04};
-    firestarter_handle_t h = command(chip, AT28C256, HOST_AT28C256, CMD_WRITE);
+    firestarter_handle_t h = command(chip, spec, HOST_AT28C256, CMD_WRITE);
     h.ctrl_flags |= FLAG_SKIP_SDP_UNLOCK;
     uint8_t rc = run(&h, 0, data, sizeof(data));
     TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, "a write cycle that never ends must fail the write");
@@ -405,20 +412,23 @@ static void guard_write(const Fx28& given, const char* issues, const char* keys)
     assert_holds(chip.mem, start, 256);
 }
 
-/* The erase: every byte FFh and no rule broken, or a reported failure. */
+/* The erase of a part: every byte FFh and no rule broken. */
 static uint8_t erase_part(Eeprom28& chip, const Fx28& fx) {
     memset(chip.mem.data(), 0x00, chip.mem.size());
     firestarter_handle_t h = command(chip, fx, CMD_ERASE);
     return run(&h, 0, nullptr, 0);
 }
 
-static void strict_erase(const Fx28& fx) {
+/* may_fail: the part has no software erase (#258), so a reported failure is
+ * a correct answer. Else the erase must succeed. */
+static void strict_erase(const Fx28& fx, bool may_fail) {
     Eeprom28 chip(fx.spec);
     uint8_t rc = erase_part(chip, fx);
     DS_ASSERT_NO_VIOLATIONS(chip);
-    if (rc == RESPONSE_CODE_ERROR) {
+    if (may_fail && rc == RESPONSE_CODE_ERROR) {
         return;
     }
+    DS_ASSERT_OK(rc);
     for (uint32_t a = 0; a < chip.mem.size(); a++) {
         if (chip.mem[a] != 0xFF) {
             char msg[160];
@@ -532,15 +542,15 @@ REV2_TESTS(at28c64_write, strict_write, AT28C64_FX, I_PWR, R_PWR)
 /* The erase: AT28C_Software_Chip_Erase.pdf p.1 on the AT28C010 and AT28C040.
  * The other parts have no software erase (#258). */
 void test_at28c010_erase(void) {
-    strict_erase(AT28C010_FX);
+    strict_erase(AT28C010_FX, false);
 }
 void test_at28c040_erase(void) {
-    strict_erase(AT28C040_FX);
+    strict_erase(AT28C040_FX, false);
 }
 #define SWERASE_TESTS(id, FX, keys, rev2)                          \
     void test_##id##_erase(void) {                                 \
         DS_KNOWN_FAILURE(I_SWERASE DS_ON_REV2(rev2), R_SWERASE);   \
-        strict_erase(FX);                                          \
+        strict_erase(FX, true);                                    \
     }                                                              \
     void test_##id##_erase_breaks_only_tracked_rules(void) {       \
         guard_erase(FX, I_SWERASE, keys);                          \

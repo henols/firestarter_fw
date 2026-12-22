@@ -368,6 +368,16 @@ inline std::string ids_text() {
 /* The firmware did not report an error. The message lists the messages sent. */
 #define DS_ASSERT_OK(rc) TEST_ASSERT_NOT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, (rc), ds::ids_text().c_str())
 
+/* When the handler returned, the regulator and every route (A9, /OE, pin 1)
+ * were off. what: the command, for example "the erase". */
+#define DS_ASSERT_HV_OFF_AT_END(what)                                                              \
+    do {                                                                                          \
+        TEST_ASSERT_FALSE_MESSAGE(ds::hv_on_at_end(), (std::string(what) +                        \
+                                                       " must switch the regulator off").c_str()); \
+        TEST_ASSERT_EQUAL_HEX8_MESSAGE(0, ds::routes_on_at_end(), (std::string(what) +            \
+                                                         " must switch every route off").c_str()); \
+    } while (0)
+
 /* The model saw no break of a datasheet rule that software can correct. */
 #define DS_ASSERT_NO_VIOLATIONS(chip)                                                                         \
     do {                                                                                                      \

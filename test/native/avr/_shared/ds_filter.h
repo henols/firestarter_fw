@@ -1,23 +1,26 @@
 /*
  * Test selection by name for the datasheet-cited suites (test_ds_*).
  *
- * The [env:native_ds*] envs build with UNITY_USE_COMMAND_LINE_ARGS. Then each
- * suite gives its program arguments to the option parser of Unity
- * (UnityParseOptions), and RUN_TEST runs a test only when its name matches:
+ * Each suite gives its program arguments to ds::select_tests(), and RUN_TEST
+ * runs a test only when its name matches:
  *
  *   pio test -e native_ds -f native/avr/test_ds_eprom -a "-f m27c512"
  *   pio test -e native_ds_strict -a "-f m27c1001,2764a"
+ *   pio test -e native_ds -a "-f test_*_check_chip_id"
  *   pio test -e native_ds -f native/avr/test_ds_eprom -a "-n test_m27c512_check_chip_id"
  *   pio test -e native_ds -a "-x breaks_only_tracked_rules"
- *   pio test -e native_ds -f native/avr/test_ds_eprom -a "-l"
+ *   pio test -v -e native_ds -f native/avr/test_ds_eprom -a "-l -f m27c512"
  *
- * The parser takes "-f NAME", "-f=NAME" or two -a arguments.
+ * The options match the name of the test only, not the file of the suite.
  *
- * -f NAME   run only the tests whose name includes NAME (a comma list, * is a
- *           wildcard)
+ * -f LIST   run only the tests whose name includes a pattern of LIST
+ * -x LIST   do not run the tests whose name includes a pattern of LIST
  * -n NAME   run only the test named NAME
- * -x NAME   do not run the tests whose name includes NAME
  * -l        list the names of the tests that match, and run none
+ *
+ * LIST is a comma list of patterns. In a pattern, * is any run of
+ * characters. "-f NAME", "-f=NAME" and two -a arguments are the same.
+ * -l can be in any position. pio shows the list only with -v.
  *
  * The suite filter of pio (-f native/avr/<suite>) selects the suites. The
  * program argument (-a) selects the tests in them. Without -a, every test
@@ -33,50 +36,118 @@
 
 namespace ds {
 
-inline bool& list_only() {
-    static bool v = false;
-    return v;
+struct TestFilter {
+    std::vector<std::string> include; /* -f: one pattern must occur in the name */
+    std::vector<std::string> exclude; /* -x: no pattern may occur in the name */
+    std::string exact;                /* -n: the name */
+    bool has_exact = false;
+    bool list_only = false;
+};
+
+inline TestFilter& test_filter() {
+    static TestFilter f;
+    return f;
 }
 
-/* Call first in main(). Returns nonzero when the arguments are not valid or
- * ask for the help text: main() then returns it. */
+/* The pattern p, with * as any run of characters, matches the start of s. */
+inline bool glob_prefix(const char* s, const char* p) {
+    if (*p == 0) return true;
+    if (*p == '*') {
+        for (const char* t = s;; t++) {
+            if (glob_prefix(t, p + 1)) return true;
+            if (*t == 0) return false;
+        }
+    }
+    return *s != 0 && *s == *p && glob_prefix(s + 1, p + 1);
+}
+
+/* The pattern occurs somewhere in the name. */
+inline bool glob_in(const std::string& name, const std::string& pattern) {
+    for (size_t i = 0; i <= name.size(); i++) {
+        if (glob_prefix(name.c_str() + i, pattern.c_str())) return true;
+    }
+    return false;
+}
+
+inline bool any_in(const std::string& name, const std::vector<std::string>& patterns) {
+    for (const std::string& p : patterns) {
+        if (glob_in(name, p)) return true;
+    }
+    return false;
+}
+
+inline bool selected(const std::string& name) {
+    const TestFilter& f = test_filter();
+    if (f.has_exact && name != f.exact) return false;
+    if (!f.include.empty() && !any_in(name, f.include)) return false;
+    return !any_in(name, f.exclude);
+}
+
+inline void split_list(const std::string& list, std::vector<std::string>* out) {
+    std::istringstream in(list);
+    std::string p;
+    while (std::getline(in, p, ',')) {
+        if (!p.empty()) out->push_back(p);
+    }
+}
+
+inline int filter_usage(const std::string& error) {
+    UnityPrint(("ERROR: " + error).c_str());
+    UNITY_PRINT_EOL();
+    UnityPrint("Options: -f LIST, -x LIST, -n NAME, -l (LIST: comma list, * is any run of characters)");
+    UNITY_PRINT_EOL();
+    return 1;
+}
+
+/* Call first in main(). Returns nonzero when the arguments are not valid:
+ * main() then returns it. */
 inline int select_tests(int argc, char** argv) {
-#ifdef UNITY_USE_COMMAND_LINE_ARGS
     /* pio test -a "-f m27c512" gives one argument with a space in it. Split
-     * each argument at its spaces, as a shell does. */
-    static std::vector<std::string> words;
-    static std::vector<char*> args;
-    words.clear();
-    args.clear();
-    words.push_back(argc > 0 ? argv[0] : "");
+     * each argument at its spaces, as a shell does. argv[0] is the program. */
+    std::vector<std::string> words;
     for (int i = 1; i < argc; i++) {
         std::istringstream in(argv[i]);
         std::string w;
         while (in >> w) words.push_back(w);
     }
-    for (std::string& w : words) args.push_back(&w[0]);
-    const int r = UnityParseOptions((int)args.size(), args.data());
-    list_only() = r < 0;
-    return r > 0 ? r : 0;
-#else
-    (void)argc;
-    (void)argv;
+    TestFilter f;
+    for (size_t i = 0; i < words.size(); i++) {
+        const std::string& w = words[i];
+        if (w == "-l") {
+            f.list_only = true;
+            continue;
+        }
+        if (w.size() < 2 || w[0] != '-' || (w[1] != 'f' && w[1] != 'x' && w[1] != 'n') ||
+            (w.size() > 2 && w[2] != '=')) {
+            return filter_usage("unknown option " + w);
+        }
+        std::string value;
+        if (w.size() > 2) {
+            value = w.substr(3);
+        } else if (i + 1 < words.size()) {
+            value = words[++i];
+        }
+        if (value.empty()) return filter_usage("no value for " + w.substr(0, 2));
+        if (w[1] == 'n') {
+            f.exact = value;
+            f.has_exact = true;
+        } else {
+            split_list(value, w[1] == 'f' ? &f.include : &f.exclude);
+        }
+    }
+    test_filter() = f;
     return 0;
-#endif
 }
 
 /* RUN_TEST of the datasheet suites. A test with a generated name (the part
  * tables) calls it directly. */
 inline void run_test(UnityTestFunction func, const char* name, int line) {
-#ifdef UNITY_USE_COMMAND_LINE_ARGS
-    Unity.CurrentTestName = name;
-    if (!UnityTestMatches()) return;
-    if (list_only()) {
+    if (!selected(name)) return;
+    if (test_filter().list_only) {
         UnityPrint(name);
         UNITY_PRINT_EOL();
         return;
     }
-#endif
     UnityDefaultTestRun(func, name, line);
 }
 

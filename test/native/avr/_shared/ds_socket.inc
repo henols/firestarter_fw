@@ -73,6 +73,7 @@ static uint32_t g_write_address = 0;
 
 static bool g_vpp_on = false;
 static bool g_end_hv = false;
+static uint8_t g_end_routes = 0;
 
 static bool g_vcc_on = true;
 static Pins g_last_pins;
@@ -313,6 +314,7 @@ void attach(Chip* chip, const bus_config_t& bus, uint8_t pins, Shield board) {
     g_regulator_on = false;
     g_vpp_on = false;
     g_end_hv = false;
+    g_end_routes = 0;
     g_have_last_pins = false;
     /* VCC at attach(): with the latches at 0. */
     g_vcc_on = vcc_now(0) == LOGIC_HIGH;
@@ -338,9 +340,11 @@ bool oe_high_voltage_on() {
 
 void record_end_state() {
     g_end_hv = g_regulator_on;
+    g_end_routes = g_phys & (kQ1A9Vpp | kQ2VpeOe | kQ3P1Vpp);
 }
 
 bool hv_on_at_end() { return g_end_hv; }
+uint8_t routes_on_at_end() { return g_end_routes; }
 
 }  // namespace ds
 

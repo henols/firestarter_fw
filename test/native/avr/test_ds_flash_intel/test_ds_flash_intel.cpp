@@ -168,6 +168,7 @@ void test_28f001bx_main_block_erase_that_takes_the_datasheet_maximum_succeeds(vo
     memset(chip.mem.data(), 0x00, 0x100);
     firestarter_handle_t h = command(chip, ROW_28F001BX_RP, CMD_ERASE);
     uint8_t rc = run(&h, 0, nullptr, 0);
+    DS_ASSERT_NO_VIOLATIONS(chip);
     std::string msg = "28F001BX.pdf p.32: main block erase max 20.9 s; the firmware gave up first. " + ids_text();
     TEST_ASSERT_NOT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, msg.c_str());
     TEST_ASSERT_EQUAL_HEX8(0xFF, chip.mem[0]);
