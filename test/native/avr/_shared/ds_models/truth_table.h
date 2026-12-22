@@ -37,7 +37,8 @@
  *   1. From the idle levels (TruthAdapter::idle) it sets the address, the
  *      data (only for a row whose part does not drive D0..D7), A0, VPP, A9,
  *      the select lines, /OE, /CE and /WE, in that order, step_us apart.
- *   2. It holds the row (or gives the pulse) and reads D0..D7 there.
+ *   2. It holds the row (or gives the pulse). In a READ, VERIFY or ID row it
+ *      reads D0..D7 there.
  *   3. It puts the idle levels back in the opposite order.
  * It checks:
  *   - outputs_enabled() is true only for READ, VERIFY and ID (not checked
@@ -364,8 +365,11 @@ inline void check_truth_table(const TruthTable& table, const TruthAdapter& a) {
             const T at = r.pulse == Pulse::CE ? r.ce : r.pulse == Pulse::OE ? r.oe : r.we;
             set_pin(d, a.vpp_on_oe, r.pulse, at);
         }
+        /* A read cycle only in a row where the part drives D0..D7: a read in
+         * another row (for example in a program pulse) is not a cycle of the
+         * row. */
         const bool en = chip->outputs_enabled(d.p);
-        const uint8_t got = d.read();
+        const uint8_t got = drives_data(r.mode) ? d.read() : 0xFF;
         d.wait(a.pulse_us);
         if (r.pulse != Pulse::NONE) {
             const T at = r.pulse == Pulse::CE ? r.ce : r.pulse == Pulse::OE ? r.oe : r.we;
