@@ -279,7 +279,7 @@ void attach(Chip* chip, const bus_config_t& bus, uint8_t pins, Shield board) {
     g_route_phys = vpp_route(*g_map, g_vpp_socket);
     if (g_vpp_socket && !g_route_phys) {
         /* Rev 0/1: no route reaches socket pin 25 (the host jumper rules say
-         * "Adapter required."). No schematic of an adapter is given. */
+         * "Not supported on this revision."). */
         char text[160];
         snprintf(text, sizeof text,
                  "WARNING (HARDWARE): no route of this shield reaches socket pin %u, the VPP pin of the part. "
