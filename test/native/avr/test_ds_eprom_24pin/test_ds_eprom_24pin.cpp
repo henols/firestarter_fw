@@ -243,7 +243,7 @@ void test_tms2716_write(void) {
     uint8_t rc = write_row(chip, HOST_TMS2716, 0x100, 18000, 1000);
     DS_WARN_HARDWARE_LIMITS(chip, I_TMS2716);
     DS_ASSERT_NO_VIOLATIONS(chip);
-    TEST_ASSERT_TRUE_MESSAGE(chip.driven.count(0x100) == 1, "non-vacuity: the firmware drove the first byte into the part");
+    TEST_ASSERT_TRUE_MESSAGE(chip.driven.test(0x100), "non-vacuity: the firmware drove the first byte into the part");
     TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, "the part is not programmed, so the write must fail");
     DS_ASSERT_HV_OFF_AT_END("the write");
 }

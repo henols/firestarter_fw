@@ -126,15 +126,22 @@ static void assert_chip_erase(const PageFlashSpec& spec, const HostRow& row) {
     TEST_ASSERT_TRUE_MESSAGE(chip.idle(now_us()), "the erase must be over when the command ends");
 }
 
+/* Runs the command, then one access, as the next command makes it. The model
+ * checks the pause after the last cycle (the product ID exit) only at the
+ * next access. */
+static uint8_t run_then_access(PageFlash& chip, firestarter_handle_t* h) {
+    uint8_t rc = run(h, 0, nullptr, 0);
+    elapse_us(1);
+    chip.read(0, now_us());
+    return rc;
+}
+
 /* The chip ID command with the ID of the row (the manufacturer and device
  * codes of the datasheet), then one access after the command. */
 static uint8_t check_chip_id(PageFlash& chip, const PageFlashSpec& spec, const HostRow& row) {
     firestarter_handle_t h = command(chip, spec, row, CMD_CHECK_CHIP_ID);
     h.chip_id = (uint16_t)(spec.manufacturer_id << 8 | spec.device_id);
-    uint8_t rc = run(&h, 0, nullptr, 0);
-    elapse_us(1); /* the next command: any access after the exit */
-    chip.read(0, now_us());
-    return rc;
+    return run_then_access(chip, &h);
 }
 
 /* AT29C010A.pdf p. 2 "Program": the whole 128-byte sector is loaded, then
@@ -229,12 +236,10 @@ void test_w29c020c_chip_erase_with_a_locked_boot_block_fails(void) {
  * reads FF when the lockout of the first 8 KB is on, FE when the block can be
  * programmed. AT29C010A.pdf p. 4 gives the same codes. A locked block must
  * be reported as locked (decode 0x01). */
-static void lock_status(PageFlash& chip, std::vector<uint8_t>* params) {
+static void lock_status(PageFlash& chip, const PageFlashSpec& spec, const HostRow& row, std::vector<uint8_t>* params) {
     chip.lower_boot_block_locked = true;
-    firestarter_handle_t h = command(chip, W29C020C, HOST_W29C020C, CMD_LOCK_STATUS);
-    run(&h, 0, nullptr, 0);
-    elapse_us(1); /* the next command: any access after the exit */
-    chip.read(0, now_us());
+    firestarter_handle_t h = command(chip, spec, row, CMD_LOCK_STATUS);
+    run_then_access(chip, &h);
     TEST_ASSERT_TRUE_MESSAGE(sent_params(MSG_DATA_PROTECTION_STATUS, params) && params->size() >= 2,
                              ids_text().c_str());
 }
@@ -243,7 +248,7 @@ void test_w29c020c_lock_status_reports_a_locked_boot_block(void) {
     DS_KNOWN_FAILURE(I_LOCK_DECODE, "boot block lock decode is inverted; no t_IDA wait");
     PageFlash chip(W29C020C);
     std::vector<uint8_t> p;
-    lock_status(chip, &p);
+    lock_status(chip, W29C020C, HOST_W29C020C, &p);
     DS_ASSERT_NO_VIOLATIONS(chip);
     TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xFF, p[0], "the raw byte the part returned");
     TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x01, p[1], "W29C020C.pdf p.8 note (4): FF = lockout on; the decode must say locked");
@@ -254,7 +259,7 @@ void test_w29c020c_lock_status_reports_a_locked_boot_block(void) {
 void test_w29c020c_lock_status_breaks_only_tracked_rules(void) {
     PageFlash chip(W29C020C);
     std::vector<uint8_t> p;
-    lock_status(chip, &p);
+    lock_status(chip, W29C020C, HOST_W29C020C, &p);
     DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_LOCK_DECODE, K_LOCK_DECODE);
     TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xFF, p[0], "W29C020C.pdf p.8 note (4): the raw byte of a locked block");
     TEST_ASSERT_FALSE_MESSAGE(chip.in_id_mode(), "W29C020C.pdf p.8: the read must end with the exit");
@@ -263,19 +268,11 @@ void test_w29c020c_lock_status_breaks_only_tracked_rules(void) {
 /* AT29C010A.pdf p. 12 "Software Product Identification Entry": AA/55/90,
  * then PAUSE 10 mS before the ID read; the exit AA/55/F0 is followed by
  * PAUSE 10 mS. Codes 1F/D5 (note 5). */
-static uint8_t at29c010a_chip_id(PageFlash& chip) {
-    firestarter_handle_t h = command(chip, AT29C010A, HOST_AT29C010A, CMD_CHECK_CHIP_ID);
-    h.chip_id = 0x1FD5;
-    uint8_t rc = run(&h, 0, nullptr, 0);
-    elapse_us(1);  /* the next command: any access after the exit */
-    chip.read(0, now_us());
-    return rc;
-}
 
 void test_at29c010a_chip_id_waits_after_entry_and_exit(void) {
     DS_KNOWN_FAILURE(I_ID_PAUSE, "no 10 ms t_IDA wait");
     PageFlash chip(AT29C010A);
-    uint8_t rc = at29c010a_chip_id(chip);
+    uint8_t rc = check_chip_id(chip, AT29C010A, HOST_AT29C010A);
     DS_ASSERT_NO_VIOLATIONS(chip);
     DS_ASSERT_OK(rc);
 }
@@ -283,7 +280,7 @@ void test_at29c010a_chip_id_waits_after_entry_and_exit(void) {
 /* The guard of #260 on the AT29C010A: only the pauses are missing. */
 void test_at29c010a_chip_id_breaks_only_tracked_rules(void) {
     PageFlash chip(AT29C010A);
-    uint8_t rc = at29c010a_chip_id(chip);
+    uint8_t rc = check_chip_id(chip, AT29C010A, HOST_AT29C010A);
     DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_ID_PAUSE, K_ID_PAUSE);
     DS_ASSERT_OK(rc);
     TEST_ASSERT_FALSE_MESSAGE(chip.in_id_mode(), "AT29C010A.pdf p.12: the command must end with the exit");
@@ -291,19 +288,11 @@ void test_at29c010a_chip_id_breaks_only_tracked_rules(void) {
 
 /* W29C020C.pdf p. 8: Pause 10 uS after product ID entry, before the read of
  * DA/45 at 00000/00001, and after the exit. */
-static uint8_t w29c020c_chip_id(PageFlash& chip) {
-    firestarter_handle_t h = command(chip, W29C020C, HOST_W29C020C, CMD_CHECK_CHIP_ID);
-    h.chip_id = 0xDA45;
-    uint8_t rc = run(&h, 0, nullptr, 0);
-    elapse_us(1); /* the next command: any access after the exit */
-    chip.read(0, now_us());
-    return rc;
-}
 
 void test_w29c020c_chip_id_waits_after_entry(void) {
     DS_KNOWN_FAILURE(I_ID_PAUSE, "no 10 us t_IDA wait");
     PageFlash chip(W29C020C);
-    uint8_t rc = w29c020c_chip_id(chip);
+    uint8_t rc = check_chip_id(chip, W29C020C, HOST_W29C020C);
     DS_ASSERT_NO_VIOLATIONS(chip);
     DS_ASSERT_OK(rc);
 }
@@ -311,7 +300,7 @@ void test_w29c020c_chip_id_waits_after_entry(void) {
 /* The guard of #260 on the W29C020C. */
 void test_w29c020c_chip_id_breaks_only_tracked_rules(void) {
     PageFlash chip(W29C020C);
-    uint8_t rc = w29c020c_chip_id(chip);
+    uint8_t rc = check_chip_id(chip, W29C020C, HOST_W29C020C);
     DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_ID_PAUSE, K_ID_PAUSE);
     DS_ASSERT_OK(rc);
     TEST_ASSERT_FALSE_MESSAGE(chip.in_id_mode(), "W29C020C.pdf p.8: the command must end with the exit");
@@ -372,49 +361,43 @@ PAGE_PART_TESTS(w29c040, W29C040, HOST_W29C040, I_ID_PAUSE, K_ID_PAUSE, true, "n
  * AA/55/80/AA/55/60 only. */
 PAGE_PART_TESTS(w29ee011, W29EE011, HOST_W29EE011, I_SHORT_ID, K_SHORT_ID, false, "AA/55/90 is not an entry of the part")
 
-/* The lock status read of each part with boot blocks: the lower block is
- * locked. strict: no rule may break (the known failure); else only the
- * tracked rules (the guard). */
-static void lock_status_of(const PageFlashSpec& spec, const HostRow& row, std::vector<uint8_t>* params, bool strict) {
-    PageFlash chip(spec);
-    chip.lower_boot_block_locked = true;
-    firestarter_handle_t h = command(chip, spec, row, CMD_LOCK_STATUS);
-    run(&h, 0, nullptr, 0);
-    elapse_us(1); /* the next command: any access after the exit */
-    chip.read(0, now_us());
-    TEST_ASSERT_TRUE_MESSAGE(sent_params(MSG_DATA_PROTECTION_STATUS, params) && params->size() >= 2,
-                             ids_text().c_str());
-    if (strict) {
-        DS_ASSERT_NO_VIOLATIONS(chip);
-    } else {
-        DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_LOCK_DECODE, K_LOCK_DECODE);
-    }
-    TEST_ASSERT_FALSE_MESSAGE(chip.in_id_mode(), spec.cite_id);
-}
-
-/* Memory_Datasheets/09/AT29C020.pdf p. 4, Memory_Datasheets/09/AT29C040A.pdf p. 4,
+/* The parts with boot blocks, for the lock status read with the lower block
+ * locked. Memory_Datasheets/09/AT29C020.pdf p. 4, Memory_Datasheets/09/AT29C040A.pdf p. 4,
  * Memory_Datasheets/10/W29C040.pdf p. 4 and p. 8 notes 4, 5: FF at 00002
  * means that the lower block is locked. */
+struct LockPart {
+    const PageFlashSpec& spec;
+    const HostRow& row;
+    const char* cite;
+};
+static const LockPart kLockParts[] = {
+    {AT29C020, HOST_AT29C020, "Memory_Datasheets/09/AT29C020.pdf p.4: FF = lockout on"},
+    {AT29C040A, HOST_AT29C040A, "Memory_Datasheets/09/AT29C040A.pdf p.4: FF = lockout on"},
+    {W29C040, HOST_W29C040, "Memory_Datasheets/10/W29C040.pdf p.8 note 4: FF = lockout on"},
+};
+
 void test_at29c020_at29c040a_w29c040_lock_status_reports_a_locked_boot_block(void) {
     DS_KNOWN_FAILURE(I_LOCK_DECODE, "boot block lock decode is inverted; no t_IDA wait");
-    std::vector<uint8_t> p;
-    lock_status_of(AT29C020, HOST_AT29C020, &p, true);
-    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x01, p[1], "Memory_Datasheets/09/AT29C020.pdf p.4: FF = lockout on");
-    lock_status_of(AT29C040A, HOST_AT29C040A, &p, true);
-    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x01, p[1], "Memory_Datasheets/09/AT29C040A.pdf p.4: FF = lockout on");
-    lock_status_of(W29C040, HOST_W29C040, &p, true);
-    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x01, p[1], "Memory_Datasheets/10/W29C040.pdf p.8 note 4: FF = lockout on");
+    for (const LockPart& lp : kLockParts) {
+        PageFlash chip(lp.spec);
+        std::vector<uint8_t> p;
+        lock_status(chip, lp.spec, lp.row, &p);
+        DS_ASSERT_NO_VIOLATIONS(chip);
+        TEST_ASSERT_FALSE_MESSAGE(chip.in_id_mode(), lp.spec.cite_id);
+        TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x01, p[1], lp.cite);
+    }
 }
 
 /* The guard: the firmware reads the right byte of each part. */
 void test_at29c020_at29c040a_w29c040_lock_status_breaks_only_tracked_rules(void) {
-    std::vector<uint8_t> p;
-    lock_status_of(AT29C020, HOST_AT29C020, &p, false);
-    TEST_ASSERT_EQUAL_HEX8(0xFF, p[0]);
-    lock_status_of(AT29C040A, HOST_AT29C040A, &p, false);
-    TEST_ASSERT_EQUAL_HEX8(0xFF, p[0]);
-    lock_status_of(W29C040, HOST_W29C040, &p, false);
-    TEST_ASSERT_EQUAL_HEX8(0xFF, p[0]);
+    for (const LockPart& lp : kLockParts) {
+        PageFlash chip(lp.spec);
+        std::vector<uint8_t> p;
+        lock_status(chip, lp.spec, lp.row, &p);
+        DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_LOCK_DECODE, K_LOCK_DECODE);
+        TEST_ASSERT_FALSE_MESSAGE(chip.in_id_mode(), lp.spec.cite_id);
+        TEST_ASSERT_EQUAL_HEX8(0xFF, p[0]);
+    }
 }
 
 /* Memory_Datasheets/08/AT29C256.pdf p. 1: /WE is pin 1 and A14 is pin 27.
@@ -475,9 +458,7 @@ void test_at29c256_check_chip_id(void) {
     PageFlash chip(AT29C256);
     firestarter_handle_t h = command_wired(chip, AT29C256, BUS_AT29C256_PART, HOST_AT29C256, CMD_CHECK_CHIP_ID);
     h.chip_id = 0x1FDC;
-    uint8_t rc = run(&h, 0, nullptr, 0);
-    elapse_us(1); /* the next command: any access after the exit */
-    chip.read(0, now_us());
+    uint8_t rc = run_then_access(chip, &h);
     DS_ASSERT_NO_VIOLATIONS(chip);
     DS_ASSERT_OK(rc);
 }
