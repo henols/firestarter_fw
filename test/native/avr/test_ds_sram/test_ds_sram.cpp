@@ -33,20 +33,6 @@ using namespace ds;
 /* FM16W08.pdf p.3: pin 26 is NC, the other pins are the 6264 pins. */
 static const SramSpec& FM16W08 = fm16w08();
 
-/* The bytes of every MSG_DATA_CHUNK frame of a CMD_READ, in order. */
-static std::vector<uint8_t> read_back() {
-    std::vector<uint8_t> ids = sent_ids();
-    std::vector<std::vector<uint8_t>> params;
-    captured_frame_params(&params);
-    std::vector<uint8_t> out;
-    for (size_t i = 0; i < ids.size() && i < params.size(); i++) {
-        if (ids[i] == MSG_DATA_CHUNK) {
-            out.insert(out.end(), params[i].begin(), params[i].end());
-        }
-    }
-    return out;
-}
-
 /* A CMD_READ of len bytes from start returns pattern(). */
 static void assert_reads_back(Sram& chip, const HostRow& row, uint32_t start, uint32_t len, const char* message) {
     captured_frames.clear();
