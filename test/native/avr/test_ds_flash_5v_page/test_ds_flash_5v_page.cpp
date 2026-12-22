@@ -480,7 +480,7 @@ static void strict_read(const PageFlashSpec& spec, const bus_config_t& part_bus,
     PageFlash chip(spec);
     const ReadResult r = read_row(chip, part_bus, row);
     DS_ASSERT_NO_VIOLATIONS(chip);
-    assert_read_matches(r, row.size, spec.part);
+    assert_read_matches(r, row.size, read_cite(spec));
 }
 
 void test_at29c010a_read(void) {

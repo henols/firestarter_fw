@@ -813,7 +813,7 @@ static void strict_read(const Fixture& fx) {
     Eprom27 chip(fx.spec);
     const ReadResult r = read_part(chip, fx);
     DS_ASSERT_NO_VIOLATIONS(chip);
-    assert_read_matches(r, fx.row_size, fx.spec.cite_modes ? fx.spec.cite_modes : fx.spec.part);
+    assert_read_matches(r, fx.row_size, read_cite(fx.spec));
 }
 
 /* Guard: the read breaks only the tracked rules. The strict test checks the

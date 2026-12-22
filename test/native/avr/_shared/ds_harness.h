@@ -306,6 +306,12 @@ inline ReadResult read_seeded(std::vector<uint8_t>& mem, firestarter_handle_t* h
     return r;
 }
 
+/* The citation of a read test: the truth table of the spec, else the part. */
+template <class Spec>
+inline const char* read_cite(const Spec& spec) {
+    return spec.truth.cite ? spec.truth.cite : spec.part;
+}
+
 /* The host got the len bytes of the row, and each byte is the byte that the
  * part holds at its address. An address past the end of the part wraps, as
  * the address pins of the part do. */

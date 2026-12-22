@@ -373,7 +373,7 @@ static void strict_read(const EpromSpec& spec, const HostRow& row) {
     Eprom27 chip(spec);
     const ReadResult r = read_row(chip, row);
     DS_ASSERT_NO_VIOLATIONS(chip);
-    assert_read_matches(r, row.size, spec.cite_modes ? spec.cite_modes : spec.part);
+    assert_read_matches(r, row.size, read_cite(spec));
 }
 
 void test_2716_read(void) {

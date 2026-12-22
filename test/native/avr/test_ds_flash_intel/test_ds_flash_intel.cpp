@@ -698,7 +698,7 @@ static void strict_read(const Spec& spec, const HostRow& row) {
     Part chip(spec);
     const ReadResult r = read_row(chip, row);
     DS_ASSERT_NO_VIOLATIONS(chip);
-    assert_read_matches(r, row.size, spec.part);
+    assert_read_matches(r, row.size, read_cite(spec));
 }
 
 /* Guard: the read breaks only the tracked rules. The strict test checks the
