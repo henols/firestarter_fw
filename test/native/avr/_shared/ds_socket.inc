@@ -21,6 +21,8 @@
 #define HOST_STUBS_CUSTOM_VOLTAGE_MV
 #define HOST_STUBS_CUSTOM_DATA_DIRECTION
 
+#include <unity.h>
+
 #include "ds_socket.h"
 #include "host_stubs_common.inc"
 #include "real_register_utils.inc"
@@ -33,6 +35,8 @@ namespace ds {
 
 static Chip* g_chip = nullptr;
 static bus_config_t g_bus;
+static const ShieldMap* g_map = &kShieldRev22;
+static uint8_t g_pins = 32; /* the package of the part */
 static uint8_t g_route_phys = 0;    /* the VPP route of the part, physical bit */
 static uint8_t g_allowed_phys = 0;  /* the routes that may carry a high voltage */
 /* The route bits whose VPE reaches a pin of the part, with the jumpers set
@@ -69,6 +73,7 @@ static uint32_t g_write_address = 0;
 static bool g_vpp_on = false;
 static bool g_end_hv = false;
 
+static bool g_vcc_on = true;
 static Pins g_last_pins;
 static bool g_have_last_pins = false;
 
@@ -80,16 +85,16 @@ uint16_t vpe_mv() {
 
 uint32_t bus_lines_now() {
     uint32_t lines = (uint32_t)g_lsb | ((uint32_t)g_msb << 8);
-    if (g_phys & kQ5A16) {
+    if (g_phys & g_map->line16) {
         lines |= (uint32_t)1 << 16;
     }
-    if (g_phys & kQ4A17) {
+    if (g_phys & g_map->line20) {
         lines |= (uint32_t)1 << 20;
     }
-    if (g_phys & kQ3P1Vpp) {
+    if (g_phys & g_map->line21) {
         lines |= (uint32_t)1 << 21;
     }
-    if (g_phys & kQ6Rw) {
+    if (g_phys & g_map->line22) {
         lines |= (uint32_t)1 << 22;
     }
     return lines;
@@ -114,6 +119,24 @@ static uint32_t chip_address(uint32_t lines) {
     return address;
 }
 
+/* The level on the VCC pin of the part. Rev 2.x: a 28-pin part gets VCC from
+ * P30 and a 24-pin part from P28. Each is +5 V through a MMBT3906 while its
+ * bus line is high, else 0 V through a 4k7 pull-down (KiCad rev2, rev21 and
+ * rev23). No value for the transistor drop is given. A 32-pin part gets the
+ * +5 V rail on socket pin 32. Rev 0/1: JP1 (24-pin) or JP2 (28-pin) at "VCC"
+ * gives the +5 V rail. */
+static uint16_t vcc_now(uint32_t lines) {
+    if (g_map->shield == SHIELD_REV_2_2) {
+        if (g_pins == 28) {
+            return line_high(lines, kP30Line) ? kVccMv : 0;
+        }
+        if (g_pins == 24) {
+            return line_high(lines, kP28Line) ? kVccMv : 0;
+        }
+    }
+    return kVccMv;
+}
+
 Pins pins_now() {
     const uint32_t lines = bus_lines_now();
     const uint16_t vpe = vpe_mv();
@@ -125,17 +148,18 @@ Pins pins_now() {
     p.ce_low = g_ce_low;
     p.oe_low = g_oe_low;
     p.we_low = g_bus.rw_line != 0xFF && !line_high(lines, g_bus.rw_line);
-    p.vcc_mv = kVccMv;
+    p.vcc_mv = vcc_now(lines);
     p.oe_mv = (g_phys & kQ2VpeOe) ? vpe : (g_oe_low ? 0 : kLogicHighMv);
     if (g_route_phys == kQ2VpeOe) {
         p.vpp_mv = p.oe_mv;
     } else if (g_route_phys == kQ3P1Vpp) {
+        /* With P1 off: the logic level of the part's VPP line through its
+         * Schottky diode (D11 for socket pin 3, D33 for socket pin 1). On
+         * Rev 2.x line 21 is the P1 bit itself, so it is low here. */
         if (g_phys & kQ3P1Vpp) {
             p.vpp_mv = vpe;
-        } else if (g_bus.vpp_line < 16) {
-            p.vpp_mv = line_high(lines, g_bus.vpp_line) ? kLogicHighMv : 0;
         } else {
-            p.vpp_mv = 0;
+            p.vpp_mv = line_high(lines, g_bus.vpp_line) ? kLogicHighMv : 0;
         }
     } else {
         p.vpp_mv = 0;
@@ -179,9 +203,26 @@ static void update() {
     }
 
     const Pins p = pins_now();
+    if ((p.vcc_mv != 0) != g_vcc_on) {
+        g_vcc_on = p.vcc_mv != 0;
+        if (g_chip) {
+            g_chip->vcc_switched(g_vcc_on, g_now_us);
+        }
+    }
+    /* Every row of the mode table of a part has VCC at its operating level,
+     * and the EPROM datasheets apply VCC before VPP. On Rev 2.x the
+     * firmware switches the VCC of a 24-pin or 28-pin part with a bus line. */
+    if (g_chip && p.vcc_mv == 0 && (p.ce_low || ((g_phys & g_route_bits) && regulator))) {
+        g_chip->rule(g_now_us, FIRMWARE, "vcc_off",
+                     "%s with the VCC pin of the part at 0 V (physical control 0x%02X, bus lines 0x%06lX); every mode "
+                     "of the part's mode table has VCC at its operating level [the part's mode table; shield: P28 "
+                     "follows bus line 13, P30 bus line 20]",
+                     p.ce_low ? "/CE low" : "VPE on a pin of the part", (unsigned)g_phys,
+                     (unsigned long)bus_lines_now());
+    }
     /* Two drivers on D0..D7: the shield (DDRD output, uno_rurp_shield.cpp
      * rurp_set_data_output) and the outputs of the part. */
-    if (g_chip && p.data_driven && g_chip->outputs_enabled(p)) {
+    if (g_chip && p.vcc_mv != 0 && p.data_driven && g_chip->outputs_enabled(p)) {
         g_chip->rule(g_now_us, FIRMWARE, "bus_contention",
                      "the shield drives D0-D7 (%02Xh) while /CE and /OE are low and the part drives them too; "
                      "rurp_set_data_input() must come before the outputs are enabled [the read mode of the part's "
@@ -206,7 +247,7 @@ static void update() {
         g_ce_had_write = true;
     } else if (!writing && g_write_active) {
         g_write_active = false;
-        if (g_chip && !p.oe_low) {
+        if (g_chip && !p.oe_low && p.vcc_mv != 0) {
             g_chip->strobe(g_write_address, p.data, true, g_write_start_us, g_now_us);
         }
     }
@@ -235,7 +276,7 @@ static bool uses_line(const bus_config_t& bus, uint8_t line) {
     return bus.rw_line == line || bus.vpp_line == line || ((bus.static_high_mask >> line) & 1u) != 0;
 }
 
-/* The jumper rules ("2.2 and later"): JP5 is cut when chip pin 1 (socket pin
+/* Rev 2.x, the jumper rules ("2.2 and later"): JP5 is cut when chip pin 1 (socket pin
  * 1, bus line 21) carries A19 or higher. Only a 32-pin part has such a line. */
 static bool jp5_cut(const bus_config_t& bus) {
     for (uint8_t i = kJp5CutAddressBit; i < ADDRESS_LINES_SIZE; i++) {
@@ -246,18 +287,37 @@ static bool jp5_cut(const bus_config_t& bus) {
     return false;
 }
 
-void attach(Chip* chip, const bus_config_t& bus, VppRoute vpp_route) {
+void attach(Chip* chip, const bus_config_t& bus, VppRoute vpp_route, uint8_t pins, Shield board) {
+    g_map = board == SHIELD_REV_1 ? &kShieldRev1 : &kShieldRev22;
+    g_pins = pins;
+    /* The jumper rules, "0 & 1": VPP on pin 21 of a 24-pin part (socket pin
+     * 25) needs an adapter ("Adapter required."). No schematic of an adapter
+     * is given, so the socket cannot model it. */
+    if (board == SHIELD_REV_1 && pins == 24 && vpp_route == VPP_ON_PIN_1) {
+        TEST_PASS_MESSAGE("WARNING (HARDWARE, Rev 0/1): VPP on socket pin 25 needs an adapter (jumper rules, "
+                          "\"Adapter required.\"). No schematic of the adapter is given, so the test does not run.");
+    }
     g_chip = chip;
     g_bus = bus;
     /* The board under the socket: the firmware reads this revision. */
-    rurp_get_config()->hardware_revision = REVISION_2_2;
+    rurp_get_config()->hardware_revision = g_map->revision;
     g_route_phys = vpp_route;
-    /* The pin-1 node reaches a pin of the part: its VPP pin (through JP5, or
-     * JP4 to socket pin 3 or 25), or, through the bridged JP5, the pin of the
-     * part on socket pin 1. With JP5 cut and no JP4 it reaches no pin. */
-    const bool p1_reaches_part =
-        vpp_route == VPP_ON_PIN_1 || (!jp5_cut(bus) && uses_line(bus, kSocketPin1Line));
+    /* The pin-1 node reaches a pin of the part.
+     *   Rev 2.x: its VPP pin (through JP5, or JP4 to socket pin 3 or 25), or,
+     *   through the bridged JP5, the pin of the part on socket pin 1. With JP5
+     *   cut and no JP4 it reaches no pin.
+     *   Rev 0/1: only through JP3 ("32pin" to socket pin 1, "28pin" to socket
+     *   pin 3), which is set only for a part with VPP on pin 1. */
+    const bool p1_reaches_part = board == SHIELD_REV_1
+                                     ? vpp_route == VPP_ON_PIN_1
+                                     : vpp_route == VPP_ON_PIN_1 || (!jp5_cut(bus) && uses_line(bus, kSocketPin1Line));
     g_route_bits = (uint8_t)(kQ1A9Vpp | kQ2VpeOe | (p1_reaches_part ? kQ3P1Vpp : 0));
+    if (chip) {
+        /* With P1 off the pin has the level of its bus line (pins_now). When
+         * that line is the switch bit itself, the pin is VPE or 0 V. */
+        chip->vpp_pin_has_no_logic_high = vpp_route == VPP_ON_PIN_1 && bus.vpp_line == kSocketPin1Line &&
+                                          g_map->line21 == kQ3P1Vpp;
+    }
     const uint8_t hv = chip ? chip->high_voltage_pins() : 0;
     g_allowed_phys = (uint8_t)(g_route_phys | ((hv & HV_A9) ? kQ1A9Vpp : 0) |
                                ((hv & HV_OE) ? kQ2VpeOe : 0));
@@ -279,6 +339,13 @@ void attach(Chip* chip, const bus_config_t& bus, VppRoute vpp_route) {
     g_vpp_on = false;
     g_end_hv = false;
     g_have_last_pins = false;
+    /* VCC at attach(): with the latches at 0. */
+    g_vcc_on = vcc_now(0) != 0;
+    if (chip) {
+        chip->vcc_on = g_vcc_on;
+        chip->power_up_in_test = false;
+        chip->powered_at_us = 0;
+    }
     update();
 }
 
@@ -287,6 +354,7 @@ void set_rail_mv(uint16_t mv) {
     update();
 }
 Chip* attached() { return g_chip; }
+Shield shield() { return g_map->shield; }
 uint64_t now_us() { return g_now_us; }
 void elapse_us(uint64_t us) { g_now_us += us; }
 bool vpp_on() { return g_vpp_on; }
@@ -328,7 +396,7 @@ extern "C" uint8_t rurp_read_data_buffer() {
         return ds::g_data_bus;
     }
     const ds::Pins p = ds::pins_now();
-    if (ds::g_chip && ds::g_chip->outputs_enabled(p)) {
+    if (ds::g_chip && p.vcc_mv != 0 && ds::g_chip->outputs_enabled(p)) {
         return ds::g_chip->read(p.address, ds::g_now_us);
     }
     if (ds::g_chip) {
@@ -367,7 +435,8 @@ extern "C" void rurp_set_control_pin(uint8_t pin, uint8_t state) {
         ds::g_ce_low = false;
         ds::update();
         /* A /CE pulse with no write cycle in it: /WE was high all the time. */
-        if (!ds::g_ce_had_write && !ds::g_ce_oe_low_at_fall && !ds::g_oe_low && ds::g_chip) {
+        if (!ds::g_ce_had_write && !ds::g_ce_oe_low_at_fall && !ds::g_oe_low && ds::g_chip &&
+            ds::pins_now().vcc_mv != 0) {
             ds::g_chip->strobe(ds::g_ce_address, ds::pins_now().data, false, ds::g_ce_fall_us, ds::g_now_us);
         }
     }

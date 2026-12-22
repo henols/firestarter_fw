@@ -333,10 +333,23 @@ static void ref_power_fail(const SramSpec& s) {
     b.we_write(0x10, 0xC3);
     TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xFF, b.read(0x10), "the outputs are off below VPFD");
     b.d.vcc(nominal(s));
-    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xFF, b.read(0x10), "deselected for tREC");
     b.d.wait(s.trec_us + 1);
     TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x3C, b.read(0x10), "the write below VPFD was ignored");
     ASSERT_CLEAN(b.c);
+}
+
+/* /CE low in tREC after VCC is back: the part stays deselected, and the
+ * access breaks "tREC". */
+static void ref_trec(const SramSpec& s) {
+    if (!s.vpfd.has() || !s.trec_us) {
+        return;
+    }
+    Bench b(s);
+    b.d.vcc((uint16_t)(s.vpfd.min_mv - 100));
+    b.d.wait(s.wpt_us + 1);
+    b.d.vcc(nominal(s));
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xFF, b.read(0x10), "deselected for tREC");
+    assert_only_rule(b.c, "tREC", s.cite_pf);
 }
 
 /* /CE low longer than tCA max. */
@@ -423,12 +436,18 @@ static void ref_clock_ft(const SramSpec& s) {
     ASSERT_CLEAN(b.c);
 }
 
+/* HM6264A.pdf p.9: VDR 2.0 V. */
+void test_hm6264a_retention(void) {
+    ref_retention(hm6264a_cs2());
+}
+
 #define SRAM_PART_SELFTESTS(name, SPEC)                                         \
     void test_##name##_read_and_write(void) { ref_read_and_write(SPEC); }      \
     void test_##name##_ce_write(void) { ref_ce_write(SPEC); }                  \
     void test_##name##_vcc_range(void) { ref_vcc_range(SPEC); }                \
     void test_##name##_retention(void) { ref_retention(SPEC); }                \
     void test_##name##_power_fail(void) { ref_power_fail(SPEC); }              \
+    void test_##name##_trec(void) { ref_trec(SPEC); }                          \
     void test_##name##_ce_low_max(void) { ref_ce_low_max(SPEC); }              \
     void test_##name##_clock_counts(void) { ref_clock_counts(SPEC); }          \
     void test_##name##_clock_read_bit(void) { ref_clock_read_bit(SPEC); }      \
@@ -441,6 +460,7 @@ static void ref_clock_ft(const SramSpec& s) {
     RUN_TEST(test_##name##_vcc_range);          \
     RUN_TEST(test_##name##_retention);          \
     RUN_TEST(test_##name##_power_fail);         \
+    RUN_TEST(test_##name##_trec);               \
     RUN_TEST(test_##name##_ce_low_max);         \
     RUN_TEST(test_##name##_clock_counts);       \
     RUN_TEST(test_##name##_clock_read_bit);     \
@@ -731,6 +751,7 @@ void run_sram_tests(void) {
     RUN_TEST(test_hm6264a_read_follows_the_address);
     RUN_TEST(test_hm6264a_ce_controlled_write);
     RUN_TEST(test_hm6264a_we_controlled_write);
+    RUN_TEST(test_hm6264a_retention);
     RUN_TEST(test_hm6264a_write_with_oe_low);
     RUN_TEST(test_hm6264a_cs2_low_deselects);
     RUN_TEST(test_fm16w08_read_latches_the_address);

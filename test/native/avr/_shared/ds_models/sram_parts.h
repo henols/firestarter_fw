@@ -14,10 +14,11 @@
  *
  * HM6264A (HM6264A.pdf)
  *   Function                    Pages        Keys                     Self-tests                            Firmware tests
- *   Read                        p.3, p.5     -                        hm6264a_read                          test_hm6264a_write_then_read
+ *   Read                        p.3, p.5     -                        hm6264a_read                          test_hm6264a_ram_test_passes_on_a_good_part
  *   Read follows the address    p.1, p.5 tOH -                        hm6264a_read_follows_the_address      test_hm6264a_ram_test_passes_on_a_good_part
- *   Write, /CE-controlled       p.3, p.8     address_change_in_write  hm6264a_ce_controlled_write           test_hm6264a_write_then_read
- *   Write, /WE-controlled       p.3, p.7     address_change_in_write  hm6264a_we_controlled_write           test_hm6264a_write_then_read
+ *   Write, /CE-controlled       p.3, p.8     address_change_in_write  hm6264a_ce_controlled_write           test_hm6264a_ram_test_passes_on_a_good_part
+ *   Write, /WE-controlled       p.3, p.7     address_change_in_write  hm6264a_we_controlled_write           test_hm6264a_ram_test_passes_on_a_good_part
+ *   Data retention (VDR 2.0 V)  p.9          -                        hm6264a_retention                     -
  *   Write with /OE low          p.3, p.8     -                        hm6264a_write_with_oe_low             -
  *   CS2 low: not selected       p.2-3        -                        hm6264a_cs2_low_deselects             (the suite holds CS2 high)
  *   Absolute maximum            p.3          hv_abs                   -                                     -
@@ -111,6 +112,8 @@ inline const SramSpec& hm6264a() {
         e.cs2_line = -1;              /* the suite sets the bus line of pin 26 */
         e.latch_address = false;      /* p.1: no clock or timing strobe */
         e.abs_max_mv = 7000;          /* p.3: terminal voltage */
+        e.vdr_mv = 2000;              /* p.9: Low VCC Data Retention */
+        e.cite_vdr = "HM6264A.pdf p.9";
         return e;
     }();
     return s;

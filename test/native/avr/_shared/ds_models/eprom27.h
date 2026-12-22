@@ -92,7 +92,8 @@
  *     a9_level         A9 above VIH max and outside VID
  *     no_id            A9 at a high voltage on a part with no identifier
  *     id_lines         an address line other than A0 high in identifier mode
- *     id_vpp           VPP not at VCC in identifier mode
+ *     id_vpp           VPP not at VCC in identifier mode (HARDWARE when the
+ *                      shield cannot give the VPP pin a logic high)
  *   Erase (W27C512, SST27SF, MX26C1000A, MX26C4000B)
  *     tPWE             erase pulse width outside TPWE
  *     erase_pins       (W27C512) address pins not low or data pins not
@@ -186,6 +187,11 @@ struct EpromSpec {
     const char* cite_abs;     /* the absolute maximum ratings */
     const char* cite_read;    /* the read AC table */
     const char* cite_vcc_seq; /* "VCC must be applied with or before VPP" */
+    /* The power-up times: no read before t_pur_us, and no program or erase
+     * pulse before t_puw_us after VCC rises (0: none). */
+    uint64_t t_pur_us;
+    uint64_t t_puw_us;
+    const char* cite_pu;
     const char* cite_id;      /* the identifier */
     const char* cite_verify;  /* the program verify */
 
@@ -455,6 +461,7 @@ public:
         if (!have) {
             return 0xFF;
         }
+        before_power_up(t, s.t_pur_us, "tPUR", "a read", s.part, s.cite_pu);
 
         if (s.kind == PGM_LOW && p.we_low && (s.read_needs_pgm_high || pending_verify(address))) {
             rule(t, FIRMWARE, "read_pgm", "%s: read with /PGM low; %s needs /PGM at VIH [%s]", s.part,
@@ -488,7 +495,10 @@ public:
             }
             if (!s.vpp_on_oe && s.id_vpp_at_vcc && !s.vpp_read.contains(p.vpp_mv) &&
                 !(s.id_vpp_vss_ok && p.vpp_mv <= kVilMaxMv)) {
-                rule(t, FIRMWARE, "id_vpp", "%s: identifier read with VPP at %u mV; it needs VPP %u-%u mV%s [%s]", s.part,
+                /* HARDWARE when the shield cannot put a logic high on the
+                 * VPP pin (Chip::vpp_pin_has_no_logic_high). */
+                rule(t, vpp_pin_has_no_logic_high ? HARDWARE : FIRMWARE, "id_vpp",
+                     "%s: identifier read with VPP at %u mV; it needs VPP %u-%u mV%s [%s]", s.part,
                      p.vpp_mv, s.vpp_read.min_mv, s.vpp_read.max_mv, s.id_vpp_vss_ok ? " or VSS" : "", s.cite_id);
             }
             return (raw & 1) ? s.device_id : s.manufacturer_id;
@@ -982,6 +992,7 @@ private:
         }
         after_pulse = after_margin = after_erase = false;
         const char* cite = ty == ERASE ? s.cite_erase : (ty == MARGIN ? s.cite_margin : s.cite_ac);
+        before_power_up(t, s.t_puw_us, "tPUW", ty == ERASE ? "an erase pulse" : "a program pulse", s.part, s.cite_pu);
 
         if (ty == MARGIN) {
             if (t_vpp_up < t_a9_up + s.t_a9h_vph_us) {

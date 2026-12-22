@@ -335,6 +335,9 @@ inline const NorSpec& sst39sf040() {
         e.chip_erase_us = 100000;      /* p.11 TSCE */
         e.outputs_settle_us = 1;       /* p.6 3.6 */
         e.a9_abs_max_mv = 13200;       /* p.9 */
+        e.t_pur_us = 100;
+        e.t_puw_us = 100;
+        e.cite_pu = "SST39SF0x0A.pdf p.10 TPU-READ, TPU-WRITE";
         return e;
     }();
     return s;
@@ -581,6 +584,9 @@ inline const NorSpec& w49f002u() {
         e.id_pause_us = 10;            /* p.10: Pause 10 us */
         e.lockout_us = 1000000ULL;     /* p.11: Pause 1 Sec. */
         e.vid = {11400, 12600};        /* p.5: VHH 12 V +- 5 % */
+        e.t_pur_us = 100;
+        e.t_puw_us = 5000;
+        e.cite_pu = "Memory_Datasheets/13/W49F002U.pdf p.13 TPU.READ, TPU.WRITE";
         return e;
     }();
     return s;
@@ -615,6 +621,9 @@ inline NorSpec sst29sf_base(const char* part, uint32_t size, uint8_t device) {
     e.sector_erase_us = 25000;         /* p.10: TSE max */
     e.chip_erase_us = 70000;           /* p.1: typ 70 ms (p.10 TSCE max 100 ms) */
     e.a9_abs_max_mv = 13200;           /* p.8 */
+    e.t_pur_us = 100;
+    e.t_puw_us = 100;
+    e.cite_pu = "Memory_Datasheets/14/SST29SF512-010-020-040.pdf p.9 TPU-READ, TPU-WRITE";
     return e;
 }
 
@@ -1671,6 +1680,9 @@ inline const NorSpec& w39f010() {
         e.lockout = NOR_LOCKOUT_70;
         e.lockout_us = 50;             /* p.12: Pause TBP */
         e.a9_abs_max_mv = 13000;       /* p.14 */
+        e.t_pur_us = 100;
+        e.t_puw_us = 5000;
+        e.cite_pu = "Memory_Datasheets/17/W39F010.pdf p.17 TPU.READ, TPU.WRITE";
         return e;
     }();
     return s;

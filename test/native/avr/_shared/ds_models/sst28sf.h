@@ -30,8 +30,7 @@
  * sequence starts again), the bits of a status read other than DQ7 and DQ6
  * (0), the result of a write that SDP refuses (no change).
  *
- * Not modelled: TPU-READ and TPU-WRITE 10 ms (p.9), because the virtual
- * socket has VCC on from the start, and the ns timings.
+ * Not modelled: the ns timings.
  */
 
 #pragma once
@@ -64,6 +63,12 @@ struct Sst28SFSpec {
     const char* cite_dc;
     const char* cite_abs;
     const char* cite_id;
+    /* The power-up times: no read before t_pur_us and no write before
+     * t_puw_us after VCC rises (0: none). The part ignores a write before
+     * t_puw_us. */
+    uint64_t t_pur_us;
+    uint64_t t_puw_us;
+    const char* cite_pu;
 };
 
 class Sst28SF : public Chip {
@@ -95,6 +100,9 @@ public:
         }
         address %= s.size;
         settle(start_us);
+        if (before_power_up(start_us, s.t_puw_us, "tPUW", "a write", s.part, s.cite_pu)) {
+            return; /* the write is inhibited */
+        }
         sdp_pos = 0;
         check_reset_recovery(start_us);
         if (busy) {
@@ -161,6 +169,7 @@ public:
             return hardware_identifier(address, t);
         }
         settle(t);
+        before_power_up(t, s.t_pur_us, "tPUR", "a read", s.part, s.cite_pu);
         check_reset_recovery(t);
         if (busy) {
             sdp_pos = 0;

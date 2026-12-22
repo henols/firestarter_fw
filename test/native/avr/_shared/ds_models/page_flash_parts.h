@@ -66,9 +66,11 @@
  *                              p.4, note p.1       t_wc_write  at29c010a_chip_erase    at29c010a_chip_erase
  *   VCC 5 V +-10 % (-70: +-5 %; the model takes +-10 %)
  *                              p.5                 vcc_range   all tests (5 V)         all tests
- *   VCC sense, power-on delay, noise filter
- *                              p.3                 (the socket has VCC on from the start; times in ns are
- *                                                  not checked)
+ *   Power-on delay (5 ms typical: the part ignores a write)
+ *                              p.3                 tPUW        at29c256_power_up_write_inhibit
+ *                                                                                      all writes (Rev 2.x, 28-pin)
+ *   VCC sense, noise filter    p.3                 (the socket gives 5 V or 0 V; times in ns are not
+ *                                                  checked)
  *
  * W29C020C (Winbond Revision A4, 2002-02-18, 256 KB, 128-byte page)
  *   Read, page write (A7-A17, TBLC 200 us, TWC 10 ms), write inhibit
@@ -364,6 +366,8 @@ inline const PageFlashSpec& at29c010a() {
         e.boot_block_size = 0x2000;    /* p.4: 8K bytes */
         e.cite_vcc = "AT29C010A.pdf p.5";
         e.vcc = {4500, 5500};          /* p.5: 5 V +-10 % (-70: +-5 %) */
+        e.t_puw_us = 5000;
+        e.cite_pu = "AT29C010A.pdf p.3 VCC power on delay, 5 ms (typical)";
         return e;
     }();
     return s;
@@ -405,6 +409,9 @@ inline const PageFlashSpec& w29c020c() {
         e.boot_block_size = 0x2000;    /* p.4: 8K bytes */
         e.cite_vcc = "W29C020C.pdf p.10";
         e.vcc = {4500, 5500};          /* p.10: VDD = 5.0 V +-10 % */
+        e.t_pur_us = 100;
+        e.t_puw_us = 5000;
+        e.cite_pu = "W29C020C.pdf p.11 TPU.READ, TPU.WRITE";
         return e;
     }();
     return s;
@@ -437,6 +444,9 @@ inline const PageFlashSpec& sst29ee010() {
         e.a9_abs_max_mv = 14000;       /* p.7 */
         e.cite_vcc = "SST29EE010.pdf p.8 Table 5";
         e.vcc = {4500, 5500};          /* p.8 Table 5: VDD = 5 V +-10 % */
+        e.t_pur_us = 100;
+        e.t_puw_us = 5000;
+        e.cite_pu = "SST29EE010.pdf p.9 TPU-READ, TPU-WRITE";
         return e;
     }();
     return s;
@@ -473,6 +483,8 @@ inline const PageFlashSpec& at29c256() {
         e.vcc = {4500, 5500};          /* p.4: 5 V +-10 % (-70: +-5 %) */
         e.hv_erase = true;             /* p.4: CE L, OE VH, WE L */
         e.oe_abs_max_mv = 13500;       /* p.3: OE 13.5 V */
+        e.t_puw_us = 5000;
+        e.cite_pu = "Memory_Datasheets/08/AT29C256.pdf p.3 VCC power on delay, 5 ms (typical)";
         return e;
     }();
     return s;
@@ -511,6 +523,8 @@ inline const PageFlashSpec& at29lv256() {
         e.a9_abs_max_mv = 13500;       /* p.3 */
         e.vcc = {3000, 3600};          /* p.4: 3.3 V +-0.3 V */
         e.io_max_mv = 3600;            /* p.3: I/O lines 0 to 3.6 V */
+        e.t_puw_us = 10000;
+        e.cite_pu = "Memory_Datasheets/08/AT29LV256.pdf p.3 VCC power on delay, 10 ms (typical)";
         return e;
     }();
     return s;
@@ -548,6 +562,8 @@ inline const PageFlashSpec& at29c020() {
         e.vh = {11500, 12500};         /* p.4 note 3 */
         e.a9_abs_max_mv = 12500;       /* p.3 has no A9 line; p.4 uses VH */
         e.vcc = {4500, 5500};          /* p.4: 5 V +-10 % */
+        e.t_puw_us = 5000;
+        e.cite_pu = "Memory_Datasheets/09/AT29C020.pdf p.3 VCC power on delay, 5 ms (typical)";
         return e;
     }();
     return s;
@@ -587,6 +603,8 @@ inline const PageFlashSpec& at29c040a() {
         e.vh = {11500, 12500};         /* p.5 note 3 */
         e.a9_abs_max_mv = 12500;       /* p.4 has no A9 line; p.5 uses VH */
         e.vcc = {4500, 5500};          /* p.5: 5 V +-10 % */
+        e.t_puw_us = 5000;
+        e.cite_pu = "Memory_Datasheets/09/AT29C040A.pdf p.3 VCC power on delay, 5 ms (typical)";
         return e;
     }();
     return s;
@@ -620,6 +638,8 @@ inline const PageFlashSpec& at29c512() {
         e.vh = {11500, 12500};         /* p.4 note 3 */
         e.a9_abs_max_mv = 12500;       /* p.3 has no A9 line; p.4 uses VH */
         e.vcc = {4500, 5500};          /* p.4: 5 V +-10 % (-70: +-5 %) */
+        e.t_puw_us = 5000;
+        e.cite_pu = "Memory_Datasheets/09/AT29C512.pdf p.3 VCC power on delay, 5 ms (typical)";
         return e;
     }();
     return s;
@@ -663,20 +683,32 @@ inline PageFlashSpec winbond_128k(const char* part, const char* page, const char
 }
 
 inline const PageFlashSpec& w29c010m() {
-    static PageFlashSpec s = winbond_128k(
-        "W29C010M", "Memory_Datasheets/10/W29C010M.pdf p.3, p.11", "Memory_Datasheets/10/W29C010M.pdf p.6",
-        "Memory_Datasheets/10/W29C010M.pdf p.4, p.8", "Memory_Datasheets/10/W29C010M.pdf p.7",
-        "Memory_Datasheets/10/W29C010M.pdf p.5", "Memory_Datasheets/10/W29C010M.pdf p.9",
-        "Memory_Datasheets/10/W29C010M.pdf p.9");
+    static PageFlashSpec s = [] {
+        PageFlashSpec e = winbond_128k(
+            "W29C010M", "Memory_Datasheets/10/W29C010M.pdf p.3, p.11", "Memory_Datasheets/10/W29C010M.pdf p.6",
+            "Memory_Datasheets/10/W29C010M.pdf p.4, p.8", "Memory_Datasheets/10/W29C010M.pdf p.7",
+            "Memory_Datasheets/10/W29C010M.pdf p.5", "Memory_Datasheets/10/W29C010M.pdf p.9",
+            "Memory_Datasheets/10/W29C010M.pdf p.9");
+        e.t_pur_us = 100;
+        e.t_puw_us = 5000;
+        e.cite_pu = "Memory_Datasheets/10/W29C010M.pdf p.9 TPU.READ, TPU.WRITE";
+        return e;
+    }();
     return s;
 }
 
 inline const PageFlashSpec& w29ee011() {
-    static PageFlashSpec s = winbond_128k(
-        "W29EE011", "Memory_Datasheets/10/W29EE011.pdf p.3, p.11", "Memory_Datasheets/10/W29EE011.pdf p.6",
-        "Memory_Datasheets/10/W29EE011.pdf p.4, p.8", "Memory_Datasheets/10/W29EE011.pdf p.7",
-        "Memory_Datasheets/10/W29EE011.pdf p.5", "Memory_Datasheets/10/W29EE011.pdf p.9",
-        "Memory_Datasheets/10/W29EE011.pdf p.9");
+    static PageFlashSpec s = [] {
+        PageFlashSpec e = winbond_128k(
+            "W29EE011", "Memory_Datasheets/10/W29EE011.pdf p.3, p.11", "Memory_Datasheets/10/W29EE011.pdf p.6",
+            "Memory_Datasheets/10/W29EE011.pdf p.4, p.8", "Memory_Datasheets/10/W29EE011.pdf p.7",
+            "Memory_Datasheets/10/W29EE011.pdf p.5", "Memory_Datasheets/10/W29EE011.pdf p.9",
+            "Memory_Datasheets/10/W29EE011.pdf p.9");
+        e.t_pur_us = 100;
+        e.t_puw_us = 5000;
+        e.cite_pu = "Memory_Datasheets/10/W29EE011.pdf p.9 TPU.READ, TPU.WRITE";
+        return e;
+    }();
     return s;
 }
 
@@ -717,6 +749,9 @@ inline const PageFlashSpec& w29c040() {
         e.vh = {11500, 12500};         /* p.5: VHH = 12 V; the top is the p.10 maximum */
         e.a9_abs_max_mv = 12500;       /* p.10: A9 and OE */
         e.vcc = {4500, 5500};          /* p.10: VDD = 5.0 V +-10 % */
+        e.t_pur_us = 100;
+        e.t_puw_us = 10000;
+        e.cite_pu = "Memory_Datasheets/10/W29C040.pdf p.11 TPU.READ, TPU.WRITE";
         return e;
     }();
     return s;
@@ -752,6 +787,9 @@ inline const PageFlashSpec& w29c512a() {
         /* p.5 gives VDD 5 V +-10 %, p.9 and p.11 give +-5 %. The model
          * takes +-10 %. */
         e.vcc = {4500, 5500};
+        e.t_pur_us = 100;
+        e.t_puw_us = 5000;
+        e.cite_pu = "Memory_Datasheets/10/W29C512A.pdf p.10 TPU.READ, TPU.WRITE";
         return e;
     }();
     return s;

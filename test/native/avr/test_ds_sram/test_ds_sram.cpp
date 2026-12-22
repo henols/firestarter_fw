@@ -11,7 +11,9 @@
  * The write and read cycle times of both parts are in nanoseconds; the
  * virtual clock does not measure them. These tests check the bus cycles (a
  * write is /WE low with /CE, a read has /WE high) and the March C- RAM test
- * (CMD_RAM_TEST) against a good part and two faulty ones.
+ * (CMD_RAM_TEST) against a good part and two faulty ones. A volatile part
+ * gets only the RAM test: a write and a read are two commands, and the part
+ * keeps its data only while VCC is on (#304).
  */
 
 #include <deque>
@@ -74,26 +76,14 @@ void tearDown(void) {}
 
 /* Attaches the part and gives the command as the host sends it. */
 static firestarter_handle_t command(Sram& chip, uint8_t cmd) {
-    attach(&chip, BUS_6264, NO_VPP);
+    attach(&chip, BUS_6264, NO_VPP, 28);
     return make_handle(PROTO_SRAM_28PIN, cmd, 28, (uint32_t)chip.cells.size(), BUS_6264, DB_FLAGS_NONE);
 }
 
-/* HM6264A.pdf p. 3 Truth Table: WE L, CS1 L, CS2 H writes; WE H, CS1 L,
- * CS2 H, OE L reads. The data written must read back. */
-void test_hm6264a_write_then_read(void) {
-    Sram chip(HM6264A);
-    firestarter_handle_t w = command(chip, CMD_WRITE);
-    uint8_t rc = write_pattern(&w, 0, 0x2000);
-    DS_ASSERT_OK(rc);
-    DS_ASSERT_NO_VIOLATIONS(chip);
-    for (uint32_t i = 0; i < 0x2000; i++) {
-        TEST_ASSERT_EQUAL_HEX8_MESSAGE(pattern(i), chip.at(i), "HM6264A.pdf p.3: the write must store the byte");
-    }
-    uint32_t writes = chip.writes;
-    assert_reads_back(chip, 0, 0x2000, "HM6264A.pdf p.3: the read must return the written byte");
-    DS_ASSERT_NO_VIOLATIONS(chip);
-    TEST_ASSERT_EQUAL_UINT32_MESSAGE(writes, chip.writes, "HM6264A.pdf p.3: a read must keep WE high");
-}
+/* HM6264A.pdf p. 9: a volatile part keeps its data only while VCC is on.
+ * A write and a read are two commands, so the only operation on a volatile
+ * SRAM is the RAM test (#304). The RAM test covers the HM6264A read and write
+ * cycles (p. 3 Truth Table, p. 7-8). */
 
 /* March C- on a good HM6264A: every element passes. */
 void test_hm6264a_ram_test_passes_on_a_good_part(void) {
@@ -243,6 +233,7 @@ struct SramKnown {
     const char* issues;
     const char* keys; /* the rule keys the issues track ("": the defect is not a rule of the model) */
     const char* reason;
+    unsigned shields; /* DS_REV2, DS_REV01 (0: every shield) */
 };
 
 /* The issues of the known failures (henols/firestarter). */
@@ -250,32 +241,71 @@ struct SramKnown {
 #define I_IRQ "#286"
 #define I_CS2 "#287"
 #define I_FM1208 "#288"
+/* Rev 2.x only: the latch switches the VCC pin of a 24-pin and a 28-pin part
+ * (DATASHEET_TESTS.md "Shield revisions"). */
+#define I_VCC24 "#302"
+#define I_PWR "#303"
+#define R_CLOCK "the row size includes the TIMEKEEPER registers; the pattern sets bits that must be 0"
+#define R_IRQ "pin 26 (/IRQ/FT, open drain) is held high"
+#define R_FM1208 "the row is 2048 bytes; the part is 512 x 8 and A9 drives D/NV"
+#define R_VCC24 "Rev 2.x: the DIP24_6116 row has no static-high pin 24, so the part has no VCC"
+#define R_TREC "Rev 2.x: VCC rises with the first address, and /CE goes low in tREC"
 
+/* The first entry that matches the part, the operation and the shield wins.
+ * So the Rev 2.x entries come first. */
 static const SramKnown kSramKnown[] = {
-    {"m48t02", OP_WRITE_READ, I_CLOCK, "clock_reserved_bit", "the row size includes the TIMEKEEPER registers; the pattern sets bits that must be 0"},
-    {"m48t02", OP_RAM_TEST, I_CLOCK, "clock_reserved_bit", "the row size includes the TIMEKEEPER registers; the pattern sets bits that must be 0"},
-    {"m48t12", OP_WRITE_READ, I_CLOCK, "clock_reserved_bit", "the row size includes the TIMEKEEPER registers; the pattern sets bits that must be 0"},
-    {"m48t12", OP_RAM_TEST, I_CLOCK, "clock_reserved_bit", "the row size includes the TIMEKEEPER registers; the pattern sets bits that must be 0"},
-    {"m48t08", OP_WRITE_READ, I_CLOCK, "clock_reserved_bit", "the row size includes the TIMEKEEPER registers; the pattern sets bits that must be 0"},
-    {"m48t08", OP_RAM_TEST, I_CLOCK, "clock_reserved_bit", "the row size includes the TIMEKEEPER registers; the pattern sets bits that must be 0"},
-    {"m48t18", OP_WRITE_READ, I_CLOCK, "clock_reserved_bit", "the row size includes the TIMEKEEPER registers; the pattern sets bits that must be 0"},
-    {"m48t18", OP_RAM_TEST, I_CLOCK, "clock_reserved_bit", "the row size includes the TIMEKEEPER registers; the pattern sets bits that must be 0"},
-    {"m48t128y", OP_WRITE_READ, I_CLOCK, "clock_reserved_bit", "the row size includes the TIMEKEEPER registers; the pattern sets bits that must be 0"},
-    {"m48t128y", OP_RAM_TEST, I_CLOCK, "clock_reserved_bit", "the row size includes the TIMEKEEPER registers; the pattern sets bits that must be 0"},
-    {"m48t512y", OP_WRITE_READ, I_CLOCK, "clock_reserved_bit", "the row size includes the TIMEKEEPER registers; the pattern sets bits that must be 0"},
-    {"m48t512y", OP_RAM_TEST, I_CLOCK, "clock_reserved_bit", "the row size includes the TIMEKEEPER registers; the pattern sets bits that must be 0"},
-    {"m48t59", OP_WRITE_READ, I_CLOCK " " I_IRQ, "clock_reserved_bit open_drain_driven",
-     "the row size includes the TIMEKEEPER registers; pin 26 (/IRQ/FT, open drain) is held high"},
-    {"m48t59", OP_RAM_TEST, I_CLOCK " " I_IRQ, "clock_reserved_bit open_drain_driven",
-     "the row size includes the TIMEKEEPER registers; pin 26 (/IRQ/FT, open drain) is held high"},
-    {"m48t59y", OP_WRITE_READ, I_CLOCK " " I_IRQ, "clock_reserved_bit open_drain_driven",
-     "the row size includes the TIMEKEEPER registers; pin 26 (/IRQ/FT, open drain) is held high"},
-    {"m48t59y", OP_RAM_TEST, I_CLOCK " " I_IRQ, "clock_reserved_bit open_drain_driven",
-     "the row size includes the TIMEKEEPER registers; pin 26 (/IRQ/FT, open drain) is held high"},
-    {"hm628128d", OP_WRITE_READ, I_CS2, "", "CS2 (pin 30) stays low: the part is never selected"},
-    {"fm1208", OP_WRITE_READ, I_FM1208, "dynamic_refresh", "the row is 2048 bytes; the part is 512 x 8 and A9 drives D/NV"},
+    /* Rev 2.x only (#302, #303). */
+    {"hm6116", OP_RAM_TEST, I_VCC24, "vcc_off", R_VCC24, DS_REV2},
+    {"ds1220ab", OP_WRITE_READ, I_VCC24, "vcc_off", R_VCC24, DS_REV2},
+    {"ds1220ab", OP_RAM_TEST, I_VCC24, "vcc_off", R_VCC24, DS_REV2},
+    {"ds1220y", OP_WRITE_READ, I_VCC24, "vcc_off", R_VCC24, DS_REV2},
+    {"ds1220y", OP_RAM_TEST, I_VCC24, "vcc_off", R_VCC24, DS_REV2},
+    {"fm1208", OP_WRITE_READ, I_FM1208 " " I_VCC24, "dynamic_refresh vcc_off", R_FM1208 "; " R_VCC24, DS_REV2},
+    {"fm1208", OP_RAM_TEST, I_FM1208 " " I_VCC24, "dynamic_refresh vcc_off", R_FM1208 "; " R_VCC24, DS_REV2},
+    {"m48t02", OP_WRITE_READ, I_CLOCK " " I_VCC24, "clock_reserved_bit vcc_off", R_CLOCK "; " R_VCC24, DS_REV2},
+    {"m48t02", OP_RAM_TEST, I_CLOCK " " I_VCC24, "clock_reserved_bit vcc_off", R_CLOCK "; " R_VCC24, DS_REV2},
+    {"m48t12", OP_WRITE_READ, I_CLOCK " " I_VCC24, "clock_reserved_bit vcc_off", R_CLOCK "; " R_VCC24, DS_REV2},
+    {"m48t12", OP_RAM_TEST, I_CLOCK " " I_VCC24, "clock_reserved_bit vcc_off", R_CLOCK "; " R_VCC24, DS_REV2},
+    {"ds1225ab", OP_WRITE_READ, I_PWR, "tREC", R_TREC, DS_REV2},
+    {"ds1225ab", OP_RAM_TEST, I_PWR, "tREC", R_TREC, DS_REV2},
+    {"ds1225y", OP_WRITE_READ, I_PWR, "tREC", R_TREC, DS_REV2},
+    {"ds1225y", OP_RAM_TEST, I_PWR, "tREC", R_TREC, DS_REV2},
+    {"bq4010y", OP_WRITE_READ, I_PWR, "tREC", R_TREC, DS_REV2},
+    {"bq4010y", OP_RAM_TEST, I_PWR, "tREC", R_TREC, DS_REV2},
+    {"ds1230ab", OP_WRITE_READ, I_PWR, "tREC", R_TREC, DS_REV2},
+    {"ds1230ab", OP_RAM_TEST, I_PWR, "tREC", R_TREC, DS_REV2},
+    {"ds1230y", OP_WRITE_READ, I_PWR, "tREC", R_TREC, DS_REV2},
+    {"ds1230y", OP_RAM_TEST, I_PWR, "tREC", R_TREC, DS_REV2},
+    {"bq4011y", OP_WRITE_READ, I_PWR, "tREC", R_TREC, DS_REV2},
+    {"bq4011y", OP_RAM_TEST, I_PWR, "tREC", R_TREC, DS_REV2},
+    {"m48t08", OP_WRITE_READ, I_CLOCK " " I_PWR, "clock_reserved_bit tREC", R_CLOCK "; " R_TREC, DS_REV2},
+    {"m48t08", OP_RAM_TEST, I_CLOCK " " I_PWR, "clock_reserved_bit tREC", R_CLOCK "; " R_TREC, DS_REV2},
+    {"m48t18", OP_WRITE_READ, I_CLOCK " " I_PWR, "clock_reserved_bit tREC", R_CLOCK "; " R_TREC, DS_REV2},
+    {"m48t18", OP_RAM_TEST, I_CLOCK " " I_PWR, "clock_reserved_bit tREC", R_CLOCK "; " R_TREC, DS_REV2},
+    {"m48t59", OP_WRITE_READ, I_CLOCK " " I_IRQ " " I_PWR, "clock_reserved_bit open_drain_driven tREC", R_CLOCK "; " R_IRQ "; " R_TREC, DS_REV2},
+    {"m48t59", OP_RAM_TEST, I_CLOCK " " I_IRQ " " I_PWR, "clock_reserved_bit open_drain_driven tREC", R_CLOCK "; " R_IRQ "; " R_TREC, DS_REV2},
+    {"m48t59y", OP_WRITE_READ, I_CLOCK " " I_IRQ " " I_PWR, "clock_reserved_bit open_drain_driven tREC", R_CLOCK "; " R_IRQ "; " R_TREC, DS_REV2},
+    {"m48t59y", OP_RAM_TEST, I_CLOCK " " I_IRQ " " I_PWR, "clock_reserved_bit open_drain_driven tREC", R_CLOCK "; " R_IRQ "; " R_TREC, DS_REV2},
+    /* Every shield. */
+    {"m48t02", OP_WRITE_READ, I_CLOCK, "clock_reserved_bit", R_CLOCK},
+    {"m48t02", OP_RAM_TEST, I_CLOCK, "clock_reserved_bit", R_CLOCK},
+    {"m48t12", OP_WRITE_READ, I_CLOCK, "clock_reserved_bit", R_CLOCK},
+    {"m48t12", OP_RAM_TEST, I_CLOCK, "clock_reserved_bit", R_CLOCK},
+    {"m48t08", OP_WRITE_READ, I_CLOCK, "clock_reserved_bit", R_CLOCK},
+    {"m48t08", OP_RAM_TEST, I_CLOCK, "clock_reserved_bit", R_CLOCK},
+    {"m48t18", OP_WRITE_READ, I_CLOCK, "clock_reserved_bit", R_CLOCK},
+    {"m48t18", OP_RAM_TEST, I_CLOCK, "clock_reserved_bit", R_CLOCK},
+    {"m48t128y", OP_WRITE_READ, I_CLOCK, "clock_reserved_bit", R_CLOCK},
+    {"m48t128y", OP_RAM_TEST, I_CLOCK, "clock_reserved_bit", R_CLOCK},
+    {"m48t512y", OP_WRITE_READ, I_CLOCK, "clock_reserved_bit", R_CLOCK},
+    {"m48t512y", OP_RAM_TEST, I_CLOCK, "clock_reserved_bit", R_CLOCK},
+    {"m48t59", OP_WRITE_READ, I_CLOCK " " I_IRQ, "clock_reserved_bit open_drain_driven", R_CLOCK "; " R_IRQ},
+    {"m48t59", OP_RAM_TEST, I_CLOCK " " I_IRQ, "clock_reserved_bit open_drain_driven", R_CLOCK "; " R_IRQ},
+    {"m48t59y", OP_WRITE_READ, I_CLOCK " " I_IRQ, "clock_reserved_bit open_drain_driven", R_CLOCK "; " R_IRQ},
+    {"m48t59y", OP_RAM_TEST, I_CLOCK " " I_IRQ, "clock_reserved_bit open_drain_driven", R_CLOCK "; " R_IRQ},
     {"hm628128d", OP_RAM_TEST, I_CS2, "", "CS2 (pin 30) stays low: the part is never selected"},
-    {"fm1208", OP_RAM_TEST, I_FM1208, "dynamic_refresh", "the row is 2048 bytes; the part is 512 x 8 and A9 drives D/NV"},
+    {"fm1208", OP_WRITE_READ, I_FM1208, "dynamic_refresh", R_FM1208},
+    {"fm1208", OP_RAM_TEST, I_FM1208, "dynamic_refresh", R_FM1208},
 };
 
 static const SramFwPart* g_part = nullptr;
@@ -285,7 +315,8 @@ static SramSpec g_spec;
 
 static const SramKnown* known_failure(const char* name, SramOp op) {
     for (const SramKnown& k : kSramKnown) {
-        if (k.name && strcmp(k.name, name) == 0 && k.op == op) {
+        const bool on_this_shield = k.shields == 0 || ((k.shields >> ds::kBuildShield) & 1u);
+        if (k.name && strcmp(k.name, name) == 0 && k.op == op && on_this_shield) {
             return &k;
         }
     }
@@ -310,7 +341,7 @@ struct SramRun {
 
 static SramRun run_op(Sram& chip, const SramFwPart& p, SramOp op) {
     SramRun r{};
-    attach(&chip, *p.bus, NO_VPP);
+    attach(&chip, *p.bus, NO_VPP, p.pins);
     if (op == OP_WRITE_READ) {
         firestarter_handle_t w = make_handle(p.proto_rw, CMD_WRITE, p.pins, p.size, *p.bus, DB_FLAGS_NONE);
         r.rc = write_pattern(&w, 0, p.size);
@@ -350,7 +381,7 @@ static void assert_datasheet_result(const Sram& chip, const SramFwPart& p, SramO
 static void test_part_op(void) {
     if (g_known && !(DS_KNOWN_FAILURES)) {
         static char msg[320];
-        snprintf(msg, sizeof(msg), "known datasheet divergence (henols/firestarter %s): %s (run pio test -e native_ds_strict)",
+        snprintf(msg, sizeof(msg), "known datasheet divergence (henols/firestarter %s): %s (run " DS_STRICT_RUN ")",
                  g_known->issues, g_known->reason);
         TEST_IGNORE_MESSAGE(msg);
     }
@@ -371,6 +402,12 @@ static void run_part_tests(void) {
     static std::deque<std::string> names; /* Unity keeps the name pointers: a deque does not move them */
     for (const SramFwPart& p : kSramParts) {
         for (int op = 0; op < OP_COUNT; op++) {
+            /* A volatile part (it has a VDR) keeps its data only while VCC
+             * is on. A write and a read are two commands, so its only
+             * operation is the RAM test (#304). */
+            if (op == OP_WRITE_READ && p.spec().vdr_mv != 0) {
+                continue;
+            }
             g_part = &p;
             g_op = (SramOp)op;
             g_known = known_failure(p.name, g_op);
@@ -388,7 +425,6 @@ int main(int argc, char** argv) {
     (void)argc;
     (void)argv;
     UNITY_BEGIN();
-    RUN_TEST(test_hm6264a_write_then_read);
     RUN_TEST(test_hm6264a_ram_test_passes_on_a_good_part);
     RUN_TEST(test_hm6264a_ram_test_finds_a_stuck_bit);
     RUN_TEST(test_hm6264a_ram_test_finds_an_open_address_line);

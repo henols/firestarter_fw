@@ -1191,6 +1191,20 @@ void test_nor_rule_program_not_erased_s29c(void) {
     ASSERT_ONLY_RULE(b.c, "program_not_erased", "Memory_Datasheets/17/S29C51002.pdf p.9");
 }
 
+/* Memory_Datasheets/13/W49F002U.pdf p.13: TPU.READ 100 us, TPU.WRITE 5 ms.
+ * A program before TPU.WRITE is inhibited. */
+void test_w49f002u_power_up_times(void) {
+    Bench b(w49f002u());
+    b.c.vcc_switched(false, b.d.t);
+    b.c.vcc_switched(true, b.d.t);
+    b.read(0x0100);
+    ASSERT_RULE(b.c, "tPUR", "W49F002U.pdf p.13");
+    b.program(0x0100, 0x5A);
+    ASSERT_RULE(b.c, "tPUW", "W49F002U.pdf p.13");
+    b.wait(b.s.program_us + b.s.outputs_settle_us);
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x0100]);
+}
+
 void run_nor_flash_tests(void) {
     RUN_TEST(test_am29f040b_read);
     RUN_TEST(test_am29f040b_program);
@@ -1312,4 +1326,5 @@ void run_nor_flash_tests(void) {
     RUN_TEST(test_nor_rule_hw_id_address_a10);
     RUN_TEST(test_nor_rule_id_address_top_boot_lock);
     RUN_TEST(test_nor_rule_program_not_erased_s29c);
+    RUN_TEST(test_w49f002u_power_up_times);
 }

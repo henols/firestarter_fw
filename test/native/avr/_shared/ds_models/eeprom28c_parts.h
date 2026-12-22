@@ -56,7 +56,9 @@
  *                                                              at28c256_chip_erase_with_oe_at_vh -
  *   Absolute maximum (OE, A9 13.5 V)
  *                              p.7                 hv_abs      -                       -
- *   VCC sense, power-on delay  p.10                (VCC is fixed at 5 V in the socket)
+ *   Power-on delay (5 ms typical: the part ignores a write)
+ *                              p.10                tPUW        x28c256_power_up_times  all writes (Rev 2.x)
+ *   VCC sense                  p.10                (the socket gives 5 V or 0 V)
  *   Noise filter (< 15 ns)     p.10                (times in ns are not checked)
  *
  * AT28C64B (Atmel 0270L, 8 KB, 64-byte page)
@@ -95,7 +97,9 @@
  *   No identification bytes, no chip erase, no high voltage (any pin
  *   VCC + 2 V max)             p.3                 stray_hv (socket)
  *                                                              cat28c64b_allows_no_high_voltage -
- *   VCC sense, tINIT           p.6, p.10           (VCC is fixed at 5 V in the socket)
+ *   tINIT (write inhibit after power-up, 10 ms max)
+ *                              p.6                 tPUW        x28c256_power_up_times  all writes (Rev 2.x)
+ *   VCC sense                  p.10                (the socket gives 5 V or 0 V)
  *
  * X2864A (Xicor, May 1985, 8 KB, 16-byte page)
  *   Read, byte write (WE or CE controlled), write inhibit
@@ -142,7 +146,7 @@
  *                              p.3                 stray_hv (socket)
  *                                                              cat28c256_allows_no_high_voltage
  *                                                                                      cat28c256_erase
- *   Not modelled: tBLC min 0.1 us (in ns), VWI 3.5 V, tINIT. Conflicts: the
+ *   Not modelled: tBLC min 0.1 us (in ns), VWI 3.5 V. Conflicts: the
  *   title "32K-Bit" vs "32K x 8-bits" (p.1). p.5 note 4 starts tBLC at the
  *   WE rise, Figure 5 (p.7) at the CE rise: the socket ends a write at the
  *   first rise of CE or WE, which is both.
@@ -166,7 +170,7 @@
  *                              p.10                stray_hv (socket)
  *                                                              x28c256_allows_no_high_voltage
  *                                                                                      x28c256_erase
- *   Not modelled: tWPH 50 ns, tPUW and tPUR, VCC sense. Conflicts: the page
+ *   Not modelled: tWPH 50 ns, VCC sense. Conflicts: the page
  *   is 2-64 bytes (p.3) or 1-64 (p.6): the model takes 1-64. The -35 grade
  *   (p.24) has no AC column. A busy time after a protected write is not
  *   given: the model gives none.
@@ -218,7 +222,7 @@
  *                                                                                      <part>_erase
  *   X2816A: no high voltage (7 V)
  *                              X2816A p.2          stray_hv    x2816a_allows_no_high_voltage
- *   Not modelled: VCC sense, power-on delay, the WE noise filter, the X2816A
+ *   Not modelled: VCC sense, the WE noise filter, the X2816A
  *   mass program and erase modes (no data given). Conflicts: X2816A tWC 10 ms
  *   in the Min column (p.4) and "10ms Max." (p.1): the model takes 10 ms.
  *   28C16A endurance 10^4 (p.1) vs 10^6 (p.3): not a model value. The
@@ -239,7 +243,7 @@
  *   Chip clear, /OE at VH      p.3, p.7            erase_ts erase_tw erase_th
  *                                                              at28c17_chip_clear_with_oe_at_vh
  *                                                                                      <part>_erase
- *   Not modelled: VCC sense, the 5 ms power-on delay, tDB 50 ns. Conflicts:
+ *   Not modelled: VCC sense, tDB 50 ns. Conflicts:
  *   AT28C17 p.10 "24-Lead" for the 28S SOIC, p.9 "28-Lead". The pin map
  *   DIP28_28C64 has pin 1 NC: on these parts it is RDY/BUSY, an output. The
  *   AT28C17 pins 2 and 23 (A12, A11 in the map) are NC.
@@ -277,6 +281,8 @@ inline const Eeprom28Spec& at28c256() {
         e.vh = {11500, 12500};         /* p.11 Table 6-1 note 3, p.15 note 3 */
         e.hv_abs_max_mv = 13500;       /* p.7 4.1: OE and A9 */
         e.cite_abs = "AT28C256.pdf p.7 4.1";
+        e.t_puw_us = 5000;
+        e.cite_pu = "AT28C256.pdf p.10 VCC power-on delay, 5 ms (typical)";
         return e;
     }();
     return s;
@@ -305,6 +311,8 @@ inline const Eeprom28Spec& at28c64b() {
         e.vh = {11500, 12500};         /* p.5 6 note 3 */
         e.hv_abs_max_mv = 13500;       /* p.5 7: OE and A9 */
         e.cite_abs = "AT28C64B.pdf p.5 7";
+        e.t_puw_us = 5000;
+        e.cite_pu = "AT28C64B.pdf p.4 VCC power-on delay, 5 ms (typical)";
         return e;
     }();
     return s;
@@ -325,6 +333,8 @@ inline const Eeprom28Spec& cat28c64b() {
         e.page_from_last_byte = true;  /* p.8: "latched on the last falling edge of WE" */
         e.has_toggle_bit = true;       /* p.9 */
         e.has_sdp = true;              /* p.10-11: 1555/0AAA */
+        e.t_puw_us = 10000;
+        e.cite_pu = "CAT28C64B.pdf p.6 tINIT 5-10 ms, p.10";
         return e;
     }();
     return s;
@@ -367,6 +377,8 @@ inline const Eeprom28Spec& cat28c256() {
         e.page_from_last_byte = true;  /* p.7: "latched on the last falling edge of WE" */
         e.has_toggle_bit = true;       /* p.8 */
         e.has_sdp = true;              /* p.9-10 */
+        e.t_puw_us = 10000;
+        e.cite_pu = "Memory_Datasheets/06/CAT28C256.pdf p.5 tINIT 5-10 ms, p.9";
         return e;
     }();
     return s;
@@ -395,6 +407,9 @@ inline const Eeprom28Spec& x28c256() {
         e.t_wph2_us = 1;               /* p.13 note 8 */
         e.t_dw_us = 10;                /* p.13, p.15 */
         e.cite_ac = "Memory_Datasheets/06/X28C256.pdf p.13, p.15";
+        e.t_pur_us = 100;
+        e.t_puw_us = 5000;
+        e.cite_pu = "Memory_Datasheets/06/X28C256.pdf p.11 tPUR, tPUW";
         return e;
     }();
     return s;
@@ -441,6 +456,8 @@ inline const Eeprom28Spec& at28c010() {
         e.hv_erase_th_us = 10000;      /* p.7: tW = tH = 10 ms */
         e.hv_erase_tw_us = 10000;
         e.cite_hv_erase = "Memory_Datasheets/31/AT28C010.pdf p.7";
+        e.t_puw_us = 5000;
+        e.cite_pu = "Memory_Datasheets/31/AT28C010.pdf p.3 VCC power-on delay, 5 ms (typical)";
         return e;
     }();
     return s;
@@ -449,11 +466,16 @@ inline const Eeprom28Spec& at28c010() {
 /* Memory_Datasheets/31/AT28C040.pdf: Atmel 0542B-04/98. A 256-byte page. No
  * chip erase with /OE at VH: /OE allows no high voltage. */
 inline const Eeprom28Spec& at28c040() {
-    static Eeprom28Spec s = at28c0x0("AT28C040", "Memory_Datasheets/31/AT28C040.pdf p.3 Page Write",
-                                     "Memory_Datasheets/31/AT28C040.pdf p.3, p.8",
-                                     "Memory_Datasheets/31/AT28C040.pdf p.3, p.9",
-                                     "Memory_Datasheets/31/AT28C040.pdf p.3 Device Identification",
-                                     "Memory_Datasheets/31/AT28C040.pdf p.2", 0x80000, 256);
+    static Eeprom28Spec s = [] {
+        Eeprom28Spec e = at28c0x0("AT28C040", "Memory_Datasheets/31/AT28C040.pdf p.3 Page Write",
+                                         "Memory_Datasheets/31/AT28C040.pdf p.3, p.8",
+                                         "Memory_Datasheets/31/AT28C040.pdf p.3, p.9",
+                                         "Memory_Datasheets/31/AT28C040.pdf p.3 Device Identification",
+                                         "Memory_Datasheets/31/AT28C040.pdf p.2", 0x80000, 256);
+        e.t_puw_us = 5000;
+        e.cite_pu = "Memory_Datasheets/31/AT28C040.pdf p.3 VCC power-on delay, 5 ms (typical)";
+        return e;
+    }();
     return s;
 }
 
@@ -510,6 +532,8 @@ inline const Eeprom28Spec& at28c16() {
         e.wc_from_fall = true;
         e.t_wp_max_ns = 1000;          /* p.6 tWP 100-1000 ns */
         e.cite_wp = "Memory_Datasheets/32/AT28C16.pdf p.6";
+        e.t_puw_us = 5000;
+        e.cite_pu = "Memory_Datasheets/32/AT28C16.pdf p.3 VCC power on delay, 5 ms (typical)";
         return e;
     }();
     return s;
@@ -552,21 +576,29 @@ inline Eeprom28Spec at28c_rdy(const char* part, const char* cite, uint32_t size,
 
 /* Memory_Datasheets/33/AT28C17.pdf: Atmel 0541B-10/98. 2 KB on 28 pins. */
 inline const Eeprom28Spec& at28c17() {
-    static Eeprom28Spec s =
-        at28c_rdy("AT28C17", "Memory_Datasheets/33/AT28C17.pdf p.3", 0x800,
-                  "Memory_Datasheets/33/AT28C17.pdf p.3 Device Identification", "Memory_Datasheets/33/AT28C17.pdf p.3, p.7",
-                  "Memory_Datasheets/33/AT28C17.pdf p.2", "Memory_Datasheets/33/AT28C17.pdf p.6",
-                  "Memory_Datasheets/33/AT28C17.pdf p.3 RDY/BUSY");
+    static Eeprom28Spec s = [] {
+        Eeprom28Spec e = at28c_rdy("AT28C17", "Memory_Datasheets/33/AT28C17.pdf p.3", 0x800,
+                      "Memory_Datasheets/33/AT28C17.pdf p.3 Device Identification", "Memory_Datasheets/33/AT28C17.pdf p.3, p.7",
+                      "Memory_Datasheets/33/AT28C17.pdf p.2", "Memory_Datasheets/33/AT28C17.pdf p.6",
+                      "Memory_Datasheets/33/AT28C17.pdf p.3 RDY/BUSY");
+        e.t_puw_us = 5000;
+        e.cite_pu = "Memory_Datasheets/33/AT28C17.pdf p.3 VCC power on delay, 5 ms (typical)";
+        return e;
+    }();
     return s;
 }
 
 /* Memory_Datasheets/33/AT28C64.pdf: Atmel 0001G (pin 1 is NC on the AT28C64X). */
 inline const Eeprom28Spec& at28c64() {
-    static Eeprom28Spec s =
-        at28c_rdy("AT28C64", "Memory_Datasheets/33/AT28C64.pdf p.3", 0x2000,
-                  "Memory_Datasheets/33/AT28C64.pdf p.3 Device Identification", "Memory_Datasheets/33/AT28C64.pdf p.3, p.7",
-                  "Memory_Datasheets/33/AT28C64.pdf p.2", "Memory_Datasheets/33/AT28C64.pdf p.6",
-                  "Memory_Datasheets/33/AT28C64.pdf p.3 RDY/BUSY");
+    static Eeprom28Spec s = [] {
+        Eeprom28Spec e = at28c_rdy("AT28C64", "Memory_Datasheets/33/AT28C64.pdf p.3", 0x2000,
+                      "Memory_Datasheets/33/AT28C64.pdf p.3 Device Identification", "Memory_Datasheets/33/AT28C64.pdf p.3, p.7",
+                      "Memory_Datasheets/33/AT28C64.pdf p.2", "Memory_Datasheets/33/AT28C64.pdf p.6",
+                      "Memory_Datasheets/33/AT28C64.pdf p.3 RDY/BUSY");
+        e.t_puw_us = 5000;
+        e.cite_pu = "Memory_Datasheets/33/AT28C64.pdf p.3 VCC power on delay, 5 ms (typical)";
+        return e;
+    }();
     return s;
 }
 
