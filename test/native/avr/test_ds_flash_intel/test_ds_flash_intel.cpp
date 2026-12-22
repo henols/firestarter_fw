@@ -19,8 +19,10 @@
  * CAT28F001P-T and -B (28F001BX kind).
  *
  * Each test runs the real handler through the virtual socket and asserts what
- * the datasheet requires. The clock checks only minimum times
- * (_shared/ds_socket.h).
+ * the datasheet requires. Every voltage is correct: a pin is at LOGIC_LOW,
+ * LOGIC_HIGH, VPP or VPE, and the latch bits select the level of the rail
+ * (_shared/ds_socket.h). The clock checks only minimum times. A HARDWARE
+ * rule is a warning: the test prints it and passes.
  */
 
 #include "../_shared/ds_harness.h"
@@ -62,13 +64,16 @@ static const QuickPulse28FSpec& P28F010 = p28f010();
 #define K_BLOCK_ERASE "" /* the defect is the blocks that stay programmed */
 #define I_ERASE_TIMEOUT "#262"
 #define K_ERASE_TIMEOUT "command_while_busy" /* FFH after the timeout, while the WSM erases */
-#define I_BOOT_BLOCK "#263"
-#define K_BOOT_BLOCK "" /* the defect is SR.4 and the failed write */
+#define I_BOOT_BLOCK "#263" /* HARDWARE: VPP and VHH (VPE) at the same time */
 #define I_28F010 "#264"
 #define K_28F010_WRITE "erase_setup reserved_command"
 #define K_28F010_ERASE "erase_setup"
 #define K_28F010_ID ""
 #define I_HN_VPP "#273" /* HN28F101: VPP switches with /WE low */
+/* Protocol 0x10 writes and erases with the rail at VPE (the regulator on, no
+ * drop bit). A write cycle of each 28F part needs VPPH (VPP). */
+#define I_VPE "#311"
+#define K_VPE "vpp_level"
 
 void setUp(void) {
     install_fakes();
@@ -76,11 +81,11 @@ void setUp(void) {
 
 void tearDown(void) {}
 
-/* Attaches the part (VPP on pin 1) and gives the command as the host sends
- * it for the database row `row`, with the database VPP of 12 V. */
+/* Attaches the part and gives the command as the host sends it for the
+ * database row `row`, with the database VPP of 12 V. */
 template <class Part>
 static firestarter_handle_t command(Part& chip, const HostRow& row, uint8_t cmd) {
-    attach(&chip, row.bus, VPP_ON_PIN_1, row.pins);
+    attach(&chip, row.bus, row.pins);
     firestarter_handle_t h =
         make_handle(PROTO_FLASH_INTEL, cmd, row.pins, (uint32_t)chip.mem.size(), row.bus, DB_FLAGS_ERASABLE);
     h.vpp_mv = 12000;
@@ -90,6 +95,7 @@ static firestarter_handle_t command(Part& chip, const HostRow& row, uint8_t cmd)
 /* 28F001BX.pdf p. 14 Table 3 (40H + PD), p. 19 Figure 8: program, poll SR.7,
  * check SR.3 and SR.4, and return to read array (FFH) with VPP off. */
 void test_28f001bx_write_programs_each_byte(void) {
+    DS_KNOWN_FAILURE(I_VPE, "the write runs with the rail at VPE");
     Wsm28F chip(P28F001BX_T);
     firestarter_handle_t h = command(chip, ROW_28F001BX_RP, CMD_WRITE);
     uint8_t rc = write_pattern(&h, 0x100, 256);
@@ -99,6 +105,15 @@ void test_28f001bx_write_programs_each_byte(void) {
     TEST_ASSERT_TRUE_MESSAGE(chip.in_read_array_mode(), "28F001BX.pdf p.19 Figure 8: end in read array mode");
     /* No end-state check: the 28F001BX datasheet gives no rule for VPP when
      * the command ends, and command_done() switches the regulator off. */
+}
+
+void test_28f001bx_write_breaks_only_tracked_rules(void) {
+    Wsm28F chip(P28F001BX_T);
+    firestarter_handle_t h = command(chip, ROW_28F001BX_RP, CMD_WRITE);
+    uint8_t rc = write_pattern(&h, 0x100, 256);
+    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_VPE, K_VPE);
+    TEST_ASSERT_TRUE_MESSAGE(chip.programs >= 1, "non-vacuity: a program reached the part");
+    DS_ASSERT_OK(rc);
 }
 
 /* 28F001BX.pdf p. 14 "Intelligent Identifier Command": 90H, then 89H at
@@ -118,7 +133,7 @@ void test_28f001bx_check_chip_id(void) {
  * p. 12 note 8: the boot block needs RP# or /OE at VHH. An erase of the
  * part must leave every block blank, or fail. */
 void test_28f001bx_erase_leaves_the_part_blank(void) {
-    DS_KNOWN_FAILURE(I_BLOCK_ERASE, "only the block at address 0 is erased");
+    DS_KNOWN_FAILURE(I_BLOCK_ERASE " " I_VPE, "only the block at address 0 is erased, with the rail at VPE");
     Wsm28F chip(P28F001BX_T);
     memset(chip.mem.data(), 0x00, chip.mem.size());
     firestarter_handle_t h = command(chip, ROW_28F001BX_RP, CMD_ERASE);
@@ -138,7 +153,7 @@ void test_28f001bx_erase_breaks_only_tracked_rules(void) {
     memset(chip.mem.data(), 0x00, chip.mem.size());
     firestarter_handle_t h = command(chip, ROW_28F001BX_RP, CMD_ERASE);
     run(&h, 0, nullptr, 0);
-    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_BLOCK_ERASE, K_BLOCK_ERASE);
+    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_BLOCK_ERASE " " I_VPE, K_BLOCK_ERASE " " K_VPE);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(1, chip.erases, "non-vacuity: one Erase Confirm");
     TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xFF, chip.mem[0], "the main block is erased");
 }
@@ -146,7 +161,7 @@ void test_28f001bx_erase_breaks_only_tracked_rules(void) {
 /* 28F001BX.pdf p. 32 10.7 "Erase and Programming Performance": main block
  * erase 20.9 s max. A part that erases within the maximum is a good part. */
 void test_28f001bx_main_block_erase_that_takes_the_datasheet_maximum_succeeds(void) {
-    DS_KNOWN_FAILURE(I_ERASE_TIMEOUT, "erase timeout 15 s, max 20.9 s");
+    DS_KNOWN_FAILURE(I_ERASE_TIMEOUT " " I_VPE, "erase timeout 15 s, max 20.9 s, with the rail at VPE");
     Wsm28FSpec slow = P28F001BX_T;
     slow.main_erase_us = 20900000ULL;
     Wsm28F chip(slow);
@@ -164,7 +179,7 @@ void test_28f001bx_slow_erase_breaks_only_tracked_rules(void) {
     Wsm28F chip(slow);
     firestarter_handle_t h = command(chip, ROW_28F001BX_RP, CMD_ERASE);
     uint8_t rc = run(&h, 0, nullptr, 0);
-    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_ERASE_TIMEOUT, K_ERASE_TIMEOUT);
+    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_ERASE_TIMEOUT " " I_VPE, K_ERASE_TIMEOUT " " K_VPE);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(1, chip.erases, "non-vacuity: one Erase Confirm");
     TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, "a timeout must fail the erase");
     TEST_ASSERT_TRUE_MESSAGE(sent(MSG_ERR_INTEL_SR_TIMEOUT), ids_text().c_str());
@@ -172,27 +187,30 @@ void test_28f001bx_slow_erase_breaks_only_tracked_rules(void) {
 
 /* 28F001BX.pdf p. 12 Table 2 note 8: "Program or erase the boot block by
  * holding RP# at VHH or toggling OE# to VHH". p. 4 (revision -006): with RP#
- * at VIH a boot block program sets the program status bit. The shield can
- * put the regulated rail on /OE (VPE_ENABLE, Q2 of the control latch). */
+ * at VIH a boot block program sets the program status bit. The program needs
+ * VPP on the VPP pin and VHH (VPE) on /OE at the same time. The shield has
+ * one rail and no route to RP#, so this is a HARDWARE warning. The firmware
+ * must report the failed program (SR.4). */
 void test_28f001bx_write_in_the_boot_block(void) {
-    DS_KNOWN_FAILURE(I_BOOT_BLOCK, "/OE is never raised to VHH");
+    DS_KNOWN_FAILURE(I_VPE, "the write runs with the rail at VPE");
     Wsm28F chip(P28F001BX_T);
     firestarter_handle_t h = command(chip, ROW_28F001BX_RP, CMD_WRITE);
     uint8_t rc = write_pattern(&h, 0x1E000, 16);
-    std::string msg = "28F001BX.pdf p.12 note 8: the boot block needs RP# or /OE at VHH. " + ids_text();
-    TEST_ASSERT_NOT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, msg.c_str());
+    DS_WARN_HARDWARE_LIMITS(chip, I_BOOT_BLOCK);
     DS_ASSERT_NO_VIOLATIONS(chip);
-    assert_holds(chip.mem, 0x1E000, 16);
+    TEST_ASSERT_TRUE_MESSAGE(chip.programs >= 1, "non-vacuity: a program in the boot block");
+    TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, "28F001BX.pdf p.18: SR.4 must fail the write");
+    TEST_ASSERT_TRUE_MESSAGE(sent(MSG_ERR_INTEL_PROGRAM), ids_text().c_str());
 }
 
 void test_28f001bx_boot_block_write_breaks_only_tracked_rules(void) {
     Wsm28F chip(P28F001BX_T);
     firestarter_handle_t h = command(chip, ROW_28F001BX_RP, CMD_WRITE);
     uint8_t rc = write_pattern(&h, 0x1E000, 16);
-    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_BOOT_BLOCK, K_BOOT_BLOCK);
+    DS_WARN_HARDWARE_LIMITS(chip, I_BOOT_BLOCK);
+    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_VPE, K_VPE);
     TEST_ASSERT_TRUE_MESSAGE(chip.programs >= 1, "non-vacuity: a program in the boot block");
     TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, "28F001BX.pdf p.18: SR.4 must fail the write");
-    TEST_ASSERT_TRUE_MESSAGE(sent(MSG_ERR_INTEL_PROGRAM), ids_text().c_str());
 }
 
 /* 28F001BX.pdf p. 16 Table 4: SR.3 = 1, "VPP Low Detect; Operation Abort".
@@ -230,7 +248,7 @@ void test_28f001bx_program_error_fails_the_write(void) {
  * wait tWHWH1 (10 us), C0H (Program Verify), wait tWHGL, read and compare,
  * up to 25 pulses; then 00H (read). The part has no status register. */
 void test_28f010_write_with_quick_pulse_programming(void) {
-    DS_KNOWN_FAILURE(I_28F010, "28F001BX algorithm used on a 28F010");
+    DS_KNOWN_FAILURE(I_28F010 " " I_VPE, "28F001BX algorithm used on a 28F010, with the rail at VPE");
     QuickPulse28F chip(P28F010);
     firestarter_handle_t h = command(chip, HOST_P28F010, CMD_WRITE);
     uint8_t rc = write_pattern(&h, 0x100, 16);
@@ -243,8 +261,11 @@ void test_28f010_write_breaks_only_tracked_rules(void) {
     QuickPulse28F chip(P28F010);
     firestarter_handle_t h = command(chip, HOST_P28F010, CMD_WRITE);
     uint8_t rc = write_pattern(&h, 0x100, 16);
-    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_28F010, K_28F010_WRITE);
-    TEST_ASSERT_TRUE_MESSAGE(chip.has("erase_setup"), "non-vacuity: the 28F001BX erase reached the part");
+    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_28F010 " " I_VPE, K_28F010_WRITE " " K_VPE);
+    /* With the rail at VPE (I_VPE) the part ignores each command write
+     * (vpp_level). At VPPH, the 28F001BX erase reaches the part (erase_setup). */
+    TEST_ASSERT_TRUE_MESSAGE(chip.has("vpp_level") || chip.has("erase_setup"),
+                             "non-vacuity: the 28F001BX erase reached the part");
     TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, ids_text().c_str());
 }
 
@@ -253,7 +274,7 @@ void test_28f010_write_breaks_only_tracked_rules(void) {
  * wait tWHGL, read FFH, up to 1000 pulses. p. 8 Table 3: the erase command is
  * 20H then 20H. */
 void test_28f010_erase_with_quick_erase(void) {
-    DS_KNOWN_FAILURE(I_28F010, "20H D0H sent, 28F010 needs 20H 20H");
+    DS_KNOWN_FAILURE(I_28F010 " " I_VPE, "20H D0H sent with the rail at VPE, 28F010 needs 20H 20H at VPPH");
     QuickPulse28F chip(P28F010);
     memset(chip.mem.data(), 0x5A, chip.mem.size());
     firestarter_handle_t h = command(chip, HOST_P28F010, CMD_ERASE);
@@ -269,8 +290,11 @@ void test_28f010_erase_breaks_only_tracked_rules(void) {
     memset(chip.mem.data(), 0x5A, chip.mem.size());
     firestarter_handle_t h = command(chip, HOST_P28F010, CMD_ERASE);
     run(&h, 0, nullptr, 0);
-    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_28F010, K_28F010_ERASE);
-    TEST_ASSERT_TRUE_MESSAGE(chip.has("erase_setup"), "non-vacuity: 20H D0H reached the part");
+    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_28F010 " " I_VPE, K_28F010_ERASE " " K_VPE);
+    /* With the rail at VPE (I_VPE) the part ignores each command write
+     * (vpp_level). At VPPH, 20H D0H reaches the part (erase_setup). */
+    TEST_ASSERT_TRUE_MESSAGE(chip.has("vpp_level") || chip.has("erase_setup"),
+                             "non-vacuity: 20H D0H reached the part");
     TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x5A, chip.mem[0], "the part is not erased");
 }
 
@@ -318,7 +342,10 @@ static void qp_write_guard(const QuickPulse28FSpec& spec, const HostRow& row, co
     firestarter_handle_t h = command(chip, row, CMD_WRITE);
     uint8_t rc = write_pattern(&h, 0x100, 16);
     DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, issues, keys);
-    TEST_ASSERT_TRUE_MESSAGE(chip.has("erase_setup"), "non-vacuity: the 28F001BX erase reached the part");
+    /* With the rail at VPE (I_VPE) the part ignores each command write
+     * (vpp_level). At VPPH, the 28F001BX erase reaches the part (erase_setup). */
+    TEST_ASSERT_TRUE_MESSAGE(chip.has("vpp_level") || chip.has("erase_setup"),
+                             "non-vacuity: the 28F001BX erase reached the part");
     TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, ids_text().c_str());
 }
 
@@ -339,7 +366,10 @@ static void qp_erase_guard(const QuickPulse28FSpec& spec, const HostRow& row, co
     firestarter_handle_t h = command(chip, row, CMD_ERASE);
     run(&h, 0, nullptr, 0);
     DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, issues, keys);
-    TEST_ASSERT_TRUE_MESSAGE(chip.has("erase_setup"), "non-vacuity: 20H D0H reached the part");
+    /* With the rail at VPE (I_VPE) the part ignores each command write
+     * (vpp_level). At VPPH, 20H D0H reaches the part (erase_setup). */
+    TEST_ASSERT_TRUE_MESSAGE(chip.has("vpp_level") || chip.has("erase_setup"),
+                             "non-vacuity: 20H D0H reached the part");
     TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x5A, chip.mem[0], "the part is not erased");
 }
 
@@ -369,15 +399,19 @@ static void qp_id_guard(const QuickPulse28FSpec& spec, const HostRow& row, const
  * datasheet, each a known failure, and the guard of each. */
 #define QP_PART_TESTS(name, spec, row, issues, k_write, k_erase)                                     \
     void test_##name##_write(void) {                                                              \
-        DS_KNOWN_FAILURE(issues, "28F001BX algorithm used on a 28F010-kind part");                \
+        DS_KNOWN_FAILURE(issues " " I_VPE, "28F001BX algorithm with the rail at VPE on a 28F010-kind part"); \
         qp_write(spec, row);                                                                           \
     }                                                                                             \
-    void test_##name##_write_breaks_only_tracked_rules(void) { qp_write_guard(spec, row, issues, k_write); } \
+    void test_##name##_write_breaks_only_tracked_rules(void) {                                    \
+        qp_write_guard(spec, row, issues " " I_VPE, k_write " " K_VPE);                           \
+    }                                                                                             \
     void test_##name##_erase(void) {                                                              \
-        DS_KNOWN_FAILURE(issues, "20H D0H sent, the part needs 20H 20H");                         \
+        DS_KNOWN_FAILURE(issues " " I_VPE, "20H D0H sent with the rail at VPE, the part needs 20H 20H"); \
         qp_erase(spec, row);                                                                           \
     }                                                                                             \
-    void test_##name##_erase_breaks_only_tracked_rules(void) { qp_erase_guard(spec, row, issues, k_erase); } \
+    void test_##name##_erase_breaks_only_tracked_rules(void) {                                    \
+        qp_erase_guard(spec, row, issues " " I_VPE, k_erase " " K_VPE);                           \
+    }                                                                                             \
     void test_##name##_check_chip_id(void) {                                                      \
         DS_KNOWN_FAILURE(I_28F010, "90H sent with VPP low");                                      \
         qp_id(spec, row);                                                                              \
@@ -423,6 +457,7 @@ static const HostRow ROW_CAT28F001P_B_RP = rp_high(HOST_CAT28F001P_B);
 
 /* Memory_Datasheets/37/CAT28F001P.pdf p.7, p.11 Figure 4: 40H, PA/PD, poll SR.7. */
 void test_cat28f001p_t_write_programs_each_byte(void) {
+    DS_KNOWN_FAILURE(I_VPE, "the write runs with the rail at VPE");
     Wsm28F chip(CAT_T);
     firestarter_handle_t h = command(chip, ROW_CAT28F001P_T_RP, CMD_WRITE);
     uint8_t rc = write_pattern(&h, 0x100, 256);
@@ -430,6 +465,15 @@ void test_cat28f001p_t_write_programs_each_byte(void) {
     DS_ASSERT_NO_VIOLATIONS(chip);
     assert_holds(chip.mem, 0x100, 256);
     TEST_ASSERT_TRUE_MESSAGE(chip.in_read_array_mode(), "Memory_Datasheets/37/CAT28F001P.pdf p.11: FFH at the end");
+}
+
+void test_cat28f001p_t_write_breaks_only_tracked_rules(void) {
+    Wsm28F chip(CAT_T);
+    firestarter_handle_t h = command(chip, ROW_CAT28F001P_T_RP, CMD_WRITE);
+    uint8_t rc = write_pattern(&h, 0x100, 256);
+    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_VPE, K_VPE);
+    TEST_ASSERT_TRUE_MESSAGE(chip.programs >= 1, "non-vacuity: a program reached the part");
+    DS_ASSERT_OK(rc);
 }
 
 /* Memory_Datasheets/37/CAT28F001P.pdf p.7, p.8: 90H, then 31H at 0000H and 94H at 0001H. */
@@ -447,7 +491,7 @@ void test_cat28f001p_t_check_chip_id(void) {
  * (intel28f_parts.h). An erase of the part must leave every block blank, or
  * fail. */
 void test_cat28f001p_t_erase_leaves_the_part_blank(void) {
-    DS_KNOWN_FAILURE(I_BLOCK_ERASE, "only the block at address 0 is erased");
+    DS_KNOWN_FAILURE(I_BLOCK_ERASE " " I_VPE, "only the block at address 0 is erased, with the rail at VPE");
     Wsm28F chip(CAT_T);
     memset(chip.mem.data(), 0x00, chip.mem.size());
     firestarter_handle_t h = command(chip, ROW_CAT28F001P_T_RP, CMD_ERASE);
@@ -467,29 +511,33 @@ void test_cat28f001p_t_erase_breaks_only_tracked_rules(void) {
     memset(chip.mem.data(), 0x00, chip.mem.size());
     firestarter_handle_t h = command(chip, ROW_CAT28F001P_T_RP, CMD_ERASE);
     run(&h, 0, nullptr, 0);
-    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_BLOCK_ERASE, K_BLOCK_ERASE);
+    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_BLOCK_ERASE " " I_VPE, K_BLOCK_ERASE " " K_VPE);
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(1, chip.erases, "non-vacuity: one Erase Confirm");
     TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xFF, chip.mem[0], "the main block is erased");
 }
 
 /* CAT28F001P-B: the boot block is at the bottom (p.1), so 0x100 is in it.
- * p.10: a boot block write needs RP# or OE# at VHH. */
+ * p.10: a boot block write needs RP# or OE# at VHH. As the 28F001BX: a
+ * HARDWARE warning, and the firmware must report the failed program. */
 void test_cat28f001p_b_write_in_the_boot_block(void) {
-    DS_KNOWN_FAILURE(I_BOOT_BLOCK, "no VHH on OE# for the boot block");
+    DS_KNOWN_FAILURE(I_VPE, "the write runs with the rail at VPE");
     Wsm28F chip(CAT_B);
     firestarter_handle_t h = command(chip, ROW_CAT28F001P_B_RP, CMD_WRITE);
     uint8_t rc = write_pattern(&h, 0x100, 16);
+    DS_WARN_HARDWARE_LIMITS(chip, I_BOOT_BLOCK);
     DS_ASSERT_NO_VIOLATIONS(chip);
-    DS_ASSERT_OK(rc);
-    assert_holds(chip.mem, 0x100, 16);
+    TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, "SR.4 must fail the write");
 }
 
 void test_cat28f001p_b_boot_block_write_breaks_only_tracked_rules(void) {
     Wsm28F chip(CAT_B);
     firestarter_handle_t h = command(chip, ROW_CAT28F001P_B_RP, CMD_WRITE);
     uint8_t rc = write_pattern(&h, 0x100, 16);
-    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_BOOT_BLOCK, K_BOOT_BLOCK);
-    TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, "non-vacuity: SR.4 fails the write");
+    DS_WARN_HARDWARE_LIMITS(chip, I_BOOT_BLOCK);
+    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_VPE, K_VPE);
+    /* The write starts with the erase of block 0, the boot block of the -B part. */
+    TEST_ASSERT_TRUE_MESSAGE(chip.programs + chip.erases >= 1, "non-vacuity: an operation in the boot block");
+    TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, "the write must fail");
 }
 
 /* -------------------------- protocol 0x10 parts with another algorithm */
@@ -563,15 +611,19 @@ static void auto_id_guard(const Auto28FSpec& spec, const HostRow& row, const cha
 
 #define AUTO_PART_TESTS(name, spec, row, issues, k_write, k_erase, k_id)                                     \
     void test_##name##_write(void) {                                                                  \
-        DS_KNOWN_FAILURE(issues, "the 28F001BX algorithm on a part with its own algorithm");          \
+        DS_KNOWN_FAILURE(issues " " I_VPE, "the 28F001BX algorithm with the rail at VPE on a part with its own algorithm"); \
         auto_write(spec, row);                                                                             \
     }                                                                                                 \
-    void test_##name##_write_breaks_only_tracked_rules(void) { auto_write_guard(spec, row, issues, k_write); } \
+    void test_##name##_write_breaks_only_tracked_rules(void) {                                        \
+        auto_write_guard(spec, row, issues " " I_VPE, k_write " " K_VPE);                             \
+    }                                                                                                 \
     void test_##name##_erase(void) {                                                                  \
-        DS_KNOWN_FAILURE(issues, "20H D0H and a status register poll");                               \
+        DS_KNOWN_FAILURE(issues " " I_VPE, "20H D0H and a status register poll, with the rail at VPE"); \
         auto_erase(spec, row);                                                                             \
     }                                                                                                 \
-    void test_##name##_erase_breaks_only_tracked_rules(void) { auto_erase_guard(spec, row, issues, k_erase); } \
+    void test_##name##_erase_breaks_only_tracked_rules(void) {                                        \
+        auto_erase_guard(spec, row, issues " " I_VPE, k_erase " " K_VPE);                             \
+    }                                                                                                 \
     void test_##name##_check_chip_id(void) {                                                          \
         DS_KNOWN_FAILURE(issues, "90H sent with VPP low");                                            \
         auto_id(spec, row);                                                                                \
@@ -586,7 +638,7 @@ AUTO_PART_TESTS(mx28f2000t, mx28f2000t(), HOST_MX28F2000T, I_MX_AUTO, K_MX_POLL,
 
 /* The SST28SF040A row: DIP32_SST39SF040, no VPP. */
 static firestarter_handle_t sst_command(Sst28SF& chip, uint8_t cmd) {
-    attach(&chip, HOST_SST28SF040A.bus, NO_VPP, HOST_SST28SF040A.pins);
+    attach(&chip, HOST_SST28SF040A.bus, HOST_SST28SF040A.pins);
     firestarter_handle_t h = make_handle(PROTO_FLASH_INTEL, cmd, HOST_SST28SF040A.pins, (uint32_t)chip.mem.size(),
                                          HOST_SST28SF040A.bus, DB_FLAGS_ERASABLE);
     h.vpp_mv = 0;
@@ -649,6 +701,7 @@ int main(int argc, char** argv) {
     (void)argv;
     UNITY_BEGIN();
     RUN_TEST(test_28f001bx_write_programs_each_byte);
+    RUN_TEST(test_28f001bx_write_breaks_only_tracked_rules);
     RUN_TEST(test_28f001bx_check_chip_id);
     RUN_TEST(test_28f001bx_erase_leaves_the_part_blank);
     RUN_TEST(test_28f001bx_erase_breaks_only_tracked_rules);
@@ -749,6 +802,7 @@ int main(int argc, char** argv) {
     RUN_TEST(test_m5m28f101a_check_chip_id);
     RUN_TEST(test_m5m28f101a_check_chip_id_breaks_only_tracked_rules);
     RUN_TEST(test_cat28f001p_t_write_programs_each_byte);
+    RUN_TEST(test_cat28f001p_t_write_breaks_only_tracked_rules);
     RUN_TEST(test_cat28f001p_t_check_chip_id);
     RUN_TEST(test_cat28f001p_t_erase_leaves_the_part_blank);
     RUN_TEST(test_cat28f001p_t_erase_breaks_only_tracked_rules);

@@ -76,7 +76,7 @@ void tearDown(void) {}
 /* Attaches the part and gives the command as the host sends it for the
  * part's row. */
 static firestarter_handle_t command(Sram& chip, const HostRow& row, uint8_t cmd) {
-    attach(&chip, row.bus, NO_VPP, row.pins);
+    attach(&chip, row.bus, row.pins);
     return make_handle(PROTO_SRAM_28PIN, cmd, row.pins, (uint32_t)chip.cells.size(), row.bus, DB_FLAGS_NONE);
 }
 
@@ -335,7 +335,7 @@ struct SramRun {
 
 static SramRun run_op(Sram& chip, const SramFwPart& p, SramOp op) {
     SramRun r{};
-    attach(&chip, p.row->bus, NO_VPP, p.row->pins);
+    attach(&chip, p.row->bus, p.row->pins);
     if (op == OP_WRITE_READ) {
         firestarter_handle_t w = make_handle(p.proto_rw, CMD_WRITE, p.row->pins, p.size, p.row->bus, DB_FLAGS_NONE);
         r.rc = write_pattern(&w, 0, p.size);
@@ -399,7 +399,7 @@ static void run_part_tests(void) {
             /* A volatile part (it has a VDR) keeps its data only while VCC
              * is on. A write and a read are two commands, so its only
              * operation is the RAM test (#304). */
-            if (op == OP_WRITE_READ && p.spec().vdr_mv != 0) {
+            if (op == OP_WRITE_READ && p.spec().retention) {
                 continue;
             }
             g_part = &p;

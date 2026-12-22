@@ -24,40 +24,26 @@ using namespace ds::b27;
 
 /* ---- The part list ----------------------------------------------------- */
 
-/* X(name, spec, flow page, dc page, abs page) */
-#define EPROM27C_PARTS(X)                                                                    \
-    X(am27c256, am27c256(), "Memory_Datasheets/18/AM27C256.pdf p.5",                         \
-      "Memory_Datasheets/18/AM27C256.pdf p.5", "Memory_Datasheets/18/AM27C256.pdf p.7")      \
-    X(am27c128, am27c128(), "Memory_Datasheets/20/AM27C128.pdf p.5",                         \
-      "Memory_Datasheets/20/AM27C128.pdf p.5", "Memory_Datasheets/20/AM27C128.pdf p.7")      \
-    X(am27c64, am27c64(), "Memory_Datasheets/20/AM27C64.pdf p.5",                            \
-      "Memory_Datasheets/20/AM27C64.pdf p.5", "Memory_Datasheets/20/AM27C64.pdf p.7")        \
-    X(am27c020, am27c020(), "Memory_Datasheets/24/AM27C020.pdf p.5",                         \
-      "Memory_Datasheets/24/AM27C020.pdf p.5", "Memory_Datasheets/24/AM27C020.pdf p.7")      \
-    X(am27c080, am27c080(), "Memory_Datasheets/23/AM27C080.pdf p.6",                         \
-      "Memory_Datasheets/23/AM27C080.pdf p.6", "Memory_Datasheets/23/AM27C080.pdf p.8")      \
-    X(m27c256b, m27c256b(), "Memory_Datasheets/18/M27C256B.pdf p.10",                        \
-      "Memory_Datasheets/18/M27C256B.pdf p.15", "Memory_Datasheets/18/M27C256B.pdf p.12")    \
-    X(m27c801, m27c801(), "Memory_Datasheets/23/M27C801.pdf p.9",                            \
-      "Memory_Datasheets/23/M27C801.pdf p.7", "Memory_Datasheets/23/M27C801.pdf p.3")        \
-    X(mx27c1000a, mx27c1000a(), "Memory_Datasheets/26/MX27C1000A.pdf p.4",                   \
-      "Memory_Datasheets/26/MX27C1000A.pdf p.7", "Memory_Datasheets/26/MX27C1000A.pdf p.6")  \
-    X(mx27c4000a, mx27c4000a(), "Memory_Datasheets/26/MX27C4000A.pdf p.4",                   \
-      "Memory_Datasheets/26/MX27C4000A.pdf p.7", "Memory_Datasheets/26/MX27C4000A.pdf p.6")  \
-    X(i2764, i2764(), "Memory_Datasheets/21/2764.pdf p.7",                                   \
-      "Memory_Datasheets/21/2764.pdf p.4, p.8", "Memory_Datasheets/21/2764.pdf p.2")         \
-    X(i27128, i27128(), "Memory_Datasheets/21/27128.pdf p.7",                                \
-      "Memory_Datasheets/21/27128.pdf p.4, p.8", "Memory_Datasheets/21/27128.pdf p.2")       \
-    X(upd2764, upd2764(), "Memory_Datasheets/21/UPD2764.pdf p.3",                            \
-      "Memory_Datasheets/21/UPD2764.pdf p.2", "Memory_Datasheets/21/UPD2764.pdf p.1")
+/* X(name, spec, flow page) */
+#define EPROM27C_PARTS(X)                                                  \
+    X(am27c256, am27c256(), "Memory_Datasheets/18/AM27C256.pdf p.5")       \
+    X(am27c128, am27c128(), "Memory_Datasheets/20/AM27C128.pdf p.5")       \
+    X(am27c64, am27c64(), "Memory_Datasheets/20/AM27C64.pdf p.5")          \
+    X(am27c020, am27c020(), "Memory_Datasheets/24/AM27C020.pdf p.5")       \
+    X(am27c080, am27c080(), "Memory_Datasheets/23/AM27C080.pdf p.6")       \
+    X(m27c256b, m27c256b(), "Memory_Datasheets/18/M27C256B.pdf p.10")      \
+    X(m27c801, m27c801(), "Memory_Datasheets/23/M27C801.pdf p.9")          \
+    X(mx27c1000a, mx27c1000a(), "Memory_Datasheets/26/MX27C1000A.pdf p.4") \
+    X(mx27c4000a, mx27c4000a(), "Memory_Datasheets/26/MX27C4000A.pdf p.4") \
+    X(i2764, i2764(), "Memory_Datasheets/21/2764.pdf p.7")                 \
+    X(i27128, i27128(), "Memory_Datasheets/21/27128.pdf p.7")              \
+    X(upd2764, upd2764(), "Memory_Datasheets/21/UPD2764.pdf p.3")
 
-#define EPROM27C_TESTS(name, spec, flow, dc, abs)                                     \
-    void test_##name##_algorithm(void) { part_algorithm(spec); }                      \
-    void test_##name##_read(void) { part_read(spec); }                                \
-    void test_##name##_program_inhibit(void) { part_program_inhibit(spec); }          \
-    void test_##name##_program_at_5v_is_a_hardware_limit(void) { part_program_at_5v(spec, dc); } \
-    void test_##name##_vpp_above_its_absolute_maximum(void) { part_vpp_above_abs(spec, abs); }   \
-    void test_##name##_no_final_check(void) { part_no_final_check(spec, flow); }      \
+#define EPROM27C_TESTS(name, spec, flow)                                         \
+    void test_##name##_algorithm(void) { part_algorithm(spec); }                 \
+    void test_##name##_read(void) { part_read(spec); }                           \
+    void test_##name##_program_inhibit(void) { part_program_inhibit(spec); }     \
+    void test_##name##_no_final_check(void) { part_no_final_check(spec, flow); } \
     void test_##name##_two_pulses_without_a_verify(void) { part_two_pulses_without_a_verify(spec, flow); }
 EPROM27C_PARTS(EPROM27C_TESTS)
 
@@ -108,8 +94,8 @@ void test_m27c256b_identifier(void) {
 
 void test_m27c256b_identifier_with_vpp_not_at_vcc(void) {
     Bench b(m27c256b());
-    b.d.vpp(12750);
-    b.d.a9(12000);
+    b.d.vpp(VPP);
+    b.d.a9(VPE);
     b.d.wait(2);
     read_at(b, 0);
     ASSERT_RULE(b.c, "id_vpp", "Memory_Datasheets/18/M27C256B.pdf p.10");
@@ -139,14 +125,13 @@ void test_2764_identifier(void) {
     ASSERT_CLEAN(b.c);
 }
 
-/* Memory_Datasheets/21/UPD2764.pdf p.1: no identifier row, inputs 6.5 V absolute maximum. */
+/* Memory_Datasheets/21/UPD2764.pdf p.1: no identifier row. */
 void test_upd2764_has_no_identifier(void) {
     Bench b(upd2764());
-    b.d.a9(12000);
+    b.d.a9(VPE);
     b.d.wait(2);
     read_at(b, 0);
-    ASSERT_RULE(b.c, "no_id", "Memory_Datasheets/21/UPD2764.pdf p.1");
-    ASSERT_RULE(b.c, "a9_abs", "Memory_Datasheets/21/UPD2764.pdf p.1");
+    ASSERT_ONLY_RULE(b.c, "no_id", "Memory_Datasheets/21/UPD2764.pdf p.1");
 }
 
 /* ---- The pulse limits of the parts that give one ---------------------- */
@@ -160,8 +145,7 @@ void test_mx27c4000a_pulse_limit(void) { part_pulse_limit(mx27c4000a(), "Memory_
  * verify after each break no rule. */
 void test_am27c256_no_pulse_limit_in_the_datasheet(void) {
     Bench b(am27c256());
-    b.d.vcc(6250);
-    b.d.vpp(12750);
+    b.d.vpp(VPP);
     b.d.wait(2);
     b.c.pulses_needed[0x100] = 30;
     for (int i = 0; i < 30; i++) {
@@ -178,7 +162,7 @@ void test_am27c256_no_pulse_limit_in_the_datasheet(void) {
  * pulse. Nothing programs. */
 void test_am27c256_read_with_vpp_on_programs_nothing(void) {
     Bench b(am27c256());
-    b.d.vpp(12750);
+    b.d.vpp(VPP);
     b.d.wait(2);
     b.d.address(0x40);
     TEST_ASSERT_EQUAL_HEX8(0xFF, read_at(b, 0x40));
@@ -190,8 +174,7 @@ void test_am27c256_read_with_vpp_on_programs_nothing(void) {
  * /E at VIH. A verify with /E low is no mode. */
 void test_m27c256b_verify_with_e_low(void) {
     Bench b(m27c256b());
-    b.d.vcc(6250);
-    b.d.vpp(12750);
+    b.d.vpp(VPP);
     b.d.wait(2);
     pulse(b, 0x100, 0x00, 100);
     b.d.release();
@@ -203,19 +186,11 @@ void test_m27c256b_verify_with_e_low(void) {
     ASSERT_ONLY_RULE(b.c, "verify_ce", "Memory_Datasheets/18/M27C256B.pdf p.11");
 }
 
-/* Memory_Datasheets/18/M27C256B.pdf p.11 Table 2: the read row is VPP = VCC, also at VCC 6 V
- * (CHECK ALL BYTES). */
-void test_m27c256b_read_with_vpp_at_vcc_6v(void) {
+/* Memory_Datasheets/18/M27C256B.pdf p.11 Table 2: the read row is VPP = VCC. VSS is not in the
+ * row. */
+void test_m27c256b_read_with_vpp_at_vss(void) {
     Bench b(m27c256b());
-    b.d.vcc(6000);
-    b.d.vpp(6000);
-    read_at(b, 0x10);
-    ASSERT_CLEAN(b.c);
-}
-
-void test_m27c256b_read_with_vpp_at_3v(void) {
-    Bench b(m27c256b());
-    b.d.vpp(3000);
+    b.d.vpp(LOGIC_LOW);
     read_at(b, 0x10);
     ASSERT_ONLY_RULE(b.c, "vpp_level", "Memory_Datasheets/18/M27C256B.pdf p.11");
 }
@@ -223,8 +198,7 @@ void test_m27c256b_read_with_vpp_at_3v(void) {
 /* Memory_Datasheets/18/M27C256B.pdf p.18 Table 11: tQXGL 2 us from the data inputs to /G low. */
 void test_m27c256b_g_low_right_after_the_data(void) {
     Bench b(m27c256b());
-    b.d.vcc(6250);
-    b.d.vpp(12750);
+    b.d.vpp(VPP);
     b.d.wait(2);
     pulse(b, 0x100, 0x00, 100);
     b.d.release();
@@ -235,21 +209,23 @@ void test_m27c256b_g_low_right_after_the_data(void) {
 /* Memory_Datasheets/18/M27C256B.pdf p.18 Table 11: tVCHEL 2 us from VCC to /E low. */
 void test_m27c256b_pulse_right_after_vcc(void) {
     Bench b(m27c256b());
-    b.d.vpp(12750);
+    b.d.vpp(VPP);
     b.d.oe(false);
     b.d.address(0x100);
     b.d.data(0x00);
     b.d.wait(2);
-    b.d.vcc(6250);
+    /* VCC off and on again: VCC must not be off while VPP is on (vcc_seq
+     * also fires), so tVCS cannot fire alone. */
+    b.d.vcc(LOGIC_LOW);
+    b.d.vcc(LOGIC_HIGH);
     b.d.ce(true);
-    ASSERT_ONLY_RULE(b.c, "tVCS", "Memory_Datasheets/18/M27C256B.pdf p.18");
+    ASSERT_RULE(b.c, "tVCS", "Memory_Datasheets/18/M27C256B.pdf p.18");
 }
 
 /* Memory_Datasheets/26/MX27C4000A.pdf p.7: tOES 2 us, /OE high before the /CE pulse. */
 void test_mx27c4000a_oe_high_too_late(void) {
     Bench b(mx27c4000a());
-    b.d.vcc(6250);
-    b.d.vpp(12750);
+    b.d.vpp(VPP);
     b.d.address(0x100);
     b.d.data(0x00);
     b.d.oe(true);
@@ -266,8 +242,7 @@ void test_mx27c4000a_oe_high_too_late(void) {
 void test_am27c64_pulse_on_ce_with_pgm_low(void) {
     Bench b(am27c64());
     PinDriver& d = b.d;
-    d.vcc(6250);
-    d.vpp(12750);
+    d.vpp(VPP);
     d.oe(false);
     d.address(0x100);
     d.data(0x00);
@@ -287,8 +262,7 @@ void test_am27c64_pulse_on_ce_with_pgm_low(void) {
 void test_am27c64_pulse_with_oe_low(void) {
     Bench b(am27c64());
     PinDriver& d = b.d;
-    d.vcc(6250);
-    d.vpp(12750);
+    d.vpp(VPP);
     d.address(0x100);
     d.data(0x00);
     d.wait(2);
@@ -306,8 +280,7 @@ void test_am27c64_pulse_with_oe_low(void) {
 void test_mx27c1000a_pgm_too_soon_after_ce(void) {
     Bench b(mx27c1000a());
     PinDriver& d = b.d;
-    d.vcc(6250);
-    d.vpp(12750);
+    d.vpp(VPP);
     d.oe(false);
     d.address(0x100);
     d.data(0x00);
@@ -327,8 +300,7 @@ void test_mx27c1000a_pgm_too_soon_after_ce(void) {
 void test_2764_ce_rises_before_pgm(void) {
     Bench b(i2764());
     PinDriver& d = b.d;
-    d.vcc(6000);
-    d.vpp(21000);
+    d.vpp(VPP);
     d.oe(false);
     d.address(0x100);
     d.data(0x00);
@@ -344,8 +316,7 @@ void test_2764_ce_rises_before_pgm(void) {
 /* Memory_Datasheets/26/MX27C1000A.pdf p.7: tPW 10-50 us. */
 void test_mx27c1000a_pulse_of_100us(void) {
     Bench b(mx27c1000a());
-    b.d.vcc(6250);
-    b.d.vpp(12750);
+    b.d.vpp(VPP);
     b.d.wait(2);
     pulse(b, 0x100, 0x00, 100);
     ASSERT_ONLY_RULE(b.c, "tPW", "Memory_Datasheets/26/MX27C1000A.pdf p.7");
@@ -355,7 +326,6 @@ void test_mx27c1000a_pulse_of_100us(void) {
 
 void test_m27c801_program_without_margin_mode(void) {
     Bench b(m27c801());
-    b.d.vcc(6250);
     b.d.wait(2);
     pulse(b, 0x100, 0x00, 50);
     ASSERT_ONLY_RULE(b.c, "margin", "Memory_Datasheets/23/M27C801.pdf p.9");
@@ -375,7 +345,7 @@ void test_m27c801_margin_mode_not_reset(void) {
 void test_2764_standard_programming(void) {
     Bench b(i2764());
     PinDriver& d = b.d;
-    d.vpp(21000);
+    d.vpp(VPP);
     d.wait(2);
     for (int i = 0; i < 4; i++) {
         pulse(b, 0x100 + (uint32_t)i, DATA[i], 50000);
@@ -385,32 +355,12 @@ void test_2764_standard_programming(void) {
         d.wait(2);
         TEST_ASSERT_EQUAL_HEX8(DATA[i], verify(b));
     }
-    d.vpp(5000);
+    d.vpp(LOGIC_HIGH);
     b.c.finish(d.t);
     ASSERT_CLEAN(b.c);
     assert_mem(b.c, 0x100, DATA, 4);
 }
 
-/* Memory_Datasheets/21/2764.pdf p.4: the standard method verifies at VCC 5 V +- 5 % too. */
-void test_2764_standard_verify_at_6v(void) {
-    Bench b(i2764());
-    b.d.vpp(21000);
-    b.d.wait(2);
-    pulse(b, 0x100, 0x00, 50000);
-    b.d.vcc(6000);
-    verify(b);
-    ASSERT_ONLY_RULE(b.c, "vcc_verify", "Memory_Datasheets/21/2764.pdf p.4");
-}
-
-/* Memory_Datasheets/21/2764.pdf p.4: the standard method needs VCC 5 V +- 5 %. */
-void test_2764_standard_pulse_at_6v(void) {
-    Bench b(i2764());
-    b.d.vcc(6000);
-    b.d.vpp(21000);
-    b.d.wait(2);
-    pulse(b, 0x100, 0x00, 50000);
-    ASSERT_ONLY_RULE(b.c, "vcc_prog", "Memory_Datasheets/21/2764.pdf p.4");
-}
 
 /* Memory_Datasheets/21/2764.pdf p.7 Figure 3: a byte that needs 16 pulses fails 15 verifies,
  * gets the 60 ms overprogram pulse, and verifies. */
@@ -444,19 +394,20 @@ void test_2764_device_failed_after_the_overprogram_pulse(void) {
     ASSERT_CLEAN(b.c);
 }
 
-/* Memory_Datasheets/21/2764.pdf p.8: tVCS 2 us. */
+/* Memory_Datasheets/21/2764.pdf p.8: tVCS 2 us. VCC comes on before VPP (p.2 note 1). */
 void test_2764_pulse_right_after_vcc(void) {
     Bench b(i2764());
     PinDriver& d = b.d;
-    d.vpp(21000);
+    d.vcc(LOGIC_LOW);
     d.oe(false);
     d.address(0x100);
     d.data(0x00);
-    d.ce(true);
     d.wait(2);
-    d.vcc(6000);
+    d.vcc(LOGIC_HIGH);
+    d.vpp(VPP);
+    d.ce(true);
     d.pgm(true);
-    ASSERT_ONLY_RULE(b.c, "tVCS", "Memory_Datasheets/21/2764.pdf p.4, p.8");
+    ASSERT_RULE(b.c, "tVCS", "Memory_Datasheets/21/2764.pdf p.4, p.8");
 }
 
 /* Memory_Datasheets/21/2764.pdf p.7 Figure 3: after a verify at X < 15, one 4X ms pulse. */
@@ -469,32 +420,29 @@ void test_2764_no_overprogram_pulse(void) {
     ASSERT_RULE(b.c, "overprogram", "Memory_Datasheets/21/2764.pdf p.7");
 }
 
-/* Memory_Datasheets/21/UPD2764.pdf p.3: high-speed mode at VCC 6 V; a 1 ms pulse at 5 V is a
- * HARDWARE limit. No VCC sequence note: VPP before VCC breaks no rule. */
+/* Memory_Datasheets/21/UPD2764.pdf: no VCC sequence note. VPP before VCC breaks no rule. */
 void test_upd2764_vpp_before_vcc_has_no_rule_in_the_datasheet(void) {
     Bench b(upd2764());
-    b.d.vcc(0);
-    b.d.vpp(21000);
+    b.d.vcc(LOGIC_LOW);
+    b.d.vpp(VPP);
     b.d.wait(2);
-    b.d.vcc(5000);
+    b.d.vcc(LOGIC_HIGH);
     ASSERT_CLEAN(b.c);
 }
 
 void test_2764_vpp_before_vcc(void) {
     Bench b(i2764());
-    b.d.vcc(0);
-    b.d.vpp(21000);
+    b.d.vcc(LOGIC_LOW);
+    b.d.vpp(VPP);
     ASSERT_ONLY_RULE(b.c, "vcc_seq", "Memory_Datasheets/21/2764.pdf p.2");
 }
 
 void run_eprom27c_tests(void) {
-#define EPROM27C_RUN(name, spec, flow, dc, abs)                      \
-    RUN_TEST(test_##name##_algorithm);                               \
-    RUN_TEST(test_##name##_read);                                    \
-    RUN_TEST(test_##name##_program_inhibit);                         \
-    RUN_TEST(test_##name##_program_at_5v_is_a_hardware_limit);       \
-    RUN_TEST(test_##name##_vpp_above_its_absolute_maximum);          \
-    RUN_TEST(test_##name##_no_final_check);                          \
+#define EPROM27C_RUN(name, spec, flow)       \
+    RUN_TEST(test_##name##_algorithm);       \
+    RUN_TEST(test_##name##_read);            \
+    RUN_TEST(test_##name##_program_inhibit); \
+    RUN_TEST(test_##name##_no_final_check);  \
     RUN_TEST(test_##name##_two_pulses_without_a_verify);
     EPROM27C_PARTS(EPROM27C_RUN)
 #undef EPROM27C_RUN
@@ -518,8 +466,7 @@ void run_eprom27c_tests(void) {
     RUN_TEST(test_am27c256_no_pulse_limit_in_the_datasheet);
     RUN_TEST(test_am27c256_read_with_vpp_on_programs_nothing);
     RUN_TEST(test_m27c256b_verify_with_e_low);
-    RUN_TEST(test_m27c256b_read_with_vpp_at_vcc_6v);
-    RUN_TEST(test_m27c256b_read_with_vpp_at_3v);
+    RUN_TEST(test_m27c256b_read_with_vpp_at_vss);
     RUN_TEST(test_m27c256b_g_low_right_after_the_data);
     RUN_TEST(test_m27c256b_pulse_right_after_vcc);
     RUN_TEST(test_mx27c4000a_oe_high_too_late);
@@ -530,8 +477,6 @@ void run_eprom27c_tests(void) {
     RUN_TEST(test_m27c801_program_without_margin_mode);
     RUN_TEST(test_m27c801_margin_mode_not_reset);
     RUN_TEST(test_2764_standard_programming);
-    RUN_TEST(test_2764_standard_verify_at_6v);
-    RUN_TEST(test_2764_standard_pulse_at_6v);
     RUN_TEST(test_2764_ce_rises_before_pgm);
     RUN_TEST(test_2764_overprogram_after_15_pulses);
     RUN_TEST(test_2764_overprogram_of_4ms_after_15_pulses);

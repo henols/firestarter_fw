@@ -22,7 +22,7 @@
  *     p. 17 one Reset (00H or FFH) aborts an operation. After 10H or 50H the
  *           first Reset is program data (FFH programs nothing), the second
  *           one aborts
- *     p. 10 A9 at VID with VPP at most VCC + 2 V; p. 19 A9 and VPP 14.0 V
+ *     p. 10 A9 at VID with VPP at most VCC + 2 V (a logic level)
  *     p. 25 tWHWH3 14 us, tWHWH4 5 s (typical); p. 31 96 ms per byte
  *   Macronix (Memory_Datasheets/37/MX28F1000P.pdf,
  *   Memory_Datasheets/37/MX28F2000P.pdf and
@@ -40,7 +40,7 @@
  *     p. 21 the auto block erase: wait 200 us after the last block address
  *     p. 23-24 the block erase (60H): every byte 00H first, wait 10 ms, A0H
  *           and wait 6 us for each byte, at most N = 1024
- *     p. 7 VID 11.5-13 V, VPPL at most VCC + 2 V; p. 11 A9 and VPP 13.5 V
+ *     p. 7 A9 at VID with VPP at VPPL, at most VCC + 2 V (a logic level)
  *
  * Not in the datasheets, so not a rule (the model choice in brackets): a
  * code that is not in the command table (ignored), a write during an
@@ -51,6 +51,9 @@
  * is modelled), the Macronix tET (the 20H 20H erase ends at the next write),
  * the data of the block address loads (any value), the duration of the 60H
  * erase (it ends with the load window).
+ *
+ * The levels are the four of the socket (ds_socket.h, Level): VPPH is VPP,
+ * VID is VPE.
  *
  * Not modelled: the ns timings and the VPP rise and fall times.
  */
@@ -86,11 +89,7 @@ struct Auto28FSpec {
     uint64_t chip_erase_us;
     uint64_t block_erase_us;
     uint64_t dq5_program_us; /* AMD: DQ5 = 1 when a byte takes longer */
-    Band vid;
-    Band vpph;
-    uint16_t a9_abs_max_mv;
-    uint16_t vpp_abs_max_mv;
-    Band a9_id_vpp; /* VPP for the identifier with A9 at VID */
+    IdVpp id_vpp; /* VPP for the identifier with A9 at VID */
     bool id_others_low; /* the identifier needs the other addresses low */
     uint8_t vpp_switch_high; /* VPP_SWITCH_*; 0: no rule */
     const char* cite_cmd;
@@ -101,10 +100,10 @@ struct Auto28FSpec {
     const char* cite_compat;  /* Macronix 60H block erase flowchart */
     const char* cite_verify;  /* Macronix erase verify */
     const char* cite_dc;
-    const char* cite_abs;
     const char* cite_id;
     const char* cite_id_vpp;
     const char* cite_vpp_switch;
+    const char* cite_vpp_level; /* the bus operations table: a write needs VPP at VPPH */
 };
 
 class Auto28F : public Chip {
@@ -123,27 +122,25 @@ public:
 
     uint8_t high_voltage_pins() const override { return HV_A9; }
 
+    /* VPP is pin 1 of the 32-pin package. */
+    uint8_t vpp_pin(uint8_t pins) const override {
+        (void)pins;
+        return 1;
+    }
+
     bool in_read_mode() const { return mode == READ && !busy; }
 
     void pins(const Pins& p, uint64_t t) override {
-        if (p.a9_mv > s.a9_abs_max_mv) {
-            rule(t, FIRMWARE, "hv_abs", "%s: A9 at %u mV; the absolute maximum is %u mV [%s]", s.part, p.a9_mv,
-                 s.a9_abs_max_mv, s.cite_abs);
-        }
-        if (p.vpp_mv > s.vpp_abs_max_mv) {
-            rule(t, FIRMWARE, "hv_abs", "%s: VPP at %u mV; the absolute maximum is %u mV [%s]", s.part, p.vpp_mv,
-                 s.vpp_abs_max_mv, s.cite_abs);
-        }
         settle(t);
-        cur_a9_mv = p.a9_mv;
-        cur_vpp_mv = p.vpp_mv;
-        const bool high = s.vpph.contains(p.vpp_mv);
+        cur_a9 = p.a9;
+        cur_vpp = p.vpp;
+        const bool high = p.vpp == VPP;
         if (high != vpp_high && s.vpp_switch_high) {
             const uint8_t low = (p.ce_low ? VPP_SWITCH_CE : 0) | (p.oe_low ? VPP_SWITCH_OE : 0) |
                                 (p.we_low ? VPP_SWITCH_WE : 0);
             if (low & s.vpp_switch_high) {
-                rule(t, FIRMWARE, "vpp_switch", "%s: VPP switched to %u mV with%s%s%s low; it must switch with them high [%s]",
-                     s.part, p.vpp_mv, (low & VPP_SWITCH_CE) ? " /CE" : "", (low & VPP_SWITCH_OE) ? " /OE" : "",
+                rule(t, FIRMWARE, "vpp_switch", "%s: VPP switched to %s with%s%s%s low; it must switch with them high [%s]",
+                     s.part, level_name(p.vpp), (low & VPP_SWITCH_CE) ? " /CE" : "", (low & VPP_SWITCH_OE) ? " /OE" : "",
                      (low & VPP_SWITCH_WE) ? " /WE" : "", s.cite_vpp_switch);
             }
         }
@@ -160,6 +157,10 @@ public:
         address %= s.size;
         settle(start_us);
         if (!vpp_high) {
+            if (is_hv(cur_vpp)) {
+                rule(end_us, FIRMWARE, "vpp_level", "%s: %02Xh written with VPP at %s; a write needs VPPH (VPP) [%s]",
+                     s.part, data, level_name(cur_vpp), s.cite_vpp_level);
+            }
             return; /* the command register is active only at VPPH */
         }
         if (mode == LOADING) {
@@ -222,7 +223,7 @@ public:
 
     uint8_t read(uint32_t address, uint64_t t) override {
         address %= s.size;
-        if (cur_a9_mv > kHighVoltageMv) {
+        if (is_hv(cur_a9)) {
             return hardware_identifier(address, t);
         }
         settle(t);
@@ -258,8 +259,8 @@ private:
     const Auto28FSpec& s;
     Mode mode = READ;
     bool vpp_high = false;
-    uint16_t cur_a9_mv = 0;
-    uint16_t cur_vpp_mv = 0;
+    Level cur_a9 = LOGIC_LOW;
+    Level cur_vpp = LOGIC_LOW;
     bool busy = false;
     bool failed = false;
     Op op = PROGRAM;
@@ -429,14 +430,11 @@ private:
 
     /* A9 at VID, A0 selects the code. */
     uint8_t hardware_identifier(uint32_t address, uint64_t t) {
-        if (!s.vid.contains(cur_a9_mv)) {
-            rule(t, FIRMWARE, "vh_level", "%s: A9 at %u mV for the identifier; VID is %u-%u mV [%s]", s.part,
-                 cur_a9_mv, s.vid.min_mv, s.vid.max_mv, s.cite_dc);
+        if (cur_a9 != VPE) {
+            rule(t, FIRMWARE, "vh_level", "%s: A9 at %s for the identifier; VID is VPE [%s]", s.part,
+                 level_name(cur_a9), s.cite_dc);
         }
-        if (s.a9_id_vpp.has() && !s.a9_id_vpp.contains(cur_vpp_mv)) {
-            rule(t, FIRMWARE, "id_vpp", "%s: identifier with A9 at VID and VPP at %u mV; VPP must be %u-%u mV [%s]",
-                 s.part, cur_vpp_mv, s.a9_id_vpp.min_mv, s.a9_id_vpp.max_mv, s.cite_id_vpp);
-        }
+        check_id_vpp(*this, s.id_vpp, cur_vpp, t, s.part, s.cite_id_vpp);
         if (s.id_others_low && (address & ~(uint32_t)0x201) != 0) {
             rule(t, FIRMWARE, "hw_id_address",
                  "%s: identifier read at 0x%05X; the codes are at 0000H and 0001H, all other addresses low [%s]",

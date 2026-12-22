@@ -28,12 +28,11 @@
  *   - The bus-line number of each socket pin: pin_conversions[32] in
  *     firestarter_app firestarter/database.py, the host side of the pin-map
  *     contract (socket pin 1 = line 21, 2 = 16, 30 = 20, 31 = 22).
- *   - The jumpers are set as the host jumper rules say for the pin map
- *     (firestarter_app firestarter/jumper_table.py, the "2.2 and later"
- *     block). JP4 joins socket pin 1 to socket pin 3 when VPP is pin 1 of a
- *     28-pin part, to socket pin 25 when VPP is pin 21 of a 24-pin part, and
- *     has no jumper for any other part. JP5 is bridged, and is cut when chip
- *     pin 1 carries A19 or higher ("Cut JP5.").
+ *   - The routes on the board, not the jumper settings. A socket pin
+ *     gets a level when the board has a route to it, with or without a
+ *     jumper. A jumper route connects only to the pin of the part that
+ *     needs it (Chip::vpp_pin). Every other jumper is open. The tests do
+ *     not use the host jumper rules (firestarter_app jumper_table.py).
  *   - The KiCad files of AndersBNielsen/Relatively-Universal-ROM-Programmer
  *     (rev0 486f3d12, rev1 b84e9e0e, rev2 28e0239f, rev21 50a6ea4b, rev23
  *     c2bd1116), traced net by net:
@@ -41,14 +40,21 @@
  *       Q9/Q10 while A17 (line 20) is high, else 0 V (R18 4k7). Socket pin
  *       28 (P28, VCC of a 24-pin part) is +5 V through Q11/Q12 while A13
  *       (line 13) is high, else 0 V (R27 4k7). Socket pin 32 is +5 V.
+ *       Rev 2.x: P1_VPP_ENABLE (Q3) pulls socket pin 1 high through D33,
+ *       and through Q5 and Q8 it switches the rail onto the P1 node. JP5
+ *       joins the P1 node to socket pin 1. JP4 joins it to socket pin 3 or
+ *       (Rev 2.3 nets) socket pin 25. Socket pin 1 has a pull-down.
  *       Rev 0/1: U4 Q0 = A16 and the VPE drop (line 16), Q4 = A17 (line
  *       20), Q5 = A18 (line 21, through D33 to socket pin 1), Q6 = /RW
- *       (line 22). Q3 (P1_VPP_ENABLE) reaches only JP3: "32pin" to socket
- *       pin 1, "28pin" to socket pin 3, no jumper for any other part, and
- *       "Adapter required." for VPP on socket pin 25 (jumper_table.py).
- *       JP1 and JP2 give socket pins 28 and 30 the +5 V rail.
+ *       (line 22). Q3 (P1_VPP_ENABLE) drives only Q8, whose collector goes
+ *       to JP3: to socket pin 1 or socket pin 3. No route goes to socket
+ *       pin 25. JP1 and JP2 can give socket pins 28 and 30 the +5 V rail.
+ *     Both: Q1 (A9_VPP_ENABLE) switches the rail onto socket pin 26 (A9)
+ *     through Q4 and Q7, and Q2 (VPE_ENABLE) onto socket pin 24 (/OE)
+ *     through Q3 and Q6.
  *     The repository has gerbers only for Rev 2.2. The socket takes the Rev
- *     2.x nets for Rev 2.2.
+ *     2.3 nets for Rev 2.2. Rev 2.0 and Rev 2.1 have no route to socket pin
+ *     25 (JP4 has no pole to it). The socket does not model them.
  *
  * The shield is a Rev 2.2 board (kShieldRev22), or a Rev 0/1 board
  * (kShieldRev1) in [env:native_ds_rev01] (-D DS_SHIELD_REV01). Rev 0 and Rev
@@ -78,28 +84,32 @@
  *     part).
  *   - Reads: the part drives D0..D7 only at the levels of
  *     Chip::outputs_enabled(). Else the bus floats and reads FFh.
- *   - Voltages, in mV:
- *       VCC: socket pin 32 is always 5000. On Rev 2.2 the VCC pin of a
- *       28-pin part is 5000 while line 20 is high, and of a 24-pin part
- *       while line 13 is high, else 0. On Rev 0/1 it is always 5000. The
- *       drop of the MMBT3906 is not given, so the level is 5000. A change
- *       calls Chip::vcc_switched(). /CE low, or VPE on a route of the part,
- *       while its VCC pin is at 0 V breaks the FIRMWARE rule "vcc_off":
- *       every mode in the mode table of a part has VCC at its operating
- *       level. With VCC at 0 V the part does not drive D0..D7.
- *       VPE (the regulated rail) is the value of set_rail_mv() while Q7 is
- *       high. While Q7 is low, VPE is 5000 mV at once: +5 V through L1 and
- *       D1. No datasheet or schematic value gives the fall time of the rail
- *       or the drop of D1, so the socket does not model them. The drop
- *       resistor bit (Q0) does not change the value: no value for the drop
- *       is given, so set_rail_mv() is the level on every routed pin.
- *       The OE/VPP pin of a part with VPP on /OE: VPE when bit 2 is on, else
- *       the /OE logic level (0 or 5000).
- *       The pin-1 VPP pin of a part wired to P1 (socket pin 1, or socket pin
- *       3 or 25 through JP4; Rev 0/1: through JP3): VPE when the P1 bit is
- *       on, else the logic level of bus_config.vpp_line (through a Schottky
- *       diode), else 0 (the shield does not drive it).
- *       A9: VPE when bit 1 is on, else the logic level of the part's A9.
+ *   - Voltages: four levels only (enum Level). Each level always has the
+ *     datasheet value for the pin and the mode: LOGIC_LOW, LOGIC_HIGH, VPP
+ *     (the program voltage) and VPE (VID, VHH and the erase voltage).
+ *     Diode drops, rail settle and fall times, the VPP measurement and the
+ *     voltage values are not modelled.
+ *       The rail: Q7 low (regulator off) gives LOGIC_HIGH (+5 V through L1
+ *       and D1). Q7 high gives VPP with Q0 (VPE_TO_VPP, the drop divider)
+ *       high, else VPE. Rev 0/1: Q0 is also A16.
+ *       VCC: socket pin 32 is always LOGIC_HIGH. On Rev 2.2 the VCC pin of
+ *       a 28-pin part is LOGIC_HIGH while line 20 is high, and of a 24-pin
+ *       part while line 13 is high, else LOGIC_LOW. On Rev 0/1 JP1 and JP2
+ *       give it +5 V. A change calls Chip::vcc_switched(). /CE low, or the
+ *       rail on a route of the part, while its VCC pin is LOGIC_LOW breaks
+ *       the FIRMWARE rule "vcc_off": every mode in the mode table of a part
+ *       has VCC at its operating level. With VCC off the part does not
+ *       drive D0..D7.
+ *       /OE (socket pin 24): the rail while Q2 is high, else the /OE logic
+ *       level.
+ *       A9 (socket pin 26): the rail while Q1 is high, else the logic level
+ *       of the part's A9.
+ *       The VPP pin of the part (Chip::vpp_pin): on socket pin 24 it is the
+ *       /OE level. On a pin that the P1 node reaches (ShieldMap::p1_route):
+ *       the rail while Q3 is high, else the logic level of the bus line of
+ *       that socket pin (socket pin 1: line 21, 3: line 15, 25: line 11).
+ *       A VPP pin that no route reaches cannot get VPP: attach() reports a
+ *       HARDWARE warning and the test does not run.
  *   - Time: one virtual clock. delay(), delayMicroseconds(), millis() and
  *     micros() all use it, and each data-bus read adds 1 us.
  *
@@ -129,9 +139,10 @@ namespace ds {
 /* Who can correct a broken rule.
  *   FIRMWARE: the firmware or the data that the host sends (the chip
  *             database). A change in software makes the rule pass.
- *   HARDWARE: the shield cannot do what the datasheet requires (for example
- *             VCC 6.25 V: the shield supplies 5 V). Only a new shield can make
- *             the rule pass. Each one is a known failure with its own issue. */
+ *   HARDWARE: the shield cannot do what the datasheet requires: a level that
+ *             is not one of the four, or a level with no route to the pin.
+ *             Only a new shield can make the rule pass. A test prints it as
+ *             a warning (DS_WARN_HARDWARE_LIMITS). */
 enum Category { FIRMWARE, HARDWARE };
 
 /* One break of a datasheet rule: the time, a short key that names the rule,
@@ -143,6 +154,32 @@ struct Violation {
     Category category;
 };
 
+/* The four voltage levels. In the tests each level always has the datasheet
+ * value for the pin and the mode (DATASHEET_TESTS.md, "Voltages"):
+ *   LOGIC_LOW   VIL, VSS, 0 V
+ *   LOGIC_HIGH  VIH, VCC (+5 V)
+ *   VPP         the program voltage (VPP, VPPH)
+ *   VPE         the other high voltages: VID, VHH, the erase voltage */
+enum Level : uint8_t { LOGIC_LOW, LOGIC_HIGH, VPP, VPE };
+
+/* VPP or VPE: a high voltage. */
+inline bool is_hv(Level l) {
+    return l == VPP || l == VPE;
+}
+
+inline const char* level_name(Level l) {
+    switch (l) {
+        case LOGIC_LOW:
+            return "LOGIC_LOW";
+        case LOGIC_HIGH:
+            return "LOGIC_HIGH";
+        case VPP:
+            return "VPP";
+        default:
+            return "VPE";
+    }
+}
+
 /* The pin levels of the part, as the socket sees them. A model gets the full
  * set each time one of them changes (Chip::pins). */
 struct Pins {
@@ -153,28 +190,20 @@ struct Pins {
     bool ce_low;       /* /CE */
     bool oe_low;       /* the /OE logic signal of the shield */
     bool we_low;       /* /WE or /PGM (bus_config.rw_line); false if none */
-    uint16_t vcc_mv;
-    uint16_t vpp_mv;   /* the part's VPP pin; for VPP on /OE, the OE/VPP pin */
-    uint16_t a9_mv;    /* the part's A9 pin */
-    uint16_t oe_mv;    /* the part's /OE pin: VPE while the VPE bit is on, else the /OE logic level */
+    Level vcc;         /* LOGIC_HIGH: VCC on; LOGIC_LOW: VCC off */
+    Level vpp;         /* the part's VPP pin; for VPP on /OE, the OE/VPP pin */
+    Level a9;          /* the part's A9 pin */
+    Level oe;          /* the part's /OE pin: the rail while Q2 is on, else the /OE logic level */
 };
 
 inline bool operator==(const Pins& a, const Pins& b) {
     return a.address == b.address && a.lines == b.lines && a.data == b.data && a.data_driven == b.data_driven && a.ce_low == b.ce_low &&
-           a.oe_low == b.oe_low && a.we_low == b.we_low && a.vcc_mv == b.vcc_mv && a.vpp_mv == b.vpp_mv &&
-           a.a9_mv == b.a9_mv && a.oe_mv == b.oe_mv;
+           a.oe_low == b.oe_low && a.we_low == b.we_low && a.vcc == b.vcc && a.vpp == b.vpp && a.a9 == b.a9 &&
+           a.oe == b.oe;
 }
 inline bool operator!=(const Pins& a, const Pins& b) {
     return !(a == b);
 }
-
-/* A voltage range in mV. max_mv == 0: the part has no such range. */
-struct Band {
-    uint16_t min_mv;
-    uint16_t max_mv;
-    bool has() const { return max_mv != 0; }
-    bool contains(uint16_t mv) const { return max_mv != 0 && mv >= min_mv && mv <= max_mv; }
-};
 
 /* A behavioral model of one part, written from its datasheet. */
 class Chip {
@@ -215,7 +244,7 @@ public:
         (void)t_us;
     }
 
-    /* The programming voltage on the part's VPP pin went on or off. */
+    /* The rail (VPP or VPE) on the part's VPP pin went on or off. */
     virtual void vpp(bool on, uint64_t t_us) {
         (void)on;
         (void)t_us;
@@ -235,6 +264,14 @@ public:
      * voltage (HV_A9, HV_OE). The socket records a "stray_hv" violation for
      * a high voltage on any other pin. */
     virtual uint8_t high_voltage_pins() const { return 0; }
+
+    /* The datasheet pin number of the VPP pin of the part in the package
+     * with `pins` pins. 0: the part has no VPP pin. A part with VPP on /OE
+     * gives the /OE pin. attach() finds the route on the shield for it. */
+    virtual uint8_t vpp_pin(uint8_t pins) const {
+        (void)pins;
+        return 0;
+    }
 
     /* VCC of the part switched (Rev 2.x: P28 or P30). The socket calls this
      * before pins(). A part with VCC on at attach() was powered before the
@@ -272,13 +309,17 @@ public:
     bool vcc_on = true;
     bool power_up_in_test = false;
     uint64_t powered_at_us = 0;
-    /* Set by attach(): the VPP pin of the part is the P1 switch output and
-     * nothing else. It is VPE with the switch on and 0 V with it off, and no
-     * setting gives a logic high (Rev 2.x: the pin-1 node of a 32-pin part,
-     * where bus line 21 is the switch bit). A model makes a rule that needs
-     * VPP at VCC on this pin a HARDWARE rule: only a shield change can meet
-     * it. */
-    bool vpp_pin_has_no_logic_high = false;
+    /* Set by attach(): the only logic source of the VPP pin is the P1
+     * switch bit itself (Rev 2.x: socket pin 1, where bus line 21 is Q3).
+     * The pin is LOGIC_HIGH only with the switch on and the regulator off,
+     * so it cannot be LOGIC_HIGH while the rail is VPP or VPE on another pin
+     * (for example A9 at VPE for the identifier). A model makes a rule that
+     * needs both a HARDWARE rule: only a shield change can meet it. */
+    bool vpp_high_needs_rail_off = false;
+    /* Set by attach(): the shield has one rail, so VPP and VPE cannot be on
+     * two pins at the same time. A model makes a mode that needs both a
+     * HARDWARE rule. The self-test driver can drive both. */
+    bool one_rail = false;
 
     /* Records a violation with a key and a category, once for each key: a
      * rule that breaks again adds nothing new. */
@@ -360,6 +401,9 @@ public:
     }
 
     std::vector<Violation> violations;
+    /* DS_WARN_HARDWARE_LIMITS ran for this chip: its HARDWARE rules are
+     * printed as warnings. */
+    mutable bool hardware_warned = false;
 
 private:
     std::set<std::string> reported;
@@ -373,9 +417,9 @@ static const uint8_t HV_OE = 0x02; /* /OE at VHH, on a part whose VPP is not on 
  * Q7 are the same on every revision. The names give the Rev 2.x function
  * (document/rurp_ctrl_reg_rev2.png); kShieldRev1 gives the Rev 0/1 one. */
 static const uint8_t kQ0VpeToVpp = 0x01; /* VPE_TO_VPP: the drop resistor (Rev 0/1: also A16) */
-static const uint8_t kQ1A9Vpp = 0x02;    /* A9_VPP_ENABLE: VPE onto A9 */
-static const uint8_t kQ2VpeOe = 0x04;    /* VPE_ENABLE: VPE onto the OE/VPP line */
-static const uint8_t kQ3P1Vpp = 0x08;    /* P1_VPP_ENABLE: VPE onto the pin-1 node (Rev 2.x: also the A18 net) */
+static const uint8_t kQ1A9Vpp = 0x02;    /* A9_VPP_ENABLE: the rail onto A9 (socket pin 26) */
+static const uint8_t kQ2VpeOe = 0x04;    /* VPE_ENABLE: the rail onto /OE (socket pin 24) */
+static const uint8_t kQ3P1Vpp = 0x08;    /* P1_VPP_ENABLE: the rail onto the P1 node (Rev 2.x: also the A18 net) */
 static const uint8_t kQ4A17 = 0x10;      /* A17: socket pin 30, bus line 20 */
 static const uint8_t kQ5A16 = 0x20;      /* Rev 2.x A16: socket pin 2, bus line 16 (Rev 0/1: A18) */
 static const uint8_t kQ6Rw = 0x40;       /* /RW: socket pin 31, bus line 22 */
@@ -386,23 +430,54 @@ static const uint8_t kQ7RegOn = 0x80;    /* ~REG_DISABLE: high = the regulator i
  * the revision voltage ladder. */
 enum Shield { SHIELD_REV_2_2, SHIELD_REV_1 };
 
-/* The physical control bit of each latch-driven bus line, for one revision. */
+/* A set of socket pins: bit n is socket pin n. */
+inline uint32_t socket_pins(uint8_t a, uint8_t b = 0, uint8_t c = 0) {
+    return ((uint32_t)1 << a) | (b ? (uint32_t)1 << b : 0) | (c ? (uint32_t)1 << c : 0);
+}
+
+/* The routes of one revision (the schematic), without the jumper settings. */
 struct ShieldMap {
     Shield shield;
     uint8_t revision; /* the value that the firmware reads (rurp_shield.h) */
+    /* The physical control bit of each latch-driven bus line. */
     uint8_t line16;   /* socket pin 2 */
     uint8_t line20;   /* socket pin 30 */
     uint8_t line21;   /* socket pin 1 */
     uint8_t line22;   /* socket pin 31 */
+    /* The socket pins that the P1 node (Q8, switched by Q3) can reach. */
+    uint32_t p1_route;
+    /* True: the VCC pin of a 24-pin or 28-pin part follows a bus line (P28,
+     * P30). False: a jumper can give it the +5 V rail. */
+    bool switched_vcc;
 };
 
 /* Rev 2.x: document/rurp_ctrl_reg_rev2.png, and KiCad rev23 c2bd1116 (U4.14
- * Q5 = A16 = U5.2, U4.16 Q3 = P1_VPP_ENABLE = D33 anode). */
-static const ShieldMap kShieldRev22 = {SHIELD_REV_2_2, REVISION_2_2, kQ5A16, kQ4A17, kQ3P1Vpp, kQ6Rw};
+ * Q5 = A16 = U5.2, U4.16 Q3 = P1_VPP_ENABLE = D33 anode). The P1 node: JP5
+ * to socket pin 1, JP4 to socket pin 3 or 25. */
+static const ShieldMap kShieldRev22 = {SHIELD_REV_2_2, REVISION_2_2, kQ5A16, kQ4A17, kQ3P1Vpp, kQ6Rw,
+                                       socket_pins(1, 3, 25), true};
 /* Rev 0/1: KiCad rev0 486f3d12 and rev1 b84e9e0e. U4.19 Q0 = A16 and
  * VPE_TO_VPP = U5.2. U4.14 Q5 = A18 = D33 anode, D33 cathode = U5.1. Q3
- * drives only Q8, whose collector goes to JP3. */
-static const ShieldMap kShieldRev1 = {SHIELD_REV_1, REVISION_1, kQ0VpeToVpp, kQ4A17, 0x20, kQ6Rw};
+ * drives only Q8, whose collector goes to JP3: socket pin 1 or 3. JP1 and
+ * JP2 give socket pins 28 and 30 the +5 V rail. */
+static const ShieldMap kShieldRev1 = {SHIELD_REV_1, REVISION_1, kQ0VpeToVpp, kQ4A17, 0x20, kQ6Rw,
+                                      socket_pins(1, 3), false};
+
+/* The bus line of a socket pin that the P1 node can reach, through its
+ * Schottky diode (D33, D11, D34): the logic level of the pin while Q3 is
+ * off (pin_conversions in firestarter_app database.py). */
+inline uint8_t p1_pin_line(uint8_t socket) {
+    return socket == 1 ? 21 : (socket == 3 ? 15 : 11);
+}
+
+/* The latch bit that routes the rail to a socket pin on a shield: Q2 for
+ * socket pin 24 (/OE, through Q6), Q3 for a pin in ShieldMap::p1_route (the
+ * P1 node). 0: no route reaches that socket pin. */
+inline uint8_t vpp_route(const ShieldMap& map, uint8_t socket) {
+    if (socket == 24) return kQ2VpeOe;
+    if (socket && (map.p1_route >> socket) & 1u) return kQ3P1Vpp;
+    return 0;
+}
 
 #ifdef DS_SHIELD_REV01
 static const Shield kBuildShield = SHIELD_REV_1;
@@ -410,50 +485,35 @@ static const Shield kBuildShield = SHIELD_REV_1;
 static const Shield kBuildShield = SHIELD_REV_2_2;
 #endif
 
-/* The bus line of socket pin 1 (the A18 net and the pin-1 VPP node). */
-static const uint8_t kSocketPin1Line = 21;
-/* Rev 2.x: the first address line that JP5 must not carry ("Cut JP5."). */
-static const uint8_t kJp5CutAddressBit = 19;
 /* Rev 2.x: the bus line that switches VCC onto socket pin 28 (P28: Q11 and
  * Q12 from A13, U3.14), the VCC pin of a 24-pin part. Socket pin 30 (P30, the
  * VCC pin of a 28-pin part) is switched by line 20 (Q9 and Q10 from A17). */
 static const uint8_t kP28Line = 13;
 static const uint8_t kP30Line = 20;
 
-/* The route of the part's VPP pin: the physical control bit that puts the
- * programming voltage on it, with the jumpers set for the pin map. */
-typedef uint8_t VppRoute;
-static const VppRoute NO_VPP = 0;              /* no VPP pin */
-static const VppRoute VPP_ON_OE = kQ2VpeOe;    /* the OE/VPP line */
-static const VppRoute VPP_ON_PIN_1 = kQ3P1Vpp; /* the pin-1 node: socket pin 1, or socket pin 3
-                                                * or 25 through JP4 */
-
-/* The +5 V rail of the Arduino: socket pin 32 on every revision, and JP1/JP2
- * at "VCC" on Rev 0/1. */
-static const uint16_t kVccMv = 5000;
-/* VPE with the regulator off: +5 V through L1 and D1
- * (document/rurp_schematics_rev1.pdf). No value for the D1 drop is given. */
-static const uint16_t kVpeIdleMv = 5000;
-/* A logic high on a socket pin. */
-static const uint16_t kLogicHighMv = 5000;
-/* A pin above this level carries a high voltage (VCC + 0.5 V). */
-static const uint16_t kHighVoltageMv = 5500;
+/* The socket pin of a pin of the part: the part sits at the bottom of the
+ * 32-pin socket, so pin n is socket pin n + (32 - pins) / 2 on both sides. */
+inline uint8_t socket_pin(uint8_t chip_pin, uint8_t pins) {
+    return (uint8_t)(chip_pin + (32 - pins) / 2);
+}
 
 /* Connects a model and the handle's pin map to the socket, and resets the
- * clock, the register cache, every pin and the rail (to kVpeIdleMv). Call it
- * before ds::run(). pins: the package (24, 28 or 32), for the VCC pin and the
- * jumpers. shield: the board under the socket (the build default is
- * kBuildShield). On Rev 0/1 a 24-pin part with VPP on pin 21 needs an
- * adapter: attach() then ignores the test. */
-void attach(Chip* chip, const bus_config_t& bus, VppRoute vpp_route, uint8_t pins, Shield shield = kBuildShield);
+ * clock, the register cache and every pin. Call it before ds::run(). pins:
+ * the package (24, 28 or 32), for the VCC pin and the routes. shield: the
+ * board under the socket (the build default is kBuildShield).
+ * The route of the VPP pin of the part (Chip::vpp_pin) comes from the
+ * shield: socket pin 24 is the /OE route (Q2), a pin in ShieldMap::p1_route
+ * is the P1 route (Q3). A VPP pin that no route reaches cannot get VPP:
+ * attach() then reports a HARDWARE warning and ends the test as passed. */
+void attach(Chip* chip, const bus_config_t& bus, uint8_t pins, Shield shield = kBuildShield);
 
 /* The shield that attach() set. */
 Shield shield();
 
-/* The rail voltage: the VPE level while the regulator is on, and the value
- * that rurp_read_voltage_mv() reports. ds::run() sets it to the handle's
- * vpp_mv: the operator sets the regulator to the database VPP. */
-void set_rail_mv(uint16_t mv);
+/* What the firmware's VPP measurement (rurp_read_voltage_mv) reads while
+ * the regulator is on: the voltages are always correct, so ds::run() sets
+ * it to the handle's vpp_mv. No model sees this value. */
+void set_rail_reading_mv(uint16_t mv);
 
 /* The model that attach() connected, or nullptr. */
 Chip* attached();
@@ -461,8 +521,8 @@ Chip* attached();
 uint64_t now_us();
 void elapse_us(uint64_t us);
 
-/* The VPE level now, in mV. */
-uint16_t vpe_mv();
+/* The rail level now: LOGIC_HIGH (regulator off), VPP or VPE. */
+Level rail();
 
 /* The pin levels now. */
 Pins pins_now();
@@ -473,8 +533,8 @@ uint8_t physical_control();
 /* The bus lines 0..23 now. */
 uint32_t bus_lines_now();
 
-/* True when the programming voltage is on the part's VPP pin now: the route
- * bit and the regulator bit are on (physical byte). */
+/* True when the rail is on the part's VPP pin now: the route bit and the
+ * regulator bit are on (physical byte). */
 bool vpp_on();
 
 /* The regulated rail is on the /OE line (physical bit 2 and the regulator). */
@@ -484,8 +544,9 @@ bool oe_high_voltage_on();
  * regulator or a high-voltage route was still on when the handler returned. */
 void record_end_state();
 
-/* The regulator bit or a route bit (VPE, P1, A9) was on when the handler
- * returned, before command_done() cleared the register. */
+/* The regulator was on when the handler returned, before command_done()
+ * cleared the register. With the regulator off every route carries only
+ * LOGIC_HIGH. */
 bool hv_on_at_end();
 
 }  // namespace ds

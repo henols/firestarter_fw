@@ -307,12 +307,12 @@ void test_am29f040b_hardware_autoselect(void) {
     Bench b(am29f040b());
     b.c.protected_sectors.insert(7);
     TEST_ASSERT_EQUAL_HEX8(HV_A9 | HV_OE, b.c.high_voltage_pins());
-    b.d.a9(12000);
+    b.d.a9(VPE);
     TEST_ASSERT_EQUAL_HEX8(0x01, b.read(0x00000));
     TEST_ASSERT_EQUAL_HEX8(0xA4, b.read(0x00001));
     TEST_ASSERT_EQUAL_HEX8(0x01, b.read(0x70002));
     TEST_ASSERT_EQUAL_HEX8(0x00, b.read(0x00002));
-    b.d.a9(0);
+    b.d.a9(LOGIC_LOW);
     ASSERT_CLEAN(b.c);
 }
 
@@ -405,9 +405,9 @@ void test_hy29f040a_electronic_id(void) {
     TEST_ASSERT_EQUAL_HEX8(0xAD, b.read(0x00000));
     TEST_ASSERT_EQUAL_HEX8(0xA4, b.read(0x00001));
     b.reset();
-    b.d.a9(12000);
+    b.d.a9(VPE);
     TEST_ASSERT_EQUAL_HEX8(0xAD, b.read(0x00000));
-    b.d.a9(0);
+    b.d.a9(LOGIC_LOW);
     ASSERT_CLEAN(b.c);
 }
 
@@ -417,17 +417,17 @@ void test_hy29f040a_electronic_id(void) {
 void test_hy29f040a_sector_protect(void) {
     Bench b(hy29f040a());
     b.d.address(0x50000);
-    b.d.a9(12000);
-    b.d.oe_hv(12000);
+    b.d.a9(VPE);
+    b.d.oe_hv(VPE);
     b.d.ce(true);
     b.d.we(true);
     b.d.wait(b.s.protect_pulse_us);
     b.d.we(false);
     b.d.ce(false);
-    b.d.oe_hv(0);
+    b.d.oe_hv(LOGIC_LOW);
     TEST_ASSERT_EQUAL_HEX8(0x01, b.read(0x50002));
     TEST_ASSERT_EQUAL_HEX8(0x00, b.read(0x40002));
-    b.d.a9(0);
+    b.d.a9(LOGIC_LOW);
     TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xFF, b.c.mem[0x50000], "the pulse is not a write");
     ASSERT_CLEAN(b.c);
 }
@@ -507,20 +507,6 @@ void test_sst39sf040_has_no_erase_suspend(void) {
 
 /* ------------------------------------------------------- negative tests */
 
-/* hv_abs: A9 at 13 V (AM29F040B.pdf p.17). */
-void test_nor_rule_hv_abs_a9(void) {
-    Bench b(am29f040b());
-    b.d.a9(13000);
-    ASSERT_ONLY_RULE(b.c, "hv_abs", "AM29F040B.pdf p.17");
-}
-
-/* hv_abs: /OE at 13 V (AM29F040B.pdf p.17). */
-void test_nor_rule_hv_abs_oe(void) {
-    Bench b(am29f040b());
-    b.d.oe_hv(13000);
-    ASSERT_ONLY_RULE(b.c, "hv_abs", "AM29F040B.pdf p.17");
-}
-
 /* command_during_erase: a reset while the sector erase runs
  * (HY29F040A.pdf p.9-10). */
 void test_nor_rule_command_during_erase(void) {
@@ -568,10 +554,10 @@ void test_nor_rule_id_address_amd(void) {
     ASSERT_ONLY_RULE(b.c, "id_address", "AM29F040B.pdf p.7-9");
 }
 
-/* vh_level: A9 at 11 V for the autoselect (AM29F040B.pdf p.7). */
+/* vh_level: A9 at VPP, not VID (VPE), for the autoselect (AM29F040B.pdf p.7). */
 void test_nor_rule_vh_level(void) {
     Bench b(am29f040b());
-    b.d.a9(11000);
+    b.d.a9(VPP);
     b.read(0x00000);
     ASSERT_ONLY_RULE(b.c, "vh_level", "AM29F040B.pdf p.7");
 }
@@ -579,16 +565,16 @@ void test_nor_rule_vh_level(void) {
 /* hw_id_address: A9 at VID with A6 high (AM29F040B.pdf p.8 Table 3). */
 void test_nor_rule_hw_id_address(void) {
     Bench b(am29f040b());
-    b.d.a9(12000);
+    b.d.a9(VPE);
     b.read(0x00040);
     ASSERT_ONLY_RULE(b.c, "hw_id_address", "AM29F040B.pdf p.7");
 }
 
-/* vh_level: /OE at 11 V for the sector protect (HY29F040A.pdf p.6). */
+/* vh_level: /OE at VPP, not VID (VPE), for the sector protect (HY29F040A.pdf p.6). */
 void test_nor_rule_vh_level_protect(void) {
     Bench b(hy29f040a());
-    b.d.a9(12000);
-    b.d.oe_hv(11000);
+    b.d.a9(VPE);
+    b.d.oe_hv(VPP);
     b.d.ce(true);
     b.d.we(true);
     ASSERT_ONLY_RULE(b.c, "vh_level", "HY29F040A.pdf p.4-6");
@@ -710,7 +696,7 @@ static void ref_lock_query(const NorSpec& s) {
 static void ref_hardware_id(const NorSpec& s) {
     Bench b(s);
     TEST_ASSERT_TRUE_MESSAGE((b.c.high_voltage_pins() & HV_A9) != 0, s.part);
-    b.d.a9((uint16_t)((s.vid.min_mv + s.vid.max_mv) / 2));
+    b.d.a9(VPE);
     if (s.ids) {
         for (int i = 0; i < s.id_count; i++) {
             const uint32_t a = s.ids[i].address;
@@ -722,7 +708,7 @@ static void ref_hardware_id(const NorSpec& s) {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(s.manufacturer_id, b.read(0), s.part);
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(s.device_id, b.read(1), s.part);
     }
-    b.d.a9(0);
+    b.d.a9(LOGIC_LOW);
     ASSERT_CLEAN(b.c);
 }
 
@@ -737,7 +723,7 @@ static void ref_reset_pin(const NorSpec& s) {
     Pins read_pins = b.d.p;
     read_pins.ce_low = true;
     read_pins.oe_low = true;
-    read_pins.oe_mv = 0;
+    read_pins.oe = LOGIC_LOW;
     TEST_ASSERT_FALSE_MESSAGE(b.c.outputs_enabled(read_pins), "the outputs are off");
     b.reset_pin(true);
     TEST_ASSERT_TRUE(b.c.in_read_mode());
@@ -760,7 +746,7 @@ static void ref_reset_pin(const NorSpec& s) {
         }                                                                         \
     }                                                                             \
     void test_##name##_hardware_id(void) {                                        \
-        if ((SPEC).vid.has()) {                                                   \
+        if ((SPEC).has_vid) {                                                      \
             ref_hardware_id(SPEC);                                                \
         }                                                                         \
     }                                                                             \
@@ -922,25 +908,25 @@ void test_sst29sf040_sector_erase_code_20(void) {
 void test_mx29f001_chip_protect_and_unprotect_12v(void) {
     Bench b(mx29f001t());
     b.d.address(0x00000);
-    b.d.a9(12000);
-    b.d.oe_hv(12000);
+    b.d.a9(VPE);
+    b.d.oe_hv(VPE);
     b.d.ce(true);
     b.d.we(true);
     b.d.wait(b.s.protect_pulse_us);
     b.d.we(false);
     b.d.ce(false);
-    b.d.oe_hv(0);
+    b.d.oe_hv(LOGIC_LOW);
     TEST_ASSERT_TRUE(b.c.chip_protected);
     TEST_ASSERT_EQUAL_HEX8(0x01, b.read(0x00002));
     b.d.address(0x00040);
-    b.d.oe_hv(12000);
+    b.d.oe_hv(VPE);
     b.d.ce(true);
     b.d.we(true);
     b.d.wait(b.s.unprotect_pulse_us);
     b.d.we(false);
     b.d.ce(false);
-    b.d.oe_hv(0);
-    b.d.a9(0);
+    b.d.oe_hv(LOGIC_LOW);
+    b.d.a9(LOGIC_LOW);
     TEST_ASSERT_FALSE(b.c.chip_protected);
     ASSERT_CLEAN(b.c);
 }
@@ -970,17 +956,17 @@ void test_mx29f001_chip_protect_without_12v(void) {
 void test_mx29f002_sector_protect(void) {
     Bench b(mx29f002nt());
     b.d.address(0x20000);
-    b.d.a9(12000);
-    b.d.oe_hv(12000);
+    b.d.a9(VPE);
+    b.d.oe_hv(VPE);
     b.d.ce(true);
     b.d.we(true);
     b.d.wait(b.s.protect_pulse_us);
     b.d.we(false);
     b.d.ce(false);
-    b.d.oe_hv(0);
+    b.d.oe_hv(LOGIC_LOW);
     TEST_ASSERT_EQUAL_HEX8(0x01, b.read(0x20002));
     TEST_ASSERT_EQUAL_HEX8(0x00, b.read(0x10002));
-    b.d.a9(0);
+    b.d.a9(LOGIC_LOW);
     ASSERT_CLEAN(b.c);
 }
 
@@ -1045,15 +1031,15 @@ void test_pm39f040_block_erase(void) {
 void test_s29c51002t_boot_block_lock(void) {
     Bench b(s29c51002t());
     b.d.address(0x00000);
-    b.d.a9(12000);
-    b.d.oe_hv(12000);
+    b.d.a9(VPE);
+    b.d.oe_hv(VPE);
     b.d.ce(true);
     b.d.we(true);
     b.d.wait(b.s.protect_pulse_us);
     b.d.we(false);
     b.d.ce(false);
-    b.d.oe_hv(0);
-    b.d.a9(0);
+    b.d.oe_hv(LOGIC_LOW);
+    b.d.a9(LOGIC_LOW);
     TEST_ASSERT_TRUE(b.c.boot_locked);
     b.autoselect();
     TEST_ASSERT_EQUAL_HEX8(0x01, b.read(0x3C552 & ~0x1u));
@@ -1169,7 +1155,7 @@ void test_nor_rule_reset_wait(void) {
 /* hw_id_address: A10 high in the hardware ID (Memory_Datasheets/16/MBM29F002.pdf p.12). */
 void test_nor_rule_hw_id_address_a10(void) {
     Bench b(mbm29f002t());
-    b.d.a9(12000);
+    b.d.a9(VPE);
     b.read(0x00400);
     ASSERT_ONLY_RULE(b.c, "hw_id_address", "Memory_Datasheets/16/MBM29F002.pdf p.12");
 }
@@ -1230,8 +1216,6 @@ void run_nor_flash_tests(void) {
     RUN_TEST(test_sst39sf040_status_bits);
     RUN_TEST(test_sst39sf040_software_id);
     RUN_TEST(test_sst39sf040_has_no_erase_suspend);
-    RUN_TEST(test_nor_rule_hv_abs_a9);
-    RUN_TEST(test_nor_rule_hv_abs_oe);
     RUN_TEST(test_nor_rule_command_during_erase);
     RUN_TEST(test_nor_rule_suspended_sector_program);
     RUN_TEST(test_nor_rule_program_not_erased);

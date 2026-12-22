@@ -7,10 +7,11 @@
  * Self-tests of the virtual socket (_shared/ds_socket.inc). The tests drive
  * the three latches with physical bytes (latch() below), not through the
  * firmware. The expected values come from the shield schematics
- * (document/rurp_ctrl_reg_rev2.png, document/rurp_schematics_rev1.pdf), the
- * host pin-map contract (pin_conversions in firestarter_app
- * firestarter/database.py) and the host jumper rules
- * (firestarter_app firestarter/jumper_table.py), as ds_socket.h lists them.
+ * (document/rurp_ctrl_reg_rev2.png, document/rurp_schematics_rev1.pdf, the
+ * KiCad files of each revision) and the host pin-map contract
+ * (pin_conversions in firestarter_app firestarter/database.py), as
+ * ds_socket.h lists them. The jumpers are taken as set for the part: a
+ * jumper route connects only to the VPP pin of the part.
  */
 
 #include <unity.h>
@@ -36,6 +37,8 @@ struct Spy : public Chip {
     bool s_we_low = false;
     uint64_t s_start = 0, s_end = 0;
     uint8_t hv_pins = 0;
+    uint8_t vpp_at = 0; /* the chip pin of the VPP pin; 0: none */
+    explicit Spy(uint8_t vpp_chip_pin = 0) : vpp_at(vpp_chip_pin) {}
     uint8_t read(uint32_t address, uint64_t t_us) override {
         (void)address;
         (void)t_us;
@@ -56,24 +59,36 @@ struct Spy : public Chip {
     }
     void finish(uint64_t) override { finishes++; }
     uint8_t high_voltage_pins() const override { return hv_pins; }
+    uint8_t vpp_pin(uint8_t pins) const override {
+        (void)pins;
+        return vpp_at;
+    }
 };
 
+/* VPP on chip pin 1 of a 28-pin or 32-pin part. */
+const uint8_t kVppPin1 = 1;
+
+/* The chip pin of /OE (socket pin 24): a part with VPP on /OE (G/VPP). */
+uint8_t oe_pin(uint8_t pins) {
+    return (uint8_t)(24 - (32 - pins) / 2);
+}
+
 /* A0..A18 on the bus lines that DIP32 uses: 0..15, 16, 20, 21. /WE on line
- * 22 (the read/write bit). VPP on pin 1 (line 21).
+ * 22 (the read/write bit). Line 21 is also the logic level of pin 1.
  * not a host map: a socket self-test map. */
 const bus_config_t BUS32 = pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21}, 22, 21);
 /* A0..A15, VPP on /OE. not a host map: a socket self-test map. */
 const bus_config_t BUS28 = pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15});
-/* A0..A12, /PGM on line 14, VPP (pin 1) on latch line 15.
+/* A0..A12, /PGM on line 14. Chip pin 1 (socket pin 3) has line 15.
  * not a host map: a socket self-test map. */
 const bus_config_t BUS2764 = pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}, 14, 15);
 
 /* A0..A18 of a 32-pin part with no VPP pin: A18 on socket pin 1 (line 21).
- * JP5 stays bridged (A18 is below A19). not a host map: a socket self-test map. */
+ * not a host map: a socket self-test map. */
 const bus_config_t BUS32_A18 = pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21}, 22);
 /* A0..A10 of a 24-pin part (DIP24_2716 lines). not a host map: a socket self-test map. */
 const bus_config_t BUS_24PIN = pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10});
-/* A0..A19 with A19 on socket pin 1 (line 21) and VPP on /OE: "Cut JP5.".
+/* A0..A19 with A19 on socket pin 1 (line 21) and VPP on /OE.
  * not a host map: a socket self-test map. */
 const bus_config_t BUS32_A19 = pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 22, 21});
 
@@ -96,8 +111,8 @@ void power_28_pin_part() {
 /* document/rurp_ctrl_reg_rev2.png: Q5 is A16 (socket pin 2, line 16), Q4 A17
  * (socket pin 30, line 20), Q3 the A18 net (socket pin 1, line 21). */
 void test_socket_address_lines_from_the_control_latch(void) {
-    Spy chip;
-    attach(&chip, BUS32, VPP_ON_PIN_1, 32);
+    Spy chip(kVppPin1);
+    attach(&chip, BUS32, 32, SHIELD_REV_2_2);
     latch(LEAST_SIGNIFICANT_BYTE, 0x34);
     latch(MOST_SIGNIFICANT_BYTE, 0x12);
     latch(CONTROL_REGISTER, kQ5A16 | kQ4A17);
@@ -107,123 +122,222 @@ void test_socket_address_lines_from_the_control_latch(void) {
     TEST_ASSERT_EQUAL_HEX32(0x41234, pins_now().address);
 }
 
-void test_socket_a18_closes_the_pin_1_vpp_switch(void) {
+/* The rail (KiCad rev0 to rev23): with Q7 low the regulator is off, and +5 V
+ * feeds the rail through L1 and D1 (LOGIC_HIGH). With Q7 high the rail is
+ * VPP while Q0 (VPE_TO_VPP, the drop divider) is high, else VPE. */
+void test_socket_rail_levels(void) {
     Spy chip;
-    attach(&chip, BUS32, VPP_ON_PIN_1, 32);
-    set_rail_mv(12750);
-    latch(CONTROL_REGISTER, kQ3P1Vpp);
-    TEST_ASSERT_EQUAL_UINT16(kVpeIdleMv, pins_now().vpp_mv);
-    latch(CONTROL_REGISTER, kQ3P1Vpp | kQ7RegOn);
-    TEST_ASSERT_EQUAL_UINT16(12750, pins_now().vpp_mv);
-    TEST_ASSERT_TRUE(vpp_on());
+    attach(&chip, BUS28, 28, SHIELD_REV_2_2);
+    TEST_ASSERT_EQUAL(LOGIC_HIGH, rail());
+    latch(CONTROL_REGISTER, kQ7RegOn);
+    TEST_ASSERT_EQUAL(VPE, rail());
+    latch(CONTROL_REGISTER, kQ7RegOn | kQ0VpeToVpp);
+    TEST_ASSERT_EQUAL(VPP, rail());
+    latch(CONTROL_REGISTER, kQ0VpeToVpp);
+    TEST_ASSERT_EQUAL(LOGIC_HIGH, rail());
 }
 
-void test_socket_vpe_on_the_oe_pin(void) {
-    Spy chip;
-    attach(&chip, BUS28, VPP_ON_OE, 28);
-    set_rail_mv(13000);
-    TEST_ASSERT_EQUAL_UINT16(kLogicHighMv, pins_now().vpp_mv);
-    rurp_set_control_pin(OUTPUT_ENABLE, 0);
-    TEST_ASSERT_EQUAL_UINT16(0, pins_now().vpp_mv);
-    latch(CONTROL_REGISTER, kQ2VpeOe | kQ7RegOn);
-    TEST_ASSERT_EQUAL_UINT16(13000, pins_now().vpp_mv);
-    TEST_ASSERT_TRUE(oe_high_voltage_on());
+/* Rev 0/1: Q0 is A16 (socket pin 2, line 16) and VPE_TO_VPP. The rail is VPP
+ * only while A16 is high. On Rev 2.x Q0 drives no bus line. */
+void test_socket_q0_is_a16_and_the_rail_level_on_rev1(void) {
+    Spy chip(kVppPin1);
+    attach(&chip, BUS32, 32, SHIELD_REV_1);
+    latch(CONTROL_REGISTER, kQ3P1Vpp | kQ7RegOn);
+    TEST_ASSERT_EQUAL(VPE, pins_now().vpp);
+    TEST_ASSERT_EQUAL_HEX32(0, pins_now().address & ((uint32_t)1 << 16));
+    latch(CONTROL_REGISTER, kQ3P1Vpp | kQ7RegOn | kQ0VpeToVpp);
+    TEST_ASSERT_EQUAL(VPP, pins_now().vpp);
+    TEST_ASSERT_EQUAL_HEX32((uint32_t)1 << 16, pins_now().address & ((uint32_t)1 << 16));
+
+    attach(&chip, BUS32, 32, SHIELD_REV_2_2);
+    latch(CONTROL_REGISTER, kQ0VpeToVpp);
+    TEST_ASSERT_EQUAL_HEX32(0, bus_lines_now());
+}
+
+/* Rev 2.x, the P1 route to socket pin 1 (JP5): Q3 puts the rail on the pin
+ * through Q5 and Q8, and pulls the pin high through D33. With Q3 off the
+ * pull-down (R12, R33) holds the pin low. */
+void test_socket_p1_route_to_socket_pin_1(void) {
+    Spy chip(kVppPin1);
+    attach(&chip, BUS32, 32, SHIELD_REV_2_2);
+    TEST_ASSERT_EQUAL(LOGIC_LOW, pins_now().vpp);
+    latch(CONTROL_REGISTER, kQ3P1Vpp);
+    TEST_ASSERT_EQUAL(LOGIC_HIGH, pins_now().vpp);
+    TEST_ASSERT_FALSE(vpp_on());
+    latch(CONTROL_REGISTER, kQ3P1Vpp | kQ7RegOn);
+    TEST_ASSERT_EQUAL(VPE, pins_now().vpp);
+    TEST_ASSERT_TRUE(vpp_on());
+    latch(CONTROL_REGISTER, kQ3P1Vpp | kQ7RegOn | kQ0VpeToVpp);
+    TEST_ASSERT_EQUAL(VPP, pins_now().vpp);
     TEST_ASSERT_FALSE(chip.has("stray_hv"));
 }
 
-/* rurp_schematics_rev1.pdf: Q7 (~REG_DISABLE) is the MIC2288 ~SHDN input.
- * With the regulator off, +5 V feeds VPE through L1 and D1. No value gives
- * the fall time, so VPE is 5 V at once. */
-void test_socket_vpe_follows_the_regulator(void) {
-    Spy chip;
-    attach(&chip, BUS28, VPP_ON_OE, 28);
-    set_rail_mv(14000);
-    TEST_ASSERT_EQUAL_UINT16(5000, vpe_mv());
-    latch(CONTROL_REGISTER, kQ2VpeOe | kQ7RegOn);
-    TEST_ASSERT_EQUAL_UINT16(14000, vpe_mv());
-    TEST_ASSERT_EQUAL_UINT16(14000, pins_now().oe_mv);
-    latch(CONTROL_REGISTER, kQ2VpeOe);
-    TEST_ASSERT_EQUAL_UINT16(5000, vpe_mv());
-    TEST_ASSERT_EQUAL_UINT16(5000, pins_now().oe_mv);
+/* Rev 0/1, the P1 route to socket pin 1 (JP3): Q3 puts the rail on the pin
+ * through Q8. With Q3 off the pin follows A18 (Q5, line 21) through D33. */
+void test_socket_rev1_p1_route_to_socket_pin_1(void) {
+    Spy chip(kVppPin1);
+    attach(&chip, BUS32, 32, SHIELD_REV_1);
+    latch(CONTROL_REGISTER, 0x20); /* Q5: A18 high */
+    TEST_ASSERT_EQUAL(LOGIC_HIGH, pins_now().vpp);
+    latch(CONTROL_REGISTER, 0);
+    TEST_ASSERT_EQUAL(LOGIC_LOW, pins_now().vpp);
+    latch(CONTROL_REGISTER, kQ3P1Vpp | kQ7RegOn | kQ0VpeToVpp);
+    TEST_ASSERT_EQUAL(VPP, pins_now().vpp);
+    TEST_ASSERT_TRUE(vpp_on());
+    TEST_ASSERT_FALSE(chip.has("stray_hv"));
 }
 
-void test_socket_pin_1_follows_the_vpp_latch_line_when_the_switch_is_open(void) {
-    Spy chip;
-    attach(&chip, BUS2764, VPP_ON_PIN_1, 28);
-    latch(MOST_SIGNIFICANT_BYTE, 0x80); /* line 15 high */
-    TEST_ASSERT_EQUAL_UINT16(kLogicHighMv, pins_now().vpp_mv);
-    latch(MOST_SIGNIFICANT_BYTE, 0x00);
-    TEST_ASSERT_EQUAL_UINT16(0, pins_now().vpp_mv);
+/* The P1 route to socket pin 3, chip pin 1 of a 28-pin part (Rev 2.x JP4,
+ * Rev 0/1 JP3). With Q3 off the pin follows line 15 through D11. */
+void test_socket_p1_route_to_socket_pin_3(void) {
+    const Shield boards[2] = {SHIELD_REV_2_2, SHIELD_REV_1};
+    for (Shield board : boards) {
+        Spy chip(kVppPin1);
+        attach(&chip, BUS2764, 28, board);
+        TEST_ASSERT_EQUAL(LOGIC_LOW, pins_now().vpp);
+        latch(MOST_SIGNIFICANT_BYTE, 0x80); /* line 15 */
+        TEST_ASSERT_EQUAL(LOGIC_HIGH, pins_now().vpp);
+        latch(CONTROL_REGISTER, kQ4A17 | kQ3P1Vpp | kQ7RegOn | kQ0VpeToVpp);
+        TEST_ASSERT_EQUAL(VPP, pins_now().vpp);
+        TEST_ASSERT_TRUE(vpp_on());
+        TEST_ASSERT_FALSE(chip.has("stray_hv"));
+    }
 }
 
-/* A part that allows VID on A9 (Chip::high_voltage_pins). */
+/* Rev 2.2: the P1 route to socket pin 25 (JP4), chip pin 21 of a 24-pin
+ * part. With Q3 off the pin follows line 11 through D34. */
+void test_socket_p1_route_to_socket_pin_25(void) {
+    Spy chip(21);
+    attach(&chip, BUS_24PIN, 24, SHIELD_REV_2_2);
+    latch(MOST_SIGNIFICANT_BYTE, 0x08); /* line 11 */
+    TEST_ASSERT_EQUAL(LOGIC_HIGH, pins_now().vpp);
+    latch(CONTROL_REGISTER, kQ3P1Vpp | kQ7RegOn | kQ0VpeToVpp);
+    TEST_ASSERT_EQUAL(VPP, pins_now().vpp);
+    TEST_ASSERT_TRUE(vpp_on());
+    TEST_ASSERT_FALSE(chip.has("stray_hv"));
+}
+
+/* The socket pins that the P1 node (Q8) reaches, from the schematics: Rev 2.2
+ * JP5 to socket pin 1 and JP4 to socket pin 3 or 25 (KiCad rev23 c2bd1116),
+ * Rev 0/1 JP3 to socket pin 1 or 3 (KiCad rev0 486f3d12, rev1 b84e9e0e).
+ * attach() ends a test as passed (a HARDWARE warning) when no route reaches
+ * the VPP pin, so the route tests above cannot see a missing route. */
+void test_socket_p1_routes_of_each_revision(void) {
+    TEST_ASSERT_EQUAL_HEX32(socket_pins(1, 3, 25), kShieldRev22.p1_route);
+    TEST_ASSERT_EQUAL_HEX32(socket_pins(1, 3), kShieldRev1.p1_route);
+}
+
+/* Rev 0/1: no route reaches socket pin 25 (the host jumper rules say
+ * "Adapter required."). attach() reports a HARDWARE warning and ends the
+ * test as passed. */
+void test_socket_rev1_no_route_to_socket_pin_25(void) {
+    Spy chip(21);
+    attach(&chip, BUS_24PIN, 24, SHIELD_REV_1);
+    TEST_FAIL_MESSAGE("attach() must end the test: no route reaches socket pin 25");
+}
+
+/* The route of each socket pin on each shield (the schematic): socket pin 24
+ * is /OE (Q2) on both. The P1 node (Q3) reaches socket pins 1, 3 and 25 on
+ * Rev 2.2, and socket pins 1 and 3 on Rev 0/1. No other pin has a route.
+ * attach() ends a test with no route as passed, so this test checks the
+ * table directly. */
+void test_socket_vpp_route_of_each_socket_pin(void) {
+    for (uint8_t socket = 0; socket <= 32; socket++) {
+        const uint8_t rev22 = socket == 24 ? kQ2VpeOe : (socket == 1 || socket == 3 || socket == 25) ? kQ3P1Vpp : 0;
+        const uint8_t rev1 = socket == 24 ? kQ2VpeOe : (socket == 1 || socket == 3) ? kQ3P1Vpp : 0;
+        TEST_ASSERT_EQUAL_HEX8_MESSAGE(rev22, vpp_route(kShieldRev22, socket), "Rev 2.2");
+        TEST_ASSERT_EQUAL_HEX8_MESSAGE(rev1, vpp_route(kShieldRev1, socket), "Rev 0/1");
+    }
+}
+
+/* The /OE route (socket pin 24): Q2 puts the rail on /OE through Q6. With Q2
+ * off the pin has the /OE logic level. */
+void test_socket_oe_route(void) {
+    Spy chip(oe_pin(28));
+    attach(&chip, BUS28, 28, SHIELD_REV_2_2);
+    power_28_pin_part();
+    TEST_ASSERT_EQUAL(LOGIC_HIGH, pins_now().vpp);
+    rurp_set_control_pin(OUTPUT_ENABLE, 0);
+    TEST_ASSERT_EQUAL(LOGIC_LOW, pins_now().vpp);
+    latch(CONTROL_REGISTER, kQ4A17 | kQ2VpeOe);
+    TEST_ASSERT_EQUAL(LOGIC_HIGH, pins_now().vpp); /* the regulator is off: +5 V */
+    latch(CONTROL_REGISTER, kQ4A17 | kQ2VpeOe | kQ7RegOn);
+    TEST_ASSERT_EQUAL(VPE, pins_now().vpp);
+    TEST_ASSERT_EQUAL(VPE, pins_now().oe);
+    TEST_ASSERT_TRUE(oe_high_voltage_on());
+    TEST_ASSERT_TRUE(vpp_on());
+    latch(CONTROL_REGISTER, kQ4A17 | kQ2VpeOe | kQ7RegOn | kQ0VpeToVpp);
+    TEST_ASSERT_EQUAL(VPP, pins_now().vpp);
+    TEST_ASSERT_FALSE(chip.has("stray_hv"));
+}
+
+/* A part that allows VID on A9 (Chip::high_voltage_pins): Q1 puts the rail
+ * on A9 (socket pin 26) through Q7. */
 void test_socket_a9_route(void) {
     Spy chip;
     chip.hv_pins = HV_A9;
-    attach(&chip, BUS28, VPP_ON_OE, 28);
-    set_rail_mv(12000);
+    attach(&chip, BUS28, 28, SHIELD_REV_2_2);
     latch(MOST_SIGNIFICANT_BYTE, 0x02); /* A9 logic high */
-    TEST_ASSERT_EQUAL_UINT16(kLogicHighMv, pins_now().a9_mv);
-    latch(CONTROL_REGISTER, kQ1A9Vpp | kQ7RegOn);
-    TEST_ASSERT_EQUAL_UINT16(12000, pins_now().a9_mv);
+    TEST_ASSERT_EQUAL(LOGIC_HIGH, pins_now().a9);
+    latch(CONTROL_REGISTER, kQ4A17 | kQ1A9Vpp | kQ7RegOn);
+    TEST_ASSERT_EQUAL(VPE, pins_now().a9);
     TEST_ASSERT_FALSE(chip.has("stray_hv"));
 }
 
-/* VPE on the pin-1 node while A18 of a 32-pin part is on socket pin 1
- * (JP5 bridged): a FIRMWARE violation. */
-void test_socket_stray_high_voltage(void) {
-    Spy chip;
-    attach(&chip, BUS32_A18, NO_VPP, 32);
-    set_rail_mv(12750);
-    latch(CONTROL_REGISTER, kQ3P1Vpp | kQ7RegOn);
-    TEST_ASSERT_TRUE(chip.has("stray_hv"));
-    TEST_ASSERT_EQUAL(1, (int)chip.count(FIRMWARE));
+/* The jumpers are set for the part: a jumper route connects only to its VPP
+ * pin. A part with A18 on socket pin 1, or with VPP on /OE, gets no rail
+ * from Q3. */
+void test_socket_p1_node_reaches_only_the_vpp_pin(void) {
+    const Shield boards[2] = {SHIELD_REV_2_2, SHIELD_REV_1};
+    for (Shield board : boards) {
+        Spy a18;
+        attach(&a18, BUS32_A18, 32, board);
+        latch(CONTROL_REGISTER, kQ3P1Vpp | kQ7RegOn);
+        TEST_ASSERT_FALSE(a18.has("stray_hv"));
+        TEST_ASSERT_FALSE(vpp_on());
+        Spy g_vpp(oe_pin(28));
+        attach(&g_vpp, BUS28, 28, board);
+        latch(CONTROL_REGISTER, kQ4A17 | kQ3P1Vpp | kQ7RegOn);
+        TEST_ASSERT_FALSE(g_vpp.has("stray_hv"));
+        TEST_ASSERT_FALSE(vpp_on());
+    }
 }
 
-/* A 28-pin part sits at the bottom of the socket, so socket pin 1 is empty.
- * JP4 has no jumper for a part with VPP on /OE. The pin-1 node reaches no pin
- * of the part. */
-void test_socket_pin_1_node_on_an_empty_socket_pin_is_not_stray(void) {
-    Spy chip;
-    attach(&chip, BUS28, VPP_ON_OE, 28);
-    set_rail_mv(12750);
-    latch(CONTROL_REGISTER, kQ3P1Vpp | kQ7RegOn);
-    TEST_ASSERT_FALSE(chip.has("stray_hv"));
-}
-
-/* jumper_table.py "Cut JP5.": A19 on chip pin 1 cuts JP5, so the pin-1 node
- * reaches no pin. Q3 is then only the A19 logic level. */
-void test_socket_jp5_cut_when_pin_1_carries_a19(void) {
-    Spy chip;
-    attach(&chip, BUS32_A19, VPP_ON_OE, 32);
-    set_rail_mv(13000);
-    latch(CONTROL_REGISTER, kQ3P1Vpp | kQ7RegOn);
-    TEST_ASSERT_FALSE(chip.has("stray_hv"));
+/* A19 on socket pin 1 of a part with VPP on /OE: on Rev 2.x Q3 (line 21) is
+ * A19, on Rev 0/1 Q5 through D33. */
+void test_socket_a19_on_pin_1(void) {
+    Spy chip(oe_pin(32));
+    attach(&chip, BUS32_A19, 32, SHIELD_REV_2_2);
+    latch(CONTROL_REGISTER, kQ3P1Vpp);
+    TEST_ASSERT_EQUAL_HEX32((uint32_t)1 << 19, pins_now().address);
+    attach(&chip, BUS32_A19, 32, SHIELD_REV_1);
+    latch(CONTROL_REGISTER, 0x20);
     TEST_ASSERT_EQUAL_HEX32((uint32_t)1 << 19, pins_now().address);
 }
 
 void test_socket_a9_not_allowed_is_stray(void) {
-    Spy chip;
-    attach(&chip, BUS28, VPP_ON_OE, 28);
-    set_rail_mv(12000);
-    latch(CONTROL_REGISTER, kQ1A9Vpp | kQ7RegOn);
+    Spy chip(oe_pin(28));
+    attach(&chip, BUS28, 28, SHIELD_REV_2_2);
+    latch(CONTROL_REGISTER, kQ4A17 | kQ1A9Vpp | kQ7RegOn);
     TEST_ASSERT_TRUE(chip.has("stray_hv"));
+    TEST_ASSERT_EQUAL(1, (int)chip.count(FIRMWARE));
 }
 
-/* A route bit with the rail at its idle level puts no high voltage on a pin. */
-void test_socket_route_at_the_idle_rail_is_not_stray(void) {
-    Spy chip;
-    attach(&chip, BUS28, VPP_ON_OE, 28);
-    latch(CONTROL_REGISTER, kQ1A9Vpp | kQ7RegOn);
+/* A route bit with the regulator off puts +5 V (LOGIC_HIGH) on the pin: no
+ * high voltage. */
+void test_socket_route_with_the_regulator_off_is_not_stray(void) {
+    Spy chip(oe_pin(28));
+    attach(&chip, BUS28, 28, SHIELD_REV_2_2);
+    latch(CONTROL_REGISTER, kQ4A17 | kQ1A9Vpp);
+    TEST_ASSERT_EQUAL(LOGIC_HIGH, pins_now().a9);
     TEST_ASSERT_FALSE(chip.has("stray_hv"));
 }
 
 /* /OE at VHH for a part with VPP on pin 1 (28F001BX.pdf p.12 note 8). */
 void test_socket_oe_route_allowed_by_the_part(void) {
-    Spy chip;
+    Spy chip(kVppPin1);
     chip.hv_pins = HV_OE;
-    attach(&chip, BUS32, VPP_ON_PIN_1, 32);
-    set_rail_mv(12000);
+    attach(&chip, BUS32, 32, SHIELD_REV_2_2);
     latch(CONTROL_REGISTER, kQ2VpeOe | kQ7RegOn);
     TEST_ASSERT_FALSE(chip.has("stray_hv"));
     latch(CONTROL_REGISTER, kQ1A9Vpp | kQ7RegOn);
@@ -241,22 +355,37 @@ void test_socket_eprom_parts_allow_a9_from_the_datasheet(void) {
     TEST_ASSERT_EQUAL_HEX8(0, p2716.high_voltage_pins());
 }
 
-/* attach() sets the rail to the idle level: a rail of an earlier test does
- * not leak. */
-void test_socket_attach_resets_the_rail(void) {
+/* The VPP pin of an EPROM model from its datasheet: pin 1 of a 28-pin or
+ * 32-pin part, pin 21 of a 24-pin part, or /OE (G/VPP). */
+void test_socket_eprom_vpp_pin_from_the_datasheet(void) {
+    Eprom27 m1001(m27c1001());
+    TEST_ASSERT_EQUAL_UINT8(1, m1001.vpp_pin(32));
+    TEST_ASSERT_EQUAL_UINT8(1, socket_pin(m1001.vpp_pin(32), 32));
+    Eprom27 m512(m27c512());
+    TEST_ASSERT_EQUAL_UINT8(22, m512.vpp_pin(28));
+    TEST_ASSERT_EQUAL_UINT8(24, socket_pin(m512.vpp_pin(28), 28));
+    Eprom27 p2716(i2716());
+    TEST_ASSERT_EQUAL_UINT8(21, p2716.vpp_pin(24));
+    TEST_ASSERT_EQUAL_UINT8(25, socket_pin(p2716.vpp_pin(24), 24));
+}
+
+/* attach() sets the rail reading back to +5 V: the reading of an earlier
+ * test does not leak. attach() also marks the one rail of the shield. */
+void test_socket_attach_resets_the_rail_reading(void) {
     Spy chip;
-    attach(&chip, BUS28, VPP_ON_OE, 28);
-    set_rail_mv(14000);
-    attach(&chip, BUS28, VPP_ON_OE, 28);
+    attach(&chip, BUS28, 28);
+    set_rail_reading_mv(14000);
+    attach(&chip, BUS28, 28);
     latch(CONTROL_REGISTER, kQ7RegOn);
-    TEST_ASSERT_EQUAL_UINT16(kVpeIdleMv, vpe_mv());
+    TEST_ASSERT_EQUAL_UINT16(5000, rurp_read_voltage_mv());
+    TEST_ASSERT_TRUE(chip.one_rail);
 }
 
 /* Output disable and standby: no read reaches the part unless /CE and /OE
  * are both low. */
 void test_socket_read_gating(void) {
     Spy chip;
-    attach(&chip, BUS28, VPP_ON_OE, 28);
+    attach(&chip, BUS28, 28);
     power_28_pin_part();
     TEST_ASSERT_EQUAL_HEX8(0xFF, rurp_read_data_buffer());
     rurp_set_control_pin(CHIP_ENABLE, 0);
@@ -272,7 +401,7 @@ void test_socket_read_gating(void) {
 /* The data bus holds the last byte the shield drove: a latch byte too. */
 void test_socket_data_bus_holds_the_latch_byte(void) {
     Spy chip;
-    attach(&chip, BUS28, VPP_ON_OE, 28);
+    attach(&chip, BUS28, 28);
     latch(CONTROL_REGISTER, kQ1A9Vpp | kQ2VpeOe | kQ7RegOn);
     TEST_ASSERT_EQUAL_HEX8(0x86, pins_now().data);
     TEST_ASSERT_TRUE(pins_now().data_driven);
@@ -284,7 +413,7 @@ void test_socket_data_bus_holds_the_latch_byte(void) {
 
 void test_socket_we_low_from_the_rw_line(void) {
     Spy chip;
-    attach(&chip, BUS2764, VPP_ON_PIN_1, 28);
+    attach(&chip, BUS2764, 28);
     TEST_ASSERT_TRUE(pins_now().we_low);
     latch(MOST_SIGNIFICANT_BYTE, 0x40); /* line 14 */
     TEST_ASSERT_FALSE(pins_now().we_low);
@@ -294,7 +423,7 @@ void test_socket_we_low_from_the_rw_line(void) {
  * with /OE low is a read cycle. */
 void test_socket_strobe(void) {
     Spy chip;
-    attach(&chip, BUS28, VPP_ON_OE, 28);
+    attach(&chip, BUS28, 28);
     power_28_pin_part();
     rurp_set_control_pin(CHIP_ENABLE, 0);
     rurp_set_control_pin(CHIP_ENABLE, 1);
@@ -310,7 +439,7 @@ void test_socket_strobe(void) {
  * address, the rise of /CE the data. */
 void test_socket_ce_controlled_write(void) {
     Spy chip;
-    attach(&chip, BUS2764, VPP_ON_PIN_1, 28); /* /PGM (line 14) is low */
+    attach(&chip, BUS2764, 28); /* /PGM (line 14) is low */
     power_28_pin_part();
     latch(LEAST_SIGNIFICANT_BYTE, 0x12);
     rurp_write_data_buffer(0xA5);
@@ -335,7 +464,7 @@ void test_socket_ce_controlled_write(void) {
  * write, so the byte on D0..D7 at that edge is the latch byte. */
 void test_socket_we_controlled_write(void) {
     Spy chip;
-    attach(&chip, BUS2764, VPP_ON_PIN_1, 28);
+    attach(&chip, BUS2764, 28);
     power_28_pin_part();
     latch(MOST_SIGNIFICANT_BYTE, 0x40); /* /PGM high */
     latch(LEAST_SIGNIFICANT_BYTE, 0x34);
@@ -362,7 +491,7 @@ void test_socket_we_controlled_write(void) {
 /* /OE low during /CE and /WE low stops the cycle with no write. */
 void test_socket_oe_low_stops_the_write_cycle(void) {
     Spy chip;
-    attach(&chip, BUS2764, VPP_ON_PIN_1, 28);
+    attach(&chip, BUS2764, 28);
     rurp_set_control_pin(CHIP_ENABLE, 0);
     rurp_set_control_pin(OUTPUT_ENABLE, 0);
     rurp_set_control_pin(CHIP_ENABLE, 1);
@@ -374,7 +503,7 @@ void test_socket_oe_low_stops_the_write_cycle(void) {
  * sees the levels through pins(). */
 void test_socket_read_with_we_low(void) {
     Spy chip;
-    attach(&chip, BUS2764, VPP_ON_PIN_1, 28);
+    attach(&chip, BUS2764, 28);
     rurp_set_control_pin(OUTPUT_ENABLE, 0);
     rurp_set_control_pin(CHIP_ENABLE, 0);
     TEST_ASSERT_EQUAL_HEX8(0xFF, rurp_read_data_buffer());
@@ -387,7 +516,7 @@ void test_socket_read_with_we_low(void) {
  * (uno_rurp_shield.cpp), and the socket records "bus_contention". */
 void test_socket_read_with_the_bus_driven(void) {
     Spy chip;
-    attach(&chip, BUS28, VPP_ON_OE, 28);
+    attach(&chip, BUS28, 28);
     power_28_pin_part();
     rurp_write_data_buffer(0x33);
     TEST_ASSERT_FALSE(chip.has("bus_contention"));
@@ -407,11 +536,11 @@ void test_socket_eprom_outputs_follow_the_mode_table(void) {
     Eprom27 chip(m27c512());
     Pins p = {};
     p.ce_low = true;
-    p.vpp_mv = 0;
+    p.vpp = LOGIC_LOW;
     TEST_ASSERT_TRUE(chip.outputs_enabled(p));
-    p.vpp_mv = 12750;
+    p.vpp = VPP;
     TEST_ASSERT_FALSE(chip.outputs_enabled(p));
-    p.vpp_mv = 0;
+    p.vpp = LOGIC_LOW;
     p.ce_low = false;
     TEST_ASSERT_FALSE(chip.outputs_enabled(p));
 }
@@ -421,9 +550,8 @@ void test_socket_eprom_outputs_follow_the_mode_table(void) {
  * verify_g through Chip::floating_read. */
 void test_socket_floating_read_reaches_the_model(void) {
     Eprom27 chip(m27c512());
-    attach(&chip, BUS28, VPP_ON_OE, 28);
-    set_rail_mv(12750);
-    latch(CONTROL_REGISTER, kQ2VpeOe | kQ7RegOn);
+    attach(&chip, BUS28, 28, SHIELD_REV_2_2);
+    latch(CONTROL_REGISTER, kQ4A17 | kQ2VpeOe | kQ7RegOn);
     rurp_set_data_input();
     rurp_set_control_pin(OUTPUT_ENABLE, 0);
     rurp_set_control_pin(CHIP_ENABLE, 0);
@@ -436,7 +564,7 @@ void test_socket_floating_read_reaches_the_model(void) {
  * part. A change of such a line alone is a new set of pin levels. */
 void test_socket_lines_in_the_pins(void) {
     Spy chip;
-    attach(&chip, BUS2764, VPP_ON_PIN_1, 28); /* line 13 is no pin of the 2764 */
+    attach(&chip, BUS2764, 28); /* line 13 is no pin of the 2764 */
     const uint32_t address = pins_now().address;
     rurp_write_data_buffer(0x20);
     const size_t n = chip.seen.size();
@@ -450,7 +578,7 @@ void test_socket_lines_in_the_pins(void) {
 /* src/eprom_operations.cpp eprom_erase(): no FLAG_CAN_ERASE, no erase. */
 void test_run_erase_without_the_flag_is_refused(void) {
     Spy chip;
-    attach(&chip, BUS28, VPP_ON_OE, 28);
+    attach(&chip, BUS28, 28);
     firestarter_handle_t h = make_handle(PROTO_EPROM_28PIN, CMD_ERASE, 28, 0x10000, BUS28, DB_FLAGS_NONE);
     uint8_t rc = run(&h, 0, nullptr, 0);
     TEST_ASSERT_EQUAL(RESPONSE_CODE_ERROR, rc);
@@ -461,7 +589,7 @@ void test_run_erase_without_the_flag_is_refused(void) {
 /* With FLAG_CAN_ERASE the erase passes the gate. */
 void test_run_erase_with_the_flag_passes_the_gate(void) {
     Spy chip;
-    attach(&chip, BUS28, VPP_ON_OE, 28);
+    attach(&chip, BUS28, 28);
     firestarter_handle_t h = make_handle(PROTO_EPROM_28PIN, CMD_ERASE, 28, 0x10000, BUS28, DB_FLAGS_ERASABLE);
     run(&h, 0, nullptr, 0);
     TEST_ASSERT_FALSE(sent(MSG_ERR_NOT_SUPPORTED));
@@ -470,7 +598,7 @@ void test_run_erase_with_the_flag_passes_the_gate(void) {
 /* src/eprom_operations.cpp eprom_check_chip_id(): chip_id 0 is refused. */
 void test_run_check_chip_id_without_an_id_is_refused(void) {
     Spy chip;
-    attach(&chip, BUS28, VPP_ON_OE, 28);
+    attach(&chip, BUS28, 28);
     firestarter_handle_t h = make_handle(PROTO_EPROM_28PIN, CMD_CHECK_CHIP_ID, 28, 0x10000, BUS28, DB_FLAGS_NONE);
     h.chip_id = 0;
     run(&h, 0, nullptr, 0);
@@ -484,39 +612,39 @@ void test_run_check_chip_id_without_an_id_is_refused(void) {
  * 32-pin part has VCC on socket pin 32, the +5 V rail. */
 void test_socket_vcc_switched_on_rev2(void) {
     Spy chip;
-    attach(&chip, BUS28, VPP_ON_OE, 28, SHIELD_REV_2_2);
-    TEST_ASSERT_EQUAL_UINT16(0, pins_now().vcc_mv);
+    attach(&chip, BUS28, 28, SHIELD_REV_2_2);
+    TEST_ASSERT_EQUAL(LOGIC_LOW, pins_now().vcc);
     TEST_ASSERT_FALSE(chip.vcc_on);
     elapse_us(100);
     latch(CONTROL_REGISTER, kQ4A17);
-    TEST_ASSERT_EQUAL_UINT16(5000, pins_now().vcc_mv);
+    TEST_ASSERT_EQUAL(LOGIC_HIGH, pins_now().vcc);
     /* The socket tells the model when VCC rises: Chip::powered_for() counts
      * from that time (the power-up times of a model). */
     TEST_ASSERT_TRUE(chip.vcc_on);
     TEST_ASSERT_TRUE(chip.powered_for(now_us()) < 100);
     latch(MOST_SIGNIFICANT_BYTE, 0x20); /* line 13: P28, not a VCC pin of a 28-pin part */
     latch(CONTROL_REGISTER, 0);
-    TEST_ASSERT_EQUAL_UINT16(0, pins_now().vcc_mv);
+    TEST_ASSERT_EQUAL(LOGIC_LOW, pins_now().vcc);
     TEST_ASSERT_FALSE(chip.vcc_on);
 
-    attach(&chip, BUS_24PIN, VPP_ON_OE, 24, SHIELD_REV_2_2);
+    attach(&chip, BUS_24PIN, 24, SHIELD_REV_2_2);
     latch(CONTROL_REGISTER, kQ4A17);
-    TEST_ASSERT_EQUAL_UINT16(0, pins_now().vcc_mv);
+    TEST_ASSERT_EQUAL(LOGIC_LOW, pins_now().vcc);
     latch(MOST_SIGNIFICANT_BYTE, 0x20); /* line 13 */
-    TEST_ASSERT_EQUAL_UINT16(5000, pins_now().vcc_mv);
+    TEST_ASSERT_EQUAL(LOGIC_HIGH, pins_now().vcc);
 
-    attach(&chip, BUS32, VPP_ON_PIN_1, 32, SHIELD_REV_2_2);
-    TEST_ASSERT_EQUAL_UINT16(5000, pins_now().vcc_mv);
+    attach(&chip, BUS32, 32, SHIELD_REV_2_2);
+    TEST_ASSERT_EQUAL(LOGIC_HIGH, pins_now().vcc);
 }
 
 /* Rev 0/1: JP1 (24-pin) and JP2 (28-pin) at "VCC" give the +5 V rail
  * (jumper rules, "0 & 1"). No latch bit switches VCC. */
 void test_socket_vcc_fixed_on_rev1(void) {
     Spy chip;
-    attach(&chip, BUS28, VPP_ON_OE, 28, SHIELD_REV_1);
-    TEST_ASSERT_EQUAL_UINT16(5000, pins_now().vcc_mv);
-    attach(&chip, BUS_24PIN, VPP_ON_OE, 24, SHIELD_REV_1);
-    TEST_ASSERT_EQUAL_UINT16(5000, pins_now().vcc_mv);
+    attach(&chip, BUS28, 28, SHIELD_REV_1);
+    TEST_ASSERT_EQUAL(LOGIC_HIGH, pins_now().vcc);
+    attach(&chip, BUS_24PIN, 24, SHIELD_REV_1);
+    TEST_ASSERT_EQUAL(LOGIC_HIGH, pins_now().vcc);
 }
 
 /* A part with VCC at 0 V does not drive D0..D7 and takes no write. /CE low
@@ -524,7 +652,7 @@ void test_socket_vcc_fixed_on_rev1(void) {
  * a 28-pin part with A17. */
 void test_socket_vcc_off_access(void) {
     Spy chip;
-    attach(&chip, BUS28, VPP_ON_OE, 28, SHIELD_REV_2_2);
+    attach(&chip, BUS28, 28, SHIELD_REV_2_2);
     rurp_set_control_pin(OUTPUT_ENABLE, 0);
     TEST_ASSERT_FALSE(chip.has("vcc_off"));
     rurp_set_control_pin(CHIP_ENABLE, 0);
@@ -533,7 +661,7 @@ void test_socket_vcc_off_access(void) {
     TEST_ASSERT_EQUAL(0, chip.reads);
 
     Spy powered;
-    attach(&powered, BUS28, VPP_ON_OE, 28, SHIELD_REV_2_2);
+    attach(&powered, BUS28, 28, SHIELD_REV_2_2);
     power_28_pin_part();
     rurp_set_control_pin(OUTPUT_ENABLE, 0);
     rurp_set_control_pin(CHIP_ENABLE, 0);
@@ -545,8 +673,7 @@ void test_socket_vcc_off_access(void) {
 void test_socket_vcc_off_high_voltage(void) {
     Spy chip;
     chip.hv_pins = HV_A9;
-    attach(&chip, BUS28, VPP_ON_OE, 28, SHIELD_REV_2_2);
-    set_rail_mv(12000);
+    attach(&chip, BUS28, 28, SHIELD_REV_2_2);
     latch(CONTROL_REGISTER, kQ1A9Vpp);
     TEST_ASSERT_FALSE(chip.has("vcc_off"));
     latch(CONTROL_REGISTER, kQ1A9Vpp | kQ7RegOn);
@@ -558,7 +685,7 @@ void test_socket_vcc_off_high_voltage(void) {
  * Q6 /RW (line 22). Q3 drives no bus line. */
 void test_socket_rev1_address_lines(void) {
     Spy chip;
-    attach(&chip, BUS32, VPP_ON_PIN_1, 32, SHIELD_REV_1);
+    attach(&chip, BUS32, 32, SHIELD_REV_1);
     TEST_ASSERT_EQUAL(SHIELD_REV_1, shield());
     TEST_ASSERT_EQUAL(REVISION_1, rurp_get_config()->hardware_revision);
     latch(CONTROL_REGISTER, kQ0VpeToVpp);
@@ -573,81 +700,51 @@ void test_socket_rev1_address_lines(void) {
     TEST_ASSERT_EQUAL_HEX32(0, bus_lines_now());
 }
 
-/* Rev 0/1, JP3 at "32pin": Q8 puts VPE on socket pin 1. With P1 off, pin 1
- * follows A18 (Q5) through D33. */
-void test_socket_rev1_jp3_32pin(void) {
+/* Rev 2.x (document/rurp_ctrl_reg_rev2.png, KiCad rev23 c2bd1116): Q5 is
+ * A16 (line 16), Q4 is A17 (line 20), Q3 is P1_VPP_ENABLE (line 21, D33) and
+ * Q6 is RW (line 22). Q0 drives no bus line. */
+void test_socket_rev22_control_lines(void) {
     Spy chip;
-    attach(&chip, BUS32, VPP_ON_PIN_1, 32, SHIELD_REV_1);
-    set_rail_mv(12750);
-    latch(CONTROL_REGISTER, 0x20);
-    TEST_ASSERT_EQUAL_UINT16(kLogicHighMv, pins_now().vpp_mv);
+    attach(&chip, BUS32, 32, SHIELD_REV_2_2);
+    latch(CONTROL_REGISTER, kQ5A16);
+    TEST_ASSERT_EQUAL_HEX32((uint32_t)1 << 16, bus_lines_now());
+    latch(CONTROL_REGISTER, kQ4A17);
+    TEST_ASSERT_EQUAL_HEX32((uint32_t)1 << 20, bus_lines_now());
+    latch(CONTROL_REGISTER, kQ3P1Vpp);
+    TEST_ASSERT_EQUAL_HEX32((uint32_t)1 << 21, bus_lines_now());
+    latch(CONTROL_REGISTER, kQ6Rw);
+    TEST_ASSERT_EQUAL_HEX32((uint32_t)1 << 22, bus_lines_now());
+    latch(CONTROL_REGISTER, kQ0VpeToVpp);
+    TEST_ASSERT_EQUAL_HEX32(0, bus_lines_now());
+}
+
+/* Rev 2.x socket pin 1: its only logic source is Q3 itself (line 21, D33),
+ * so the pin is LOGIC_HIGH only with Q3 on and the regulator off. A mode
+ * that needs VPP at LOGIC_HIGH and a high voltage on another pin cannot be
+ * met (Chip::vpp_high_needs_rail_off). On Rev 0/1 line 21 is A18 (Q5), and
+ * socket pin 3 has line 15 on both revisions. */
+void test_socket_vpp_high_needs_rail_off(void) {
+    Spy chip(kVppPin1);
+    attach(&chip, BUS32, 32, SHIELD_REV_2_2);
+    TEST_ASSERT_TRUE(chip.vpp_high_needs_rail_off);
+    latch(CONTROL_REGISTER, kQ3P1Vpp);
+    TEST_ASSERT_EQUAL(LOGIC_HIGH, pins_now().vpp);
+    latch(CONTROL_REGISTER, kQ3P1Vpp | kQ1A9Vpp | kQ7RegOn);
+    TEST_ASSERT_EQUAL(VPE, pins_now().vpp);
     latch(CONTROL_REGISTER, 0);
-    TEST_ASSERT_EQUAL_UINT16(0, pins_now().vpp_mv);
-    latch(CONTROL_REGISTER, kQ3P1Vpp | kQ7RegOn);
-    TEST_ASSERT_EQUAL_UINT16(12750, pins_now().vpp_mv);
-    TEST_ASSERT_TRUE(vpp_on());
-    TEST_ASSERT_FALSE(chip.has("stray_hv"));
-}
-
-/* Rev 0/1, JP3 at "28pin": Q8 puts VPE on socket pin 3 (chip pin 1). With P1
- * off, pin 1 follows A15 (line 15) through D11. */
-void test_socket_rev1_jp3_28pin(void) {
-    Spy chip;
-    attach(&chip, BUS2764, VPP_ON_PIN_1, 28, SHIELD_REV_1);
-    set_rail_mv(12500);
-    latch(MOST_SIGNIFICANT_BYTE, 0x80);
-    TEST_ASSERT_EQUAL_UINT16(kLogicHighMv, pins_now().vpp_mv);
-    latch(CONTROL_REGISTER, kQ3P1Vpp | kQ7RegOn);
-    TEST_ASSERT_EQUAL_UINT16(12500, pins_now().vpp_mv);
-    TEST_ASSERT_FALSE(chip.has("stray_hv"));
-}
-
-/* Rev 0/1, JP3 with no jumper: Q8 reaches no pin, and D33 is on A18, not on
- * P1. So P1 on with A18 on socket pin 1 is no high voltage on a pin of the
- * part (on Rev 2.x it is: test_socket_stray_high_voltage). */
-void test_socket_rev1_no_jp3_is_not_stray(void) {
-    Spy chip;
-    attach(&chip, BUS32_A18, NO_VPP, 32, SHIELD_REV_1);
-    set_rail_mv(12750);
-    latch(CONTROL_REGISTER, kQ3P1Vpp | kQ7RegOn);
-    TEST_ASSERT_FALSE(chip.has("stray_hv"));
-    TEST_ASSERT_EQUAL_HEX32(0, pins_now().address);
-}
-
-/* Rev 0/1 has no JP5: A19 on socket pin 1 is Q5 through D33, with no cut. */
-void test_socket_rev1_a19_on_pin_1(void) {
-    Spy chip;
-    attach(&chip, BUS32_A19, VPP_ON_OE, 32, SHIELD_REV_1);
-    latch(CONTROL_REGISTER, 0x20);
-    TEST_ASSERT_EQUAL_HEX32((uint32_t)1 << 19, pins_now().address);
-}
-
-/* The Rev 2.x pin-1 node of a 32-pin part: bus line 21 is the P1 switch bit,
- * so the VPP pin is VPE or 0 V and never a logic high. On Rev 0/1 line 21 is
- * A18 (Q5, through D33), and a 28-pin part with VPP on pin 1 (socket pin 3,
- * line 15) has a logic high on both revisions. */
-void test_socket_vpp_pin_without_logic_high(void) {
-    Spy chip;
-    attach(&chip, BUS32, VPP_ON_PIN_1, 32, SHIELD_REV_2_2);
-    TEST_ASSERT_TRUE(chip.vpp_pin_has_no_logic_high);
-    latch(CONTROL_REGISTER, kQ3P1Vpp | kQ7RegOn);
-    set_rail_mv(12000);
-    TEST_ASSERT_EQUAL_UINT16(12000, pins_now().vpp_mv);
-    latch(CONTROL_REGISTER, 0);
-    TEST_ASSERT_EQUAL_UINT16(0, pins_now().vpp_mv);
-    attach(&chip, BUS32, VPP_ON_PIN_1, 32, SHIELD_REV_1);
-    TEST_ASSERT_FALSE(chip.vpp_pin_has_no_logic_high);
-    latch(CONTROL_REGISTER, 0x20); /* Q5: A18 high */
-    TEST_ASSERT_EQUAL_UINT16(5000, pins_now().vpp_mv);
-    attach(&chip, BUS2764, VPP_ON_PIN_1, 28, SHIELD_REV_2_2);
-    TEST_ASSERT_FALSE(chip.vpp_pin_has_no_logic_high);
-    attach(&chip, BUS32, VPP_ON_OE, 32, SHIELD_REV_2_2);
-    TEST_ASSERT_FALSE(chip.vpp_pin_has_no_logic_high);
+    TEST_ASSERT_EQUAL(LOGIC_LOW, pins_now().vpp);
+    attach(&chip, BUS32, 32, SHIELD_REV_1);
+    TEST_ASSERT_FALSE(chip.vpp_high_needs_rail_off);
+    attach(&chip, BUS2764, 28, SHIELD_REV_2_2);
+    TEST_ASSERT_FALSE(chip.vpp_high_needs_rail_off);
+    Spy g_vpp(oe_pin(32));
+    attach(&g_vpp, BUS32, 32, SHIELD_REV_2_2);
+    TEST_ASSERT_FALSE(g_vpp.vpp_high_needs_rail_off);
 }
 
 void test_socket_hv_at_end(void) {
     Spy chip;
-    attach(&chip, BUS28, VPP_ON_OE, 28);
+    attach(&chip, BUS28, 28);
     latch(CONTROL_REGISTER, kQ7RegOn);
     record_end_state();
     TEST_ASSERT_TRUE(hv_on_at_end());
@@ -656,16 +753,20 @@ void test_socket_hv_at_end(void) {
     TEST_ASSERT_FALSE(hv_on_at_end());
 }
 
-/* ds::run() sets the rail from the handle and calls Chip::finish() once. */
-void test_run_sets_the_rail_and_calls_finish(void) {
+/* ds::run() gives the firmware the handle's VPP as the rail reading while
+ * the regulator is on (all voltages are correct, so the firmware check of
+ * the rail passes), and calls Chip::finish() once. */
+void test_run_sets_the_rail_reading_and_calls_finish(void) {
     Spy chip;
-    attach(&chip, BUS28, VPP_ON_OE, 28);
+    attach(&chip, BUS28, 28);
     firestarter_handle_t h = make_handle(PROTO_EPROM_28PIN, CMD_READ, 28, 0x10000, BUS28, DB_FLAGS_NONE);
     h.vpp_mv = 13000;
     run(&h, 0, nullptr, 0);
     TEST_ASSERT_EQUAL(1, chip.finishes);
     latch(CONTROL_REGISTER, kQ7RegOn);
-    TEST_ASSERT_EQUAL_UINT16(13000, vpe_mv());
+    TEST_ASSERT_EQUAL_UINT16(13000, rurp_read_voltage_mv());
+    latch(CONTROL_REGISTER, 0);
+    TEST_ASSERT_EQUAL_UINT16(5000, rurp_read_voltage_mv());
 }
 
 /* Chip::rule() records each key once. */
@@ -691,19 +792,25 @@ void test_socket_violation_categories(void) {
 
 void run_socket_tests(void) {
     RUN_TEST(test_socket_address_lines_from_the_control_latch);
-    RUN_TEST(test_socket_a18_closes_the_pin_1_vpp_switch);
-    RUN_TEST(test_socket_vpe_on_the_oe_pin);
-    RUN_TEST(test_socket_vpe_follows_the_regulator);
-    RUN_TEST(test_socket_pin_1_follows_the_vpp_latch_line_when_the_switch_is_open);
+    RUN_TEST(test_socket_rail_levels);
+    RUN_TEST(test_socket_q0_is_a16_and_the_rail_level_on_rev1);
+    RUN_TEST(test_socket_p1_route_to_socket_pin_1);
+    RUN_TEST(test_socket_rev1_p1_route_to_socket_pin_1);
+    RUN_TEST(test_socket_p1_route_to_socket_pin_3);
+    RUN_TEST(test_socket_p1_route_to_socket_pin_25);
+    RUN_TEST(test_socket_p1_routes_of_each_revision);
+    RUN_TEST(test_socket_rev1_no_route_to_socket_pin_25);
+    RUN_TEST(test_socket_vpp_route_of_each_socket_pin);
+    RUN_TEST(test_socket_oe_route);
     RUN_TEST(test_socket_a9_route);
-    RUN_TEST(test_socket_stray_high_voltage);
-    RUN_TEST(test_socket_pin_1_node_on_an_empty_socket_pin_is_not_stray);
-    RUN_TEST(test_socket_jp5_cut_when_pin_1_carries_a19);
+    RUN_TEST(test_socket_p1_node_reaches_only_the_vpp_pin);
+    RUN_TEST(test_socket_a19_on_pin_1);
     RUN_TEST(test_socket_a9_not_allowed_is_stray);
-    RUN_TEST(test_socket_route_at_the_idle_rail_is_not_stray);
+    RUN_TEST(test_socket_route_with_the_regulator_off_is_not_stray);
     RUN_TEST(test_socket_oe_route_allowed_by_the_part);
     RUN_TEST(test_socket_eprom_parts_allow_a9_from_the_datasheet);
-    RUN_TEST(test_socket_attach_resets_the_rail);
+    RUN_TEST(test_socket_eprom_vpp_pin_from_the_datasheet);
+    RUN_TEST(test_socket_attach_resets_the_rail_reading);
     RUN_TEST(test_socket_read_gating);
     RUN_TEST(test_socket_data_bus_holds_the_latch_byte);
     RUN_TEST(test_socket_we_low_from_the_rw_line);
@@ -724,13 +831,10 @@ void run_socket_tests(void) {
     RUN_TEST(test_socket_vcc_off_access);
     RUN_TEST(test_socket_vcc_off_high_voltage);
     RUN_TEST(test_socket_rev1_address_lines);
-    RUN_TEST(test_socket_rev1_jp3_32pin);
-    RUN_TEST(test_socket_rev1_jp3_28pin);
-    RUN_TEST(test_socket_rev1_no_jp3_is_not_stray);
-    RUN_TEST(test_socket_rev1_a19_on_pin_1);
-    RUN_TEST(test_socket_vpp_pin_without_logic_high);
+    RUN_TEST(test_socket_rev22_control_lines);
+    RUN_TEST(test_socket_vpp_high_needs_rail_off);
     RUN_TEST(test_socket_hv_at_end);
-    RUN_TEST(test_run_sets_the_rail_and_calls_finish);
+    RUN_TEST(test_run_sets_the_rail_reading_and_calls_finish);
     RUN_TEST(test_socket_rule_records_a_key_once);
     RUN_TEST(test_socket_violation_categories);
 }

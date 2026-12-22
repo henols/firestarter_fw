@@ -80,7 +80,7 @@ void tearDown(void) {}
  * with_erase_flag). */
 /* `row` is the database row of the part: its pin map and its package. */
 static firestarter_handle_t command(PageFlash& chip, const PageFlashSpec& spec, const HostRow& row, uint8_t cmd) {
-    attach(&chip, row.bus, NO_VPP, row.pins);
+    attach(&chip, row.bus, row.pins);
     firestarter_handle_t h = make_handle(PROTO_FLASH_5V_PAGE, cmd, row.pins, spec.size, row.bus,
                                          cmd == CMD_ERASE ? DB_FLAGS_ERASABLE : DB_FLAGS_NONE);
     h.page_size = (uint16_t)spec.page_size;
@@ -92,7 +92,7 @@ static firestarter_handle_t command(PageFlash& chip, const PageFlashSpec& spec, 
 static firestarter_handle_t command_wired(PageFlash& chip, const PageFlashSpec& spec, const bus_config_t& part_bus,
                                           const HostRow& row, uint8_t cmd) {
     firestarter_handle_t h = command(chip, spec, row, cmd);
-    attach(&chip, part_bus, NO_VPP, row.pins);
+    attach(&chip, part_bus, row.pins);
     return h;
 }
 

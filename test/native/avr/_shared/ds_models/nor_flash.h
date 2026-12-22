@@ -80,7 +80,6 @@
  *                         outside VID
  *     hw_id_address       A9 at VID with a hw_id_low_mask bit high, or an
  *                         address that selects no code
- *     hv_abs              A9 or /OE above the absolute maximum
  *   - Protect (protect_pulse_us): A9 and /OE at VID, /CE low, a /WE pulse of
  *     at least protect_pulse_us protects the sector at the address, the boot
  *     block or the chip (protect_unit). On a part with unprotect_pulse_us, A6
@@ -149,7 +148,6 @@ struct NorSpec {
     const char* cite_erase;     /* the sector erase and the erase suspend */
     const char* cite_program;   /* the program section */
     const char* cite_id;        /* the autoselect or product ID */
-    const char* cite_abs;       /* the absolute maximum ratings */
     const char* cite_reset;     /* the /RESET pin */
     const char* cite_lockout;   /* the boot block lockout */
     const char* cite_cycle;     /* the time between command cycles */
@@ -211,9 +209,8 @@ struct NorSpec {
     uint8_t lockout;            /* NorLockout */
     uint64_t lockout_us;        /* the pause after the lockout command (0: none) */
     uint8_t reset_line;         /* the bus line of the /RESET pin (0: no /RESET) */
-    Band vid;                   /* A9 for the hardware autoselect (none: no such mode) */
-    uint16_t a9_abs_max_mv;
-    uint16_t oe_abs_max_mv;     /* 0: no high voltage on /OE */
+    bool has_vid;               /* A9 at VID (VPE): the hardware autoselect */
+    bool oe_vid;                /* /OE at VID (VPE): the sector protect; false: no high voltage on /OE */
     uint8_t protect_unit;       /* NorProtectUnit */
     uint64_t protect_pulse_us;  /* the protect /WE pulse (0: not in the datasheet) */
     uint64_t unprotect_pulse_us; /* A6 high: the unprotect /WE pulse (0: none) */
@@ -283,34 +280,26 @@ public:
     void advance(uint64_t t) { update(t); }
 
     uint8_t high_voltage_pins() const override {
-        return (uint8_t)((s.vid.has() ? HV_A9 : 0) | (s.oe_abs_max_mv ? HV_OE : 0));
+        return (uint8_t)((s.has_vid ? HV_A9 : 0) | (s.oe_vid ? HV_OE : 0));
     }
 
     /* Read: /CE and /OE low, /WE high and /RESET high. /OE at a high voltage
      * is not low. */
     bool outputs_enabled(const Pins& p) const override {
-        return p.ce_low && p.oe_low && p.oe_mv <= kLogicLowMaxMv && !p.we_low && !reset_is_low(p);
+        return p.ce_low && p.oe_low && p.oe == LOGIC_LOW && !p.we_low && !reset_is_low(p);
     }
 
     void pins(const Pins& p, uint64_t t) override {
-        if (s.a9_abs_max_mv && p.a9_mv > s.a9_abs_max_mv) {
-            rule(t, FIRMWARE, "hv_abs", "%s: A9 at %u mV; the absolute maximum is %u mV [%s]", s.part, p.a9_mv,
-                 s.a9_abs_max_mv, s.cite_abs);
-        }
-        if (s.oe_abs_max_mv && p.oe_mv > s.oe_abs_max_mv) {
-            rule(t, FIRMWARE, "hv_abs", "%s: /OE at %u mV; the absolute maximum is %u mV [%s]", s.part, p.oe_mv,
-                 s.oe_abs_max_mv, s.cite_abs);
-        }
         reset_pin(p, t);
-        cur_a9_mv = p.a9_mv;
+        cur_a9 = p.a9;
         const bool en = outputs_enabled(p);
         if (en && !was_enabled) {
             toggle = !toggle;
         }
         was_enabled = en;
 
-        const bool a9_hv = p.a9_mv > kHighVoltageMv;
-        const bool oe_hv = p.oe_mv > kHighVoltageMv;
+        const bool a9_hv = is_hv(p.a9);
+        const bool oe_hv = is_hv(p.oe);
         const bool w = p.ce_low && p.we_low && !p.oe_low;
         if (w && !was_writing) {
             write_hv = a9_hv || oe_hv; /* not a command write */
@@ -393,7 +382,7 @@ public:
             rule(t_us, FIRMWARE, "reset_wait", "%s: read %llu us after the reset that ended the erase; wait %llu us [%s]",
                  s.part, ull(t_us - (reset_wait_end - s.reset_abort_us)), ull(s.reset_abort_us), s.cite_erase);
         }
-        if (s.vid.has() && cur_a9_mv > kHighVoltageMv) {
+        if (s.has_vid && is_hv(cur_a9)) {
             return hardware_autoselect(address, t_us);
         }
         if (prog_active) {
@@ -428,16 +417,13 @@ public:
     }
 
 private:
-    /* A level at or below this is a logic low on /OE. */
-    static const uint16_t kLogicLowMaxMv = 800;
-
     const NorSpec& s;
     int cycle = 0;
     bool program_next = false;
     bool autoselect = false;
     bool bypass = false;
     bool bypass_exit_next = false;
-    uint16_t cur_a9_mv = 0;
+    Level cur_a9 = LOGIC_LOW;
     bool toggle = false;
     bool frozen_dq6 = false;
     bool was_enabled = false;
@@ -974,9 +960,9 @@ private:
     }
 
     uint8_t hardware_autoselect(uint32_t address, uint64_t t) {
-        if (!s.vid.contains(cur_a9_mv)) {
-            rule(t, FIRMWARE, "vh_level", "%s: A9 at %u mV for the autoselect; VID is %u-%u mV [%s]", s.part,
-                 cur_a9_mv, s.vid.min_mv, s.vid.max_mv, s.cite_id);
+        if (cur_a9 != VPE) {
+            rule(t, FIRMWARE, "vh_level", "%s: A9 at %s for the autoselect; VID is VPE [%s]", s.part,
+                 level_name(cur_a9), s.cite_id);
         }
         const uint32_t low = s.hw_id_low_mask == kNorNoLowBits ? 0 : s.hw_id_low_mask ? s.hw_id_low_mask : 0x40;
         const int lock = lock_status(address, true);
@@ -1003,9 +989,9 @@ private:
             in_protect_pulse = true;
             protect_start = t;
             protect_address = p.address % s.size;
-            if (!s.vid.contains(p.a9_mv) || !s.vid.contains(p.oe_mv)) {
-                rule(t, FIRMWARE, "vh_level", "%s: A9 at %u mV, /OE at %u mV for the sector protect; VID is %u-%u mV [%s]",
-                     s.part, p.a9_mv, p.oe_mv, s.vid.min_mv, s.vid.max_mv, s.cite_id);
+            if (p.a9 != VPE || p.oe != VPE) {
+                rule(t, FIRMWARE, "vh_level", "%s: A9 at %s, /OE at %s for the sector protect; VID is VPE [%s]",
+                     s.part, level_name(p.a9), level_name(p.oe), s.cite_id);
             }
         } else if (!pulse && in_protect_pulse) {
             in_protect_pulse = false;

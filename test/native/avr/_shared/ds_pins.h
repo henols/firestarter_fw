@@ -14,9 +14,10 @@
  * Chip::outputs_enabled() is true, as the socket does. Otherwise it calls
  * Chip::floating_read and returns 0xFF (a floating bus).
  *
- * For a part with VPP on /OE (G/VPP), oe() also sets the OE/VPP pin voltage
- * (0 or 5000 mV), and vpp() puts a high voltage on it. oe_hv() puts a high
- * voltage on /OE of a part whose VPP is not on /OE.
+ * The pins have the four levels of the socket (ds_socket.h, Level). For a
+ * part with VPP on /OE (G/VPP), oe() also sets the OE/VPP pin level
+ * (LOGIC_LOW or LOGIC_HIGH), and vpp() puts VPP or VPE on it. oe_hv() puts
+ * VPP or VPE on /OE of a part whose VPP is not on /OE.
  *
  * Writes are as in the socket: a write cycle is /CE and /WE low with /OE
  * high. The later fall latches the address, the first rise latches the data
@@ -33,18 +34,17 @@ namespace ds {
 
 class PinDriver {
 public:
-    /* vcc_mv: the VCC from the start (a 3.3 V part). */
-    PinDriver(Chip& chip, bool vpp_on_oe, uint16_t vcc_mv = kVccMv) : c(chip), vpp_on_oe_(vpp_on_oe) {
+    PinDriver(Chip& chip, bool vpp_on_oe) : c(chip), vpp_on_oe_(vpp_on_oe) {
         p.address = 0;
         p.data = 0xFF;
         p.data_driven = false;
         p.ce_low = false;
         p.oe_low = false;
         p.we_low = false;
-        p.vcc_mv = vcc_mv;
-        p.vpp_mv = kLogicHighMv;
-        p.a9_mv = 0;
-        p.oe_mv = kLogicHighMv;
+        p.vcc = LOGIC_HIGH;
+        p.vpp = LOGIC_HIGH;
+        p.a9 = LOGIC_LOW;
+        p.oe = LOGIC_HIGH;
         p.lines = 0;
         push();
     }
@@ -57,7 +57,7 @@ public:
     void address(uint32_t a) {
         p.address = a;
         if (!a9_hv) {
-            p.a9_mv = (a >> 9) & 1 ? kLogicHighMv : 0;
+            p.a9 = (a >> 9) & 1 ? LOGIC_HIGH : LOGIC_LOW;
         }
         push();
     }
@@ -78,17 +78,17 @@ public:
     void oe(bool low) {
         p.oe_low = low;
         if (!oe_hv_on) {
-            p.oe_mv = low ? 0 : kLogicHighMv;
+            p.oe = low ? LOGIC_LOW : LOGIC_HIGH;
         }
         if (vpp_on_oe_ && !vpp_hv) {
-            p.vpp_mv = low ? 0 : kLogicHighMv;
+            p.vpp = low ? LOGIC_LOW : LOGIC_HIGH;
         }
         push();
     }
-    /* A high voltage on /OE (mv); 0 gives back the /OE logic level. */
-    void oe_hv(uint16_t mv) {
-        oe_hv_on = mv > kLogicHighMv;
-        p.oe_mv = oe_hv_on ? mv : (p.oe_low ? 0 : kLogicHighMv);
+    /* VPP or VPE on /OE; a logic level gives back the /OE logic level. */
+    void oe_hv(Level l) {
+        oe_hv_on = is_hv(l);
+        p.oe = oe_hv_on ? l : (p.oe_low ? LOGIC_LOW : LOGIC_HIGH);
         push();
     }
     void pgm(bool low) {
@@ -113,24 +113,26 @@ public:
         ce(false);
         we(false);
     }
-    /* A voltage on the VPP pin. For G/VPP: mv 0 gives back the /OE logic. */
-    void vpp(uint16_t mv) {
+    /* A level on the VPP pin. For G/VPP: a logic level gives back the /OE
+     * logic level. */
+    void vpp(Level l) {
         if (vpp_on_oe_) {
-            vpp_hv = mv > kLogicHighMv;
-            p.vpp_mv = vpp_hv ? mv : (p.oe_low ? 0 : kLogicHighMv);
+            vpp_hv = is_hv(l);
+            p.vpp = vpp_hv ? l : (p.oe_low ? LOGIC_LOW : LOGIC_HIGH);
         } else {
-            p.vpp_mv = mv;
+            p.vpp = l;
         }
         push();
     }
-    /* A voltage on A9; 0 gives back the logic level of address bit 9. */
-    void a9(uint16_t mv) {
-        a9_hv = mv > kLogicHighMv;
-        p.a9_mv = a9_hv ? mv : ((p.address >> 9) & 1 ? kLogicHighMv : 0);
+    /* VPP or VPE on A9; a logic level gives back the level of address bit 9. */
+    void a9(Level l) {
+        a9_hv = is_hv(l);
+        p.a9 = a9_hv ? l : ((p.address >> 9) & 1 ? LOGIC_HIGH : LOGIC_LOW);
         push();
     }
-    void vcc(uint16_t mv) {
-        p.vcc_mv = mv;
+    /* VCC on (LOGIC_HIGH) or off (LOGIC_LOW). */
+    void vcc(Level l) {
+        p.vcc = l;
         push();
     }
     /* A read: 1 us after the call, like rurp_read_data_buffer(). */

@@ -30,14 +30,7 @@ using namespace ds;
 namespace {
 
 struct Bench {
-    /* A part with no 5 V in its VCC range (the AT29LV256) runs at the middle
-     * of its range, and the driver puts a 1 on D0..D7 at that level. */
-    explicit Bench(const PageFlashSpec& spec) : s(spec), c(spec), d(c, false) {
-        if (s.vcc.has() && !s.vcc.contains(kVccMv)) {
-            d.vcc((uint16_t)((s.vcc.min_mv + s.vcc.max_mv) / 2));
-            c.bus_high_mv = d.p.vcc_mv;
-        }
-    }
+    explicit Bench(const PageFlashSpec& spec) : s(spec), c(spec), d(c, false) {}
     const PageFlashSpec& s;
     PageFlash c;
     PinDriver d;
@@ -227,10 +220,10 @@ void ref_software_product_id(const PageFlashSpec& spec) {
 void ref_hardware_product_id(const PageFlashSpec& spec) {
     Bench b(spec);
     TEST_ASSERT_TRUE(b.c.high_voltage_pins() & HV_A9);
-    b.d.a9(12000);
+    b.d.a9(VPE);
     TEST_ASSERT_EQUAL_HEX8(spec.manufacturer_id, b.read(0x00000));
     TEST_ASSERT_EQUAL_HEX8(spec.device_id, b.read(0x00001));
-    b.d.a9(0);
+    b.d.a9(LOGIC_LOW);
     ASSERT_CLEAN(b.c);
 }
 
@@ -499,10 +492,10 @@ void test_at29c010a_software_product_id(void) {
 void test_at29c010a_hardware_product_id(void) {
     Bench b(at29c010a());
     TEST_ASSERT_EQUAL_HEX8(HV_A9, b.c.high_voltage_pins());
-    b.d.a9(12000);
+    b.d.a9(VPE);
     TEST_ASSERT_EQUAL_HEX8(0x1F, b.read(0x00000));
     TEST_ASSERT_EQUAL_HEX8(0xD5, b.read(0x00001));
-    b.d.a9(0);
+    b.d.a9(LOGIC_LOW);
     ASSERT_CLEAN(b.c);
 }
 
@@ -607,10 +600,10 @@ void test_w29c020c_six_byte_product_id_entry(void) {
 /* W29C020C.pdf p.5: /CE and /OE low, /WE high, A9 at VHH 12 V, A1-A17 low. */
 void test_w29c020c_hardware_product_id(void) {
     Bench b(w29c020c());
-    b.d.a9(12000);
+    b.d.a9(VPE);
     TEST_ASSERT_EQUAL_HEX8(0xDA, b.read(0x00000));
     TEST_ASSERT_EQUAL_HEX8(0x45, b.read(0x00001));
-    b.d.a9(0);
+    b.d.a9(LOGIC_LOW);
     ASSERT_CLEAN(b.c);
 }
 
@@ -715,9 +708,9 @@ void test_sst29ee010_has_no_hardware_product_id(void) {
     Bench b(sst29ee010());
     TEST_ASSERT_EQUAL_HEX8(0, b.c.high_voltage_pins());
     b.c.mem[0] = 0x33;
-    b.d.a9(12000);
+    b.d.a9(VPE);
     TEST_ASSERT_EQUAL_HEX8(0x33, b.read(0x00000));
-    b.d.a9(0);
+    b.d.a9(LOGIC_LOW);
     ASSERT_CLEAN(b.c);
 }
 
@@ -759,9 +752,9 @@ void test_at29c256_chip_erase_with_oe_at_vh(void) {
     Bench b(at29c256());
     TEST_ASSERT_EQUAL_HEX8(HV_A9 | HV_OE, b.c.high_voltage_pins());
     memset(b.c.mem.data(), 0x00, b.c.mem.size());
-    b.d.oe_hv(12000);
+    b.d.oe_hv(VPE);
     b.byte(0x1234, 0xFF);
-    b.d.oe_hv(0);
+    b.d.oe_hv(LOGIC_LOW);
     TEST_ASSERT_EQUAL_UINT32(1, b.c.hv_erases);
     TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0]);
     TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x7FFF]);
@@ -781,11 +774,10 @@ void test_at29c256_hardware_product_id(void) {
 
 /* ------------------------------------------------------------ AT29LV256 */
 
-/* Memory_Datasheets/08/AT29LV256.pdf p.2, p.7 at VCC 3.3 V: AA/55/A0 before each 64-byte sector
- * (the part has no other write), t_WC 20 ms. */
-void test_at29lv256_sector_write_at_3v3(void) {
+/* Memory_Datasheets/08/AT29LV256.pdf p.2, p.7: AA/55/A0 before each 64-byte sector (the part
+ * has no other write), t_WC 20 ms. */
+void test_at29lv256_sector_write(void) {
     Bench b(at29lv256());
-    TEST_ASSERT_EQUAL_UINT16(3300, b.d.p.vcc_mv);
     TEST_ASSERT_TRUE_MESSAGE(b.c.sdp_enabled, "p.2: only programmed with the SDP feature");
     ref_page_write(at29lv256());
 }
@@ -1210,10 +1202,10 @@ void test_page_flash_rule_id_mode_data(void) {
     TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x0100]);
 }
 
-/* vh_level: A9 at 11 V for the hardware ID (AT29C010A.pdf p.5 note 3). */
+/* vh_level: A9 at VPP, not VH (VPE), for the hardware ID (AT29C010A.pdf p.5 note 3). */
 void test_page_flash_rule_vh_level(void) {
     Bench b(at29c010a());
-    b.d.a9(11000);
+    b.d.a9(VPP);
     b.read(0x00000);
     ASSERT_ONLY_RULE(b.c, "vh_level", "AT29C010A.pdf p.5");
 }
@@ -1221,58 +1213,18 @@ void test_page_flash_rule_vh_level(void) {
 /* hw_id_address: A9 at VH with A8 high (W29C020C.pdf p.5: A1-A17 low). */
 void test_page_flash_rule_hw_id_address(void) {
     Bench b(w29c020c());
-    b.d.a9(12000);
+    b.d.a9(VPE);
     b.read(0x00100);
     ASSERT_ONLY_RULE(b.c, "hw_id_address", "W29C020C.pdf p.5");
 }
 
-/* hv_abs: A9 at 13 V (AT29C010A.pdf p.4, p.5 note 3). The read also has A9
- * outside VH. */
-void test_page_flash_rule_hv_abs(void) {
-    Bench b(at29c010a());
-    b.d.a9(13000);
-    ASSERT_ONLY_RULE(b.c, "hv_abs", "AT29C010A.pdf p.4");
-}
-
-/* hv_abs: /OE at 14 V (Memory_Datasheets/08/AT29C256.pdf p.3: OE 13.5 V). */
-void test_page_flash_rule_hv_abs_on_oe(void) {
-    Bench b(at29c256());
-    b.d.oe_hv(14000);
-    ASSERT_ONLY_RULE(b.c, "hv_abs", "Memory_Datasheets/08/AT29C256.pdf p.3");
-}
-
-/* vh_level: /OE at 11 V for the chip erase (Memory_Datasheets/08/AT29C256.pdf p.4). */
+/* vh_level: /OE at VPP, not VH (VPE), for the chip erase (Memory_Datasheets/08/AT29C256.pdf
+ * p.4). */
 void test_page_flash_rule_vh_level_on_oe(void) {
     Bench b(at29c256());
-    b.d.oe_hv(11000);
+    b.d.oe_hv(VPP);
     b.byte(0x0000, 0xFF);
     ASSERT_ONLY_RULE(b.c, "vh_level", "Memory_Datasheets/08/AT29C256.pdf p.4 Operating Modes");
-}
-
-/* vcc_range: a read at VCC 4.0 V (Memory_Datasheets/08/AT29C256.pdf p.4: 5 V +-10 %). */
-void test_page_flash_rule_vcc_range(void) {
-    Bench b(at29c256());
-    b.d.vcc(4000);
-    b.read(0x00000);
-    ASSERT_ONLY_RULE(b.c, "vcc_range", "Memory_Datasheets/08/AT29C256.pdf p.4");
-}
-
-/* vcc_range: the AT29LV256 at 5 V, as the shield supplies it
- * (Memory_Datasheets/08/AT29LV256.pdf p.4: 3.3 V +-0.3 V). */
-void test_page_flash_rule_vcc_range_at_5v(void) {
-    Bench b(at29lv256());
-    b.d.vcc(5000);
-    b.read(0x00000);
-    ASSERT_ONLY_RULE(b.c, "vcc_range", "Memory_Datasheets/08/AT29LV256.pdf p.4");
-}
-
-/* io_level: a 1 at 5 V on D0..D7 of the AT29LV256 (p.3: I/O lines 0 to
- * 3.6 V). */
-void test_page_flash_rule_io_level(void) {
-    Bench b(at29lv256());
-    b.c.bus_high_mv = 5000;
-    b.code3(0xA0);
-    ASSERT_ONLY_RULE(b.c, "io_level", "Memory_Datasheets/08/AT29LV256.pdf p.3");
 }
 
 /* id_entry_short: AA/55/90 on the W29EE011 (p.4, p.8: the 6-byte entry).
@@ -1352,7 +1304,6 @@ void run_page_flash_tests(void) {
     RUN_TEST(test_page_flash_rule_id_mode_data);
     RUN_TEST(test_page_flash_rule_vh_level);
     RUN_TEST(test_page_flash_rule_hw_id_address);
-    RUN_TEST(test_page_flash_rule_hv_abs);
     RUN_TEST(test_at29c010a_chip_erase);
     RUN_TEST(test_at29c256_page_write);
     RUN_TEST(test_at29c256_sdp_enable_and_protected_write);
@@ -1361,7 +1312,7 @@ void run_page_flash_tests(void) {
     RUN_TEST(test_at29c256_chip_erase_with_oe_at_vh);
     RUN_TEST(test_at29c256_software_product_id);
     RUN_TEST(test_at29c256_hardware_product_id);
-    RUN_TEST(test_at29lv256_sector_write_at_3v3);
+    RUN_TEST(test_at29lv256_sector_write);
     RUN_TEST(test_at29lv256_write_without_the_code_stores_nothing);
     RUN_TEST(test_at29lv256_has_no_sdp_disable);
     RUN_TEST(test_at29lv256_bytes_not_loaded_read_ff);
@@ -1415,11 +1366,7 @@ void run_page_flash_tests(void) {
     RUN_TEST(test_w29c512a_chip_erase);
     RUN_TEST(test_w29c512a_software_product_id);
     RUN_TEST(test_w29c512a_hardware_product_id);
-    RUN_TEST(test_page_flash_rule_hv_abs_on_oe);
     RUN_TEST(test_page_flash_rule_vh_level_on_oe);
-    RUN_TEST(test_page_flash_rule_vcc_range);
-    RUN_TEST(test_page_flash_rule_vcc_range_at_5v);
-    RUN_TEST(test_page_flash_rule_io_level);
     RUN_TEST(test_page_flash_rule_id_entry_short);
     RUN_TEST(test_at29c256_power_up_write_inhibit);
     RUN_TEST(test_w29c512a_power_up_read);

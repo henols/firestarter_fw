@@ -39,8 +39,6 @@ inline void assert_rule(const Chip& c, const char* key, const char* page) {
                              (c.text_of(key) + " does not cite " + page).c_str());
 }
 
-inline uint16_t mid(Band b) { return (uint16_t)((b.min_mv + b.max_mv) / 2); }
-
 /* The nominal pulse: the middle of tPW, or 100 us where the datasheet gives
  * only "100 us" (AMD Flashrite). */
 inline uint64_t nominal_pw(const EpromSpec& s) { return s.tpw_max_us == kNoMaxUs ? 100 : (s.tpw_min_us + s.tpw_max_us) / 2; }
@@ -60,13 +58,13 @@ inline void pulse(Bench& b, uint32_t a, uint8_t v, uint64_t w) {
     d.data(v);
     d.wait(2);
     if (g_part(s)) {
-        d.vpp(mid(s.vpp));
+        d.vpp(VPP);
         d.wait(2);
         d.ce(true);
         d.wait(w);
         d.ce(false);
         d.wait(2);
-        d.vpp(0);
+        d.vpp(LOGIC_LOW);
     } else if (s.kind == CE_LOW) {
         d.ce(true);
         d.wait(w);
@@ -137,43 +135,40 @@ inline void margin(Bench& b, bool set) {
     d.oe(false);
     d.address(0x0100u | (set ? 0x0400u : 0u));
     d.wait(2);
-    d.a9(12000);
+    d.a9(VPE);
     d.wait(2);
-    d.vpp(12750);
+    d.vpp(VPP);
     d.wait(2);
     d.ce(true);
     d.wait(2);
     d.ce(false);
     d.wait(2);
-    d.vpp(0);
+    d.vpp(LOGIC_LOW);
     d.wait(2);
-    d.a9(0);
+    d.a9(LOGIC_LOW);
     d.wait(2);
 }
 
 /* The steps of an algorithm. A self-test changes one. */
 struct Algo {
-    uint16_t vcc_mv = 0;       /* 0: the middle of the program VCC */
     uint64_t width_us = 0;     /* 0: nominal */
     bool final_check = true;
     bool overprogram = true;
     uint64_t limit_opw_us = 0; /* the pulse after the limit (2764 kind); 0: the datasheet width */
-    bool on_board = false;     /* MX26C1000A: the On-Board algorithm (alt_vcc) */
+    bool on_board = false;     /* MX26C1000A: the On-Board algorithm */
 };
 
 /* The algorithm of the part: per byte, pulses with a verify after each, up
  * to the limit; an overprogram pulse where the part has one; then the
- * final check at the VCC levels of the flowchart. Returns false at FAIL. */
+ * final check (a read of each byte with VPP at VCC). Returns false at FAIL. */
 inline bool algorithm(Bench& b, uint32_t start, size_t n, const Algo& o = Algo()) {
     const EpromSpec& s = b.s;
     PinDriver& d = b.d;
-    d.vcc(o.vcc_mv ? o.vcc_mv : mid(o.on_board ? s.alt_vcc : s.vcc_prog));
-    d.wait(2);
     if (s.margin_mode) {
         margin(b, true);
     }
     if (!s.vpp_on_oe) {
-        d.vpp(mid(s.vpp));
+        d.vpp(VPP);
         d.wait(2);
     }
     const uint64_t w = o.width_us ? o.width_us : (o.on_board ? 25 : nominal_pw(s));
@@ -218,28 +213,17 @@ inline bool algorithm(Bench& b, uint32_t start, size_t n, const Algo& o = Algo()
     if (s.margin_mode) {
         margin(b, false);
     }
-    if (o.final_check && ok && s.final_vcc1_mv) {
-        const uint16_t levels[2] = {o.on_board ? s.alt_final_vcc_mv : s.final_vcc1_mv,
-                                    o.on_board ? (uint16_t)0 : s.final_vcc2_mv};
-        for (uint16_t vcc : levels) {
-            if (!vcc) {
-                continue;
-            }
-            d.vcc(vcc);
-            if (!s.vpp_on_oe) {
-                /* VCC = VPP (AMD, Macronix, Intel, and the M27C256B read
-                 * row). */
-                d.vpp(s.vpp_read.contains(vcc) || s.vpp_read_at_vcc ? vcc : 5000);
-            }
-            d.wait(2);
-            for (size_t i = 0; i < n; i++) {
-                read_at(b, start + (uint32_t)i);
-            }
+    if (o.final_check && ok && s.final_check) {
+        if (!s.vpp_on_oe) {
+            d.vpp(LOGIC_HIGH); /* the read row: VPP at VCC */
+        }
+        d.wait(2);
+        for (size_t i = 0; i < n; i++) {
+            read_at(b, start + (uint32_t)i);
         }
     }
-    d.vcc(5000);
     if (!s.vpp_on_oe) {
-        d.vpp(5000);
+        d.vpp(LOGIC_HIGH);
     }
     d.wait(2);
     return ok;
@@ -249,11 +233,11 @@ inline bool algorithm(Bench& b, uint32_t start, size_t n, const Algo& o = Algo()
 inline void identifier(Bench& b, uint32_t extra_address = 0) {
     PinDriver& d = b.d;
     d.address(extra_address);
-    d.a9(12000);
+    d.a9(VPE);
     d.wait(2);
     TEST_ASSERT_EQUAL_HEX8(b.s.manufacturer_id, read_at(b, extra_address));
     TEST_ASSERT_EQUAL_HEX8(b.s.device_id, read_at(b, extra_address | 1));
-    d.a9(0);
+    d.a9(LOGIC_LOW);
 }
 
 /* ---- Reference and negative tests of every part ----------------------- */
@@ -279,13 +263,11 @@ inline void part_read(const EpromSpec& s) {
 inline void part_program_inhibit(const EpromSpec& s) {
     Bench b(s);
     PinDriver& d = b.d;
-    d.vcc(mid(s.vcc_prog));
-    d.wait(2);
     d.oe(false);
     d.address(0x40);
     d.data(0x00);
     d.wait(2);
-    d.vpp(mid(s.vpp));
+    d.vpp(VPP);
     d.wait(2);
     if (s.kind == PGM_LOW) {
         d.pgm(true);
@@ -295,27 +277,9 @@ inline void part_program_inhibit(const EpromSpec& s) {
         d.wait(nominal_pw(s));
     }
     d.wait(2);
-    d.vpp(s.vpp_on_oe ? 0 : 5000);
-    d.vcc(5000);
+    d.vpp(s.vpp_on_oe ? LOGIC_LOW : LOGIC_HIGH);
     ASSERT_CLEAN(b.c);
     TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x40]);
-}
-
-/* The algorithm at VCC 5 V: a HARDWARE rule (the shield gives 5 V). */
-inline void part_program_at_5v(const EpromSpec& s, const char* page) {
-    Bench b(s);
-    Algo o;
-    o.vcc_mv = 5000;
-    algorithm(b, 0x100, 2, o);
-    b.c.finish(b.d.t);
-    assert_rule(b.c, "vcc_prog", page);
-    TEST_ASSERT_TRUE_MESSAGE(b.c.violations_text(FIRMWARE).empty(), all_text(b.c).c_str());
-}
-
-inline void part_vpp_above_abs(const EpromSpec& s, const char* page) {
-    Bench b(s);
-    b.d.vpp(s.vpp_abs_max_mv + 500);
-    assert_rule(b.c, "vpp_abs", page);
 }
 
 inline void part_no_final_check(const EpromSpec& s, const char* page) {
@@ -335,9 +299,8 @@ inline void part_pulse_limit(const EpromSpec& s, const char* page) {
     TEST_ASSERT_FALSE(algorithm(b, 0x100, 1));
     b.c.finish(b.d.t);
     TEST_ASSERT_TRUE_MESSAGE(b.c.violations_text(FIRMWARE).empty(), all_text(b.c).c_str());
-    b.d.vcc(mid(s.vcc_prog));
     if (!s.vpp_on_oe) {
-        b.d.vpp(mid(s.vpp));
+        b.d.vpp(VPP);
     }
     b.d.wait(2);
     pulse(b, 0x100, DATA[0], nominal_pw(s));
@@ -346,9 +309,8 @@ inline void part_pulse_limit(const EpromSpec& s, const char* page) {
 
 inline void part_two_pulses_without_a_verify(const EpromSpec& s, const char* page) {
     Bench b(s);
-    b.d.vcc(mid(s.vcc_prog));
     if (!s.vpp_on_oe) {
-        b.d.vpp(mid(s.vpp));
+        b.d.vpp(VPP);
     }
     b.d.wait(2);
     b.c.pulses_needed[0x100] = 3;

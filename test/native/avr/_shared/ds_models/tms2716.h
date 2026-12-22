@@ -16,28 +16,26 @@
  *       the most-negative supply voltage, VBB (substrate)"
  *
  * On the shield, with the DIP24_2716 pin map of the database row: pin 18 is
- * the /CE line, pin 19 is the A10 line, pin 20 is the /OE line, pin 21 gets
- * the VPP rail (JP4) or 0 V, and pin 24 is VCC 5 V. The model reads them so:
- * VBB = the VPP pin (Pins::vpp_mv), A10 = the /OE line, VDD = the A10 line.
+ * the /CE line, pin 19 is the A10 line, pin 20 is the /OE line, and pin 24
+ * is VCC 5 V. The model reads them so: A10 = the /OE line, VDD = the A10
+ * line. VBB (-5 V) and VDD (+12 V) are not among the four levels of the
+ * socket (ds_socket.h, Level), and the part has no VPP pin.
  *
  * The keys:
  *   supplies        (HARDWARE) the shield has no -5 V for VBB and drives VDD
  *                   (pin 19) as a logic address line, not at +12 V
  *   program_levels  (HARDWARE) the firmware drives the data pins: a program
  *                   needs VCC (PE) at +12 V or 0 V and +26 V pulses on pin 18
- *   vbb_positive    (HARDWARE) pin 21 (VBB) above 0 V. VBB is the substrate
- *                   and the most negative supply. The database row puts the
- *                   VPP rail on it.
  *
  * Every key is HARDWARE: the shield cannot supply the part, so it cannot do
  * any operation of the part. A test prints the rules as a warning (#272).
  *
  * Not in the model, with the reason:
- *   - the program loop (p.2): Pins carries no voltage for pin 18, and the
- *     shield can drive neither +26 V on pin 18 nor +12 V on pin 24.
- *   - a reference read with the datasheet supplies: Pins carries no negative
- *     voltage, so a test cannot show a correct VBB. A read gives the array
- *     and the model records "supplies".
+ *   - the program loop (p.2): Pins carries no level for pin 18, and +26 V on
+ *     pin 18 and +12 V on pin 24 are not among the four levels.
+ *   - a reference read with the datasheet supplies: -5 V is not among the
+ *     four levels, so a test cannot show a correct VBB. A read gives the
+ *     array and the model records "supplies".
  */
 
 #pragma once
@@ -63,10 +61,6 @@ public:
             rule(t, HARDWARE, "supplies", "TMS2716: VBB must be -5 V on pin 21 and VDD +12 V on pin 19; the shield has "
                  "no negative supply and drives pin 19 as an address line [Memory_Datasheets/28/TMS2716.pdf p.1, "
                  "p.3]");
-        }
-        if (p.vpp_mv > 0) {
-            rule(t, HARDWARE, "vbb_positive", "TMS2716: %u mV on pin 21 (VBB); VBB is -5 V, the most negative supply, "
-                 "and every rating refers to it [Memory_Datasheets/28/TMS2716.pdf p.3 note 1]", p.vpp_mv);
         }
         if (p.data_driven) {
             rule(t, HARDWARE, "program_levels", "TMS2716: data driven into the part; a program needs VCC (PE) at "

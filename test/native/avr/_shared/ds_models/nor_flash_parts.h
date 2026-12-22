@@ -52,8 +52,6 @@
  *                                                              am29f040b_hardware_autoselect -
  *   Protected sector: program busy about 2 us, erase skips it or busy
  *   about 100 us               p.13                -           am29f040b_protected_sectors -
- *   Absolute maximum (A9 and /OE 12.5 V)
- *                              p.17                hv_abs      -                       -
  *   Sector protect and unprotect: "supplement 19957" (p.8), not in the
  *   repository: not modelled. /OE at a high voltage is allowed (p.17).
  *
@@ -95,8 +93,6 @@
  *                              p.6, p.30 F13       vh_level    hy29f040a_sector_protect -
  *   Sector unprotect: /CE at VID (p.32 Fig 15). The socket has no high
  *   voltage on /CE: not modelled.
- *   Absolute maximum (A9 13.5 V DC)
- *                              p.18                hv_abs      -                       -
  *
  * SST39SF040 (Microchip DS20005022D, 512 KB, 4 KB sectors)
  *   Byte program (A14-A0 decoded; TBP 10 us, "within 20 us" p.1, p.5: the
@@ -167,7 +163,6 @@
  *   Hardware ID (A9 at VID; the low bits of each part; A10 on the
  *   EN29F)                     cite_id             vh_level hw_id_address
  *                                                              <p>_hardware_id -
- *   Absolute maximum           cite_abs            hv_abs      -                       -
  *   /RESET on pin 1 (reset_line 21): low stops the part, outputs high
  *   impedance                  cite_reset          reset_low   <p>_reset_pin           all (#279)
  */
@@ -210,7 +205,6 @@ inline const NorSpec& am29f040b() {
         e.cite_erase = "AM29F040B.pdf p.10-11";
         e.cite_program = "AM29F040B.pdf p.9";
         e.cite_id = "AM29F040B.pdf p.7-9";
-        e.cite_abs = "AM29F040B.pdf p.17";
         e.size = 0x80000;
         e.cmd_mask = 0x7FF;            /* p.12 note 4: A18-A11 don't care */
         e.unlock1 = 0x555;
@@ -231,9 +225,8 @@ inline const NorSpec& am29f040b() {
         e.suspend_us = 20;             /* p.11 */
         e.protected_program_us = 2;    /* p.13 */
         e.protected_erase_us = 100;
-        e.vid = {11500, 12500};        /* p.7 (p.6 12.0 +-0.5 V; p.18 10.5-12.5 V) */
-        e.a9_abs_max_mv = 12500;       /* p.17: A9 and /OE */
-        e.oe_abs_max_mv = 12500;
+        e.has_vid = true;                /* p.7 (p.6 12.0 +-0.5 V; p.18 10.5-12.5 V) */
+        e.oe_vid = true;
         return e;
     }();
     return s;
@@ -249,7 +242,6 @@ inline const NorSpec& am29f002bt() {
         e.cite_erase = "AM29F002B.pdf p.14-16";
         e.cite_program = "AM29F002B.pdf p.14";
         e.cite_id = "AM29F002B.pdf p.11-13";
-        e.cite_abs = "AM29F002B.pdf p.22";
         e.size = 0x40000;
         e.cmd_mask = 0x7FF;            /* p.17 note 4: A17-A11 don't care */
         e.sector_starts = kNorSectors002BT;
@@ -257,9 +249,8 @@ inline const NorSpec& am29f002bt() {
         e.device_id = 0xB0;            /* p.11 Table 4: top boot */
         e.sector_erase_us = 8000000ULL;   /* p.35: max 8 s */
         e.chip_erase_us = 7000000ULL;     /* p.35: typ 7 s, the max is blank */
-        e.vid = {11500, 12500};        /* p.23-24 */
-        e.a9_abs_max_mv = 12500;       /* p.22: A9, /OE and RESET# */
-        e.oe_abs_max_mv = 12500;
+        e.has_vid = true;                /* p.23-24 */
+        e.oe_vid = true;
         e.cite_reset = "AM29F002B.pdf p.10";
         e.reset_line = 21;             /* p.6: RESET# is pin 1 (NC on the Am29F002NB) */
         return e;
@@ -277,7 +268,6 @@ inline const NorSpec& hy29f040a() {
         e.cite_erase = "HY29F040A.pdf p.9-10";
         e.cite_program = "HY29F040A.pdf p.8";
         e.cite_id = "HY29F040A.pdf p.4-6";
-        e.cite_abs = "HY29F040A.pdf p.18";
         e.size = 0x80000;
         e.cmd_mask = 0x7FF;            /* p.7 note 2 */
         e.unlock1 = 0x555;
@@ -298,9 +288,8 @@ inline const NorSpec& hy29f040a() {
         e.suspend_us = 15;             /* p.10 */
         e.protected_program_us = 2;    /* p.12 */
         e.protected_erase_us = 100;
-        e.vid = {11500, 12500};        /* p.5, p.20 */
-        e.a9_abs_max_mv = 13500;       /* p.18 note 2 */
-        e.oe_abs_max_mv = 12500;       /* no rating; the protect uses VID on /OE (p.6) */
+        e.has_vid = true;                /* p.5, p.20 */
+        e.oe_vid = true;                 /* no rating; the protect uses VID on /OE (p.6) */
         e.protect_pulse_us = 100;      /* p.30 Figure 13 */
         return e;
     }();
@@ -317,7 +306,6 @@ inline const NorSpec& sst39sf040() {
         e.cite_erase = "SST39SF0x0A.pdf p.5";
         e.cite_program = "SST39SF0x0A.pdf p.5";
         e.cite_id = "SST39SF0x0A.pdf p.8 Table 4-2 note 5";
-        e.cite_abs = "SST39SF0x0A.pdf p.9";
         e.size = 0x80000;
         e.cmd_mask = 0x7FFF;           /* p.8 note 1: A14-A0 */
         e.unlock1 = 0x5555;
@@ -334,7 +322,6 @@ inline const NorSpec& sst39sf040() {
         e.sector_erase_us = 25000;     /* p.11 TSE */
         e.chip_erase_us = 100000;      /* p.11 TSCE */
         e.outputs_settle_us = 1;       /* p.6 3.6 */
-        e.a9_abs_max_mv = 13200;       /* p.9 */
         e.t_pur_us = 100;
         e.t_puw_us = 100;
         e.cite_pu = "SST39SF0x0A.pdf p.10 TPU-READ, TPU-WRITE";
@@ -388,7 +375,6 @@ inline const NorSpec& at49f002() {
         e.cite_erase = "Memory_Datasheets/12/AT49F002.pdf p.5";
         e.cite_program = "Memory_Datasheets/12/AT49F002.pdf p.3";
         e.cite_id = "Memory_Datasheets/12/AT49F002.pdf p.6";
-        e.cite_abs = "Memory_Datasheets/12/AT49F002.pdf p.5";
         e.cite_reset = "Memory_Datasheets/12/AT49F002.pdf p.3";
         e.cite_lockout = "Memory_Datasheets/12/AT49F002.pdf p.11";
         e.size = 0x40000;
@@ -414,7 +400,7 @@ inline const NorSpec& at49f002() {
         e.lockout = NOR_LOCKOUT_40;    /* p.5, p.11 */
         e.lockout_us = 1000000ULL;     /* p.11: PAUSE 1 second */
         e.reset_line = 21;             /* p.1: pin 1 /RESET; p.3 */
-        e.vid = {11500, 12500};        /* p.6 note 3: 12.0 +- 0.5 V */
+        e.has_vid = true;                /* p.6 note 3: 12.0 +- 0.5 V */
         e.hw_id_low_mask = 0x3FFFC;    /* p.6: A1-A17 = VIL */
         return e;
     }();
@@ -469,7 +455,6 @@ inline const NorSpec& at49f002a() {
         e.cite_erase = "Memory_Datasheets/12/AT49F002A.pdf p.4";
         e.cite_program = "Memory_Datasheets/12/AT49F002A.pdf p.5";
         e.cite_id = "Memory_Datasheets/12/AT49F002A.pdf p.14";
-        e.cite_abs = "Memory_Datasheets/12/AT49F002A.pdf p.7";
         e.cite_reset = "Memory_Datasheets/12/AT49F002A.pdf p.4";
         e.cite_lockout = "Memory_Datasheets/12/AT49F002A.pdf p.14";
         /* p.7 note 1: A11-A0 decoded; note 2: "Since A11 is don't care, AAA
@@ -487,7 +472,7 @@ inline const NorSpec& at49f002a() {
         e.program_max_us = 50;
         e.sector_erase_us = 8000000ULL;   /* p.12: tEC max 8 s */
         e.chip_erase_us = 4000000ULL;     /* p.12: tEC typ 4 s */
-        e.vid = {11500, 12500};        /* p.8 note 3 */
+        e.has_vid = true;                /* p.8 note 3 */
         return e;
     }();
     return s;
@@ -539,7 +524,6 @@ inline const NorSpec& at49f040() {
         e.cite_erase = "Memory_Datasheets/12/AT49F040.pdf p.2";
         e.cite_program = "Memory_Datasheets/12/AT49F040.pdf p.2";
         e.cite_id = "Memory_Datasheets/12/AT49F040.pdf p.4";
-        e.cite_abs = "Memory_Datasheets/12/AT49F040.pdf p.3";
         e.cite_lockout = "Memory_Datasheets/12/AT49F040.pdf p.9";
         e.size = 0x80000;
         e.sector_starts = kNorSectorsAt49f040;
@@ -571,7 +555,6 @@ inline const NorSpec& w49f002u() {
         e.cite_erase = "Memory_Datasheets/13/W49F002U.pdf p.6";
         e.cite_program = "Memory_Datasheets/13/W49F002U.pdf p.4";
         e.cite_id = "Memory_Datasheets/13/W49F002U.pdf p.10";
-        e.cite_abs = "Memory_Datasheets/13/W49F002U.pdf p.12";
         e.cite_reset = "Memory_Datasheets/13/W49F002U.pdf p.3";
         e.cite_lockout = "Memory_Datasheets/13/W49F002U.pdf p.11";
         e.manufacturer_id = 0xDA;      /* p.5, p.10 */
@@ -583,7 +566,7 @@ inline const NorSpec& w49f002u() {
         e.lock_address = 0x00002;      /* p.3, p.10: 0002, DQ0 */
         e.id_pause_us = 10;            /* p.10: Pause 10 us */
         e.lockout_us = 1000000ULL;     /* p.11: Pause 1 Sec. */
-        e.vid = {11400, 12600};        /* p.5: VHH 12 V +- 5 % */
+        e.has_vid = true;                /* p.5: VHH 12 V +- 5 % */
         e.t_pur_us = 100;
         e.t_puw_us = 5000;
         e.cite_pu = "Memory_Datasheets/13/W49F002U.pdf p.13 TPU.READ, TPU.WRITE";
@@ -604,7 +587,6 @@ inline NorSpec sst29sf_base(const char* part, uint32_t size, uint8_t device) {
     e.cite_erase = "Memory_Datasheets/14/SST29SF512-010-020-040.pdf p.2";
     e.cite_program = "Memory_Datasheets/14/SST29SF512-010-020-040.pdf p.2";
     e.cite_id = "Memory_Datasheets/14/SST29SF512-010-020-040.pdf p.7";
-    e.cite_abs = "Memory_Datasheets/14/SST29SF512-010-020-040.pdf p.8";
     e.size = size;
     e.cmd_mask = 0x7FFF;
     e.unlock1 = 0x555;
@@ -620,7 +602,6 @@ inline NorSpec sst29sf_base(const char* part, uint32_t size, uint8_t device) {
     e.program_max_us = 20;
     e.sector_erase_us = 25000;         /* p.10: TSE max */
     e.chip_erase_us = 70000;           /* p.1: typ 70 ms (p.10 TSCE max 100 ms) */
-    e.a9_abs_max_mv = 13200;           /* p.8 */
     e.t_pur_us = 100;
     e.t_puw_us = 100;
     e.cite_pu = "Memory_Datasheets/14/SST29SF512-010-020-040.pdf p.9 TPU-READ, TPU-WRITE";
@@ -657,7 +638,6 @@ inline const NorSpec& am29f010b() {
         e.cite_erase = "Memory_Datasheets/15/AM29F010B.pdf p.14";
         e.cite_program = "Memory_Datasheets/15/AM29F010B.pdf p.13";
         e.cite_id = "Memory_Datasheets/15/AM29F010B.pdf p.12";
-        e.cite_abs = "Memory_Datasheets/15/AM29F010B.pdf p.20";
         e.size = 0x20000;
         /* p.16: 555/2AA; the decoded bits are not given. The model takes the
          * permissive A10-A0. */
@@ -679,8 +659,7 @@ inline const NorSpec& am29f010b() {
         e.suspend_us = 20;             /* p.15 */
         e.protected_program_us = 2;    /* p.17 */
         e.protected_erase_us = 100;
-        e.vid = {10500, 12500};        /* p.21 (p.10 12.0 +- 0.5 V) */
-        e.a9_abs_max_mv = 13000;       /* p.20 (note 2: 12.5 V DC) */
+        e.has_vid = true;                /* p.21 (p.10 12.0 +- 0.5 V) */
         return e;
     }();
     return s;
@@ -699,7 +678,6 @@ inline const NorSpec& a29002t() {
         e.cite_erase = "Memory_Datasheets/16/A29002.pdf p.9";
         e.cite_program = "Memory_Datasheets/16/A29002.pdf p.9";
         e.cite_id = "Memory_Datasheets/16/A29002.pdf p.11";
-        e.cite_abs = "Memory_Datasheets/16/A29002.pdf p.4";
         e.cite_reset = "Memory_Datasheets/16/A29002.pdf p.5";
         e.size = 0x40000;
         e.cmd_mask = 0xFFF;
@@ -725,9 +703,8 @@ inline const NorSpec& a29002t() {
         e.protected_program_us = 2;
         e.protected_erase_us = 100;
         e.reset_line = 21;
-        e.vid = {10500, 12500};        /* p.16: VID 10.5-12.5 V */
-        e.a9_abs_max_mv = 12500;       /* p.4: A9, /OE, /RESET 12.5 V */
-        e.oe_abs_max_mv = 12500;
+        e.has_vid = true;                /* p.16: VID 10.5-12.5 V */
+        e.oe_vid = true;
         return e;
     }();
     return s;
@@ -778,7 +755,6 @@ inline const NorSpec& as29f002t() {
         e.cite_erase = "Memory_Datasheets/16/AS29F002.pdf p.6";
         e.cite_program = "Memory_Datasheets/16/AS29F002.pdf p.6";
         e.cite_id = "Memory_Datasheets/16/AS29F002.pdf p.4";
-        e.cite_abs = "Memory_Datasheets/16/AS29F002.pdf p.17";
         e.cite_reset = "Memory_Datasheets/16/AS29F002.pdf p.5";
         e.cmd_mask = 0x7FFF;
         e.unlock1 = 0x5555;
@@ -793,9 +769,8 @@ inline const NorSpec& as29f002t() {
         e.chip_erase_us = 8000000ULL;     /* not given: the model takes the sector erase maximum */
         e.erase_window_us = 80;        /* p.6 */
         e.suspend_us = 15;             /* p.7: 0.2-15 us */
-        e.vid = {11500, 12500};        /* p.3: 12.0 +- 0.5 V */
-        e.a9_abs_max_mv = 13000;       /* p.17: A9, /OE, /RESET */
-        e.oe_abs_max_mv = 13000;
+        e.has_vid = true;                /* p.3: 12.0 +- 0.5 V */
+        e.oe_vid = true;
         return e;
     }();
     return s;
@@ -823,7 +798,6 @@ inline const NorSpec& f49b002ua() {
         e.cite_erase = "Memory_Datasheets/16/F49B002UA.pdf p.5";
         e.cite_program = "Memory_Datasheets/16/F49B002UA.pdf p.5";
         e.cite_id = "Memory_Datasheets/16/F49B002UA.pdf p.7";
-        e.cite_abs = "Memory_Datasheets/16/F49B002UA.pdf p.11";
         e.cite_lockout = "Memory_Datasheets/16/F49B002UA.pdf p.6";
         e.size = 0x40000;
         e.cmd_mask = 0xFFFF;           /* p.6 note 3: A17-A16 don't care */
@@ -845,7 +819,7 @@ inline const NorSpec& f49b002ua() {
         e.boot_start = 0x3C000;
         e.boot_size = 0x4000;
         e.lockout = NOR_LOCKOUT_40;
-        e.vid = {11500, 12500};        /* p.4 */
+        e.has_vid = true;                /* p.4 */
         e.hw_id_low_mask = kNorNoLowBits;  /* p.4 Table 3: A8-A4 = X */
         return e;
     }();
@@ -863,7 +837,6 @@ inline const NorSpec& hy29f002t() {
         e.cite_erase = "Memory_Datasheets/16/HY29F002T.pdf p.12";
         e.cite_program = "Memory_Datasheets/16/HY29F002T.pdf p.12";
         e.cite_id = "Memory_Datasheets/16/HY29F002T.pdf p.11";
-        e.cite_abs = "Memory_Datasheets/16/HY29F002T.pdf p.19";
         e.cite_reset = "Memory_Datasheets/16/HY29F002T.pdf p.7";
         e.cmd_mask = 0x7FF;
         e.ids = nullptr;
@@ -875,9 +848,8 @@ inline const NorSpec& hy29f002t() {
         e.sector_erase_us = 8000000ULL;   /* p.25: max 8 s */
         e.chip_erase_us = 7000000ULL;     /* p.25: typ 7 s (max 55 s) */
         e.suspend_us = 20;             /* p.14 */
-        e.vid = {11500, 12500};
-        e.a9_abs_max_mv = 12500;       /* p.19: A[9], OE#, RESET# */
-        e.oe_abs_max_mv = 12500;
+        e.has_vid = true;
+        e.oe_vid = true;
         return e;
     }();
     return s;
@@ -894,7 +866,6 @@ inline const NorSpec& m29f002t() {
         e.cite_erase = "Memory_Datasheets/16/M29F002B.pdf p.10";
         e.cite_program = "Memory_Datasheets/16/M29F002B.pdf p.9";
         e.cite_id = "Memory_Datasheets/16/M29F002B.pdf p.6";
-        e.cite_abs = "Memory_Datasheets/16/M29F002B.pdf p.3";
         e.cite_reset = "Memory_Datasheets/16/M29F002B.pdf p.5";
         e.cmd_mask = 0xFFF;
         e.unlock1 = 0x555;
@@ -911,9 +882,8 @@ inline const NorSpec& m29f002t() {
         e.erase_window_us = 50;        /* p.10: 50 to 120 us */
         e.suspend_us = 15;             /* p.10 */
         e.reset_abort_us = 10;         /* p.10 */
-        e.vid = {11500, 12500};
-        e.a9_abs_max_mv = 13500;
-        e.oe_abs_max_mv = 13500;
+        e.has_vid = true;
+        e.oe_vid = true;
         e.hw_id_low_mask = kNorNoLowBits;  /* p.6 Table 5: A1 only */
         e.protect_pulse_us = 100;      /* p.23 Figure 14 */
         return e;
@@ -953,7 +923,6 @@ inline const NorSpec& mbm29f002t() {
         e.cite_erase = "Memory_Datasheets/16/MBM29F002.pdf p.17";
         e.cite_program = "Memory_Datasheets/16/MBM29F002.pdf p.16";
         e.cite_id = "Memory_Datasheets/16/MBM29F002.pdf p.12";
-        e.cite_abs = "Memory_Datasheets/16/MBM29F002.pdf p.22";
         e.cite_reset = "Memory_Datasheets/16/MBM29F002.pdf p.20";
         e.cmd_mask = 0x7FFF;
         e.unlock1 = 0x5555;
@@ -968,9 +937,8 @@ inline const NorSpec& mbm29f002t() {
         e.sector_erase_us = 15000000ULL;  /* p.45: max 15 s */
         e.chip_erase_us = 1000000ULL;     /* not given: the model takes the sector erase typical 1 s */
         e.suspend_us = 15;             /* p.17 */
-        e.vid = {11500, 12500};        /* p.11 */
-        e.a9_abs_max_mv = 13500;       /* p.22 */
-        e.oe_abs_max_mv = 13500;
+        e.has_vid = true;                /* p.11 */
+        e.oe_vid = true;
         e.hw_id_low_mask = 0x440;      /* p.10: A6 and A10 low */
         e.protect_pulse_us = 100;      /* p.27: tWPP */
         return e;
@@ -1009,11 +977,8 @@ inline NorSpec mx_base() {
     e.suspend_us = 1;                  /* not given: the model suspends in 1 us */
     e.protected_program_us = 2;
     e.protected_erase_us = 100;
-    e.vid = {11500, 12500};
-    e.a9_abs_max_mv = 13500;
-    /* The MX29F002 table gives only A9 13.5 V, but the chip unprotect puts
-     * VID on /OE. The model takes 13.5 V on /OE too (the permissive value). */
-    e.oe_abs_max_mv = 13500;
+    e.has_vid = true;
+    e.oe_vid = true;                   /* the chip unprotect puts VID on /OE */
     e.hw_id_low_mask = kNorNoLowBits;  /* A6 = X */
     e.protect_pulse_us = 10;           /* tWPP1 */
     e.unprotect_pulse_us = 12000;      /* tWPP2 */
@@ -1030,7 +995,6 @@ inline const NorSpec& mx29f001t() {
         e.cite_erase = "Memory_Datasheets/16/MX29F001.pdf p.8";
         e.cite_program = "Memory_Datasheets/16/MX29F001.pdf p.7";
         e.cite_id = "Memory_Datasheets/16/MX29F001.pdf p.6";
-        e.cite_abs = "Memory_Datasheets/16/MX29F001.pdf p.13";
         e.size = 0x20000;
         e.sector_starts = kNorSectorsMx001T;
         e.sector_count = 7;
@@ -1066,7 +1030,6 @@ inline const NorSpec& mx29f002t() {
         e.cite_erase = "Memory_Datasheets/16/MX29F002-002N.pdf p.8";
         e.cite_program = "Memory_Datasheets/16/MX29F002-002N.pdf p.7";
         e.cite_id = "Memory_Datasheets/16/MX29F002-002N.pdf p.6";
-        e.cite_abs = "Memory_Datasheets/16/MX29F002-002N.pdf p.16";
         e.cite_reset = "Memory_Datasheets/16/MX29F002-002N.pdf p.6";
         e.size = 0x40000;
         e.sector_starts = kNorSectors002BT;
@@ -1119,7 +1082,6 @@ inline const NorSpec& mx29f004t() {
         e.cite_erase = "Memory_Datasheets/16/MX29F004.pdf p.8";
         e.cite_program = "Memory_Datasheets/16/MX29F004.pdf p.8";
         e.cite_id = "Memory_Datasheets/16/MX29F004.pdf p.7";
-        e.cite_abs = "Memory_Datasheets/16/MX29F004.pdf p.15";
         e.size = 0x80000;
         e.sector_starts = kNorSectors004T;
         e.sector_count = 11;
@@ -1152,7 +1114,6 @@ inline const NorSpec& mx29f022t() {
         e.cite_erase = "Memory_Datasheets/16/MX29F022.pdf p.8";
         e.cite_program = "Memory_Datasheets/16/MX29F022.pdf p.7";
         e.cite_id = "Memory_Datasheets/16/MX29F022.pdf p.6";
-        e.cite_abs = "Memory_Datasheets/16/MX29F022.pdf p.13";
         e.cite_reset = "Memory_Datasheets/16/MX29F022.pdf p.6";
         e.device_id = 0x36;
         e.chip_erase_us = 3000000ULL;  /* p.41: typ 3 s (max 24 s) */
@@ -1203,7 +1164,6 @@ inline const NorSpec& pm29f002t() {
         e.cite_erase = "Memory_Datasheets/16/PM29F002.pdf p.9";
         e.cite_program = "Memory_Datasheets/16/PM29F002.pdf p.8";
         e.cite_id = "Memory_Datasheets/16/PM29F002.pdf p.7";
-        e.cite_abs = "Memory_Datasheets/16/PM29F002.pdf p.12";
         e.cite_lockout = "Memory_Datasheets/16/PM29F002.pdf p.11";
         e.size = 0x40000;
         /* p.7: 555/2AA; the decoded bits are not given. The model takes the
@@ -1228,8 +1188,7 @@ inline const NorSpec& pm29f002t() {
         e.lockout = NOR_LOCKOUT_40;
         e.lockout_us = 500000;         /* p.11: Pause 500 ms */
         e.lockout_enters_id = true;    /* p.7 note 3 */
-        e.vid = {11500, 12500};        /* p.6: 12.0 +- 0.5 V */
-        e.a9_abs_max_mv = 13000;       /* p.12 */
+        e.has_vid = true;                /* p.6: 12.0 +- 0.5 V */
         e.hw_id_low_mask = kNorNoLowBits;  /* p.6: A2-A17 = X */
         return e;
     }();
@@ -1262,7 +1221,6 @@ inline const NorSpec& a29010() {
         e.cite_erase = "Memory_Datasheets/17/A29010.pdf p.10";
         e.cite_program = "Memory_Datasheets/17/A29010.pdf p.9";
         e.cite_id = "Memory_Datasheets/17/A29010.pdf p.6";
-        e.cite_abs = "Memory_Datasheets/17/A29010.pdf p.4";
         e.cite_cycle = "Memory_Datasheets/17/A29010.pdf p.11";
         e.size = 0x20000;
         e.sector_starts = nor_uniform_sectors(0x20000, 0x8000);
@@ -1272,9 +1230,8 @@ inline const NorSpec& a29010() {
         e.device_id = 0xA4;
         e.max_cycle_gap_us = 50;
         e.reset_line = 0;
-        e.vid = {10500, 12500};        /* p.16 (p.4 12.0 +- 0.5 V) */
-        e.a9_abs_max_mv = 12500;
-        e.oe_abs_max_mv = 12500;
+        e.has_vid = true;                /* p.16 (p.4 12.0 +- 0.5 V) */
+        e.oe_vid = true;
         return e;
     }();
     return s;
@@ -1291,7 +1248,6 @@ inline const NorSpec& a29512() {
         e.cite_erase = "Memory_Datasheets/17/A29512.pdf p.11";
         e.cite_program = "Memory_Datasheets/17/A29512.pdf p.10";
         e.cite_id = "Memory_Datasheets/17/A29512.pdf p.7";
-        e.cite_abs = "Memory_Datasheets/17/A29512.pdf p.5";
         e.cite_cycle = "Memory_Datasheets/17/A29512.pdf p.12";
         e.size = 0x10000;
         e.sector_starts = nor_uniform_sectors(0x10000, 0x8000);
@@ -1311,7 +1267,6 @@ inline const NorSpec& a29040() {
         e.cite_erase = "Memory_Datasheets/17/A29040.pdf p.9";
         e.cite_program = "Memory_Datasheets/17/A29040.pdf p.8";
         e.cite_id = "Memory_Datasheets/17/A29040.pdf p.6";
-        e.cite_abs = "Memory_Datasheets/17/A29040.pdf p.4";
         e.cite_cycle = "Memory_Datasheets/17/A29040.pdf p.10";
         e.size = 0x80000;
         e.cmd_mask = 0x7FF;
@@ -1346,8 +1301,7 @@ inline NorSpec en29f_base() {
     e.suspend_us = 20;
     e.protected_program_us = 2;
     e.protected_erase_us = 100;
-    e.vid = {10500, 11500};
-    e.a9_abs_max_mv = 11500;
+    e.has_vid = true;
     return e;
 }
 
@@ -1360,7 +1314,6 @@ inline const NorSpec& en29f010() {
         e.cite_erase = "Memory_Datasheets/17/EN29F010.pdf p.9";
         e.cite_program = "Memory_Datasheets/17/EN29F010.pdf p.9";
         e.cite_id = "Memory_Datasheets/17/EN29F010.pdf p.8";
-        e.cite_abs = "Memory_Datasheets/17/EN29F010.pdf p.20";
         e.size = 0x20000;
         e.sector_starts = nor_uniform_sectors(0x20000, 0x4000);
         e.sector_count = 8;
@@ -1382,7 +1335,6 @@ inline const NorSpec& en29f512() {
         e.cite_erase = "Memory_Datasheets/17/EN29F512.pdf p.9";
         e.cite_program = "Memory_Datasheets/17/EN29F512.pdf p.9";
         e.cite_id = "Memory_Datasheets/17/EN29F512.pdf p.8";
-        e.cite_abs = "Memory_Datasheets/17/EN29F512.pdf p.20";
         e.size = 0x10000;
         e.sector_starts = nor_uniform_sectors(0x10000, 0x4000);
         e.sector_count = 4;
@@ -1404,7 +1356,6 @@ inline const NorSpec& en29f040() {
         e.cite_erase = "Memory_Datasheets/17/EN29F040.pdf p.9";
         e.cite_program = "Memory_Datasheets/17/EN29F040.pdf p.9";
         e.cite_id = "Memory_Datasheets/17/EN29F040.pdf p.8";
-        e.cite_abs = "Memory_Datasheets/17/EN29F040.pdf p.20";
         e.size = 0x80000;
         e.sector_starts = kNorSectors8x64K;
         e.sector_count = 8;
@@ -1412,7 +1363,7 @@ inline const NorSpec& en29f040() {
         static const NorId ids[] = {{0x000, 0x7F}, {0x100, 0x1C}, {0x001, 0x7F}, {0x101, 0x04}};
         e.ids = ids;
         e.id_count = 4;
-        e.oe_abs_max_mv = 11500;       /* p.20: A9 and OE# */
+        e.oe_vid = true;                 /* p.20: A9 and OE# */
         return e;
     }();
     return s;
@@ -1429,7 +1380,6 @@ inline const NorSpec& m29f040b() {
         e.cite_erase = "Memory_Datasheets/17/M29F040B.pdf p.6";
         e.cite_program = "Memory_Datasheets/17/M29F040B.pdf p.6";
         e.cite_id = "Memory_Datasheets/17/M29F040B.pdf p.5";
-        e.cite_abs = "Memory_Datasheets/17/M29F040B.pdf p.3";
         e.size = 0x80000;
         e.cmd_mask = 0x7FF;
         e.unlock1 = 0x555;
@@ -1450,8 +1400,7 @@ inline const NorSpec& m29f040b() {
         e.erase_window_us = 50;        /* p.8 */
         e.suspend_us = 15;             /* p.8 */
         e.reset_abort_us = 10;         /* p.6 */
-        e.vid = {11500, 12500};        /* p.12 */
-        e.a9_abs_max_mv = 13500;       /* p.3: VID */
+        e.has_vid = true;                /* p.12 */
         e.hw_id_low_mask = kNorNoLowBits;  /* p.5: others VIL or VIH */
         return e;
     }();
@@ -1468,7 +1417,6 @@ inline const NorSpec& m29f010b() {
         e.cite_erase = "Memory_Datasheets/17/M29F010B.pdf p.6";
         e.cite_program = "Memory_Datasheets/17/M29F010B.pdf p.6";
         e.cite_id = "Memory_Datasheets/17/M29F010B.pdf p.5";
-        e.cite_abs = "Memory_Datasheets/17/M29F010B.pdf p.3";
         e.size = 0x20000;
         e.sector_starts = nor_uniform_sectors(0x20000, 0x4000);
         e.sector_count = 8;
@@ -1491,15 +1439,13 @@ inline const NorSpec& nx29f010() {
         e.cite_erase = "Memory_Datasheets/17/NX29F010.pdf p.9";
         e.cite_program = "Memory_Datasheets/17/NX29F010.pdf p.8";
         e.cite_id = "Memory_Datasheets/17/NX29F010.pdf p.5";
-        e.cite_abs = "Memory_Datasheets/17/NX29F010.pdf p.13";
         e.cmd_mask = 0x7FFF;
         e.unlock1 = 0x5555;
         e.unlock2 = 0x2AAA;
         e.suspend_us = 0;              /* p.7: no erase suspend */
         e.program_us = 300;            /* p.20: max (commercial) */
         e.program_max_us = 300;
-        e.vid = {11500, 12500};        /* p.14 */
-        e.a9_abs_max_mv = 12500;       /* p.13 */
+        e.has_vid = true;                /* p.14 */
         return e;
     }();
     return s;
@@ -1515,7 +1461,6 @@ inline NorSpec pm39f_base(const char* part, uint32_t size, uint8_t device) {
     e.cite_erase = "Memory_Datasheets/17/PM39F010-020-040.pdf p.7";
     e.cite_program = "Memory_Datasheets/17/PM39F010-020-040.pdf p.6";
     e.cite_id = "Memory_Datasheets/17/PM39F010-020-040.pdf p.9";
-    e.cite_abs = "Memory_Datasheets/17/PM39F010-020-040.pdf p.13";
     e.size = size;
     e.cmd_mask = 0x7FF;
     e.unlock1 = 0x555;
@@ -1533,8 +1478,7 @@ inline NorSpec pm39f_base(const char* part, uint32_t size, uint8_t device) {
     e.sector_erase_us = 100000;        /* p.19: max 100 ms */
     e.block_erase_us = 100000;
     e.chip_erase_us = 55000;           /* p.19: typ 55 ms (max 100 ms) */
-    e.vid = {11500, 12500};            /* p.9 Table 2: VH */
-    e.a9_abs_max_mv = 13000;           /* p.13 */
+    e.has_vid = true;                /* p.9 Table 2: VH */
     e.hw_id_low_mask = kNorNoLowBits;  /* p.9: A2-AMS = X */
     return e;
 }
@@ -1563,7 +1507,6 @@ inline const NorSpec& s29c51002t() {
         e.cite_erase = "Memory_Datasheets/17/S29C51002.pdf p.9";
         e.cite_program = "Memory_Datasheets/17/S29C51002.pdf p.9";
         e.cite_id = "Memory_Datasheets/17/S29C51002.pdf p.11";
-        e.cite_abs = "Memory_Datasheets/17/S29C51002.pdf p.4";
         e.cite_lockout = "Memory_Datasheets/17/S29C51002.pdf p.10";
         e.size = 0x40000;
         e.cmd_mask = 0x7FF;            /* not given: the permissive A10-A0 */
@@ -1585,9 +1528,8 @@ inline const NorSpec& s29c51002t() {
         e.lock_dont_care = 0xFF0;
         e.boot_start = 0x3C000;
         e.boot_size = 0x4000;
-        e.vid = {11500, 12500};        /* p.4 */
-        e.a9_abs_max_mv = 13000;       /* p.4: A9 and OE */
-        e.oe_abs_max_mv = 13000;
+        e.has_vid = true;                /* p.4 */
+        e.oe_vid = true;
         e.hw_id_low_mask = kNorNoLowBits;
         e.protect_unit = NOR_PROTECT_BOOT;
         e.protect_pulse_us = 1;        /* no width given: the model locks on any pulse */
@@ -1618,7 +1560,6 @@ inline const NorSpec& v29c51002t() {
         e.cite_erase = "Memory_Datasheets/17/V29C51002.pdf p.9";
         e.cite_program = "Memory_Datasheets/17/V29C51002.pdf p.10";
         e.cite_id = "Memory_Datasheets/17/V29C51002.pdf p.11";
-        e.cite_abs = "Memory_Datasheets/17/V29C51002.pdf p.4";
         e.cite_lockout = "Memory_Datasheets/17/V29C51002.pdf p.10";
         e.program_us = 20;             /* p.5: max */
         e.program_max_us = 20;
@@ -1652,7 +1593,6 @@ inline const NorSpec& w39f010() {
         e.cite_erase = "Memory_Datasheets/17/W39F010.pdf p.6";
         e.cite_program = "Memory_Datasheets/17/W39F010.pdf p.5";
         e.cite_id = "Memory_Datasheets/17/W39F010.pdf p.13";
-        e.cite_abs = "Memory_Datasheets/17/W39F010.pdf p.14";
         e.cite_lockout = "Memory_Datasheets/17/W39F010.pdf p.12";
         e.size = 0x20000;
         e.cmd_mask = 0x7FFF;           /* p.8 note 1: A14-A0 */
@@ -1679,7 +1619,6 @@ inline const NorSpec& w39f010() {
         e.boot2_start = 0x1C000;
         e.lockout = NOR_LOCKOUT_70;
         e.lockout_us = 50;             /* p.12: Pause TBP */
-        e.a9_abs_max_mv = 13000;       /* p.14 */
         e.t_pur_us = 100;
         e.t_puw_us = 5000;
         e.cite_pu = "Memory_Datasheets/17/W39F010.pdf p.17 TPU.READ, TPU.WRITE";

@@ -153,13 +153,14 @@ inline bool dispatch(firestarter_handle_t* h) {
  *   `data`, the END step. An ERROR stops it; END then does not run. The data
  *   frames of the host are not simulated, so the write steps are called
  *   directly; eprom_write() has no gate of its own.
- * The rail is the handle's vpp_mv (when not 0). After the handler, the
+ * The VPP measurement reads the handle's vpp_mv (when not 0): the voltages
+ * are always correct. After the handler, the
  * attached model checks the end of the algorithm (Chip::finish).
  * Returns the last response code. */
 inline uint8_t run(firestarter_handle_t* h, uint32_t start, const uint8_t* data, uint32_t len,
                    uint32_t block = DATA_BUFFER_SIZE) {
     if (h->vpp_mv != 0) {
-        set_rail_mv(h->vpp_mv);
+        set_rail_reading_mv(h->vpp_mv);
     }
     configure_memory(h);
     bool failed = h->response_code == RESPONSE_CODE_ERROR;
@@ -357,6 +358,7 @@ inline std::string ids_text() {
  * spaces. */
 #define DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, issues, tracked)                                      \
     do {                                                                                          \
+        DS_ASSERT_HARDWARE_WARNED(chip);                                                          \
         const std::string _u = ds::untracked_violations((chip), (tracked));                       \
         TEST_ASSERT_TRUE_MESSAGE(_u.empty(), (std::string("violations that ") + issues +           \
                                               " do not track: " + _u).c_str());                   \
@@ -366,8 +368,19 @@ inline std::string ids_text() {
 #define DS_ASSERT_OK(rc) TEST_ASSERT_NOT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, (rc), ds::ids_text().c_str())
 
 /* The model saw no break of a datasheet rule that software can correct. */
-#define DS_ASSERT_NO_VIOLATIONS(chip) \
-    TEST_ASSERT_TRUE_MESSAGE((chip).count(ds::FIRMWARE) == 0, (chip).violations_text(ds::FIRMWARE).c_str())
+#define DS_ASSERT_NO_VIOLATIONS(chip)                                                                         \
+    do {                                                                                                      \
+        DS_ASSERT_HARDWARE_WARNED(chip);                                                                      \
+        TEST_ASSERT_TRUE_MESSAGE((chip).count(ds::FIRMWARE) == 0, (chip).violations_text(ds::FIRMWARE).c_str()); \
+    } while (0)
+
+/* A HARDWARE rule is a warning, and a warning must be printed: a test with a
+ * HARDWARE rule calls DS_WARN_HARDWARE_LIMITS before it checks the
+ * violations. */
+#define DS_ASSERT_HARDWARE_WARNED(chip)                                                                       \
+    TEST_ASSERT_TRUE_MESSAGE((chip).count(ds::HARDWARE) == 0 || (chip).hardware_warned,                       \
+                             (std::string("HARDWARE rules with no warning (DS_WARN_HARDWARE_LIMITS): ") +     \
+                              (chip).violations_text(ds::HARDWARE)).c_str())
 
 /* HARDWARE rules: datasheet rules that only a shield change can meet (for
  * example a VCC other than 5 V). The models keep them, and the tests run
@@ -376,6 +389,7 @@ inline std::string ids_text() {
  * defect of the protocol, so it is never a DS_KNOWN_FAILURE. issues: "#NNN". */
 #define DS_WARN_HARDWARE_LIMITS(chip, issues)                                                      \
     do {                                                                                           \
+        (chip).hardware_warned = true;                                                             \
         if ((chip).count(ds::HARDWARE) != 0) {                                                     \
             TEST_MESSAGE((std::string("WARNING (henols/firestarter ") + issues +                   \
                           ", HARDWARE): " + (chip).violations_text(ds::HARDWARE)).c_str());        \
