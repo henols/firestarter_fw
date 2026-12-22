@@ -7,7 +7,7 @@
  * host stub TU for the test_data_input suite.
  *
  * This suite uses the include-as-source pattern (the test cpp #includes
- * leonardo_rurp_shield.cpp directly per RESEARCH.md Q2 Option D) and defines
+ * leonardo_rurp_shield.cpp directly) and defines
  * PORTx/DDRx/PINx as test-local globals. The shared host stubs include file
  * under _shared/ is INTENTIONALLY NOT INCLUDED because:
  *   1. test_data_input does not link src/proms/*.cpp (it doesn't need the

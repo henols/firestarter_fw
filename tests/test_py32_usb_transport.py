@@ -265,7 +265,7 @@ void test_ring_reset_ownership(void) {
 }
 void test_arm_rx_interrupt(void) { unlock_event = 1; event_fired = false; }
 
-/* Issue henols/firestarter#183: the host opens the port (DTR edge) and sends a
+/* The host opens the port (DTR edge) and sends a
  * command at once, before main applies the session reset. */
 static void host_send_packet(const uint8_t *data, size_t n) {
     assert(host_out_armed && n <= sizeof(cdc_out_packet));

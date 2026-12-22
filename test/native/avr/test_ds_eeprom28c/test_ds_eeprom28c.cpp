@@ -55,7 +55,7 @@ static const Eeprom28Spec& X2864A = x2864a();
 #define I_PWR "#303"
 #define R_PWR "VCC rises with the first address of the command, and the first write comes before tPUW"
 
-/* The part without its power-up times (#303): the spec of a guard. On a
+/* The part without its power-up times (I_PWR): the spec of a guard. On a
  * Rev 0/1 shield VCC is on from the start, so the times have no effect. */
 static Eeprom28Spec no_power_up(const Eeprom28Spec& spec) {
     Eeprom28Spec s = spec;
@@ -65,7 +65,7 @@ static Eeprom28Spec no_power_up(const Eeprom28Spec& spec) {
 }
 
 /* The AT28C256 with no power-up time: only the scenario of a test can fail
- * it, not the VCC of a Rev 2.x shield (#303). */
+ * it, not the VCC of a Rev 2.x shield (I_PWR). */
 static const Eeprom28Spec AT28C256_NPU = no_power_up(AT28C256);
 
 void setUp(void) {
@@ -195,7 +195,7 @@ void test_x2864a_erase_leaves_the_part_blank_or_fails(void) {
     }
 }
 
-/* Guard of #258: the erase of the X2864A breaks no datasheet rule other than
+/* Guard of I_X2864A_ERASE: the erase of the X2864A breaks no datasheet rule other than
  * the result (the part has no command decoder, so the code bytes are data). */
 void test_x2864a_erase_breaks_only_tracked_rules(void) {
     Eeprom28 chip(X2864A);
@@ -243,9 +243,9 @@ void test_at28c256_sdp_lock_enables_protection(void) {
     TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x5A, chip.mem[0x2AAA], "AT28C256.pdf p.10: command data is not written");
 }
 
-/* Guard of #269: the lock breaks no rule, turns SDP on and writes no command
+/* Guard of I_LOCK_TWC: the lock breaks no rule, turns SDP on and writes no command
  * byte. Only the end of the write cycle comes after the end of the command.
- * The part has no power-up time (#303). */
+ * The part has no power-up time (I_PWR). */
 void test_at28c256_sdp_lock_breaks_only_tracked_rules(void) {
     const Eeprom28Spec& spec = AT28C256_NPU;
     Eeprom28 chip(spec);
@@ -277,7 +277,7 @@ static void sdp_unlock_disables_protection(const Eeprom28Spec& spec, const HostR
 }
 
 /* Each scenario above on its part. On Rev 2.x the scenario is a known failure
- * of #303 (a write before tPUW). Its guard runs the same scenario on the part
+ * of I_PWR (a write before tPUW). Its guard runs the same scenario on the part
  * with no power-up time, with every assertion. So the guard shows that the
  * firmware does everything else correctly. */
 #define PWR_TESTS(id, scenario, SPEC, ROW)                                \
@@ -362,8 +362,8 @@ static const Fx28 AT28C17_FX = {"AT28C17", at28c17(), HOST_AT28C17.bus, HOST_AT2
 static const Fx28 AT28C64_FX = {"AT28C64", at28c64(), HOST_AT28C64.bus, HOST_AT28C64.pins, 1, FLAG_SKIP_SDP_UNLOCK};
 
 /* The fixture of a guard: the scenario without the two Rev 2.x supply defects.
- * The part has no power-up time (#303). A 24-pin row also drives bus line 13
- * high (#302): socket pin 28, the VCC pin 24 of the part, as the DIP24_2716
+ * The part has no power-up time (I_PWR). A 24-pin row also drives bus line 13
+ * high (I_VCC24): socket pin 28, the VCC pin 24 of the part, as the DIP24_2716
  * row of the host does. On a Rev 0/1 shield both changes have no effect. */
 struct Repaired {
     Eeprom28Spec spec;
@@ -421,7 +421,7 @@ static uint8_t erase_part(Eeprom28& chip, const Fx28& fx) {
     return run(&h, 0, nullptr, 0);
 }
 
-/* A part with no software erase (#258) can answer with a reported failure.
+/* A part with no software erase (I_X2864A_ERASE) can answer with a reported failure.
  * A part with the software erase must succeed. */
 static void strict_erase(const Fx28& fx) {
     Eeprom28 chip(fx.spec);
@@ -495,7 +495,7 @@ static void strict_unlock(const Fx28& fx) {
 #define I_SWERASE I_X2864A_ERASE /* the 6-byte software erase on a part that has none */
 #define R_SWERASE "the part has no AA/55/80/AA/55/10 software erase; the code bytes are data"
 
-/* A strict test that is a known failure on Rev 2.x only (#302, #303), and its
+/* A strict test that is a known failure on Rev 2.x only (I_VCC24, I_PWR), and its
  * guard: the strict assertions on the repaired fixture. */
 #define REV2_TESTS(id, strict, FX, issues, reason)                        \
     void test_##id(void) {                                                \
@@ -527,7 +527,7 @@ void test_x2816a_write(void) {
     DS_KNOWN_FAILURE(I_NO_POLL DS_ON_REV2(I_VCC24), "the DQ7 poll reads the floating bus (FFh) during the cycle");
     strict_write(X2816A_FX);
 }
-/* Guard of #299: no rule breaks. The poll of a byte with bit 7 set ends at
+/* Guard of I_NO_POLL: no rule breaks. The poll of a byte with bit 7 set ends at
  * once, the read-back sees FFh, and the firmware reports a verify error. */
 void test_x2816a_write_breaks_only_tracked_rules(void) {
     const Repaired r(X2816A_FX);
@@ -542,7 +542,7 @@ REV2_TESTS(at28c17_write, strict_write, AT28C17_FX, I_PWR, R_PWR)
 REV2_TESTS(at28c64_write, strict_write, AT28C64_FX, I_PWR, R_PWR)
 
 /* The erase: AT28C_Software_Chip_Erase.pdf p.1 on the AT28C010 and AT28C040.
- * The other parts have no software erase (#258). */
+ * The other parts have no software erase (I_X2864A_ERASE). */
 void test_at28c010_erase(void) {
     strict_erase(AT28C010_FX);
 }
@@ -566,7 +566,7 @@ SWERASE_TESTS(at28c17, AT28C17_FX, "t_wc_write", I_PWR)
 SWERASE_TESTS(at28c64, AT28C64_FX, "t_wc_write", I_PWR)
 
 /* SDP lock and unlock of the SDP parts. The lock of the 10 ms parts ends
- * before the write cycle (#269). */
+ * before the write cycle (I_LOCK_TWC). */
 REV2_TESTS(cat28c256_sdp_lock, strict_lock, CAT28C256_FX, I_PWR, R_PWR)
 #define LOCK_TWC_TESTS(id, FX, rev2)                               \
     void test_##id##_sdp_lock(void) {                              \

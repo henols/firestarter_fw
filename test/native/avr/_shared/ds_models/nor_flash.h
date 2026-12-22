@@ -183,7 +183,7 @@ struct NorSpec {
     uint64_t program_max_us;    /* DQ5 goes to 1 after this */
     uint64_t sector_erase_us;   /* the datasheet maximum */
     uint64_t block_erase_us;
-    uint64_t chip_erase_us;     /* the typical value: the maximum has its own test (#265) */
+    uint64_t chip_erase_us;     /* the typical value: the maximum has its own test */
     uint64_t erase_window_us;   /* sector erase time-out (0: no window) */
     uint64_t suspend_us;        /* erase suspend latency max (0: no erase suspend) */
     uint64_t protected_program_us;

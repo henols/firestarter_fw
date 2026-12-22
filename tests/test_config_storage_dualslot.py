@@ -56,7 +56,7 @@ bool fake_program_page(void*, uint8_t slot, const uint32_t words[64])
 {
     if (!g_erased_since_program[slot])
     {
-        // C-8: a program on a page not just erased is a DEFECT, not a
+        // A program on a page not just erased is a DEFECT, not a
         // silently-accepted overwrite. Printed on stdout (never solely the
         // exit code) before aborting so a caller inspecting stdout can tell
         // this apart from every other crash.
@@ -100,7 +100,7 @@ bool fake_program_page(void*, uint8_t slot, const uint32_t words[64])
     g_last_programmed_slot = -1;
 }
 
-// Builds a valid record signed with the COMPILED CORE's OWN CRC (D-02): the
+// Builds a valid record signed with the COMPILED CORE's OWN CRC: the
 // only CRC value ever computed in Python is the independent KAT constant.
 [[maybe_unused]] StoredConfiguration make_valid_record(uint32_t sequence, char marker)
 {
@@ -163,7 +163,7 @@ int main()
     // magic, not by a CRC or length accident. (A first draft of this trap
     // left `length` at its blank 0xFFFF value, which the length check
     // alone already rejects regardless of magic -- masking exactly the
-    // property this companion assertion exists to isolate; corrected here.)
+    // property this companion assertion exists to isolate.)
     reset_fake();
     StoredConfiguration trap;
     memset(&trap, 0xFF, sizeof(trap));
@@ -238,8 +238,7 @@ int main()
     printf("badcrc_loaded=%d badcrc_marker=%c\\n", (int)crc_ok,
            crc_ok ? (char)(reinterpret_cast<uint8_t*>(&blob)[0]) : '?');
 
-    // Part B: the length-bound ORDERING assertion -- the phase's
-    // highest-severity mitigation (T-126-09-01). A record whose `length`
+    // Part B: the length-bound ORDERING assertion. A record whose `length`
     // field exceeds the caller's declared `len` must be rejected BEFORE any
     // copy, and the caller's buffer beyond `len` must remain exactly as the
     // caller left it. The physical buffer is deliberately over-allocated
@@ -367,7 +366,7 @@ int main()
 
 def _write_ram_fake_tu(tmp_path, scenario, main_text):
     """Write a FRESH C++ translation unit into tmp_path for `scenario`,
-    never a committed fixture TU (D-03 declines one). `scenario` names the
+    never a committed fixture TU. `scenario` names the
     file only; `main_text` supplies the scenario-specific main(), appended
     after the shared RAM-fake preamble (skipped entirely for the
     fake-free crc_kat scenario, whose main_text is self-contained)."""
@@ -381,8 +380,8 @@ def _write_ram_fake_tu(tmp_path, scenario, main_text):
 
 def _compile_and_run(tmp_path, scenario, main_text):
     """Write the scenario's fresh TU, compile it together with the shipped
-    platform/py32f071/src/config_storage_dualslot.cpp (by explicit path --
-    D-02), run it, and return the parsed stdout rows. Every committed
+    platform/py32f071/src/config_storage_dualslot.cpp (by explicit path),
+    run it, and return the parsed stdout rows. Every committed
     scenario's main() returns 0 unconditionally; its result crosses on
     stdout."""
     tu_path = _write_ram_fake_tu(tmp_path, scenario, main_text)
@@ -410,11 +409,10 @@ def _compile_and_run(tmp_path, scenario, main_text):
 
 
 def test_crc32_matches_the_independent_known_answer_vector(tmp_path):
-    """Coverage 1 -- D-05: the compiled core's rurp_config_crc32 over the
+    """Coverage 1: the compiled core's rurp_config_crc32 over the
     nine bytes b"123456789" returns 0xCBF43926. Both the input and the
     expected value are constants written in THIS file, never derived from
-    the module under test -- the non-vacuity anchor for the other six
-    (HOST-06 discipline)."""
+    the module under test -- the non-vacuity anchor for the other six."""
     rows, run_result = _compile_and_run(tmp_path, "crc_kat", _MAIN_CRC_KAT)
     observed = int(rows[0]["crc32"], 16)
     assert observed == _CRC32_KAT_EXPECTED, (
@@ -425,7 +423,7 @@ def test_crc32_matches_the_independent_known_answer_vector(tmp_path):
 
 
 def test_blank_slots_report_no_valid_record(tmp_path):
-    """Coverage 2 -- D-15: both slots read all-0xFF, rurp_dualslot_load
+    """Coverage 2: both slots read all-0xFF, rurp_dualslot_load
     returns false. The companion "magic trap" sub-case (magic still
     invalid, crc32 self-consistent) proves the rejection is on `magic`, not
     a CRC accident."""
@@ -467,8 +465,7 @@ def test_newest_sequence_wins_when_both_slots_valid(tmp_path):
 
 def test_slot_with_bad_crc_is_rejected_in_favour_of_the_other(tmp_path):
     """Coverage 4: one valid record, one CRC-corrupted record (with a
-    HIGHER sequence) -- the valid one wins. Plus T-126-09-01, the phase's
-    highest-severity mitigation: an oversized `length` field is rejected
+    HIGHER sequence) -- the valid one wins. Plus: an oversized `length` field is rejected
     before any copy, with the caller's sentinel-filled buffer intact past
     `len` and no primitive-level flash write attributable to it."""
     rows, run_result = _compile_and_run(
@@ -502,10 +499,10 @@ def test_slot_with_bad_crc_is_rejected_in_favour_of_the_other(tmp_path):
 
 
 def test_both_slots_corrupt_reports_no_valid_record(tmp_path):
-    """Coverage 5 -- D-15: both slots hold valid-magic, bad-CRC records:
+    """Coverage 5: both slots hold valid-magic, bad-CRC records:
     false, the SAME outcome as the blank case from a DIFFERENT input --
-    together the two make D-15's blank/corrupt equivalence a proven claim
-    rather than an assumption."""
+    together the two prove that a blank and a corrupt store are
+    equivalent."""
     rows, run_result = _compile_and_run(tmp_path, "both_corrupt", _MAIN_BOTH_CORRUPT)
 
     both_corrupt_loaded = int(rows[1]["both_corrupt_loaded"])
@@ -516,16 +513,14 @@ def test_both_slots_corrupt_reports_no_valid_record(tmp_path):
 
 
 def test_interrupted_write_leaves_the_previous_record_loadable(tmp_path):
-    """Coverage 6 -- C-2: rurp_dualslot_save is aborted after N in
+    """Coverage 6: rurp_dualslot_save is aborted after N in
     {0, 1, 32, 63, 64} word stores (FLASH_Program_Page's real 64-word
-    granularity), swept inside this one function. Asserts the ACCURATE
-    invariant Plan 126-07's own investigation of this exact core recorded:
+    granularity), swept inside this one function. Asserts this invariant:
     load() ALWAYS returns a valid, loadable record (never garbage, never
     false) for every N, and WHICH record wins (previous vs. new) depends on
     whether N covers the record's own word footprint
-    (ceil(sizeof(StoredConfiguration)/4) words) -- not a blanket "always
-    the previous record" claim, which 126-07 measured to be false for
-    N >= the footprint on this host."""
+    (ceil(sizeof(StoredConfiguration)/4) words). The previous record does
+    NOT always win: for N >= the footprint the new record loads."""
     rows, run_result = _compile_and_run(
         tmp_path, "interrupted_write", _MAIN_INTERRUPTED_WRITE
     )
@@ -551,8 +546,7 @@ def test_interrupted_write_leaves_the_previous_record_loadable(tmp_path):
             f"at N={n} words (record footprint is {footprint_words} "
             f"words), expected the {'PREVIOUS' if expected_marker == 'O' else 'NEW'} "
             f"record ('{expected_marker}') to load, got marker={marker!r}. "
-            f"This is the invariant Plan 126-07 measured directly: which "
-            f"record wins depends on whether the abort falls before or "
+            f"Which record wins depends on whether the abort falls before or "
             f"after the record's own footprint, not a blanket "
             f"'previous record always wins' claim.\nstdout:\n{run_result.stdout}"
         )

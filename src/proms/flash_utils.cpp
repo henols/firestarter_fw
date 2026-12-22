@@ -163,8 +163,7 @@ void fu_flash_flip_data(firestarter_handle_t* handle, uint32_t address, uint8_t 
 }
 
 /* Shared AMD/JEDEC chip-ID read: FLASH_ENABLE_ID → read 0x0000/0x0001
- * → FLASH_DISABLE_ID. Used by flash_nor_unlock and flash_5v_page (Option B
- * flash-budget mitigation). */
+ * → FLASH_DISABLE_ID. Used by flash_nor_unlock and flash_5v_page. */
 uint16_t flash_util_get_chip_id(firestarter_handle_t* handle) {
     flash_execute_command(FLASH_ENABLE_ID);
     uint16_t chip_id = mem_util_read_u16_be(handle, 0x0000);

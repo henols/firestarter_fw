@@ -253,7 +253,7 @@ int main() {
         assert(rurp_read_divider_adc() == 0);
     }
     adc_error = 0;
-    // henols/firestarter#186: the rail readers use the shared conversions with
+    // The rail readers use the shared conversions with
     // the fixed 1200 mV reference (4096 full scale, not 4095).
     rurp_configuration_t *cfg = rurp_get_config();
     cfg->r1 = VALUE_R1;

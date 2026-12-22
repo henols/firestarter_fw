@@ -131,10 +131,9 @@ void test_5v_page_0x39_dispatches_to_5v_page(void) {
  *     (CTRL_READ_WRITE) + LSB/MSB for each command address pair.
  *   - memory_set_data writes LSB/MSB/CONTROL via mem_util_set_address.
  *
- * Test 1 (SDP emission, RED before fix): scans for the FLASH_ENABLE_WRITE
- * address signature — MSB writes of 0x55 (for 0x5555 and 0x5555 again) and
- * 0x2A (for 0x2AAA) in sequence before the first data address write. FAILS
- * today because flash_5v_page_write_execute has no flash_execute_command(FLASH_ENABLE_WRITE).
+ * Test 1 (SDP emission): scans for the FLASH_ENABLE_WRITE address signature
+ * — MSB writes of 0x55 (for 0x5555 and 0x5555 again) and 0x2A (for 0x2AAA)
+ * in sequence before the first data address write.
  *
  * Test 2 (operation-phase VPP-safety): asserts that no HV control bit appears
  * in any CONTROL_REGISTER write during the write-execute call.
@@ -152,20 +151,14 @@ static firestarter_handle_t make_write_handle_with_data(void) {
     h.address    = 0;
     h.data_size  = 256;
     /* data_buffer is zero-initialized by {} */
-    /* ctrl_flags = 0: no FLAG_CAN_ERASE, and write-init performs no blank
-     * check at all any more regardless of ctrl_flags -- we bypass init and
-     * call operation_main directly here anyway. */
+    /* ctrl_flags = 0: no FLAG_CAN_ERASE. The tests bypass init and call
+     * operation_main directly. */
     return h;
 }
 
 /* Drives flash_5v_page_write_init through the dispatched pointer, with
- * FLAG_CAN_ERASE clear (ctrl_flags = 0): the blank-check conditional this
- * fixture used to gate is deleted outright now, so write-init performs no
- * blank check regardless of ctrl_flags. mem_size is a small 2048, a value kept
- * from when this fixture needed to be smaller than the firmware's
- * then-existing blank-check chunk size; that machinery left the firmware
- * in 3.1.0, but the small mem_size is harmless to retain since the oracle
- * below never depended on how large mem_size is. */
+ * FLAG_CAN_ERASE clear (ctrl_flags = 0). Write-init performs no blank check,
+ * whatever ctrl_flags is. The oracle below does not depend on mem_size. */
 static firestarter_handle_t make_write_init_handle_blank_check_enabled(void) {
     firestarter_handle_t h = {};
     h.bus_config = DIP32_FLASH_BUS;
@@ -176,9 +169,7 @@ static firestarter_handle_t make_write_init_handle_blank_check_enabled(void) {
     h.mem_size   = 2048;
     h.address    = 0;
     h.data_size  = 0;
-    /* ctrl_flags = 0: FLAG_CAN_ERASE clear. The blank-check axis this
-     * comment used to describe as "live" no longer exists in write-init at
-     * all -- see the factory's own doc comment above. */
+    /* ctrl_flags = 0: FLAG_CAN_ERASE clear. */
     return h;
 }
 
@@ -234,9 +225,8 @@ static bool recording_contains_sdp_signature(void) {
     return count_sdp_signatures(NULL, 0) > 0;
 }
 
-/* Test 1 (FIX-02B SDP): flash_5v_page_write_execute must emit FLASH_ENABLE_WRITE
- * SDP 3-byte sequence at the start of each page load.
- * RED before fix (no flash_execute_command(FLASH_ENABLE_WRITE) in write path). */
+/* Test 1 (SDP): flash_5v_page_write_execute must emit FLASH_ENABLE_WRITE
+ * SDP 3-byte sequence at the start of each page load. */
 void test_5v_page_write_execute_emits_sdp(void) {
     firestarter_handle_t h = make_write_handle_with_data();
     configure_memory(&h);
@@ -255,10 +245,9 @@ void test_5v_page_write_execute_emits_sdp(void) {
     assert_bus_cycles_from(0, want, 4, "the page unlock AA/55/A0, then the first data byte");
 }
 
-/* Test 2 (FIX-02B VPP-safety operation phase): flash_5v_page_write_execute must NEVER
+/* Test 2 (VPP safety, operation phase): flash_5v_page_write_execute must NEVER
  * set an HV control bit in any CONTROL_REGISTER write during the write-execute call.
- * Passes for the bare loop today; MUST remain green after the SDP fix since
- * flash_util_byte_flipping only sets CTRL_READ_WRITE (not VPP bits). */
+ * flash_util_byte_flipping sets only CTRL_READ_WRITE (not VPP bits). */
 void test_5v_page_write_execute_no_vpp(void) {
     firestarter_handle_t h = make_write_handle_with_data();
     configure_memory(&h);
@@ -529,29 +518,14 @@ void test_5v_page_write_init_does_not_blank_check(void) {
     h.firestarter_operation_init(&h);
 
     TEST_ASSERT_FALSE_MESSAGE(is_operation_in_progress(&h),
-        "ERASE-02: is_operation_in_progress must be FALSE after exactly one "
-        "flash_5v_page_write_init call -- write-init assigns no operation-end "
-        "at all any more (the region-scoped blank check that used to gate it "
-        "left the firmware in 3.1.0), so this reads FALSE unconditionally "
-        "now, not merely on this call");
-    /* The companion "must be NULL" assertion on the removed heap-allocated
-     * handle field is GONE, and so is the field itself: the region-scoped
-     * blank check's saved-address cursor was a file-scope static, never a
-     * heap allocation, and it left the firmware in 3.1.0 along with the
-     * rest of that machinery, so there is no allocation and no cursor left
-     * to observe. This is the loss of a redundant PROBE, not of coverage -- is_operation_in_progress
-     * above and the removed allocation used to be unconditionally adjacent
-     * statements in the same then-branch of the same if, with no
-     * intervening control flow, early return or condition, so a FALSE
-     * result there strictly implied the branch -- and therefore the
-     * allocation -- never executed. The behaviour under test is still
-     * pinned by the assertion above. */
+        "is_operation_in_progress must be FALSE after exactly one "
+        "flash_5v_page_write_init call -- write-init assigns no operation-end");
     TEST_ASSERT_NOT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, h.response_code,
-        "ERASE-02: the removed blank check can no longer fail a write on a "
+        "write-init performs no blank check, so it must not fail a write on a "
         "non-blank part");
     TEST_ASSERT_EQUAL_MESSAGE(0, bus_recording_count(),
-        "ERASE-02: with FLAG_CAN_ERASE clear and no blank check left in "
-        "write-init at all, flash_5v_page_write_init must write no register");
+        "with FLAG_CAN_ERASE clear and no blank check in "
+        "write-init, flash_5v_page_write_init must write no register");
 }
 
 void test_5v_page_write_init_no_vpp_with_flag_can_erase_set(void) {
@@ -590,20 +564,17 @@ void test_5v_page_lock_status_dispatch(void) {
 }
 
 /* Leg 2 (Sequence pinning): asserts every {address, byte} pair and every
- * named constant Task 1 transcribed from 151-SEQUENCES.md, by symbol. This
- * is a CHANGE DETECTOR, NOT A CORRECTNESS PROOF -- infoic.xml's `config`
- * field is the literal string "NULL" on every 0x05 entry, so there is no
- * machine-readable upstream to diff this pinning against; it can only
- * prove the bytes committed today match the bytes committed yesterday.
- * The address/decode pair here is also this artifact's lowest-confidence
- * citation (151-SEQUENCES.md: sourced by structural analogy, not an
- * independently re-checked page) -- pinning it does not upgrade that. */
+ * named constant of the lock-status read, by symbol. This is a CHANGE
+ * DETECTOR, NOT A CORRECTNESS PROOF -- infoic.xml's `config` field is the
+ * literal string "NULL" on every 0x05 entry, so there is no machine-readable
+ * upstream to diff this pinning against. The address/decode pair comes from
+ * structural analogy, not from a datasheet page. */
 void test_5v_page_lock_status_pinned_sequence(void) {
     TEST_ASSERT_EQUAL_HEX32(0x0002UL, (uint32_t)FLASH_5V_PAGE_BOOT_BLOCK_STATUS_ADDR);
     TEST_ASSERT_EQUAL_HEX8(0xFF, FLASH_5V_PAGE_BOOT_BLOCK_UNLOCKED);
     TEST_ASSERT_EQUAL_HEX8(0xFE, FLASH_5V_PAGE_BOOT_BLOCK_LOCKED);
 
-    /* Mode entry/exit is a FINDING (151-SEQUENCES.md): the same AA/55/90 as
+    /* Mode entry/exit is the same AA/55/90 as
      * FLASH_ENABLE_ID -- no distinct Product-ID-mode table exists in this
      * project. Pin every {address, byte} pair, not just presence. */
     TEST_ASSERT_EQUAL_UINT32(0x5555UL, FLASH_ENABLE_ID[0].address);
@@ -747,7 +718,7 @@ void test_5v_page_wait_times_out_with_the_last_byte_in_the_report(void) {
     TEST_ASSERT_EQUAL_HEX8(0x80, s_wire_bytes[11]);
 }
 
-/* Issue #62: a software chip erase for the 0x05 family. */
+/* A software chip erase for the 0x05 family. */
 void test_5v_page_erase_dispatch(void) {
     firestarter_handle_t h = make_handle(0x05, CMD_ERASE);
     configure_memory(&h);
@@ -805,7 +776,7 @@ int main(int argc, char** argv) {
     RUN_TEST(test_5v_page_0x35_dispatches_to_5v_page);
     RUN_TEST(test_5v_page_0x39_dispatches_to_5v_page);
 
-    /* FIX-02B: operation-phase SDP emission + VPP-safety proofs */
+    /* Operation-phase SDP emission + VPP-safety proofs */
     RUN_TEST(test_5v_page_write_execute_emits_sdp);
     RUN_TEST(test_5v_page_write_execute_no_vpp);
 

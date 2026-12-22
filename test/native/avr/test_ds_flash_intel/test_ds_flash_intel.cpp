@@ -45,7 +45,7 @@ static HostRow rp_high(const HostRow& row) {
     r.bus.static_high_mask |= (uint32_t)1 << 20;
     return r;
 }
-/* not a host map: the P28F001BX-T row with RP# (bus line 20) held high (#267) */
+/* not a host map: the P28F001BX-T row with RP# (bus line 20) held high */
 static const HostRow ROW_28F001BX_RP = rp_high(HOST_P28F001BX_T);
 
 /* The 28F001BX-T spec (intel28f_parts.h) with RP# (pin 30) on bus line 20 of
@@ -420,7 +420,7 @@ static void qp_id_guard(const QuickPulse28FSpec& spec, const HostRow& row, const
     void test_##name##_check_chip_id_breaks_only_tracked_rules(void) { qp_id_guard(spec, row, I_28F010); }
 
 /* Memory_Datasheets/37/M5M28F101AFP.pdf p.3: 50H is Auto Program on this part, not a reserved
- * code. Memory_Datasheets/37/HN28F101.pdf p.12 note 1: VPP switches with /WE low (#273). */
+ * code. Memory_Datasheets/37/HN28F101.pdf p.12 note 1: VPP switches with /WE low (I_HN_VPP). */
 #define K_QP_ERASE K_28F010_ERASE
 #define K_HN_WRITE "vpp_switch " K_28F010_WRITE
 #define K_HN_ERASE "vpp_switch " K_28F010_ERASE
@@ -443,7 +443,7 @@ QP_PART_TESTS(m5m28f101a, m5m28f101a(), HOST_M5M28F101A, I_28F010, "erase_setup"
 /* ------------------------------------------------------- CAT28F001P */
 
 /* Memory_Datasheets/37/CAT28F001P.pdf p.1: an Intel 28F001BX second source; pin 30 is RP# as on
- * the 28F001BX, so the suite holds bus line 20 high (#267). */
+ * the 28F001BX, so the suite holds bus line 20 high. */
 static Wsm28FSpec with_rp(const Wsm28FSpec& base) {
     Wsm28FSpec e = base;
     e.rp_line = 20;
@@ -451,9 +451,9 @@ static Wsm28FSpec with_rp(const Wsm28FSpec& base) {
 }
 static const Wsm28FSpec CAT_T = with_rp(cat28f001p_t());
 static const Wsm28FSpec CAT_B = with_rp(cat28f001p_b());
-/* not a host map: the CAT28F001P-T row with RP# (bus line 20) held high (#267) */
+/* not a host map: the CAT28F001P-T row with RP# (bus line 20) held high */
 static const HostRow ROW_CAT28F001P_T_RP = rp_high(HOST_CAT28F001P_T);
-/* not a host map: the CAT28F001P-B row with RP# (bus line 20) held high (#267) */
+/* not a host map: the CAT28F001P-B row with RP# (bus line 20) held high */
 static const HostRow ROW_CAT28F001P_B_RP = rp_high(HOST_CAT28F001P_B);
 
 /* Memory_Datasheets/37/CAT28F001P.pdf p.7, p.11 Figure 4: 40H, PA/PD, poll SR.7. */

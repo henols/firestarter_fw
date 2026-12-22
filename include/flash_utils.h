@@ -140,9 +140,7 @@ extern "C" {
      * flash_util_read_in_id_mode is the same mode
      * entry/exit with a caller-supplied read address rather than the fixed
      * 0x0000/0x0001 chip-ID pair — a protect-verify read is this same
-     * AMD/JEDEC ID mode, just reading a different word. It therefore lives
-     * in this shared block rather than being duplicated in
-     * flash_nor_unlock.cpp or flash_5v_page.cpp. */
+     * AMD/JEDEC ID mode, just reading a different word. */
     uint16_t flash_util_get_chip_id(firestarter_handle_t* handle);
     void flash_util_check_chip_id_execute(firestarter_handle_t* handle);
     /* Operation init: the chip-ID check, when the host sent a chip ID. */

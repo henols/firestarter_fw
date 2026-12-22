@@ -91,8 +91,8 @@ static void test_garbage_bandgap_from_an_old_layout_resets_to_nominal(void) {
 
 static void test_a_real_calibration_is_never_discarded(void) {
     // Non-vacuity for the case above: the band must keep a genuine
-    // calibration, including at both edges. The leonardo's measured 1024 mV
-    // is the case this milestone exists to store.
+    // calibration, including at both edges. 1024 mV is a value measured on a
+    // Leonardo board.
     const uint16_t in_band[] = {(uint16_t)RURP_BANDGAP_MIN_MV, 1024, 1050,
                                 (uint16_t)RURP_BANDGAP_MAX_MV};
     for (unsigned i = 0; i < sizeof(in_band) / sizeof(in_band[0]); i++) {

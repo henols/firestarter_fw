@@ -70,8 +70,8 @@ void tearDown(void) {}
 
 /* Build a handle pre-wired for the Intel-flash write path.
  * chip_id=0 skips the chip-id branch. FLAG_SKIP_ERASE prevents erase from
- * running against the mock; write-init performs no blank check at all any
- * more regardless of ctrl_flags (FWBLANK-01). */
+ * running against the mock; write-init performs no blank check, whatever
+ * ctrl_flags is. */
 static firestarter_handle_t make_handle(uint8_t cmd) {
     firestarter_handle_t h = {};
     h.protocol   = 0x10;
@@ -138,7 +138,7 @@ void test_flash_intel_dispatches_to_flash_intel(void) {
     }
 }
 
-/* ─── Issue #116: the status-register decode ─────────────────────────────── */
+/* ─── The status-register decode ─────────────────────────────────────────── */
 
 static uint8_t s_status = 0x80;
 static std::vector<uint8_t> s_commands;

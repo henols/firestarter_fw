@@ -9,7 +9,7 @@
  * evaluate it standalone -- which is what makes it testable at all.
  *
  * It only TESTS RURP_PY32F071_PINMAP_CONFIGURED; the ARM build's
- * target_compile_definitions supplies it. A build that forgets now fails at
+ * target_compile_definitions supplies it. A build that forgets fails at
  * the preprocessor instead of silently compiling an unconfigured, provisional
  * pin map that could energise a PROM.
  *

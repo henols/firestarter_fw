@@ -5,10 +5,9 @@
  * Permission is hereby granted under MIT license.
  *
  * Firmware COBS decode-in-place + bounded-resync
- * Unity suite (RED scaffold).
+ * Unity suite.
  *
- * Tests `rurp_communication_read_data()` against the Phase-49-frozen COBS
- * frame contract:
+ * Tests `rurp_communication_read_data()` against the COBS frame contract:
  *
  *     [COBS(payload + CRC8)][0x00 delimiter]
  *
@@ -19,8 +18,7 @@
  * Reference CRC: table-free ref_crc8 (_shared/frame_ref.h) builds expected
  * CRC8 bytes independently of the production PROGMEM table.
  *
- * Scope guard: this file does NOT call the frozen log/telemetry functions.
- * The magic-preamble frame path is UNCHANGED in v1.10 (ADR §4.2).
+ * Scope guard: this file does NOT call the log/telemetry functions.
  */
 
 #include <Arduino.h>
@@ -55,9 +53,8 @@ static size_t rx_pos;
 /* setUp / tearDown                                                          */
 
 /* Monotonically-increasing millis counter used by the millis() mock.
- * The current (pre-COBS) decoder has a 2 s timeout loop that calls millis().
- * Incrementing by 100 each call ensures that at most ~20 calls exhaust the
- * 2000 ms window, preventing an infinite spin when the mock queue is empty. */
+ * Incrementing by 100 each call makes the decoder's inter-byte timeout fire
+ * after a few calls, so an empty mock queue cannot make it spin forever. */
 static unsigned long millis_counter;
 
 void setUp(void) {
@@ -76,9 +73,8 @@ void setUp(void) {
     When(OverloadedMethod(ArduinoFake(Serial), write, size_t(uint8_t)))
         .AlwaysReturn((size_t)1);
 
-    /* millis() — monotonically increasing so the 2 s timeout in the current
-     * len_u16 decoder fires and returns -3 instead of spinning forever.
-     * Each invocation advances by 100 ms. */
+    /* millis() — monotonically increasing so the decoder's timeout fires
+     * instead of spinning forever. Each invocation advances by 100 ms. */
     When(Method(ArduinoFake(Function), millis))
         .AlwaysDo([&]() -> unsigned long {
             millis_counter += 100;
@@ -92,10 +88,6 @@ void tearDown(void) {
 /* Feed COBS(payload+CRC8) + 0x00 for a known small payload.                */
 /* Assert rurp_communication_read_data returns the decoded length and the    */
 /* buffer matches the payload.                                               */
-/*                                                                           */
-/* RED against the current len_u16+XOR decoder: the current code reads 2    */
-/* bytes as a length prefix; with COBS bytes those will be wildly wrong,    */
-/* causing either a timeout (-3), oversize (-2), or checksum mismatch (-4). */
 void test_cobs_decode_valid_frame(void) {
     /* Small known payload: {0x10, 0x20, 0x30} */
     uint8_t payload[] = { 0x10, 0x20, 0x30 };
@@ -106,7 +98,7 @@ void test_cobs_decode_valid_frame(void) {
 
     int res = rurp_communication_read_data(data_buffer, DATA_BUFFER_SIZE - 1);
 
-    /* GREEN condition (Wave 2): res == payload_len AND buffer == payload */
+    /* res == payload_len AND buffer == payload */
     TEST_ASSERT_GREATER_OR_EQUAL_INT(0, res);
     TEST_ASSERT_EQUAL_size_t(payload_len, (size_t)res);
     TEST_ASSERT_EQUAL_MEMORY(payload, data_buffer, payload_len);
@@ -116,8 +108,8 @@ void test_cobs_decode_valid_frame(void) {
 /* Assert:                                                                   */
 /*   (a) First rurp_communication_read_data call returns res < 0.            */
 /*   (b) A second call returns the correct decoded length with data_buffer   */
-/*       matching the expected payload (bounded recovery, not mere detection */
-/*       — VALIDATION.md SC2 shape).                                         */
+/*       matching the expected payload (bounded recovery, not mere          */
+/*       detection).                                                         */
 void test_cobs_resync_bounded(void) {
     /* Valid payload for the SECOND frame. */
     uint8_t good_payload[] = { 0xAA, 0xBB, 0xCC, 0xDD };
@@ -153,15 +145,14 @@ void test_cobs_resync_bounded(void) {
     TEST_ASSERT_EQUAL_MEMORY(good_payload, data_buffer, good_len);
 }
 
-/* This test is updated to use DATA_BUFFER_SIZE-1 (511) bytes of all-zero   */
-/* payload — the maximum accepted size.  The COBS encoding property          */
-/* (no 0x00 in the body before the delimiter) is still verified.             */
+/* This test uses DATA_BUFFER_SIZE-1 (511) bytes of all-zero payload — the   */
+/* maximum accepted size. The COBS encoding property (no 0x00 in the body    */
+/* before the delimiter) is verified.                                        */
 /*                                                                           */
-/* Rationale: rurp_communication_read_data() is the HOST→FW command decoder. */
-/* The fw→host data-block path uses MSG_DATA_CHUNK magic-preamble frames    */
-/* (ADR §4.2, UNCHANGED in v1.10) and never passes a 512-byte payload       */
-/* through this function in production.  The largest legitimate JSON command */
-/* is ~422 B (CONTEXT.md), well under the 511-byte cap.                     */
+/* rurp_communication_read_data() is the HOST→FW command decoder. The        */
+/* fw→host data-block path uses MSG_DATA_CHUNK magic-preamble frames and     */
+/* never passes a 512-byte payload through this function. Command frames     */
+/* are well under the 511-byte cap.                                          */
 void test_cobs_all_zero_payload(void) {
     const size_t max_accepted = DATA_BUFFER_SIZE - 1;
     static uint8_t zero_payload[DATA_BUFFER_SIZE - 1];
@@ -206,7 +197,7 @@ void test_cobs_254_run_then_zero(void) {
     TEST_ASSERT_EQUAL_MEMORY(payload, data_buffer, sizeof(payload));
 }
 
-/* op_get_message: a 'D' that does not start "DONE" (henols/firestarter#129) */
+/* op_get_message: a 'D' that does not start "DONE"                         */
 
 static void queue_text(const char* text) {
     rx_queue.insert(rx_queue.end(), text, text + strlen(text));
@@ -235,8 +226,7 @@ void test_op_message_plain_data_frame(void) {
 
 void test_op_message_invalid_done_prefix_keeps_the_next_frame(void) {
     const uint8_t payload[] = { 0x11, 0x22, 0x33 };
-    /* Before the fix the four bytes after 'D' were read as a block, so
-     * "D" + "#..." swallowed the '#' and the frame start. */
+    /* "D" + "#..." must not swallow the '#' and the frame start. */
     queue_text("D");
     queue_data_frame(payload, sizeof(payload));
     setup_serial_read_mock(rx_queue, rx_pos);

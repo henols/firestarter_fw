@@ -80,8 +80,8 @@ static firestarter_handle_t make_sdp_handle(const sdp_bus_config_row_t& row) {
 /* Load-bearing order: configure_memory (which itself writes address 0) ->
  * reset_register_cache -> clear_strobes -> flash_util_byte_flipping. The
  * cache reset and strobe clear MUST both come after configure_memory
- * (test_val_5v_page.cpp:150-175 records this same hazard). ctrl_seed=0x00 is
- * what makes the 54-entry SHIPPED array correct: flash_util_byte_flipping's
+ * (test_val_5v_page.cpp has the same rule). ctrl_seed=0x00 is
+ * what makes the 54-entry SDP_SHIPPED_DIP28_28C256 array correct: flash_util_byte_flipping's
  * two CTRL_READ_WRITE clears then produce no CONTROL entry because the
  * cached value is already 0x00 (unchanged). */
 static void drive(firestarter_handle_t* h, const byte_flip_t* table, size_t len, rurp_register_t ctrl_seed) {
@@ -104,12 +104,11 @@ void test_case1_ordered_capture_dip28_28c256(void) {
     firestarter_handle_t h = make_sdp_handle(SDP_BUS_CONFIGS[0]); /* AT28C256 / DIP28_28C256 */
     drive(&h, FLASH_DISABLE_WRITE_PROTECTION, 6, 0x00);
     sdp_assert_stream_equals(SDP_SHIPPED_DIP28_28C256, SDP_SHIPPED_DIP28_28C256_LEN,
-        "Case 1: ordered capture, DIP28_28C256, FLASH_DISABLE_WRITE_PROTECTION (== EEPROM_SDP_DISABLE, 116-03 parity)");
+        "Case 1: ordered capture, DIP28_28C256, FLASH_DISABLE_WRITE_PROTECTION (== EEPROM_SDP_DISABLE)");
 }
 
 void test_case2_elision_is_real(void) {
-    /* A raw call-log golden would assert 6 phantom entries here (Pitfall 4) —
-     * write #4 targets the same address as write #3, so LSB/MSB are cache-
+    /* Write #4 targets the same address as write #3, so LSB/MSB are cache-
      * elided and only the payload DATA + OE + CE edges remain. */
     firestarter_handle_t h = make_sdp_handle(SDP_BUS_CONFIGS[0]);
     drive(&h, FLASH_DISABLE_WRITE_PROTECTION, 6, 0x00);
@@ -154,7 +153,7 @@ void test_negativeA_unlock_mutated_diverges_and_matches_erase(void) {
 
     int div = sdp_first_divergence(SDP_SHIPPED_DIP28_28C256, SDP_SHIPPED_DIP28_28C256_LEN);
     TEST_ASSERT_NOT_EQUAL_MESSAGE(-1, div,
-        "Negative A (i): mutated-terminal-byte stream must diverge from the shipped SDP-disable stream");
+        "Negative A (i): mutated-terminal-byte stream must diverge from the SDP-disable stream");
     TEST_ASSERT_EQUAL_MESSAGE(50, div,
         "Negative A (i): divergence must be at index 50 -- write #6's payload byte (0x10 vs 0x20)");
 
@@ -170,7 +169,7 @@ void test_negativeA_unlock_mutated_diverges_and_matches_erase(void) {
         "Negative A (ii): mutated-unlock == real FLASH_ERASE (one-nibble hazard, machine-visible)");
 }
 
-/* TRACE-03b: drive the three-write FLASH_ENABLE_WRITE_PROTECTION (lock /
+/* Drive the three-write FLASH_ENABLE_WRITE_PROTECTION (lock /
  * write-prefix) table where the six-write unlock stream is expected. */
 void test_negativeB_lock_table_swapped_for_write_prefix(void) {
     firestarter_handle_t h = make_sdp_handle(SDP_BUS_CONFIGS[0]);
@@ -192,80 +191,80 @@ void test_negativeB_lock_table_swapped_for_write_prefix(void) {
 void test_lock05_three_way_enable_table_identity(void) {
     TEST_ASSERT_TRUE_MESSAGE(
         sdp_tables_identical(EEPROM_SDP_ENABLE, FLASH_ENABLE_WRITE_PROTECTION, 3),
-        "LOCK-05: EEPROM_SDP_ENABLE must be byte-identical to FLASH_ENABLE_WRITE_PROTECTION -- "
+        "EEPROM_SDP_ENABLE must be byte-identical to FLASH_ENABLE_WRITE_PROTECTION -- "
         "AA-55-A0 is datasheet-dual-purpose (Atmel doc0270 section 19 note 2) and this "
         "duplication must stay PRESERVED, not deduped");
     TEST_ASSERT_TRUE_MESSAGE(
         sdp_tables_identical(EEPROM_SDP_ENABLE, FLASH_ENABLE_WRITE, 3),
-        "LOCK-05: EEPROM_SDP_ENABLE must ALSO be byte-identical to FLASH_ENABLE_WRITE -- the SAME "
+        "EEPROM_SDP_ENABLE must ALSO be byte-identical to FLASH_ENABLE_WRITE -- the SAME "
         "three writes prefix any protected byte write; the name is the only discriminator");
 
     TEST_ASSERT_EQUAL_HEX32_MESSAGE(0x5555, EEPROM_SDP_ENABLE[0].address,
-        "LOCK-05: EEPROM_SDP_ENABLE entry 0 address must be 0x5555");
+        "EEPROM_SDP_ENABLE entry 0 address must be 0x5555");
     TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xAA, EEPROM_SDP_ENABLE[0].byte,
-        "LOCK-05: EEPROM_SDP_ENABLE entry 0 byte must be 0xAA");
+        "EEPROM_SDP_ENABLE entry 0 byte must be 0xAA");
     TEST_ASSERT_EQUAL_HEX32_MESSAGE(0x2AAA, EEPROM_SDP_ENABLE[1].address,
-        "LOCK-05: EEPROM_SDP_ENABLE entry 1 address must be 0x2AAA");
+        "EEPROM_SDP_ENABLE entry 1 address must be 0x2AAA");
     TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x55, EEPROM_SDP_ENABLE[1].byte,
-        "LOCK-05: EEPROM_SDP_ENABLE entry 1 byte must be 0x55");
+        "EEPROM_SDP_ENABLE entry 1 byte must be 0x55");
     TEST_ASSERT_EQUAL_HEX32_MESSAGE(0x5555, EEPROM_SDP_ENABLE[2].address,
-        "LOCK-05: EEPROM_SDP_ENABLE terminal entry (2) address must be 0x5555");
+        "EEPROM_SDP_ENABLE terminal entry (2) address must be 0x5555");
     TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xA0, EEPROM_SDP_ENABLE[2].byte,
-        "LOCK-05: EEPROM_SDP_ENABLE terminal entry (2) byte must be 0xA0 -- if this fails, the "
-        "SDP-enable body no longer matches the write-protect prefix");
+        "EEPROM_SDP_ENABLE terminal entry (2) byte must be 0xA0 -- if this fails, the "
+        "SDP-enable body does not match the write-protect prefix");
 }
 
 void test_fix05_terminal_byte_and_table_identity_guards(void) {
     TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x20, EEPROM_SDP_DISABLE[5].byte,
-        "FIX-05: EEPROM_SDP_DISABLE's terminal byte must be 0x20 (SDP-disable) -- if this fails, "
-        "the production 0x0D write path may now emit a chip-erase command");
+        "EEPROM_SDP_DISABLE's terminal byte must be 0x20 (SDP-disable) -- if this fails, "
+        "the production 0x0D write path emits a chip-erase command");
     TEST_ASSERT_EQUAL_HEX32_MESSAGE(0x5555, EEPROM_SDP_DISABLE[5].address,
-        "FIX-05: EEPROM_SDP_DISABLE's terminal address must be 0x5555");
+        "EEPROM_SDP_DISABLE's terminal address must be 0x5555");
 
     /* FLASH_ERASE's terminal byte, the chip-erase value this guard
      * exists to distinguish EEPROM_SDP_DISABLE from. */
     TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x10, FLASH_ERASE[5].byte,
-        "FIX-05: FLASH_ERASE's terminal byte must be 0x10 (chip-erase)");
+        "FLASH_ERASE's terminal byte must be 0x10 (chip-erase)");
     TEST_ASSERT_EQUAL_HEX32_MESSAGE(0x5555, FLASH_ERASE[5].address,
-        "FIX-05: FLASH_ERASE's terminal address must be 0x5555");
+        "FLASH_ERASE's terminal address must be 0x5555");
 
     /* The one-nibble claim, made literal: elements 0-4 match on BOTH
      * address and byte; element 5's address matches while its byte differs.
      * So the two tables differ at exactly one field of exactly one element. */
     for (size_t i = 0; i < 5; i++) {
         TEST_ASSERT_EQUAL_HEX32_MESSAGE(FLASH_ERASE[i].address, EEPROM_SDP_DISABLE[i].address,
-            "FIX-05: elements 0-4 must match address between FLASH_ERASE and EEPROM_SDP_DISABLE");
+            "elements 0-4 must match address between FLASH_ERASE and EEPROM_SDP_DISABLE");
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(FLASH_ERASE[i].byte, EEPROM_SDP_DISABLE[i].byte,
-            "FIX-05: elements 0-4 must match byte between FLASH_ERASE and EEPROM_SDP_DISABLE");
+            "elements 0-4 must match byte between FLASH_ERASE and EEPROM_SDP_DISABLE");
     }
     TEST_ASSERT_EQUAL_HEX32_MESSAGE(FLASH_ERASE[5].address, EEPROM_SDP_DISABLE[5].address,
-        "FIX-05: element 5's address must still match -- only the byte differs");
+        "element 5's address must still match -- only the byte differs");
     TEST_ASSERT_NOT_EQUAL_MESSAGE(FLASH_ERASE[5].byte, EEPROM_SDP_DISABLE[5].byte,
-        "FIX-05: element 5's byte must differ -- the one-nibble hazard, machine-checked");
+        "element 5's byte must differ -- the one-nibble hazard, machine-checked");
 
     TEST_ASSERT_TRUE_MESSAGE(sdp_tables_identical(EEPROM_SDP_DISABLE, FLASH_DISABLE_WRITE_PROTECTION, 6),
-        "FIX-05/D-11: EEPROM_SDP_DISABLE must stay byte-identical to FLASH_DISABLE_WRITE_PROTECTION -- "
-        "the production 0x0D-local table has diverged from the table this harness's goldens are driven "
-        "from, and D-10's deliberate duplication is no longer safe");
+        "EEPROM_SDP_DISABLE must stay byte-identical to FLASH_DISABLE_WRITE_PROTECTION -- "
+        "the production 0x0D-local table must equal the table this harness's goldens are driven "
+        "from");
 }
 
 void test_fix05_guard_rejects_planted_terminal_mutation(void) {
     TEST_ASSERT_FALSE_MESSAGE(sdp_tables_identical(TEST_UNLOCK_MUTATED_TERMINAL, EEPROM_SDP_DISABLE, 6),
-        "FIX-05 anti-hollow: sdp_tables_identical must REJECT the planted terminal-byte mutation -- "
-        "if this passes, the constant-level guard's D-11 cross-check clause is hollow");
+        "Control: sdp_tables_identical must REJECT the planted terminal-byte mutation -- "
+        "if this passes, the constant-level guard's cross-check is hollow");
     TEST_ASSERT_EQUAL_HEX32_MESSAGE(TEST_UNLOCK_MUTATED_TERMINAL[5].address, EEPROM_SDP_DISABLE[5].address,
-        "FIX-05 anti-hollow: the planted mutation must match address at element 5 -- only the byte differs");
+        "Control: the planted mutation must match address at element 5 -- only the byte differs");
     TEST_ASSERT_NOT_EQUAL_MESSAGE(TEST_UNLOCK_MUTATED_TERMINAL[5].byte, EEPROM_SDP_DISABLE[5].byte,
-        "FIX-05 anti-hollow: the planted mutation's element-5 byte must differ from EEPROM_SDP_DISABLE's");
+        "Control: the planted mutation's element-5 byte must differ from EEPROM_SDP_DISABLE's");
     TEST_ASSERT_EQUAL_HEX8_MESSAGE(FLASH_ERASE[5].byte, TEST_UNLOCK_MUTATED_TERMINAL[5].byte,
-        "FIX-05 anti-hollow: the planted one-nibble slip must turn the SDP-disable table into exactly "
+        "Control: the planted one-nibble slip must turn the SDP-disable table into exactly "
         "the FLASH_ERASE terminal byte -- the constant-level twin of test_negativeA_...'s stream-level proof");
 }
 
-/* Pattern 3: dispatch on ADDRESS, not call order. Virgin 0xFF everywhere
- * except the two planted manufacturer/device identity bytes. Two per-address
- * read counters (mfr / SDP-completion-poll @ 0x5555) let any previously
- * call-ordinal assertion be re-expressed positionally. */
+/* Dispatch on ADDRESS, not call order. Virgin 0xFF everywhere except the
+ * two planted manufacturer/device identity bytes. Two per-address read
+ * counters (mfr / SDP-completion-poll @ 0x5555) let a test assert by address,
+ * not by call order. */
 static void mock_set_data_keyed(firestarter_handle_t*, uint32_t, uint8_t) {}
 static uint8_t mock_get_data_keyed(firestarter_handle_t*, uint32_t addr) {
     if (addr == s_mfr_addr_keyed) {
@@ -301,14 +300,12 @@ void test_migrated_mismatching_chip_id_errors(void) {
     firestarter_handle_t h = make_identity_handle(0x1F08, 0);
     configure_memory(&h);
     /* configure_memory() overwrites BOTH firestarter_get_data AND
-     * firestarter_set_data (Pattern 3) -- the retired suite's own comment
-     * covered only get_data. Re-assign both. */
+     * firestarter_set_data. Re-assign both. */
     h.firestarter_get_data = mock_get_data_keyed;
     h.firestarter_set_data = mock_set_data_keyed;
     h.firestarter_operation_init(&h);
     TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, h.response_code,
-        "migrated: mismatching identity must ERROR -- early-return before the SDP sequence, "
-        "outcome-independent of the Phase 117 fix");
+        "mismatching identity must ERROR -- early-return before the SDP sequence");
 }
 
 void test_migrated_zero_chip_id_skips_check(void) {
@@ -321,8 +318,8 @@ void test_migrated_zero_chip_id_skips_check(void) {
     h.firestarter_set_data = mock_set_data_keyed;
     h.firestarter_operation_init(&h);
     TEST_ASSERT_EQUAL_MESSAGE(0, s_reads_at_mfr_addr,
-        "migrated: zero chip_id must skip eeprom28c_check_chip_id entirely -- re-expressed as a "
-        "per-address read counter (Pattern 3), independent of the SDP outcome");
+        "zero chip_id must skip eeprom28c_check_chip_id entirely -- checked with a "
+        "per-address read counter, independent of the SDP outcome");
 }
 
 /* ─────────────────────────────────────────────────────────────────────────

@@ -142,18 +142,17 @@ void test_nor_unlock_lock_status_dispatch(void) {
 }
 
 /* Leg 2 (Sequence pinning): asserts every {address, byte} pair and every
- * named constant Task 1 transcribed from 151-SEQUENCES.md, by symbol. This
- * is a CHANGE DETECTOR, NOT A CORRECTNESS PROOF -- infoic.xml's `config`
- * field is the literal string "NULL" on every 0x06 entry, so there is no
- * machine-readable upstream to diff this pinning against; it can only
- * prove the bytes committed today match the bytes committed yesterday. */
+ * named constant of the lock-status read, by symbol. This is a CHANGE
+ * DETECTOR, NOT A CORRECTNESS PROOF -- infoic.xml's `config` field is the
+ * literal string "NULL" on every 0x06 entry, so there is no machine-readable
+ * upstream to diff this pinning against. */
 void test_nor_unlock_lock_status_pinned_sequence(void) {
     TEST_ASSERT_EQUAL_HEX32(0x0002UL, (uint32_t)FLASH_NOR_UNLOCK_PROTECT_VERIFY_ADDR);
     TEST_ASSERT_EQUAL_HEX8(0x00, FLASH_NOR_UNLOCK_PROTECT_UNPROTECTED);
     TEST_ASSERT_EQUAL_HEX8(0x01, FLASH_NOR_UNLOCK_PROTECT_PROTECTED);
 
-    /* Mode entry/exit reuse FLASH_ENABLE_ID / FLASH_DISABLE_ID verbatim
-     * (151-SEQUENCES.md: byte-identical, zero new bytes) -- pin every
+    /* Mode entry/exit reuse FLASH_ENABLE_ID / FLASH_DISABLE_ID byte for
+     * byte -- pin every
      * {address, byte} pair, not just presence. */
     TEST_ASSERT_EQUAL_UINT32(0x5555UL, FLASH_ENABLE_ID[0].address);
     TEST_ASSERT_EQUAL_HEX8(0xAA, FLASH_ENABLE_ID[0].byte);
@@ -242,7 +241,7 @@ void test_nor_unlock_lock_status_mode_bracketing(void) {
     assert_bus_cycles(want, 7, "ID entry (AA/55/90), the status read at 0x0002, then ID exit (AA/55/F0)");
 }
 
-/* Issue #117: the sector-select cycle of a sector erase must drive A16+.
+/* The sector-select cycle of a sector erase must drive A16+.
  * Each command cycle latches LSB, MSB and then CONTROL, which carries A16
  * (CTRL_ADDRESS_LINE_16), A17 and A18 on DIP32_FLASH_BUS. The recorder keeps
  * every register write, so the record after the last MSB write is the
@@ -301,7 +300,7 @@ void test_nor_unlock_sector_erase_top_sector(void) {
         CTRL_ADDRESS_LINE_16 | CTRL_ADDRESS_LINE_17 | CTRL_ADDRESS_LINE_18);
 }
 
-/* Issue #122: an erase waits for the part, and reports the outcome. */
+/* An erase waits for the part, and reports the outcome. */
 void test_nor_unlock_chip_erase_waits_at_address_zero(void) {
     firestarter_handle_t h = make_handle(CMD_ERASE);
     configure_memory(&h);

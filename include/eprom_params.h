@@ -41,7 +41,7 @@ enum { VPP_PATH_DROP_RESISTOR = 0, VPP_PATH_DIRECT_VPE = 1 };
 /* Four columns, largest-first (see the field-order note above). No
  * pulse-width field of any name exists here -- no pulse_delay, no pulse_width_us, no
  * fallback_pulse_us. No overprogram column either: no 27C row applies an
- * overprogram pulse, so the feature and its two columns were removed. */
+ * overprogram pulse. */
 typedef struct {
     uint32_t energy_cap_us;       /* accumulated per-byte program-time budget; 0 = uncapped */
     uint8_t  max_pulses;          /* structural retry/backstop ceiling */

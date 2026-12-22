@@ -59,7 +59,7 @@
 #define CF_CONFIG_PRESENT_R1 0x01
 #define CF_CONFIG_PRESENT_R2 0x02
 #define CF_CONFIG_PRESENT_REV 0x04
-/* 0x08 was VCC: retired, refused */
+/* 0x08 (VCC) is reserved and refused */
 #define CF_CONFIG_PRESENT_BG 0x10
 #define CF_CONFIG_PRESENT_MASK 0x17
 
@@ -75,7 +75,7 @@
 #define CF_REFUSE_MISSING_FIELD 10  /* a memory command lacks memory-size, algorithm or pin-count, or a high-voltage step has no vpp_mv */
 #define CF_REFUSE_ADDRESS_RANGE 11  /* the start address is past the end of the device or the write region */
 #define CF_REFUSE_VPP_RANGE 12  /* vpp_mv is above 25000 mV, the highest VPP in the chip database */
-#define CF_REFUSE_CALIBRATION_VCC 13  /* the calibration supply voltage is above 10000 mV (no longer sent) */
+#define CF_REFUSE_CALIBRATION_VCC 13  /* the calibration supply voltage is above 10000 mV */
 #define CF_REFUSE_REVISION 14  /* the hardware revision is not 0 to 5, or 255 to clear it */
 
 /* The payload a command carries. Unlisted commands carry none. */

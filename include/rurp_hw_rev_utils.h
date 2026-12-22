@@ -49,8 +49,8 @@ void rurp_detect_hardware_revision() {
         revision = REVISION_UNKNOWN;
     } else if (adc_a3 < ADC_BAND_R41_4K7_HIGH) {
         // Low band: R41 to GND only. Stock Rev 2.0, 2.1, 2.2 AND 2.3 all
-        // read here, because A3 is INPUT (high-Z) and R41's value no longer
-        // sets the level. All report REVISION_2_0. The operator sets the
+        // read here, because A3 is INPUT (high-Z) and R41's value does not
+        // set the level. All report REVISION_2_0. The operator sets the
         // real revision with the EEPROM hw_revision override.
         revision = REVISION_2_0;
     } else if (adc_a3 >= ADC_BAND_R41_10K_LOW && adc_a3 < ADC_BAND_R41_10K_HIGH) {
@@ -60,8 +60,7 @@ void rurp_detect_hardware_revision() {
         revision = REVISION_2_3;
     } else if (adc_a3 >= ADC_BAND_R41_10K_HIGH) {
         // High band — no R41 (pre-detect-resistor era). Disambiguate Rev 0 vs
-        // Rev 1 via the legacy A2 divider check (preserved from prior code —
-        // already correct, already shipped).
+        // Rev 1 via the A2 divider check.
         uint16_t adc_a2;
         revision = !rurp_read_revision_adc10(true, &adc_a2) ? REVISION_UNKNOWN
             : (adc_a2 < 1000U ? REVISION_1 : REVISION_0);

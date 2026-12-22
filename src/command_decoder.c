@@ -72,8 +72,8 @@ static uint8_t validate_memory(uint8_t cmd, const uint8_t* p) {
     if (be16(p + CF_MEMORY_OFF_VPP_MV) > CF_VPP_MAX_MV) {
         return CF_REFUSE_VPP_RANGE;
     }
-    /* Refuse a bad cursor before configure_memory() touches bus registers
-     * (#120). A read uses the whole device; a write may end at region_end. */
+    /* Refuse a bad cursor before configure_memory() touches bus registers.
+     * A read uses the whole device; a write may end at region_end. */
     if (cmd == CMD_READ || cmd == CMD_WRITE) {
         uint32_t mem_size = be32(p + CF_MEMORY_OFF_MEM_SIZE);
         uint32_t end = mem_size;

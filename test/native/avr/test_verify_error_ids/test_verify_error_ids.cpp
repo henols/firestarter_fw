@@ -4,9 +4,8 @@
  *
  * Permission is hereby granted under MIT license.
  *
- * Phase 204 Plan 02 -- the amended FWCMD-05's own native suite. Asserts the
- * emitted MESSAGE ID, not merely a generic error response code, for each of
- * the four failure ids the amended requirement names: MSG_ERR_VERIFY from
+ * Asserts the emitted MESSAGE ID, not merely a generic error response code,
+ * for each of the four failure ids: MSG_ERR_VERIFY from
  * the shared final-pass verify AND from the 28C page read-back;
  * MSG_ERR_OP_TIMEOUT from the DQ7 data-poll wait; MSG_ERR_MAX_PULSES and
  * MSG_ERR_ENERGY_CAP from the per-pulse loop's two budget exits.
@@ -16,8 +15,7 @@
  * -- so a transposition fails instead of passing on a superset. The DQ7
  * data-poll wait (flash_util_wait_program) has no compare-and-report
  * path at all: it is pinned to the timeout id and explicitly asserted to
- * NEVER raise the verify id, because the requirement this suite replaces
- * previously claimed the opposite.
+ * NEVER raise the verify id.
  *
  * Validation ceiling: every claim this suite embodies is software-layer --
  * code emits a sequence, code asserts on it. No EPROM or EEPROM part was

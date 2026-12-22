@@ -82,7 +82,7 @@ static void guard_row(const EpromSpec& spec, const HostRow& row, uint32_t start,
     Eprom27 chip(spec);
     uint8_t rc = write_row(chip, row, start, vpp_mv, pulse_us);
     DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, issues, tracked);
-    /* With VPP at VPE (#310) the pins select no mode: the model records
+    /* With VPP at VPE (I_VPE) the pins select no mode: the model records
      * "mode" for the pulse and counts no program pulse. */
     TEST_ASSERT_TRUE_MESSAGE(chip.pulses[start] >= 1 || chip.has("mode"),
                              "non-vacuity: the firmware gave a program pulse with VPP on");
@@ -235,7 +235,7 @@ void test_am2716b_write_breaks_only_tracked_rules(void) {
 /* TI TMS2716 row (18 V, 1000 us). Memory_Datasheets/28/TMS2716.pdf p.1-3: a
  * three-supply part (VBB -5 V on pin 21, VDD +12 V on pin 19). The shield
  * cannot supply the part, so every rule of the model is HARDWARE and the test
- * prints them as a warning (#272). It is not a known failure. The shield
+ * prints them as a warning (I_TMS2716). It is not a known failure. The shield
  * cannot program the part, so the write must fail. The test checks that no
  * FIRMWARE rule breaks, that data reached the part, and the end state. */
 void test_tms2716_write(void) {

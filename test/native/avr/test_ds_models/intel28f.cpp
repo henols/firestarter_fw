@@ -843,7 +843,7 @@ void test_wsm_cat28f001p_code_not_in_the_table(void) {
     ASSERT_CLEAN(b.c);
 }
 
-/* ------------------------------------------ negative tests, new rules */
+/* ----------------------------------------- negative tests, more rules */
 
 /* A 26th pulse on one byte (28F010.pdf p.11 Figure 5). */
 void test_qp_rule_program_pulses(void) {
