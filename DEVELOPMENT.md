@@ -13,15 +13,15 @@ Firestarter: the CLI installs the firmware. Refer to the
 | `uno` | `uno` | ATmega328P | Arduino Uno R3 with the RURP shield |
 | `uno328pb` | `uno328pb` | ATmega328PB | Uno-shaped board with an ATmega328PB, pin-compatible with `uno` |
 | `leonardo` | `leonardo` | ATmega32U4 | Arduino Leonardo with the RURP shield |
-| `micropetal` | `micropetal` | PY32F071 | MicroPetal Uno R1 with the RURP shield. Beta only. The env runs the CMake project in `platform/py32f071`. Refer to [platform/py32f071/README.md](platform/py32f071/README.md) |
+| `micropetal` | `micropetal` | PY32F071 | MicroPetal Uno R1 with the RURP shield. The env runs the CMake project in `platform/py32f071`. Refer to [platform/py32f071/README.md](platform/py32f071/README.md) |
 
 The firmware sends its board name when the CLI connects. The CLI uses that name to find the file
 `firestarter_<board>.hex` in a release.
 
 ## Build, test and flash
 
-The PlatformIO default builds `uno`, `uno328pb` and `leonardo`. The MicroPetal is beta only and
-needs the GNU Arm toolchain, so it builds only when you name its env.
+The PlatformIO default builds `uno`, `uno328pb` and `leonardo`. The MicroPetal needs the GNU Arm
+toolchain, so it builds only when you name its env.
 
 ```bash
 pio run                        # build all three AVR boards

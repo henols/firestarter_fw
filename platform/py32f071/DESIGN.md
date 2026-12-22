@@ -192,8 +192,9 @@ The firmware writes three fields at start-up, before it registers the descriptor
 
 `0x1209` is the pid.codes vendor ID for open-source hardware. `1209:FE57` is the PID that the
 project requested from pid.codes (pull request `pidcodes/pidcodes.github.com#1456`). pid.codes has
-not allocated it yet. Until it does, the PID is not known to be unique, and `usb_cdc.c` warns
-about this. If pid.codes gives a different PID, change `custom_usb_pid`.
+not allocated it yet. Until it does, the PID is not known to be unique. If pid.codes gives a
+different PID, change `custom_usb_pid` and release new firmware. The host finds the board by the
+manufacturer string, not by the PID, so a changed PID needs no host change.
 
 Before `FE57`, the firmware used `1209:0001`, the pid.codes PID for private testing. Before that,
 the pair was `0x36B7`/`0xFFFF`. `0x36B7` belongs to Puya Semiconductor. The pair came
@@ -201,7 +202,8 @@ from the SDK USB CDC example, `usbd_cdc_if.c`, and its Windows driver file, `pyc
 commit `0ed2f4b4d3391eccfd4491006a30295fd78e32c2`. The board then showed the vendor ID of another
 company.
 
-**Ship gate: no PY32F071 board ships, and no release advertises a USB identity, until pid.codes accepts the request for `1209:FE57`.**
+The project owner decided to ship the MicroPetal under `1209:FE57` before pid.codes accepts the
+request. The former ship gate (no board ships before the allocation) is lifted.
 
 pid.codes asks for public PCB design files, or a justification for a firmware-only project. The
 request is firmware-only, so pid.codes can ask for more information.
@@ -314,8 +316,8 @@ The board header refuses a pin map that does not define the flag.
 
 ### Development diagnostics and ROM entry
 
-The default build enables the implemented socket commands. That is not chip programming
-qualification. `RURP_DEV_TOOLS=ON` includes the shared register, address and raw ADC
+The default build enables the implemented socket commands. The project owner tested them on a
+MicroPetal Uno before the board went to the stable channel. `RURP_DEV_TOOLS=ON` includes the shared register, address and raw ADC
 diagnostics. A pre-release image has them, as on the AVR boards.
 PY32 raw ADC uses fixed 1200 mV VREFINT, not stored AVR calibration.
 `RURP_BUILD_VERSION` labels an untagged bench build. CMake does not keep it in

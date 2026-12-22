@@ -18,10 +18,10 @@ description: >
   `workflow_call`.
 
   D-05/T-128-11: `continue-on-error` must never appear anywhere in this
-  file. It belongs on the call site in `release.yml` only. If it were
-  added here, the LOUD `py32f071.yml` gate would silently inherit the
-  containment, and D-05's whole loud/soft split between the two workflows
-  would collapse without warning.
+  file. If it were added here, the LOUD `py32f071.yml` gate would silently
+  inherit the containment. Since the MicroPetal went to the stable channel,
+  the `release.yml` call site is loud too: a failed ARM build fails the
+  release.
 
   S-5: every comment in this file names the decision or requirement that
   produced the line it sits on.

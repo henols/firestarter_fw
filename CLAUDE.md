@@ -10,7 +10,7 @@ Three workflows exist. Read the trigger before you decide that CI tested a commi
 | Workflow | Fires on | Publishes |
 |---|---|---|
 | `build.yml` | A push to any branch, and every pull request | Nothing. It is CI only. |
-| `release.yml` | A push of a version tag `X.Y.Z`, `X.Y.ZbN` or `X.Y.ZrcN` on `main` | **A GitHub release.** A `b`/`rc` tag gives a pre-release with dev tools and the PY32F071 image `micropetal` (also with dev tools). A plain tag gives a stable release marked Latest, without dev tools. |
+| `release.yml` | A push of a version tag `X.Y.Z`, `X.Y.ZbN` or `X.Y.ZrcN` on `main` | **A GitHub release.** Every release has four images: `uno`, `uno328pb`, `leonardo` and the PY32F071 image `micropetal`. A `b`/`rc` tag gives a pre-release with dev tools. A plain tag gives a stable release marked Latest, without dev tools. A failed build of any image fails the release. |
 | `py32f071.yml` | A push to any branch, and pull requests that touch ARM paths | Nothing. It is the ARM build gate and never continues on error. It builds the PlatformIO envs `micropetal`, `micropetal_optin` and `micropetal_vpp_dac`. |
 
 **Only a version tag publishes.** A merge to `main` publishes nothing. To make a release, use the
@@ -41,10 +41,11 @@ in the build_flags of `platformio.ini`, and the USB identity is in its `custom_u
 The builder gives every `-D` to CMake, so `PLATFORMIO_BUILD_FLAGS` works as for AVR. CMake keeps
 only the sources, the chip, the toolchain and the options that select sources
 (`RURP_MICROPETAL_VPP_DAC`, and `RURP_DEV_TOOLS` from `-D DEV_TOOLS=1`). A plain `cmake` configure
-stops with an error. The `micropetal*` envs are not in `default_envs`: the board is beta
-only, so a stable release must not build it, and they need the GNU Arm toolchain. The composite
-action `.github/actions/build-py32f071` installs the toolchain and runs `pio run -e <env>`; both
-`py32f071.yml` and `release.yml` (pre-release only, `continue-on-error`) call it. The image is
+stops with an error. The `micropetal*` envs are not in `default_envs`, because they need the GNU
+Arm toolchain. The composite action `.github/actions/build-py32f071` installs the toolchain and
+runs `pio run -e <env>`; both `py32f071.yml` and `release.yml` call it, and neither continues on
+error. On ARM the linker removes the `firestarter_dev_tools_image` marker, so `release.yml` checks
+the dev-tools setting of the `micropetal` image by the `dt_set_registers` symbol in its ELF. The image is
 `.pio/build/<env>/firestarter_micropetal.hex`.
 
 **Both test trees exercise code behavior.** `test/` holds the PlatformIO Unity suites. `tests/`
@@ -466,8 +467,8 @@ rename or add a band, update that section in the same change.
 
 `platform/py32f071/DESIGN.md` is the one design record for the port. It holds the flash map and
 config storage, the three-tier flash path, the flash budget, the USB identity and the MicroPetal Uno
-R1 board (`micropetal`), the only board of the port. Its socket commands are enabled without a
-hardware check. `platform/py32f071/README.md` gives the status and points to it.
+R1 board (`micropetal`), the only board of the port. The project owner tested its socket commands on a
+MicroPetal Uno before the board went to the stable channel. `platform/py32f071/README.md` gives the status and points to it.
 
 Treat `DESIGN.md` as design documentation, not a test oracle. Changes to flash geometry, the
 configuration region or hardware assumptions require review against the actual linker and
