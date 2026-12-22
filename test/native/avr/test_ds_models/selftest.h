@@ -13,6 +13,7 @@
 
 #include <string>
 
+#include "../_shared/ds_filter.h"
 #include "../_shared/ds_socket.h"
 
 namespace ds {

@@ -371,8 +371,7 @@ void test_am2732b_write_breaks_only_tracked_rules(void) {
 }
 
 int main(int argc, char** argv) {
-    (void)argc;
-    (void)argv;
+    if (const int r = ds::select_tests(argc, argv)) return r;
     UNITY_BEGIN();
     RUN_TEST(test_2716_write_with_one_50_ms_active_high_pulse);
     RUN_TEST(test_2716_write_breaks_only_tracked_rules);

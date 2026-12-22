@@ -416,8 +416,7 @@ static void run_part_tests(void) {
 }
 
 int main(int argc, char** argv) {
-    (void)argc;
-    (void)argv;
+    if (const int r = ds::select_tests(argc, argv)) return r;
     UNITY_BEGIN();
     RUN_TEST(test_hm6264a_ram_test_passes_on_a_good_part);
     RUN_TEST(test_hm6264a_ram_test_finds_a_stuck_bit);

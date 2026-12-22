@@ -577,8 +577,7 @@ void test_at28c040_sdp_unlock(void) {
 }
 
 int main(int argc, char** argv) {
-    (void)argc;
-    (void)argv;
+    if (const int r = ds::select_tests(argc, argv)) return r;
     UNITY_BEGIN();
     RUN_TEST(test_at28c256_write_disables_sdp_and_writes_two_pages);
     RUN_TEST(test_at28c256_write_disables_sdp_and_writes_two_pages_breaks_only_tracked_rules);

@@ -91,7 +91,7 @@ issues check the rule keys `vcc_off` and `tREC`.
 ### To fix a known failure
 
 1. Fix the firmware (or the database row, or the shield).
-2. Run `pio test -e native_ds_strict` and make sure that the test passes.
+2. Run `pio test -e native_ds_strict -a "-n <test name>"` and make sure that the test passes.
 3. Remove the `DS_KNOWN_FAILURE` line (or the `kNorKnown` entry) and the row
    in the table below. Remove the rule keys of the issue from the guard.
    Close the issue.
@@ -524,6 +524,21 @@ pio test -e native_ds -v -f native/avr/test_ds_eprom | grep WARNING   # HARDWARE
 pio test -e native_ds_rev01                              # Rev 0/1 shield, known failures skipped
 PLATFORMIO_BUILD_FLAGS=-DDS_KNOWN_FAILURES=1 pio test -e native_ds_rev01   # Rev 0/1, known failures run
 ```
+
+A program argument (`-a`) selects the tests in a suite by name
+(`_shared/ds_filter.h`, the option parser of Unity):
+
+```bash
+pio test -e native_ds -f native/avr/test_ds_eprom -a "-f m27c512"         # names that include m27c512
+pio test -e native_ds_strict -a "-f m27c1001,2764a"                        # a comma list, * is a wildcard
+pio test -e native_ds -f native/avr/test_ds_eprom -a "-n test_m27c512_check_chip_id"   # one test
+pio test -e native_ds -a "-x breaks_only_tracked_rules"                    # all but the guards
+pio test -e native_ds -f native/avr/test_ds_eprom -a "-l"                  # list the names, run none
+```
+
+The filter also selects the generated names of the part tables (for example
+`test_at49f040_chip_id`) and the self-tests in `test_ds_models`. A test that the
+filter does not select is not counted.
 
 The suites are in `[env:native_ds]`, not in `[native_base]`, so
 `pio test -e native` does not run them. The suites that have a

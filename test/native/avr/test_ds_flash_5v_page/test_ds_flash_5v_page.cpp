@@ -479,8 +479,7 @@ void test_at29c256_check_chip_id_breaks_only_tracked_rules(void) {
 }
 
 int main(int argc, char** argv) {
-    (void)argc;
-    (void)argv;
+    if (const int r = ds::select_tests(argc, argv)) return r;
     UNITY_BEGIN();
     RUN_TEST(test_at29c010a_write_of_four_sectors);
     RUN_TEST(test_at29c010a_write_that_is_not_whole_sectors_is_refused);

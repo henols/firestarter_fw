@@ -519,7 +519,8 @@ starts with `DS_KNOWN_FAILURE("#NNN", "reason")`, and issue #NNN in `henols/fire
 The suites run only on request (`pio test -e native_ds`) and in the release of a beta tag:
 `pio test -e native` and `build.yml` do not run them. `native_ds` and `native_ds_rev01` build
 with `DS_KNOWN_FAILURES=0`, so these tests are reported as ignored and a release is possible.
-`pio test -e native_ds_strict` sets `DS_KNOWN_FAILURES=1` and runs them. A guard test
+`pio test -e native_ds_strict` sets `DS_KNOWN_FAILURES=1` and runs them. `-a "-f NAME"` runs only the
+tests whose name includes NAME (`_shared/ds_filter.h`). A guard test
 (`..._breaks_only_tracked_rules`) runs the same scenario in every run of the suites and fails on a
 violation that the issue does not track. `test_ds_models` tests
 the socket and the models with a pin-level driver (`_shared/ds_pins.h`), without the firmware. When
