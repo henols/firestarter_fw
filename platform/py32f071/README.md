@@ -13,11 +13,12 @@ The user install is on the wiki page
 
 ## Status
 
-- The board is beta only. A stable CLI does not offer the `micropetal` board, and only a
-  pre-release of the firmware has the `firestarter_micropetal.hex` image.
+- The board is in the stable channel. A stable CLI offers the `micropetal` board, and every
+  firmware release has the `firestarter_micropetal.hex` image.
 - CI builds the image. `py32f071.yml` builds it on each branch push, and on pull requests that
-  change ARM paths. `release.yml` attaches `firestarter_micropetal.hex` to each pre-release, built
-  with the dev tools. An ARM build failure in `release.yml` cannot stop the AVR assets.
+  change ARM paths. `release.yml` attaches `firestarter_micropetal.hex` to each release: with the
+  dev tools on a pre-release, without them on a stable release. An ARM build failure fails the
+  release.
 
 ## What the port contains
 

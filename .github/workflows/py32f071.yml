@@ -2,12 +2,9 @@ name: PY32F071 firmware
 
 on:
   # This workflow is the LOUD ARM gate: no continue-on-error, so it goes red
-  # and stays red when the ARM build breaks. release.yml's ARM step is the
-  # SOFT copy (continue-on-error: true): it exists only to attach the release
-  # asset and must never block the AVR assets. The soft copy is defensible
-  # only because this gate does not hide the same failure. continue-on-error
-  # comes off release.yml's call site when the target is validated on real
-  # silicon.
+  # and stays red when the ARM build breaks. release.yml builds the same
+  # image for every release, also without continue-on-error: the target is
+  # validated on real silicon, so a broken ARM build blocks the release.
   #
   # This workflow publishes nothing. Its upload-artifact step attaches the
   # .hex to the run itself, so a branch build stays downloadable.

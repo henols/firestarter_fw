@@ -31,8 +31,8 @@
 /*
  * 1209:FE57 is requested from pid.codes (pidcodes/pidcodes.github.com#1456)
  * and is NOT allocated yet. Until pid.codes accepts the request, it is not
- * known to be unique. Do not ship a board under this identity before then
- * (see DESIGN.md, "USB identity"). */
+ * known to be unique. If pid.codes gives another PID, change custom_usb_pid
+ * in platformio.ini (see DESIGN.md, "USB identity"). */
 
 #define FIRESTARTER_USB_CONFIG_SIZE (9U + CDC_ACM_DESCRIPTOR_LEN)
 

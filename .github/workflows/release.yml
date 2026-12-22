@@ -2,10 +2,11 @@ name: Firestarter release
 # A release happens ONLY when a version tag is pushed. A push to a branch never
 # publishes; build.yml is CI only.
 #
-#   3.2.0b1, 3.2.0rc1  -> GitHub pre-release, images built WITH dev tools,
-#                         plus the micropetal image
+#   3.2.0b1, 3.2.0rc1  -> GitHub pre-release, images built WITH dev tools
 #   3.2.0              -> GitHub release, images WITHOUT dev tools; marked
 #                         Latest when it is the highest stable version
+#
+# Both kinds carry the four images: uno, uno328pb, leonardo and micropetal.
 #
 # The tag IS the version. It is compiled into every image (FW_VERSION is
 # VERSION ":" board), and no file in the repository holds it. A tag goes on a
@@ -162,44 +163,28 @@ jobs:
           fi
           echo "PASS: uno, uno328pb and leonardo carry $TAG, dev commands=$PRERELEASE" | tee -a "$GITHUB_STEP_SUMMARY"
 
-      # micropetal is a beta-only board, so only a pre-release carries its
-      # image, built WITH the dev tools like every other pre-release image.
-      # continue-on-error belongs HERE, never inside the composite action: the
-      # py32f071.yml gate uses the same action and must stay loud. A broken ARM
-      # build leaves that asset out of the release instead of failing the AVR
-      # release.
+      # The MicroPetal image goes into every release, with the same dev-tools
+      # setting as the AVR images. A failed ARM build fails the release, as a
+      # failed AVR build does: no release goes out without the micropetal asset.
       - name: Build the MicroPetal image
         id: arm_micropetal
-        if: steps.tag.outputs.prerelease == 'true'
-        continue-on-error: true
         uses: ./.github/actions/build-py32f071
         with:
           env: micropetal
-          dev_tools: ON
-
-      # Reads `outcome`, not `conclusion`: a continue-on-error step reports
-      # conclusion success even when it failed. A failed build can leave its
-      # image on disk (the post-build size command runs after objcopy). Remove
-      # that image, so that the Release step cannot publish it.
-      - name: Report a missing MicroPetal image
-        if: steps.tag.outputs.prerelease == 'true' && steps.arm_micropetal.outcome == 'failure'
-        run: |
-          rm -f .pio/build/micropetal/firestarter_micropetal.hex
-          MSG="micropetal image not produced — this release carries no micropetal asset."
-          echo "::warning::${MSG}"
-          { echo "### micropetal"; echo "${MSG}"; } >> "$GITHUB_STEP_SUMMARY"
+          dev_tools: ${{ steps.tag.outputs.prerelease == 'true' && 'ON' || 'OFF' }}
 
       # firestarter_app's firmware.py looks for this exact asset name:
       # firestarter_<board>.hex, with the board name that the firmware reports.
       - name: Check the MicroPetal image
-        if: steps.arm_micropetal.outcome == 'success'
         env:
           TAG: ${{ github.ref_name }}
+          PRERELEASE: ${{ steps.tag.outputs.prerelease }}
           HEX_PATH: ${{ steps.arm_micropetal.outputs.hex_path }}
           SDK_SHA: ${{ steps.arm_micropetal.outputs.sdk_sha }}
         run: |
           set -euo pipefail
           BOARD=micropetal
+          ELF_PATH=".pio/build/$BOARD/firestarter_$BOARD.elf"
           PINNED=$(sed -nE 's/^\s*GIT_TAG\s+([0-9a-f]{40})\s*$/\1/p' platform/py32f071/CMakeLists.txt | head -n1)
           if [ "$HEX_PATH" != ".pio/build/$BOARD/firestarter_$BOARD.hex" ]; then
             echo "::error::emitted asset '$HEX_PATH' is not .pio/build/$BOARD/firestarter_$BOARD.hex"
@@ -217,16 +202,23 @@ jobs:
             echo "::error::$BOARD image does not contain the version string '$TAG:$BOARD'"
             exit 1
           fi
-          echo "PASS: firestarter_$BOARD.hex carries $TAG, SDK $SDK_SHA" | tee -a "$GITHUB_STEP_SUMMARY"
+          # The ARM linker removes the firestarter_dev_tools_image marker
+          # (--gc-sections), so look for the dev command handlers of
+          # src/dev_tools.cpp in the symbol table instead.
+          arm-none-eabi-nm "$ELF_PATH" > "$RUNNER_TEMP/$BOARD.nm"
+          if grep -Eq ' dt_set_registers$' "$RUNNER_TEMP/$BOARD.nm"; then HAS_DEV=true; else HAS_DEV=false; fi
+          if [ "$HAS_DEV" != "$PRERELEASE" ]; then
+            echo "::error::$BOARD image: dev commands present=$HAS_DEV, expected $PRERELEASE"
+            exit 1
+          fi
+          echo "PASS: firestarter_$BOARD.hex carries $TAG, SDK $SDK_SHA, dev commands=$PRERELEASE" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name }}
           # The PlatformIO env micropetal builds to .pio/build/micropetal, so this
-          # one pattern also takes the MicroPetal image. It matches nothing for
-          # it on a stable release or a failed ARM build (the report step
-          # removes a failed image), and the asset is then simply absent.
+          # one pattern also takes the MicroPetal image.
           files: |
             .pio/build/**/firestarter_*.hex
           prerelease: ${{ steps.tag.outputs.prerelease == 'true' }}
