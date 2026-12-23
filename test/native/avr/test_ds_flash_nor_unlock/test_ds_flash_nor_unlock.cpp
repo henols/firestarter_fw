@@ -286,7 +286,9 @@ void test_sst39sf040_write_at_the_top_of_the_part(void) {
 /* ------------------------------------------------------------------------
  * The parts of Memory_Datasheets folders 12-17 (and the Am29F002BT) that
  * have a row in the chip database. Each part gets the same operations, as
- * the host sends them on the pin map of the part's row (DIP32_SST39SF040):
+ * the host sends them on the pin map of the part's row (DIP32_SST39SF040).
+ * A part that has its own tests above gets only the operations of its
+ * `ops` mask:
  *
  *   write             64 bytes at the top of the part, without erase
  *   chip_erase        an erase at address 0 (the 6-cycle Chip Erase)
@@ -327,6 +329,7 @@ struct NorFwPart {
     int sec;                    /* the sector of the sector_erase test */
     uint64_t chip_erase_max_us; /* the datasheet maximum (0: not given or not more than the model time) */
     const char* cite_max;
+    unsigned ops; /* the operations of the part, a bit for each NorOp (0: every operation) */
 };
 
 struct NorKnown {
@@ -339,6 +342,7 @@ struct NorKnown {
 
 #define ERASE_MAX(us, cite) us, cite
 #define NO_ERASE_MAX 0, nullptr
+#define OPS_READ_AND_PIN_MAP ((1u << OP_READ) | (1u << OP_PIN_MAP))
 
 static const NorFwPart kNorParts[] = {
     {"am29f002bt", am29f002bt, &HOST_AM29F002BT, 4, NO_ERASE_MAX},
@@ -401,10 +405,19 @@ static const NorFwPart kNorParts[] = {
     {"v29c51002t", v29c51002t, &HOST_V29C51002T, 100, NO_ERASE_MAX},
     {"v29c51002b", v29c51002b, &HOST_V29C51002B, 500, NO_ERASE_MAX},
     {"w39f010", w39f010, &HOST_W39F010, 9, ERASE_MAX(100000ULL, "Memory_Datasheets/17/W39F010.pdf p.16: TEC max 100 ms")},
+    /* AM29F002B.pdf p.6 Connection Diagrams (PDIP), pin 1 NC on the Am29F002NB. */
+    {"am29f002nbt", am29f002nbt, &HOST_AM29F002NBT, 0, NO_ERASE_MAX, OPS_READ_AND_PIN_MAP},
+    /* AM29F040B.pdf p.4 Connection Diagrams (PDIP). */
+    {"am29f040b", am29f040b, &HOST_AM29F040B, 0, NO_ERASE_MAX, OPS_READ_AND_PIN_MAP},
+    /* HY29F040A.pdf p.3 Pin Connection (PDIP). */
+    {"hy29f040a", hy29f040a, &HOST_HY29F040A, 0, NO_ERASE_MAX, OPS_READ_AND_PIN_MAP},
+    /* SST39SF0x0A.pdf p.3 Figure 2-1 (32-lead PDIP): A18 on pin 1, A17 on pin 30. */
+    {"sst39sf040", sst39sf040, &HOST_SST39SF040, 0, NO_ERASE_MAX, OPS_READ_AND_PIN_MAP},
 };
 
 #undef ERASE_MAX
 #undef NO_ERASE_MAX
+#undef OPS_READ_AND_PIN_MAP
 
 static const NorKnown kNorKnown[] = {
     {"at49f002", OP_CHIP_ERASE, I_ERASE_TIMEOUT, "", "erase timeout 9 s, below the datasheet maximum"},
@@ -626,6 +639,7 @@ static const NorFwPart* find_part(const char* name) {
 
 /* The part table gives the part the operation. */
 static bool has_op(const NorFwPart& p, int op) {
+    if (p.ops != 0 && (p.ops & (1u << op)) == 0) return false;
     if (op == OP_SLOW_CHIP_ERASE && p.chip_erase_max_us == 0) return false;
     if (op == OP_PIN_MAP && p.spec().pinout.cite == nullptr) return false; /* the datasheet has no DIP package */
     return true;
@@ -765,7 +779,7 @@ static void assert_datasheet_result(const NorFlash& chip, const NorSpec& s, cons
             break;
         case OP_READ:
             /* The Read row of the bus operations: /CE and /OE low, /WE high. */
-            assert_read_matches(r.read, p.row->size, s.part);
+            assert_read_matches(r.read, p.row->size, read_cite(s));
             break;
         default: break;
     }
@@ -847,48 +861,6 @@ static void run_part_tests(void) {
     }
 }
 
-/* The read of each row that has its own tests: the Read row of the bus
- * operations (/CE and /OE low, /WE high). The part holds address_pattern(),
- * the host reads the whole row, and each byte must be the byte at its
- * address. */
-static void strict_read(const NorSpec& spec, const HostRow& row) {
-    NorFlash chip(spec);
-    firestarter_handle_t h = command(chip, row, CMD_READ);
-    h.mem_size = row.size;
-    const ReadResult r = read_seeded(chip.mem, &h);
-    DS_ASSERT_NO_VIOLATIONS(chip);
-    assert_read_matches(r, row.size, read_cite(spec));
-}
-
-void test_am29f002nbt_read(void) {
-    strict_read(AM29F002NBT, HOST_AM29F002NBT);
-}
-/* AM29F002B.pdf p.6 Connection Diagrams (PDIP), pin 1 NC on the Am29F002NB. */
-void test_am29f002nbt_pin_map_matches_the_datasheet(void) {
-    ds::assert_pin_map(AM29F002NBT, HOST_AM29F002NBT);
-}
-void test_am29f040b_read(void) {
-    strict_read(AM29F040B, HOST_AM29F040B);
-}
-/* AM29F040B.pdf p.4 Connection Diagrams (PDIP). */
-void test_am29f040b_pin_map_matches_the_datasheet(void) {
-    ds::assert_pin_map(AM29F040B, HOST_AM29F040B);
-}
-void test_hy29f040a_read(void) {
-    strict_read(HY29F040A, HOST_HY29F040A);
-}
-/* HY29F040A.pdf p.3 Pin Connection (PDIP). */
-void test_hy29f040a_pin_map_matches_the_datasheet(void) {
-    ds::assert_pin_map(HY29F040A, HOST_HY29F040A);
-}
-void test_sst39sf040_read(void) {
-    strict_read(SST39SF040, HOST_SST39SF040);
-}
-/* SST39SF0x0A.pdf p.3 Figure 2-1 (32-lead PDIP): A18 on pin 1, A17 on pin 30. */
-void test_sst39sf040_pin_map_matches_the_datasheet(void) {
-    ds::assert_pin_map(SST39SF040, HOST_SST39SF040);
-}
-
 int main(int argc, char** argv) {
     if (const int r = ds::select_tests(argc, argv)) return r;
     UNITY_BEGIN();
@@ -909,13 +881,5 @@ int main(int argc, char** argv) {
     RUN_TEST(test_sst39sf040_sector_erase_erases_one_4k_sector);
     RUN_TEST(test_sst39sf040_write_at_the_top_of_the_part);
     run_part_tests();
-    RUN_TEST(test_am29f002nbt_read);
-    RUN_TEST(test_am29f002nbt_pin_map_matches_the_datasheet);
-    RUN_TEST(test_am29f040b_read);
-    RUN_TEST(test_am29f040b_pin_map_matches_the_datasheet);
-    RUN_TEST(test_hy29f040a_read);
-    RUN_TEST(test_hy29f040a_pin_map_matches_the_datasheet);
-    RUN_TEST(test_sst39sf040_read);
-    RUN_TEST(test_sst39sf040_pin_map_matches_the_datasheet);
     return UNITY_END();
 }
