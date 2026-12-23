@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "ds_filter.h"
+#include "ds_models/pinout.h"
 #include "ds_socket.h"
 #include "firestarter.h"
 #include "frame_capture.h"
@@ -304,6 +305,26 @@ inline ReadResult read_seeded(std::vector<uint8_t>& mem, firestarter_handle_t* h
     r.rc = run(h, 0, nullptr, 0);
     r.got = read_back();
     return r;
+}
+
+/* The bus that connects the part to the socket: the datasheet pinout of the
+ * spec (part_bus), or the row's bus for a part whose datasheet has no DIP
+ * drawing. A suite attaches the model with it and gives the firmware the
+ * row: a row that differs from the datasheet gives wrong data. */
+template <class Spec, class Row>
+inline bus_config_t wiring(const Spec& spec, const Row& row) {
+    return spec.pinout.cite ? part_bus(spec.pinout) : row.bus;
+}
+
+/* The row puts each address line, /WE, VPP and each line that it holds high
+ * on the pin that the DIP drawing of the datasheet gives (check_pinout). */
+template <class Spec, class Row>
+inline void assert_pin_map(const Spec& spec, const Row& row) {
+    TEST_ASSERT_NOT_NULL_MESSAGE(spec.pinout.cite, "the spec has no DIP pinout");
+    const std::vector<std::string> v = check_row_pinout(spec.pinout, row);
+    if (!v.empty()) {
+        TEST_FAIL_MESSAGE((std::string(spec.pinout.cite) + ": " + joined(v)).c_str());
+    }
 }
 
 /* The citation of a read test: the truth table of the spec, else the part. */
