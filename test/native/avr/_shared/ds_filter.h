@@ -26,7 +26,8 @@
  *           group (ds_groups.h) that has the chip, and the pin map test of
  *           its row. NAME is a name that the CLI takes, with or without
  *           @MANUFACTURER. The case does not matter.
- * -W        warning mode: a failed test prints a WARNING line and passes
+ * -W        warning mode: a failed test of a firmware suite prints a
+ *           WARNING line and passes
  * -l        list the names of the tests that match, and run none
  *
  * LIST is a comma list of patterns. In a pattern, * is any run of
@@ -40,7 +41,12 @@
  *   WARNING: <group or test>: <the failure message>
  *
  * and passes. A rule that the shield cannot meet (a HARDWARE rule) is a
- * warning in both modes.
+ * warning in both modes. -W applies only to a firmware suite
+ * (FIRMWARE_SUITE). A self-test of the test bench (test_ds_models) fails in
+ * both modes.
+ *
+ * Before a test runs, the suite prints "RUN: <test name>". The output of the
+ * test comes when the test ends, so after a crash that line names the test.
  *
  * The suite filter of pio (-f native/avr/<suite>) selects the suites. The
  * program argument (-a) selects the tests in them. Without -a, every test
@@ -165,9 +171,15 @@ inline int filter_usage(const std::string& error) {
     return 1;
 }
 
+/* The kind of a suite. A firmware suite tests the firmware against the
+ * datasheets: -W changes its failures to warnings. A self-test suite tests
+ * the test bench (the socket, the models, the groups reader, the filter and
+ * the shield rule): it takes -W and ignores it, so each failure fails. */
+enum SuiteKind { SELF_TEST_SUITE, FIRMWARE_SUITE };
+
 /* Call first in main(). Returns nonzero when the arguments are not valid:
  * main() then returns it. */
-inline int select_tests(int argc, char** argv) {
+inline int select_tests(int argc, char** argv, SuiteKind kind = SELF_TEST_SUITE) {
     /* pio test -a "-f m27c512" gives one argument with a space in it. Split
      * each argument at its spaces, as a shell does. argv[0] is the program. */
     std::vector<std::string> words;
@@ -184,7 +196,7 @@ inline int select_tests(int argc, char** argv) {
             continue;
         }
         if (w == "-W") {
-            f.warn = true;
+            f.warn = kind == FIRMWARE_SUITE;
             continue;
         }
         if (w.size() < 2 || w[0] != '-' || (w[1] != 'f' && w[1] != 'x' && w[1] != 'n' && w[1] != 'c') ||
@@ -246,6 +258,13 @@ class OutputCapture {
     size_t size_ = 0;
 };
 
+/* Prints the name of the test that starts. The test output is captured
+ * until the test ends, so this line is the name in the log of a crash. */
+inline void print_test_start(const char* name) {
+    printf("RUN: %s\n", name);
+    fflush(stdout);
+}
+
 /* The output of a failed test: each Unity FAIL line names the chip group
  * `group` before its message. In warning mode the line becomes
  * "WARNING: <label>: <message>". The other lines stay. */
@@ -282,6 +301,7 @@ inline void run_captured(UnityTestFunction func, const char* name, int line, boo
     Unity.CurrentTestLineNumber = (UNITY_LINE_TYPE)line;
     Unity.NumberOfTests++;
     UNITY_CLR_DETAILS();
+    print_test_start(name);
     OutputCapture capture;
     UNITY_EXEC_TIME_START();
     if (TEST_PROTECT()) {

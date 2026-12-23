@@ -531,8 +531,9 @@ gets the rail when the board has a route to it: the tests do not use the jumper 
 **A datasheet rule is a hard rule, and a model is complete.** Never change a model or a test to
 match the firmware. A model implements every function of its part, also the ones that the firmware
 does not use. A test that breaks a FIRMWARE rule fails. With `-a "-W"` it prints
-`WARNING: <group> (<test>): <message>` and passes. A HARDWARE rule is a warning in both modes. Do
-not add a list of known failures. The suites run only on request (`pio test -e native_ds`) and in the
+`WARNING: <group> (<test>): <message>` and passes. A HARDWARE rule is a warning in both modes.
+`-W` applies only to a suite that gives `ds::FIRMWARE_SUITE` to `ds::select_tests()`: a failure of
+the `test_ds_models` self-tests fails in both modes. Do not add a list of known failures. The suites run only on request (`pio test -e native_ds`) and in the
 release of a beta or a stable tag: `pio test -e native` and `build.yml` do not run them.
 
 Each operation runs once for each chip group of `_shared/ds_groups.json`. **That file is

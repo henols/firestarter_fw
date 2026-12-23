@@ -83,6 +83,16 @@ its name only. pio shows the warning lines only with `-v`. The switch
 applies to the protocol tests and to the pin-map tests. A HARDWARE rule is
 a warning in both modes (see "Warnings").
 
+`-W` applies only to the firmware suites: their `main()` gives
+`ds::FIRMWARE_SUITE` to `ds::select_tests()`. The self-tests of
+`test_ds_models` test the test bench (the socket, the models, the groups
+reader, the `-c` matcher and the shield rule). That suite gives
+`ds::SELF_TEST_SUITE`, so each of its failures fails in both modes, and in
+the release too.
+
+Before a test runs, the suite prints `RUN: <test name>`. The output of a
+test comes when the test ends, so after a crash this line names the test.
+
 The suites run only on request and in the release of a beta or a stable tag
 (`3.3.1b1`, `3.3.1`). `pio test -e native`, `build.yml`, a pull request and
 the release of an rc tag do not run them. The release runs them in warning

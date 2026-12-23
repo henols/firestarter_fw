@@ -408,7 +408,7 @@ static void run_part_tests(void) {
 }
 
 int main(int argc, char** argv) {
-    if (const int r = ds::select_tests(argc, argv)) return r;
+    if (const int r = ds::select_tests(argc, argv, ds::FIRMWARE_SUITE)) return r;
     UNITY_BEGIN();
     RUN_TEST(test_am29f040b_write_from_0_erases_the_chip_and_programs);
     RUN_TEST(test_am29f040b_chip_erase_that_takes_the_datasheet_maximum_succeeds);

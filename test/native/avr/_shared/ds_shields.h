@@ -44,8 +44,9 @@ static_assert(SHIELD_REV_2_2 == 0 && SHIELD_REV_1 == 1, "kShieldSuffixes (ds_fil
 
 /* Runs `func` on Rev 2.2 with no output and no result. True when it used a
  * route that differs on Rev 0/1. */
-inline bool probe_routes(UnityTestFunction func) {
+inline bool probe_routes(UnityTestFunction func, const char* name) {
     const struct UNITY_STORAGE_T saved = Unity;
+    print_test_start(name);
     OutputCapture capture;
     current_shield() = SHIELD_REV_2_2;
     shield_route_used() = false;
@@ -79,7 +80,7 @@ inline void run_on_shields(UnityTestFunction func, const std::string& name, int 
         differs = shield_route_used();
     }
     if (run01 && (test_filter().list_only || !run22)) {
-        differs = probe_routes(func);
+        differs = probe_routes(func, rev22);
     }
     if (run01 && differs) {
         current_shield() = SHIELD_REV_1;

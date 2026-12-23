@@ -471,7 +471,7 @@ static void test_m27c512_byte_that_never_programs_fails_after_25_pulses(void) {
 }
 
 int main(int argc, char** argv) {
-    if (const int r = ds::select_tests(argc, argv)) return r;
+    if (const int r = ds::select_tests(argc, argv, ds::FIRMWARE_SUITE)) return r;
     UNITY_BEGIN();
     RUN_TEST(test_m27c512_byte_that_needs_three_pulses_programs);
     RUN_TEST(test_m27c512_byte_that_never_programs_fails_after_25_pulses);

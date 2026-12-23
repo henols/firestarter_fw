@@ -310,7 +310,7 @@ static void run_part_tests(void) {
 }
 
 int main(int argc, char** argv) {
-    if (const int r = ds::select_tests(argc, argv)) return r;
+    if (const int r = ds::select_tests(argc, argv, ds::FIRMWARE_SUITE)) return r;
     UNITY_BEGIN();
     RUN_TEST(test_at29c010a_write_of_four_sectors);
     RUN_TEST(test_at29c010a_partial_sector_write);

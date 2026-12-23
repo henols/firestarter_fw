@@ -230,7 +230,7 @@ static void part_test(const SramFwPart& p, int op) {
 }
 
 int main(int argc, char** argv) {
-    if (const int r = ds::select_tests(argc, argv)) return r;
+    if (const int r = ds::select_tests(argc, argv, ds::FIRMWARE_SUITE)) return r;
     UNITY_BEGIN();
     RUN_TEST(test_fm16w08_write_then_read);
     RUN_TEST(test_hm6264a_pin_map_matches_the_datasheet);

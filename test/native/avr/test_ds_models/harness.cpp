@@ -6,7 +6,8 @@
  *
  * Self-tests of the suite runner: the reader of the chip groups
  * (_shared/ds_groups.h), the chip name of -c, and the rule that selects the
- * Rev 0/1 run of a test (routes_differ() in _shared/ds_socket.h).
+ * Rev 0/1 run of a test (routes_differ() in _shared/ds_socket.h), and the
+ * warning switch -W (_shared/ds_filter.h).
  */
 
 #include <unity.h>
@@ -141,6 +142,36 @@ void test_shield_rule_vpp_on_socket_pin_25_differs(void) {
     TEST_ASSERT_TRUE(routes_differ(straight_bus(16), 32, 25));
 }
 
+/* select_tests() with the program arguments `args`, for a suite of `kind`.
+ * Gives the filter that it sets, and keeps the filter of this suite. */
+TestFilter filter_of(const char* args, SuiteKind kind) {
+    const TestFilter saved = test_filter();
+    char program[] = "test";
+    std::string text(args);
+    std::vector<char> arg(text.begin(), text.end());
+    arg.push_back(0);
+    char* argv[] = {program, arg.data()};
+    const int r = select_tests(2, argv, kind);
+    const TestFilter set = test_filter();
+    test_filter() = saved;
+    TEST_ASSERT_EQUAL_INT(0, r);
+    return set;
+}
+
+void test_warning_switch_applies_to_a_firmware_suite(void) {
+    TEST_ASSERT_TRUE(filter_of("-W", FIRMWARE_SUITE).warn);
+    TEST_ASSERT_TRUE(filter_of("-f write -W", FIRMWARE_SUITE).warn);
+    TEST_ASSERT_FALSE(filter_of("-f write", FIRMWARE_SUITE).warn);
+}
+
+/* A failed self-test must fail also in the release, which runs every suite
+ * with -W. */
+void test_warning_switch_does_not_apply_to_a_self_test_suite(void) {
+    TEST_ASSERT_FALSE(filter_of("-W", SELF_TEST_SUITE).warn);
+    TEST_ASSERT_FALSE(filter_of("-W -f shield", SELF_TEST_SUITE).warn);
+    TEST_ASSERT_FALSE(test_filter().warn);
+}
+
 void run_harness_tests(void) {
     RUN_TEST(test_groups_reader_reads_the_groups);
     RUN_TEST(test_groups_reader_refuses_a_file_that_is_not_a_groups_file);
@@ -153,4 +184,6 @@ void run_harness_tests(void) {
     RUN_TEST(test_shield_rule_line_21_differs_and_line_22_is_the_same);
     RUN_TEST(test_shield_rule_switched_vcc_differs);
     RUN_TEST(test_shield_rule_vpp_on_socket_pin_25_differs);
+    RUN_TEST(test_warning_switch_applies_to_a_firmware_suite);
+    RUN_TEST(test_warning_switch_does_not_apply_to_a_self_test_suite);
 }
