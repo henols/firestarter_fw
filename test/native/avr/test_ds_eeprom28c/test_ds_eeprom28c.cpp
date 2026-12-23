@@ -33,10 +33,12 @@
 
 using namespace ds;
 
-/* Each test takes the pin map of its row from the host database
- * (_shared/host_pin_maps.h). AT28C256.pdf p. 4: A14 is pin 1, /WE pin 27.
- * AT28C64B.pdf p. 2 and X2864A.pdf p. 1: pin 1 is not an address (RDY/BUSY or
- * NC). */
+/* Each test gives the firmware the pin map of its row from the host database
+ * (_shared/host_pin_maps.h) and wires the part to the socket as the DIP
+ * drawing of its datasheet shows (ds::wiring(), the pinout of the spec). A
+ * row with a wrong pin map then gives wrong data. Each
+ * <part>_pin_map_matches_the_datasheet test compares the row with the
+ * drawing pin by pin. */
 
 static const Eeprom28Spec& AT28C256 = at28c256();
 static const Eeprom28Spec& AT28C64B = at28c64b();
@@ -70,10 +72,10 @@ void setUp(void) {
 
 void tearDown(void) {}
 
-/* Attaches the part (no VPP pin) and gives the command as the host sends it
- * for the row. */
+/* Attaches the part (no VPP pin) as its datasheet pinout shows and gives the
+ * command as the host sends it for the row. */
 static firestarter_handle_t command(Eeprom28& chip, const Eeprom28Spec& spec, const HostRow& row, uint8_t cmd) {
-    attach(&chip, row.bus, row.pins);
+    attach(&chip, wiring(spec, row), row.pins);
     firestarter_handle_t h = make_handle(PROTO_EEPROM_PARALLEL, cmd, row.pins, spec.size, row.bus, DB_FLAGS_ERASABLE);
     h.page_size = (uint16_t)spec.page_size;
     return h;
@@ -300,36 +302,35 @@ void test_at28c256_write_cycle_that_never_ends_fails_the_write(void) {
 struct Fx28 {
     const char* name;
     const Eeprom28Spec& spec;
-    bus_config_t bus;
-    uint8_t pins;
+    const HostRow& row;
     uint16_t page;   /* the row page size */
     uint16_t flags;  /* FLAG_SKIP_SDP_UNLOCK for a row with no SDP */
 };
 
-/* The bus and the pin count of each fixture are those of its row
- * (_shared/host_pin_maps.h). */
-static const Fx28 CAT28C256_FX = {"CAT28C256", cat28c256(), HOST_CAT28C256.bus, HOST_CAT28C256.pins, 64, 0};
-static const Fx28 X28C256_FX = {"X28C256", x28c256(), HOST_X28C256.bus, HOST_X28C256.pins, 64, 0};
-static const Fx28 AT28C010_FX = {"AT28C010", at28c010(), HOST_AT28C010.bus, HOST_AT28C010.pins, 128, 0};
+/* The row of each fixture (_shared/host_pin_maps.h). */
+static const Fx28 CAT28C256_FX = {"CAT28C256", cat28c256(), HOST_CAT28C256, 64, 0};
+static const Fx28 X28C256_FX = {"X28C256", x28c256(), HOST_X28C256, 64, 0};
+static const Fx28 AT28C010_FX = {"AT28C010", at28c010(), HOST_AT28C010, 128, 0};
 /* AT28C040 page: the row 128, the part 256. */
-static const Fx28 AT28C040_FX = {"AT28C040", at28c040(), HOST_AT28C040.bus, HOST_AT28C040.pins, 128, 0};
-static const Fx28 MC28C16A_FX = {"28C16A", mc28c16a(), HOST_28C16A.bus, HOST_28C16A.pins, 1, FLAG_SKIP_SDP_UNLOCK};
-static const Fx28 AT28C16_FX = {"AT28C16", at28c16(), HOST_AT28C16.bus, HOST_AT28C16.pins, 1, FLAG_SKIP_SDP_UNLOCK};
-static const Fx28 X2816A_FX = {"X2816A", x2816a(), HOST_X2816A.bus, HOST_X2816A.pins, 1, FLAG_SKIP_SDP_UNLOCK};
-static const Fx28 AT28C17_FX = {"AT28C17", at28c17(), HOST_AT28C17.bus, HOST_AT28C17.pins, 1, FLAG_SKIP_SDP_UNLOCK};
-static const Fx28 AT28C64_FX = {"AT28C64", at28c64(), HOST_AT28C64.bus, HOST_AT28C64.pins, 1, FLAG_SKIP_SDP_UNLOCK};
+static const Fx28 AT28C040_FX = {"AT28C040", at28c040(), HOST_AT28C040, 128, 0};
+static const Fx28 MC28C16A_FX = {"28C16A", mc28c16a(), HOST_28C16A, 1, FLAG_SKIP_SDP_UNLOCK};
+static const Fx28 AT28C16_FX = {"AT28C16", at28c16(), HOST_AT28C16, 1, FLAG_SKIP_SDP_UNLOCK};
+static const Fx28 X2816A_FX = {"X2816A", x2816a(), HOST_X2816A, 1, FLAG_SKIP_SDP_UNLOCK};
+static const Fx28 AT28C17_FX = {"AT28C17", at28c17(), HOST_AT28C17, 1, FLAG_SKIP_SDP_UNLOCK};
+static const Fx28 AT28C64_FX = {"AT28C64", at28c64(), HOST_AT28C64, 1, FLAG_SKIP_SDP_UNLOCK};
 
 /* The fixture of a guard: the part has no power-up time (I_PWR). On a Rev 0/1
  * shield VCC is on from the start, so the change has no effect. */
 struct Repaired {
     Eeprom28Spec spec;
     Fx28 fx;
-    explicit Repaired(const Fx28& f) : spec(no_power_up(f.spec)), fx{f.name, spec, f.bus, f.pins, f.page, f.flags} {}
+    explicit Repaired(const Fx28& f) : spec(no_power_up(f.spec)), fx{f.name, spec, f.row, f.page, f.flags} {}
 };
 
 static firestarter_handle_t command(Eeprom28& chip, const Fx28& fx, uint8_t cmd) {
-    attach(&chip, fx.bus, fx.pins);
-    firestarter_handle_t h = make_handle(PROTO_EEPROM_PARALLEL, cmd, fx.pins, fx.spec.size, fx.bus, DB_FLAGS_ERASABLE);
+    attach(&chip, wiring(fx.spec, fx.row), fx.row.pins);
+    firestarter_handle_t h =
+        make_handle(PROTO_EEPROM_PARALLEL, cmd, fx.row.pins, fx.spec.size, fx.row.bus, DB_FLAGS_ERASABLE);
     h.page_size = fx.page;
     h.ctrl_flags |= fx.flags;
     return h;
@@ -526,15 +527,15 @@ void test_at28c040_sdp_unlock(void) {
  * row of the truth table: /CE and /OE low, /WE high).
  * ---------------------------------------------------------------------- */
 
-static ReadResult read_row(Eeprom28& chip, const HostRow& row) {
-    attach(&chip, row.bus, row.pins);
+static ReadResult read_row(Eeprom28& chip, const Eeprom28Spec& spec, const HostRow& row) {
+    attach(&chip, wiring(spec, row), row.pins);
     firestarter_handle_t h = make_handle(PROTO_EEPROM_PARALLEL, CMD_READ, row.pins, row.size, row.bus, DB_FLAGS_ERASABLE);
     return read_seeded(chip.mem, &h);
 }
 
 static void strict_read(const Eeprom28Spec& spec, const HostRow& row) {
     Eeprom28 chip(spec);
-    const ReadResult r = read_row(chip, row);
+    const ReadResult r = read_row(chip, spec, row);
     DS_ASSERT_NO_VIOLATIONS(chip);
     assert_read_matches(r, row.size, read_cite(spec));
 }
@@ -543,26 +544,50 @@ static void strict_read(const Eeprom28Spec& spec, const HostRow& row) {
  * data. */
 static void guard_read(const Eeprom28Spec& spec, const HostRow& row, const char* issues, const char* tracked) {
     Eeprom28 chip(spec);
-    read_row(chip, row);
+    read_row(chip, spec, row);
     DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, issues, tracked);
 }
 
 #define R_PUR "VCC rises with the first address of the command, and the first read comes before tPUR"
 
+/* AT28C256.pdf p.4 Package Types, 28-Lead PDIP. */
+void test_at28c256_pin_map_matches_the_datasheet(void) {
+    assert_pin_map(at28c256(), HOST_AT28C256);
+}
 void test_at28c256_read(void) {
     strict_read(at28c256(), HOST_AT28C256);
+}
+/* AT28C64B.pdf p.2 2.1, 28-lead PDIP. */
+void test_at28c64b_pin_map_matches_the_datasheet(void) {
+    assert_pin_map(at28c64b(), HOST_AT28C64B);
 }
 void test_at28c64b_read(void) {
     strict_read(at28c64b(), HOST_AT28C64B);
 }
+/* CAT28C64B.pdf p.2 Pin Configuration, DIP Package. */
+void test_cat28c64b_pin_map_matches_the_datasheet(void) {
+    assert_pin_map(cat28c64b(), HOST_CAT28C64B);
+}
 void test_cat28c64b_read(void) {
     strict_read(cat28c64b(), HOST_CAT28C64B);
+}
+/* X2864A.pdf p.1 Pin Configurations, DIP. */
+void test_x2864a_pin_map_matches_the_datasheet(void) {
+    assert_pin_map(x2864a(), HOST_X2864A);
 }
 void test_x2864a_read(void) {
     strict_read(x2864a(), HOST_X2864A);
 }
+/* CAT28C256.pdf p.2 Pin Configuration, DIP Package. */
+void test_cat28c256_pin_map_matches_the_datasheet(void) {
+    assert_pin_map(cat28c256(), HOST_CAT28C256);
+}
 void test_cat28c256_read(void) {
     strict_read(cat28c256(), HOST_CAT28C256);
+}
+/* X28C256.pdf p.1 Pin Configuration, Plastic DIP. */
+void test_x28c256_pin_map_matches_the_datasheet(void) {
+    assert_pin_map(x28c256(), HOST_X28C256);
 }
 void test_x28c256_read(void) {
     DS_KNOWN_FAILURE_ON(DS_REV2, I_PWR, R_PUR);
@@ -571,23 +596,52 @@ void test_x28c256_read(void) {
 void test_x28c256_read_breaks_only_tracked_rules(void) {
     guard_read(x28c256(), HOST_X28C256, I_PWR, "tPUR");
 }
+/* AT28C010.pdf p.1 Pin Configurations, PDIP. */
+void test_at28c010_pin_map_matches_the_datasheet(void) {
+    assert_pin_map(at28c010(), HOST_AT28C010);
+}
 void test_at28c010_read(void) {
     strict_read(at28c010(), HOST_AT28C010);
+}
+/* AT28C040.pdf p.1 Pin Configurations, Side Braze (the datasheet
+ * has no PDIP). */
+void test_at28c040_pin_map_matches_the_datasheet(void) {
+    assert_pin_map(at28c040(), HOST_AT28C040);
 }
 void test_at28c040_read(void) {
     strict_read(at28c040(), HOST_AT28C040);
 }
+/* 28C16A.pdf p.1 Package Types, DIP. */
+void test_28c16a_pin_map_matches_the_datasheet(void) {
+    assert_pin_map(mc28c16a(), HOST_28C16A);
+}
 void test_28c16a_read(void) {
     strict_read(mc28c16a(), HOST_28C16A);
+}
+/* AT28C16.pdf p.1 Pin Configurations, PDIP. */
+void test_at28c16_pin_map_matches_the_datasheet(void) {
+    assert_pin_map(at28c16(), HOST_AT28C16);
 }
 void test_at28c16_read(void) {
     strict_read(at28c16(), HOST_AT28C16);
 }
+/* X2816A.pdf p.1 Pin Configurations, DIP. */
+void test_x2816a_pin_map_matches_the_datasheet(void) {
+    assert_pin_map(x2816a(), HOST_X2816A);
+}
 void test_x2816a_read(void) {
     strict_read(x2816a(), HOST_X2816A);
 }
+/* AT28C17.pdf p.1 Pin Configurations, PDIP: RDY/BUSY on pin 1. */
+void test_at28c17_pin_map_matches_the_datasheet(void) {
+    assert_pin_map(at28c17(), HOST_AT28C17);
+}
 void test_at28c17_read(void) {
     strict_read(at28c17(), HOST_AT28C17);
+}
+/* AT28C64.pdf p.1 Pin Configurations, PDIP: RDY/BUSY on pin 1. */
+void test_at28c64_pin_map_matches_the_datasheet(void) {
+    assert_pin_map(at28c64(), HOST_AT28C64);
 }
 void test_at28c64_read(void) {
     strict_read(at28c64(), HOST_AT28C64);
@@ -660,19 +714,32 @@ int main(int argc, char** argv) {
     RUN_TEST(test_x28c256_sdp_unlock_breaks_only_tracked_rules);
     RUN_TEST(test_at28c010_sdp_unlock);
     RUN_TEST(test_at28c040_sdp_unlock);
+    RUN_TEST(test_at28c256_pin_map_matches_the_datasheet);
     RUN_TEST(test_at28c256_read);
+    RUN_TEST(test_at28c64b_pin_map_matches_the_datasheet);
     RUN_TEST(test_at28c64b_read);
+    RUN_TEST(test_cat28c64b_pin_map_matches_the_datasheet);
     RUN_TEST(test_cat28c64b_read);
+    RUN_TEST(test_x2864a_pin_map_matches_the_datasheet);
     RUN_TEST(test_x2864a_read);
+    RUN_TEST(test_cat28c256_pin_map_matches_the_datasheet);
     RUN_TEST(test_cat28c256_read);
+    RUN_TEST(test_x28c256_pin_map_matches_the_datasheet);
     RUN_TEST(test_x28c256_read);
     RUN_TEST(test_x28c256_read_breaks_only_tracked_rules);
+    RUN_TEST(test_at28c010_pin_map_matches_the_datasheet);
     RUN_TEST(test_at28c010_read);
+    RUN_TEST(test_at28c040_pin_map_matches_the_datasheet);
     RUN_TEST(test_at28c040_read);
+    RUN_TEST(test_28c16a_pin_map_matches_the_datasheet);
     RUN_TEST(test_28c16a_read);
+    RUN_TEST(test_at28c16_pin_map_matches_the_datasheet);
     RUN_TEST(test_at28c16_read);
+    RUN_TEST(test_x2816a_pin_map_matches_the_datasheet);
     RUN_TEST(test_x2816a_read);
+    RUN_TEST(test_at28c17_pin_map_matches_the_datasheet);
     RUN_TEST(test_at28c17_read);
+    RUN_TEST(test_at28c64_pin_map_matches_the_datasheet);
     RUN_TEST(test_at28c64_read);
     return UNITY_END();
 }

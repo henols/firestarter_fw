@@ -1256,6 +1256,47 @@ void test_at28c64_truth_table(void) {
     check_28c_truth(at28c64());
 }
 
+/* The DIP pinout of each spec (eeprom28c_parts.h) agrees with the spec: one
+ * pin for each address bit of the size and none above, D0-D7, /CE, /OE, /WE,
+ * VCC and GND once each, and RDY/BUSY (AT28C17.pdf, AT28C64.pdf p.1 pin 1)
+ * on the bus line rdy_busy_line. A part without RDY/BUSY has no such pin. */
+void test_eeprom28c_pinouts_agree_with_the_specs(void) {
+    const Eeprom28Spec* parts[] = {&at28c256(), &at28c64b(), &cat28c64b(), &x2864a(),  &cat28c256(),
+                                   &x28c256(),  &at28c010(), &at28c040(),  &mc28c16a(), &at28c16(),
+                                   &x2816a(),   &at28c17(),  &at28c64()};
+    static const char* const kOnce[] = {"DQ0", "DQ1", "DQ2", "DQ3", "DQ4", "DQ5", "DQ6",
+                                        "DQ7", "CE",  "OE",  "WE",  "VCC", "GND"};
+    for (const Eeprom28Spec* s : parts) {
+        const Pinout& p = s->pinout;
+        TEST_ASSERT_NOT_NULL_MESSAGE(p.cite, s->part);
+        TEST_ASSERT_EQUAL_UINT_MESSAGE(p.pins, p.pin.size(), p.cite);
+        int bits = 0;
+        while ((1u << bits) < s->size) bits++;
+        int count[32] = {0};
+        for (const std::string& name : p.pin) {
+            const int a = address_bit(name);
+            if (a < 0) continue;
+            TEST_ASSERT_LESS_THAN_INT_MESSAGE(bits, a, p.cite);
+            count[a]++;
+        }
+        for (int a = 0; a < bits; a++) {
+            TEST_ASSERT_EQUAL_INT_MESSAGE(1, count[a], p.cite);
+        }
+        for (const char* token : kOnce) {
+            int n = 0;
+            for (const std::string& name : p.pin) n += has_token(name, token) ? 1 : 0;
+            TEST_ASSERT_EQUAL_INT_MESSAGE(1, n, (std::string(p.cite) + ": " + token).c_str());
+        }
+        if (s->has_rdy_busy) {
+            TEST_ASSERT_EQUAL_UINT8_MESSAGE(s->rdy_busy_line, line_of(p, "RDY"), s->cite_rdy);
+            TEST_ASSERT_EQUAL_UINT8_MESSAGE(pin_with(p, "RDY"), pin_with(p, "BUSY"), p.cite);
+        } else {
+            TEST_ASSERT_EQUAL_UINT8_MESSAGE(0, pin_with(p, "RDY"), p.cite);
+            TEST_ASSERT_EQUAL_UINT8_MESSAGE(0, pin_with(p, "BUSY"), p.cite);
+        }
+    }
+}
+
 void run_eeprom28c_tests(void) {
     RUN_TEST(test_at28c256_read);
     RUN_TEST(test_at28c256_byte_write_we_controlled);
@@ -1356,4 +1397,5 @@ void run_eeprom28c_tests(void) {
     RUN_TEST(test_x2816a_truth_table);
     RUN_TEST(test_at28c17_truth_table);
     RUN_TEST(test_at28c64_truth_table);
+    RUN_TEST(test_eeprom28c_pinouts_agree_with_the_specs);
 }

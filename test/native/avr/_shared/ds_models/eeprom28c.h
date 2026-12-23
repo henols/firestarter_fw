@@ -76,6 +76,7 @@
 #include <vector>
 
 #include "../ds_socket.h"
+#include "pinout.h"
 #include "truth_table.h"
 
 namespace ds {
@@ -126,6 +127,8 @@ struct Eeprom28Spec {
     const char* cite_pu;
     /* The mode table of the datasheet (truth_table.h). */
     TruthTable truth;
+    /* The DIP pinout of the datasheet (pinout.h). */
+    Pinout pinout;
 };
 
 class Eeprom28 : public Chip {
