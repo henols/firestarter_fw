@@ -330,12 +330,22 @@ each operation once for each chip group, not once for each part.
   `tools/dsgroups/sync_to_subrepos.sh`, from the `firestarter_app` chip
   database and `tools/dsgroups/ds_ops.toml`. `ds_groups.py --check` fails
   when the file differs from what the database gives.
-- A group holds the chips of one protocol that send the same values for one
-  operation: the row values that `ds_ops.toml` names for that operation
-  (for a read: the protocol, the pin count, the pinout, the size and the
-  bus). So a chip can be in a different group for each operation. A member
-  names its chip, and the `HOST_<id>` rows of `host_pin_maps.h` that select
-  its row. The group id is `<operation>:<first chip>`.
+- A group holds the chips of one protocol that get the same command, and the
+  same decisions of the host and the firmware, for one operation: the row
+  facts that `ds_ops.toml` names for that operation. For a read, these are
+  the protocol, the pin count, the pinout, the size and the bus. A write or
+  an erase also adds the VPP, the pulse, the page size, the flags, the chip
+  ID and the operation voltages. On 0x0D, SDP (`protect-on-after`) is also
+  a fact, and on SRAM, `non-volatile`. So a chip can be in a different group
+  for each operation.
+- A row that the CLI runs only with `--force` (VCC below 5V) is in groups of
+  its own, because the host sends `FLAG_FORCE` for it. The suites send no
+  `FLAG_FORCE`, so these groups have no datasheet model.
+- A member names its chip, and the `HOST_<id>` rows of `host_pin_maps.h`
+  that select its row. A row has a member for each name that the CLI takes
+  for it. An alias without its mode annotation (`DS1230AB` for
+  `DS1230AB(RW)`) is a member name when the CLI resolves that name to the
+  row. The group id is `<operation>:<first chip>`.
 - `_shared/ds_groups.h` reads the file. The environment variable
   `DS_GROUPS_JSON` gives another path. A missing or bad file stops the run.
 - The part table (`ds::run_part_table()`) finds the group of each part and
