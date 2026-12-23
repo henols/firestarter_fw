@@ -38,15 +38,24 @@ The firmware reads A3 only in a build that defines `HARDWARE_REVISION`. All AVR 
 
 ## Revision detection
 
-At start-up, `rurp_detect_hardware_revision()` in `include/rurp_hw_rev_utils.h` reads A3
-several times and uses the average. The band edges are in `include/rurp_pinout.h`.
+At start-up, `rurp_detect_hardware_revision()` in `include/rurp_hw_rev_utils.h` reads A3 two
+times. Each reading is the average of several samples. The limits are in `include/rurp_pinout.h`.
 
-| A3 reading | Revision | Note |
+1. The firmware reads A3 with the internal pull-up on. On Rev 2.x, R41 connects A3 to GND and
+   keeps the reading low. On Rev 0 and Rev 1, nothing connects to A3, so the pull-up takes the
+   reading to about full scale. Without the pull-up, that pin floats and can read any value.
+2. If the first reading is below `ADC_A3_PULLUP_OPEN_MIN`, the firmware reads A3 again with the
+   pull-up off, and uses the bands below.
+
+| Reading | Revision | Note |
 |---|---|---|
-| Below `ADC_BAND_R41_4K7_HIGH` | `REVISION_2_0` | Stock Rev 2.0, 2.1, 2.2 and 2.3 all read here. |
-| From `ADC_BAND_R41_4K7_HIGH` to below `ADC_BAND_R41_10K_LOW` | `REVISION_UNKNOWN` | The firmware switches on no voltage. Set an override. |
-| From `ADC_BAND_R41_10K_LOW` to below `ADC_BAND_R41_10K_HIGH` | `REVISION_2_3` | Only a board with an external pull-up on A3. |
-| `ADC_BAND_R41_10K_HIGH` and above | `REVISION_1` or `REVISION_0` | A second reading on A2 selects between them. |
+| Step 1: `ADC_A3_PULLUP_OPEN_MIN` and above | `REVISION_1` or `REVISION_0` | A reading on A2, also with the pull-up on, selects between them. |
+| Step 2: below `ADC_BAND_R41_4K7_HIGH` | `REVISION_2_0` | Stock Rev 2.0, 2.1, 2.2 and 2.3 all read here. |
+| Step 2: from `ADC_BAND_R41_4K7_HIGH` to below `ADC_BAND_R41_10K_LOW` | `REVISION_UNKNOWN` | The firmware switches on no voltage. Set an override. |
+| Step 2: from `ADC_BAND_R41_10K_LOW` to below `ADC_BAND_R41_10K_HIGH` | `REVISION_2_3` | Only a board with an external pull-up on A3. |
+| Step 2: `ADC_BAND_R41_10K_HIGH` and above | `REVISION_UNKNOWN` | Step 1 found A3 driven, so this reading is inconclusive. |
+
+After detection, A2 and A3 are inputs with no pull-up, because A2 also measures the VPP divider.
 
 The `hardware_revision` value in the stored configuration (`firestarter config --rev`) overrides
 the detected revision.

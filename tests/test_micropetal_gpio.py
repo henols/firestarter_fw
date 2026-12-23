@@ -76,6 +76,10 @@ inline int HAL_IWDG_Init(IWDG_HandleTypeDef*) { return HAL_OK; }
 inline int HAL_IWDG_Refresh(IWDG_HandleTypeDef*) { return HAL_OK; }
 inline int HAL_ADCEx_Calibration_Start(ADC_HandleTypeDef*) { return HAL_OK; }
 extern unsigned adc_channel, adc_a2, adc_a3, adc_vref;
+// The two detect nets with the MCU pull-up on: the fake ADC reads these
+// while HAL_GPIO_Init has the pin as an input with its pull-up.
+extern unsigned adc_a2_pull_up, adc_a3_pull_up;
+extern bool a2_pulled, a3_pulled;
 extern unsigned adc_error, adc_samples;
 extern bool adc_mix_zero;
 inline int HAL_ADC_ConfigChannel(ADC_HandleTypeDef*, ADC_ChannelConfTypeDef* c) { adc_channel = c->Channel; return adc_error == 1 ? 1 : HAL_OK; }
@@ -83,7 +87,8 @@ inline int HAL_ADC_Start(ADC_HandleTypeDef*) { return adc_error == 2 ? 1 : HAL_O
 inline int HAL_ADC_Stop(ADC_HandleTypeDef*) { return HAL_OK; }
 inline int HAL_ADC_PollForConversion(ADC_HandleTypeDef*, unsigned) { return adc_error == 3 ? 1 : HAL_OK; }
 inline unsigned HAL_ADC_GetValue(ADC_HandleTypeDef*) { if (adc_mix_zero) return (++adc_samples % 2) ? 0 : 2048;
-    return adc_channel == 3 ? adc_a3 : adc_channel == ADC_CHANNEL_VREFINT ? adc_vref : adc_a2; }
+    return adc_channel == 3 ? (a3_pulled ? adc_a3_pull_up : adc_a3)
+        : adc_channel == ADC_CHANNEL_VREFINT ? adc_vref : (a2_pulled ? adc_a2_pull_up : adc_a2); }
 '''
     for pin in range(16):
         hal += f'\n#define GPIO_PIN_{pin} (1U << {pin})\n'
@@ -103,6 +108,8 @@ uint32_t bsrr_trace[2048];
 unsigned gpio_writes, gpio_outputs;
 unsigned adc_pins, button_pins;
 unsigned adc_channel, adc_a2 = 2048, adc_a3, adc_vref = 1489;
+unsigned adc_a2_pull_up, adc_a3_pull_up;
+bool a2_pulled, a3_pulled;
 unsigned adc_error, adc_samples;
 bool adc_mix_zero;
 extern "C" void rurp_log_id_u8(uint8_t, uint8_t) {}
@@ -165,11 +172,15 @@ void HAL_GPIO_Init(GPIO_TypeDef *p, GPIO_InitTypeDef *c) {
         return;
     }
     // Only the pin-map ADC inputs and the optional button may be configured.
+    // An ADC input is analog with no pull, or (revision detect) a digital
+    // input with its pull-up.
+    const bool analog = c->Mode == GPIO_MODE_ANALOG && c->Pull == GPIO_NOPULL;
+    const bool pulled = c->Mode == GPIO_MODE_INPUT && c->Pull == GPIO_PULLUP;
     if (p == RURP_PY32F071_VPP_ADC_PORT && c->Pin == RURP_PY32F071_VPP_ADC_PIN
-        && c->Mode == GPIO_MODE_ANALOG) ++adc_pins;
+        && (analog || pulled)) { a2_pulled = pulled; if (analog) ++adc_pins; }
 #if RURP_PY32F071_HAS_REVISION_ADC
     else if (p == RURP_PY32F071_REV_ADC_PORT && c->Pin == RURP_PY32F071_REV_ADC_PIN
-             && c->Mode == GPIO_MODE_ANALOG) ++adc_pins;
+             && (analog || pulled)) { a3_pulled = pulled; if (analog) ++adc_pins; }
 #endif
 #if RURP_PY32F071_HAS_USER_BUTTON
     else if (p == RURP_PY32F071_BUTTON_PORT && c->Pin == RURP_PY32F071_BUTTON_PIN
@@ -205,20 +216,49 @@ int main() {
     assert(adc_pins == 1 + RURP_PY32F071_HAS_REVISION_ADC && button_pins == RURP_PY32F071_HAS_USER_BUTTON);
 #ifdef HARDWARE_REVISION
     rurp_get_config()->hardware_revision = 0xFF;
+    // R41 to GND (Rev 2.x): the pull-up read stays low, and the high-Z read
+    // selects the band.
+    adc_a3_pull_up = 150U << 2;
     for (unsigned n = 0; n < 1024; ++n) {
         adc_a3 = n << 2;
         rurp_detect_hardware_revision();
         const unsigned expected = n < 200 ? REVISION_2_0
-            : n < 220 ? REVISION_UNKNOWN : n < 600 ? REVISION_2_3 : REVISION_1;
+            : n < 220 ? REVISION_UNKNOWN : n < 600 ? REVISION_2_3 : REVISION_UNKNOWN;
         assert(rurp_get_physical_hardware_revision() == expected);
+        assert(!a2_pulled && !a3_pulled);  // both pins analog, no pull
     }
-    adc_a2 = 4000;
-    rurp_detect_hardware_revision();
-    assert(rurp_get_physical_hardware_revision() == REVISION_0);
-    for (unsigned stage = 1; stage <= 3; ++stage) {
-        adc_error = stage;
+    // Nothing on A3 (Rev 0/1): the pull-up read is near full scale. The
+    // high-Z read of a floating pin can be any value, and must not matter.
+    adc_a3_pull_up = 1023U << 2;
+    for (unsigned n = 0; n < 1024; ++n) {
+        adc_a3 = n << 2;
+        adc_a2_pull_up = 700U << 2;  // the Rev 1 A2 divider pulls A2 down
         rurp_detect_hardware_revision();
-        assert(rurp_get_physical_hardware_revision() == REVISION_UNKNOWN);
+        assert(rurp_get_physical_hardware_revision() == REVISION_1);
+        adc_a2_pull_up = 1023U << 2;  // nothing on A2: Rev 0
+        rurp_detect_hardware_revision();
+        assert(rurp_get_physical_hardware_revision() == REVISION_0);
+        assert(!a2_pulled && !a3_pulled);
+    }
+    // The pull-up threshold, with a low-band high-Z read and a Rev 1 A2.
+    adc_a3 = 100U << 2;
+    adc_a2_pull_up = 700U << 2;
+    for (unsigned n = 0; n < 1024; ++n) {
+        adc_a3_pull_up = n << 2;
+        rurp_detect_hardware_revision();
+        assert(rurp_get_physical_hardware_revision() == (n < 900 ? REVISION_2_0 : REVISION_1));
+        assert(!a2_pulled && !a3_pulled);
+    }
+    // An ADC error in either read is inconclusive; the pins are restored.
+    const unsigned pull_ups[] = {150U << 2, 1023U << 2};
+    for (unsigned pull_up : pull_ups) {
+        adc_a3_pull_up = pull_up;
+        for (unsigned stage = 1; stage <= 3; ++stage) {
+            adc_error = stage;
+            rurp_detect_hardware_revision();
+            assert(rurp_get_physical_hardware_revision() == REVISION_UNKNOWN);
+            assert(!a2_pulled && !a3_pulled);
+        }
     }
     adc_error = 0;
     // Exhaust every logical register value on all supported revisions, plus

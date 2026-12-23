@@ -183,12 +183,30 @@ void settle()
 }
 
 #if RURP_PY32F071_HAS_REVISION_ADC
-extern "C" bool rurp_read_revision_adc10(bool divider, uint16_t *out)
+/* With pull_up, the pin is a digital input with its pull-up while the ADC
+ * samples it, so a pin that nothing drives reads near full scale. The pin
+ * is always analog with no pull on return: A2 is the VPP measurement. */
+extern "C" bool rurp_read_revision_adc10(bool divider, bool pull_up, uint16_t *out)
 {
+    GPIO_TypeDef *const port = divider ? RURP_PY32F071_VPP_ADC_PORT : RURP_PY32F071_REV_ADC_PORT;
+    const uint32_t pin = divider ? RURP_PY32F071_VPP_ADC_PIN : RURP_PY32F071_REV_ADC_PIN;
     const uint32_t channel = divider ? RURP_PY32F071_VPP_ADC_CHANNEL : RURP_PY32F071_REV_ADC_CHANNEL;
+    GPIO_InitTypeDef mode = {};
+    mode.Pin = pin;
+    if (pull_up) {
+        mode.Mode = GPIO_MODE_INPUT;
+        mode.Pull = GPIO_PULLUP;
+        HAL_GPIO_Init(port, &mode);
+        RURP_DELAY_MS(1);  // charge the net through the pull-up
+    }
     uint16_t discard, average;
-    if (!read_adc_sample(channel, &discard) || !read_adc_average(channel, 8U, &average))
-        return false;
+    const bool ok = read_adc_sample(channel, &discard) && read_adc_average(channel, 8U, &average);
+    if (pull_up) {
+        mode.Mode = GPIO_MODE_ANALOG;
+        mode.Pull = GPIO_NOPULL;
+        HAL_GPIO_Init(port, &mode);
+    }
+    if (!ok) return false;
     *out = average >> 2U;
     return true;
 }
