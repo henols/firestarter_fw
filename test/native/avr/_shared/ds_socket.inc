@@ -24,6 +24,7 @@
 #include <unity.h>
 
 #include "ds_socket.h"
+#include "ds_trace.h"
 #include "host_stubs_common.inc"
 #include "real_register_utils.inc"
 /* The real command entry points (eprom_read, eprom_erase,
@@ -230,6 +231,12 @@ static void update() {
     if (!g_have_last_pins || p != g_last_pins) {
         g_last_pins = p;
         g_have_last_pins = true;
+        DS_TRACE_MIX(g_now_us);
+        DS_TRACE_MIX(p.address);
+        DS_TRACE_MIX(p.lines);
+        DS_TRACE_MIX((uint64_t)p.data | (uint64_t)p.data_driven << 8 | (uint64_t)p.ce_low << 9 |
+                     (uint64_t)p.oe_low << 10 | (uint64_t)p.we_low << 11 | (uint64_t)p.vcc << 16 |
+                     (uint64_t)p.vpp << 24 | (uint64_t)p.a9 << 32 | (uint64_t)p.oe << 40);
         if (g_chip) {
             g_chip->pins(p, g_now_us);
         }
@@ -354,7 +361,7 @@ extern "C" void rurp_set_data_input() {
     ds::update();
 }
 
-extern "C" uint8_t rurp_read_data_buffer() {
+static uint8_t read_data_bus() {
     ds::g_now_us += 1;
     /* The Uno reads PIND: with DDRD at output, that is the shield's own
      * byte (uno_rurp_shield.cpp). */
@@ -369,6 +376,12 @@ extern "C" uint8_t rurp_read_data_buffer() {
         ds::g_chip->floating_read(p, ds::g_now_us);
     }
     return 0xFF; /* a floating bus reads high through the pull-ups */
+}
+
+extern "C" uint8_t rurp_read_data_buffer() {
+    const uint8_t v = read_data_bus();
+    DS_TRACE_MIX(v);
+    return v;
 }
 
 extern "C" void rurp_set_control_pin(uint8_t pin, uint8_t state) {

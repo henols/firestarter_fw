@@ -546,6 +546,53 @@ static const NorKnown* known_failure(const char* name, NorOp op) {
     return nullptr;
 }
 
+/* The shared operation tests (_shared/ds_shared.h): the groups that
+ * scripts/ds_shared_groups.py found in the trace run. */
+static const std::vector<ds::SharedGroup> kShared = {
+};
+
+static const NorFwPart* find_part(const char* name) {
+    for (const NorFwPart& p : kNorParts) {
+        if (strcmp(p.name, name) == 0) return &p;
+    }
+    return nullptr;
+}
+
+/* The part table gives the part the operation. */
+static bool has_op(const NorFwPart& p, int op) {
+    if (op == OP_SLOW_CHIP_ERASE && p.chip_erase_max_us == 0) return false;
+    if (op == OP_PIN_MAP && p.spec().pinout.cite == nullptr) return false; /* the datasheet has no DIP package */
+    return true;
+}
+
+static int op_of(const char* name) {
+    for (int op = 0; op < OP_COUNT; op++) {
+        if (strcmp(kNorOpName[op], name) == 0) return op;
+    }
+    return -1;
+}
+
+/* All that run_op() sends to the firmware or attaches for the operation, and
+ * the known failure entry. */
+static std::string share_key(const NorFwPart& p, NorOp op) {
+    const NorSpec& s = p.spec();
+    const NorKnown* k = known_failure(p.name, op);
+    ds::ShareKey key;
+    key.row(*p.row).add(ds::wiring(s, *p.row)).add((uint64_t)op).add((uint64_t)s.size);
+    if (op == OP_SECTOR_ERASE) key.add((uint64_t)s.sector_starts[p.sec]);
+    if (op == OP_CHIP_ID) key.add((uint64_t)(s.manufacturer_id << 8 | s.device_id));
+    key.add(k ? k->issues : "").add(k ? k->keys : "");
+    return key.bytes();
+}
+
+/* Each part of the groups has the operation in the part table. */
+static void test_shared_groups_name_part_operations(void) {
+    ds::assert_groups_name_parts(kShared, [](const char* name, const char* op) {
+        const NorFwPart* p = find_part(name);
+        return p && op_of(op) >= 0 && has_op(*p, op_of(op));
+    });
+}
+
 /* The status the part gives: the sector, the boot block or the chip that the
  * part's lock query reads is protected. */
 static void protect_for_lock_status(NorFlash& chip, const NorSpec& s) {
@@ -676,6 +723,9 @@ static void test_part_op(void) {
                  g_known->issues, g_known->reason);
         TEST_IGNORE_MESSAGE(msg);
     }
+    if (const ds::SharedGroup* g = ds::shared_lead(kShared, g_part->name, kNorOpName[g_op])) {
+        ds::assert_shared(*g, [](const char* name) { return share_key(*find_part(name), g_op); });
+    }
     if (g_op == OP_PIN_MAP) {
         /* The pinout cite: NorSpec::pinout of the part (nor_flash_parts.h). */
         ds::assert_pin_map(g_part->spec(), *g_part->row);
@@ -706,18 +756,22 @@ static void test_part_op_guard(void) {
 
 static void run_part_tests(void) {
     static std::deque<std::string> names; /* Unity keeps the name pointers: a deque does not move them */
+    RUN_TEST(test_shared_groups_name_part_operations);
     for (const NorFwPart& p : kNorParts) {
         for (int op = 0; op < OP_COUNT; op++) {
-            if (op == OP_SLOW_CHIP_ERASE && p.chip_erase_max_us == 0) {
+            if (!has_op(p, op)) {
                 continue;
             }
-            if (op == OP_PIN_MAP && p.spec().pinout.cite == nullptr) {
-                continue; /* the datasheet has no DIP package */
+            /* A member of a shared group has no test of its own. The trace
+             * run (DS_TRACE) runs every part, to find the groups. */
+            if (!DS_TRACE && ds::shared_member(kShared, p.name, kNorOpName[op])) {
+                continue;
             }
             g_part = &p;
             g_op = (NorOp)op;
             g_known = known_failure(p.name, g_op);
             names.push_back(std::string("test_") + p.name + "_" + kNorOpName[op]);
+            if (DS_TRACE) ds::trace_part_op(p.name, kNorOpName[op], share_key(p, g_op));
             ds::run_test(test_part_op, names.back().c_str(), __LINE__);
             if (g_known) {
                 names.push_back(std::string("test_") + p.name + "_" + kNorOpName[op] + "_breaks_only_tracked_rules");

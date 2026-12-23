@@ -17,6 +17,8 @@
 #include <cstdint>
 #include <vector>
 
+#include "ds_trace.h"
+
 /* Every byte the firmware wrote with Serial.write. One buffer for the whole
  * program, even when several translation units include this. */
 inline std::vector<uint8_t> captured_frames;
@@ -28,11 +30,13 @@ inline void capture_serial_writes_to(std::vector<uint8_t>* sink) {
     When(OverloadedMethod(ArduinoFake(Serial), write, size_t(uint8_t)))
         .AlwaysDo([sink](uint8_t b) -> size_t {
             sink->push_back(b);
+            DS_TRACE_MIX(b);
             return (size_t)1;
         });
     When(OverloadedMethod(ArduinoFake(Serial), write, size_t(const uint8_t*, size_t)))
         .AlwaysDo([sink](const uint8_t* data, size_t count) -> size_t {
             sink->insert(sink->end(), data, data + count);
+            for (size_t i = 0; i < count; i++) DS_TRACE_MIX(data[i]);
             return count;
         });
 }

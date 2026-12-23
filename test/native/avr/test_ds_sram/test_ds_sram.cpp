@@ -248,6 +248,51 @@ static const SramKnown* known_failure(const char* name, SramOp op) {
     return nullptr;
 }
 
+/* The shared operation tests (_shared/ds_shared.h): the groups that
+ * scripts/ds_shared_groups.py found in the trace run. */
+static const std::vector<ds::SharedGroup> kShared = {
+};
+
+static const SramFwPart* find_part(const char* name) {
+    for (const SramFwPart& p : kSramParts) {
+        if (strcmp(p.name, name) == 0) return &p;
+    }
+    return nullptr;
+}
+
+/* The part table gives the part the operation. A non-volatile part: write_read
+ * and read. A volatile part: write and read. */
+static bool has_op(const SramFwPart& p, int op) {
+    if (op == OP_PIN_MAP) return p.spec().pinout.cite != nullptr;
+    const bool volatile_part = p.spec().retention;
+    return !((op == OP_WRITE_READ && volatile_part) || (op == OP_WRITE && !volatile_part));
+}
+
+static int op_of(const char* name) {
+    for (int op = 0; op <= OP_PIN_MAP; op++) {
+        if (strcmp(kSramOpName[op], name) == 0) return op;
+    }
+    return -1;
+}
+
+/* All that run_op() sends to the firmware or attaches for the operation, and
+ * the known failure entry. */
+static std::string share_key(const SramFwPart& p, SramOp op) {
+    const SramKnown* k = known_failure(p.name, op);
+    ds::ShareKey key;
+    key.row(*p.row).add(ds::wiring(p.spec(), *p.row)).add((uint64_t)op).add((uint64_t)p.size).add((uint64_t)p.proto);
+    key.add(k ? k->issues : "").add(k ? k->keys : "");
+    return key.bytes();
+}
+
+/* Each part of the groups has the operation in the part table. */
+static void test_shared_groups_name_part_operations(void) {
+    ds::assert_groups_name_parts(kShared, [](const char* name, const char* op) {
+        const SramFwPart* p = find_part(name);
+        return p && op_of(op) >= 0 && has_op(*p, op_of(op));
+    });
+}
+
 /* The part's spec with the socket lines of its special pins. */
 static const SramSpec& spec_for(const SramFwPart& p) {
     g_spec = socket_lines(p.spec());
@@ -337,6 +382,9 @@ static void test_part_pin_map(void) {
 
 static void test_part_op(void) {
     ignore_known_failure();
+    if (const ds::SharedGroup* g = ds::shared_lead(kShared, g_part->name, kSramOpName[g_op])) {
+        ds::assert_shared(*g, [](const char* name) { return share_key(*find_part(name), g_op); });
+    }
     Sram chip(spec_for(*g_part));
     const SramRun r = run_op(chip, *g_part, g_op);
     assert_datasheet_result(chip, *g_part, g_op, r);
@@ -352,21 +400,27 @@ static void test_part_op_guard(void) {
 
 static void run_part_tests(void) {
     static std::deque<std::string> names; /* Unity keeps the name pointers: a deque does not move them */
+    RUN_TEST(test_shared_groups_name_part_operations);
     for (const SramFwPart& p : kSramParts) {
         g_part = &p;
-        const bool volatile_part = p.spec().retention;
-        if (p.spec().pinout.cite) {
+        if (has_op(p, OP_PIN_MAP)) {
             g_known = known_failure(p.name, OP_PIN_MAP);
             names.push_back(std::string("test_") + p.name + "_" + kSramOpName[OP_PIN_MAP]);
             ds::run_test(test_part_pin_map, names.back().c_str(), __LINE__);
         }
         for (int op = 0; op < OP_PIN_MAP; op++) {
-            if ((op == OP_WRITE_READ && volatile_part) || (op == OP_WRITE && !volatile_part)) {
+            if (!has_op(p, op)) {
+                continue;
+            }
+            /* A member of a shared group has no test of its own. The trace
+             * run (DS_TRACE) runs every part, to find the groups. */
+            if (!DS_TRACE && ds::shared_member(kShared, p.name, kSramOpName[op])) {
                 continue;
             }
             g_op = (SramOp)op;
             g_known = known_failure(p.name, g_op);
             names.push_back(std::string("test_") + p.name + "_" + kSramOpName[op]);
+            if (DS_TRACE) ds::trace_part_op(p.name, kSramOpName[op], share_key(p, g_op));
             ds::run_test(test_part_op, names.back().c_str(), __LINE__);
             if (g_known) {
                 names.push_back(std::string("test_") + p.name + "_" + kSramOpName[op] + "_breaks_only_tracked_rules");

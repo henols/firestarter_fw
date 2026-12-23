@@ -21,6 +21,7 @@
 
 #include "ds_filter.h"
 #include "ds_models/pinout.h"
+#include "ds_shared.h"
 #include "ds_socket.h"
 #include "firestarter.h"
 #include "frame_capture.h"
