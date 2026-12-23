@@ -29,6 +29,10 @@
  * Memory_Datasheets/04/Atmel_AT29_Software_Chip_Erase_0550B.pdf.
  */
 
+#include <deque>
+#include <initializer_list>
+#include <string>
+
 #include "../_shared/ds_harness.h"
 #include "../_shared/ds_models/page_flash_parts.h"
 #include "../_shared/host_pin_maps.h"
@@ -43,13 +47,9 @@ using namespace ds;
 
 static const PageFlashSpec& AT29C010A = at29c010a();
 static const PageFlashSpec& W29C020C = w29c020c();
-static const PageFlashSpec& SST29EE010 = sst29ee010();
-static const PageFlashSpec& AT29C256 = at29c256();
 static const PageFlashSpec& AT29C020 = at29c020();
 static const PageFlashSpec& AT29C040A = at29c040a();
-static const PageFlashSpec& AT29C512 = at29c512();
 static const PageFlashSpec& W29C040 = w29c040();
-static const PageFlashSpec& W29EE011 = w29ee011();
 
 /* Known failures (DATASHEET_TESTS.md). */
 #define I_LOCK_DECODE "#259 #260"
@@ -92,18 +92,6 @@ static void assert_write(const PageFlashSpec& spec, const HostRow& row, uint32_t
     DS_ASSERT_OK(rc);
     DS_ASSERT_NO_VIOLATIONS(chip);
     assert_holds(chip.mem, start, len);
-}
-
-/* The 6-byte chip erase of the part. Every byte reads FFh. */
-static void assert_chip_erase(const PageFlashSpec& spec, const HostRow& row) {
-    PageFlash chip(spec);
-    memset(chip.mem.data(), 0x00, chip.mem.size());
-    firestarter_handle_t h = command(chip, spec, row, CMD_ERASE);
-    uint8_t rc = run(&h, 0, nullptr, 0);
-    DS_ASSERT_OK(rc);
-    DS_ASSERT_NO_VIOLATIONS(chip);
-    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xFF, chip.mem[0], spec.cite_erase);
-    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xFF, chip.mem[spec.size - 1], spec.cite_erase);
 }
 
 /* Runs the command, then one access, as the next command makes it. The model
@@ -164,40 +152,6 @@ void test_w29c020c_write_with_sdp_enabled_at_the_top_of_the_part(void) {
     memset(chip.mem.data(), 0x00, 0x20000);  /* old data in the lower half */
     assert_write(W29C020C, HOST_W29C020C, 0x40000 - 256, 256, chip);
     TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x00, chip.mem[0x1FF00], "A17 must select the upper half");
-}
-
-/* SST29EE010.pdf p. 2 "Write" and p. 6 Table 4: AA/55/A0 and up to 128
- * bytes of one page (A7-A16), then T_WC. */
-void test_sst29ee010_write(void) {
-    PageFlash chip(SST29EE010);
-    assert_write(SST29EE010, HOST_SST29EE010, 0x1F000, 384, chip);
-    TEST_ASSERT_TRUE_MESSAGE(chip.sdp_enabled, "SST29EE010.pdf p.2: the SDP write command leaves SDP on");
-}
-
-/* W29C020C.pdf p. 7: the six-byte chip erase, then "Pause 50 mS". */
-void test_w29c020c_chip_erase(void) {
-    PageFlash chip(W29C020C);
-    memset(chip.mem.data(), 0x00, chip.mem.size());
-    firestarter_handle_t h = command(chip, W29C020C, HOST_W29C020C, CMD_ERASE);
-    uint8_t rc = run(&h, 0, nullptr, 0);
-    DS_ASSERT_OK(rc);
-    DS_ASSERT_NO_VIOLATIONS(chip);
-    TEST_ASSERT_EQUAL_HEX8(0xFF, chip.mem[0]);
-    TEST_ASSERT_EQUAL_HEX8(0xFF, chip.mem[0x3FFFF]);
-    TEST_ASSERT_TRUE_MESSAGE(chip.idle(now_us()), "W29C020C.pdf p.7: the erase must be over when the command ends");
-}
-
-/* SST29EE010.pdf p. 6 Table 4 (Software Chip-Erase) and p. 11 Table 13:
- * T_SCE 20 ms. */
-void test_sst29ee010_chip_erase(void) {
-    PageFlash chip(SST29EE010);
-    memset(chip.mem.data(), 0x00, chip.mem.size());
-    firestarter_handle_t h = command(chip, SST29EE010, HOST_SST29EE010, CMD_ERASE);
-    uint8_t rc = run(&h, 0, nullptr, 0);
-    DS_ASSERT_OK(rc);
-    DS_ASSERT_NO_VIOLATIONS(chip);
-    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xFF, chip.mem[0], "SST29EE010.pdf p.6 Table 4");
-    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xFF, chip.mem[0x1FFFF], "SST29EE010.pdf p.6 Table 4");
 }
 
 /* W29C020C.pdf p. 4: "Once the boot block programming lockout feature is
@@ -294,50 +248,6 @@ void test_w29c020c_write_cycle_that_never_ends_fails_the_write(void) {
     TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, "the write must fail");
 }
 
-/* AT29C010A.pdf p. 4: the optional chip erase, "see Software Chip Erase
- * application note". Note 0550B p. 1: the 6-byte code, tEC 20 ms max. */
-void test_at29c010a_chip_erase(void) {
-    assert_chip_erase(AT29C010A, HOST_AT29C010A);
-}
-
-/* The parts of Memory_Datasheets/ folders 08-10 that have a row: two pages
- * at the top of the part (the highest address line), the chip erase, and the
- * chip ID with its guard. */
-#define PAGE_PART_TESTS(name, SPEC, ROW, ID_ISSUES, ID_KEYS, ID_OK, ID_REASON)                         \
-    void test_##name##_write(void) {                                                                \
-        PageFlash chip(SPEC);                                                                       \
-        assert_write(SPEC, ROW, SPEC.size - 2 * SPEC.page_size, 2 * SPEC.page_size, chip);          \
-    }                                                                                               \
-    void test_##name##_chip_erase(void) {                                                           \
-        assert_chip_erase(SPEC, ROW);                                                               \
-    }                                                                                               \
-    void test_##name##_check_chip_id(void) {                                                        \
-        DS_KNOWN_FAILURE(ID_ISSUES, ID_REASON);                                                      \
-        PageFlash chip(SPEC);                                                                       \
-        uint8_t rc = check_chip_id(chip, SPEC, ROW);                                                \
-        DS_ASSERT_NO_VIOLATIONS(chip);                                                              \
-        DS_ASSERT_OK(rc);                                                                           \
-    }                                                                                               \
-    void test_##name##_check_chip_id_breaks_only_tracked_rules(void) {                              \
-        PageFlash chip(SPEC);                                                                       \
-        uint8_t rc = check_chip_id(chip, SPEC, ROW);                                                \
-        DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, ID_ISSUES, ID_KEYS);                                \
-        if (ID_OK) {                                                                                \
-            DS_ASSERT_OK(rc);                                                                       \
-        }                                                                                           \
-    }
-
-/* Memory_Datasheets/09/AT29C020.pdf p. 10, Memory_Datasheets/09/AT29C040A.pdf p. 12, Memory_Datasheets/09/AT29C512.pdf
- * p. 10: PAUSE 10 mS after the entry and the exit. Memory_Datasheets/10/W29C040.pdf p. 8: Pause
- * 10 uS. */
-PAGE_PART_TESTS(at29c020, AT29C020, HOST_AT29C020, I_ID_PAUSE, K_ID_PAUSE, true, "no 10 ms t_IDA wait")
-PAGE_PART_TESTS(at29c040a, AT29C040A, HOST_AT29C040A, I_ID_PAUSE, K_ID_PAUSE, true, "no 10 ms t_IDA wait")
-PAGE_PART_TESTS(at29c512, AT29C512, HOST_AT29C512, I_ID_PAUSE, K_ID_PAUSE, true, "no 10 ms t_IDA wait")
-PAGE_PART_TESTS(w29c040, W29C040, HOST_W29C040, I_ID_PAUSE, K_ID_PAUSE, true, "no 10 us t_IDA wait")
-/* Memory_Datasheets/10/W29EE011.pdf p. 4, p. 8: the product ID entry is
- * AA/55/80/AA/55/60 only. */
-PAGE_PART_TESTS(w29ee011, W29EE011, HOST_W29EE011, I_SHORT_ID, K_SHORT_ID, false, "AA/55/90 is not an entry of the part")
-
 /* The parts with boot blocks, for the lock status read with the lower block
  * locked. Memory_Datasheets/09/AT29C020.pdf p. 4, Memory_Datasheets/09/AT29C040A.pdf p. 4,
  * Memory_Datasheets/10/W29C040.pdf p. 4 and p. 8 notes 4, 5: FF at 00002
@@ -375,20 +285,291 @@ void test_at29c020_at29c040a_w29c040_lock_status_breaks_only_tracked_rules(void)
     }
 }
 
-/* Memory_Datasheets/08/AT29C256.pdf p. 1: /WE is pin 1 and A14 is pin 27.
- * Two pages at the top (A14 high). */
-static uint8_t at29c256_write_on_the_part_pins(PageFlash& chip) {
-    firestarter_handle_t h = command(chip, AT29C256, HOST_AT29C256, CMD_WRITE);
-    return write_pattern(&h, 0x8000 - 128, 128);
+/* ------------------------------------------------------------------------
+ * The part operations. Each part of kPageParts gets a test for each
+ * operation in its `ops`:
+ *   write          write_len bytes of pattern() at write_start: the part
+ *                  holds them, and no datasheet rule was broken
+ *   chip_erase     the 6-byte chip erase of a part that holds 00h: each
+ *                  byte reads FFh
+ *   check_chip_id  the chip ID command with chip_id (the manufacturer and
+ *                  device codes of the datasheet), then one access
+ *   read           the part holds address_pattern(), the host reads the
+ *                  whole row, and each byte must be the byte at its address
+ *                  (the Read row of the operating modes: /CE and /OE low,
+ *                  /WE high)
+ *   pin_map_matches_the_datasheet
+ *                  each address line, /WE and each line that the row holds
+ *                  high is on the pin that the DIP drawing of the datasheet
+ *                  gives (ds::assert_pin_map). The W29C040 has no DIP
+ *                  package.
+ *
+ * AT29LV256, W29C010M and W29C512A have no row.
+ *
+ * A part operation that the firmware does not do as the datasheet shows is
+ * in kPageKnown, with its guard (_breaks_only_tracked_rules). The guard runs
+ * in every CI.
+ * ---------------------------------------------------------------------- */
+
+enum PageOp { OP_WRITE, OP_CHIP_ERASE, OP_CHECK_CHIP_ID, OP_READ, OP_PIN_MAP, OP_COUNT };
+static const char* const kPageOpName[OP_COUNT] = {"write", "chip_erase", "check_chip_id", "read",
+                                                  "pin_map_matches_the_datasheet"};
+#define OPS(...) ops_mask({__VA_ARGS__})
+static constexpr unsigned ops_mask(std::initializer_list<PageOp> ops) {
+    unsigned m = 0;
+    for (PageOp op : ops) m |= 1u << op;
+    return m;
 }
 
-void test_at29c256_write(void) {
-    DS_KNOWN_FAILURE_ON(DS_REV2, I_PWR, R_PWR);
-    PageFlash chip(AT29C256);
-    uint8_t rc = at29c256_write_on_the_part_pins(chip);
-    DS_ASSERT_OK(rc);
-    DS_ASSERT_NO_VIOLATIONS(chip);
-    assert_holds(chip.mem, 0x8000 - 128, 128);
+struct PagePart {
+    const char* name;
+    const PageFlashSpec& (*spec)();
+    const HostRow* row; /* the part's database row */
+    unsigned ops;       /* OPS(...): the part operations of the part */
+    uint32_t write_start;
+    uint32_t write_len;
+    const char* write_sdp_cite;  /* SDP is on after the write (nullptr: not checked) */
+    const char* erase_cite;      /* the message of the FFh checks (nullptr: the spec's cite_erase) */
+    const char* erase_idle_cite; /* the erase is over when the command ends (nullptr: not checked) */
+    uint16_t chip_id;            /* manufacturer << 8 | device */
+};
+
+static const PagePart kPageParts[] = {
+    /* AT29C010A.pdf p. 4: the optional chip erase, "see Software Chip Erase
+     * application note". Note 0550B p. 1: the 6-byte code, tEC 20 ms max.
+     * AT29C010A.pdf p.1 Pin Configurations (DIP Top View). */
+    {"at29c010a", at29c010a, &HOST_AT29C010A, OPS(OP_CHIP_ERASE, OP_READ, OP_PIN_MAP), 0, 0, nullptr, nullptr,
+     nullptr, 0},
+    /* W29C020C.pdf p. 7: the six-byte chip erase, then "Pause 50 mS".
+     * W29C020C.pdf p.2 Pin Configurations (32-pin DIP). */
+    {"w29c020c", w29c020c, &HOST_W29C020C, OPS(OP_CHIP_ERASE, OP_READ, OP_PIN_MAP), 0, 0, nullptr, nullptr,
+     "W29C020C.pdf p.7: the erase must be over when the command ends", 0},
+    /* SST29EE010.pdf p. 2 "Write" and p. 6 Table 4: AA/55/A0 and up to 128
+     * bytes of one page (A7-A16), then T_WC.
+     * SST29EE010.pdf p. 6 Table 4 (Software Chip-Erase) and p. 11 Table 13:
+     * T_SCE 20 ms.
+     * SST29EE010.pdf p.5 Figure 2 (32-pin PDIP). */
+    {"sst29ee010", sst29ee010, &HOST_SST29EE010, OPS(OP_WRITE, OP_CHIP_ERASE, OP_READ, OP_PIN_MAP), 0x1F000, 384,
+     "SST29EE010.pdf p.2: the SDP write command leaves SDP on", "SST29EE010.pdf p.6 Table 4", nullptr, 0},
+
+    /* The parts of Memory_Datasheets/ folders 08-10 that have a row: two
+     * pages at the top of the part (the highest address line), the chip
+     * erase, and the chip ID with its guard. */
+
+    /* Memory_Datasheets/09/AT29C020.pdf p. 10: PAUSE 10 mS after the entry
+     * and the exit.
+     * Memory_Datasheets/09/AT29C020.pdf p.1 Pin Configurations (DIP Top View). */
+    {"at29c020", at29c020, &HOST_AT29C020,
+     OPS(OP_WRITE, OP_CHIP_ERASE, OP_CHECK_CHIP_ID, OP_READ, OP_PIN_MAP), 0x40000 - 2 * 256, 2 * 256, nullptr,
+     nullptr, nullptr, 0x1FDA},
+    /* Memory_Datasheets/09/AT29C040A.pdf p. 12: PAUSE 10 mS after the entry
+     * and the exit.
+     * Memory_Datasheets/09/AT29C040A.pdf p.1 Pin Configurations (DIP Top View). */
+    {"at29c040a", at29c040a, &HOST_AT29C040A,
+     OPS(OP_WRITE, OP_CHIP_ERASE, OP_CHECK_CHIP_ID, OP_READ, OP_PIN_MAP), 0x80000 - 2 * 256, 2 * 256, nullptr,
+     nullptr, nullptr, 0x1FA4},
+    /* Memory_Datasheets/09/AT29C512.pdf p. 10: PAUSE 10 mS after the entry
+     * and the exit.
+     * Memory_Datasheets/09/AT29C512.pdf p.1 Pin Configurations (DIP Top View). */
+    {"at29c512", at29c512, &HOST_AT29C512,
+     OPS(OP_WRITE, OP_CHIP_ERASE, OP_CHECK_CHIP_ID, OP_READ, OP_PIN_MAP), 0x10000 - 2 * 128, 2 * 128, nullptr,
+     nullptr, nullptr, 0x1F5D},
+    /* Memory_Datasheets/10/W29C040.pdf p. 8: Pause 10 uS. */
+    {"w29c040", w29c040, &HOST_W29C040, OPS(OP_WRITE, OP_CHIP_ERASE, OP_CHECK_CHIP_ID, OP_READ),
+     0x80000 - 2 * 256, 2 * 256, nullptr, nullptr, nullptr, 0xDA46},
+    /* Memory_Datasheets/10/W29EE011.pdf p. 4, p. 8: the product ID entry is
+     * AA/55/80/AA/55/60 only.
+     * Memory_Datasheets/10/W29EE011.pdf p.2 Pin Configurations (32-pin DIP). */
+    {"w29ee011", w29ee011, &HOST_W29EE011,
+     OPS(OP_WRITE, OP_CHIP_ERASE, OP_CHECK_CHIP_ID, OP_READ, OP_PIN_MAP), 0x20000 - 2 * 128, 2 * 128, nullptr,
+     nullptr, nullptr, 0xDAC1},
+    /* Memory_Datasheets/08/AT29C256.pdf p. 1: /WE is pin 1 and A14 is pin 27.
+     * Two pages at the top (A14 high).
+     * Memory_Datasheets/08/AT29C256.pdf p. 3 and note 0550B p. 1: the chip
+     * erase.
+     * Memory_Datasheets/08/AT29C256.pdf p. 10: AA/55/90, PAUSE 10 mS, 1F/DC.
+     * Memory_Datasheets/08/AT29C256.pdf p.1 Pin Configurations (DIP Top View). */
+    {"at29c256", at29c256, &HOST_AT29C256,
+     OPS(OP_WRITE, OP_CHIP_ERASE, OP_CHECK_CHIP_ID, OP_READ, OP_PIN_MAP), 0x8000 - 128, 128, nullptr, nullptr,
+     nullptr, 0x1FDC},
+};
+
+/* The guard of a known failure. */
+enum PageGuard {
+    GUARD_TRACKED_OK,             /* only violations that the issues track; no error */
+    GUARD_TRACKED,                /* only violations that the issues track; the result is not checked */
+    GUARD_NO_POWER_UP,            /* the part with no power-up times: the datasheet result */
+    GUARD_NO_POWER_UP_TRACKED_OK, /* the part with no power-up times: only tracked violations; no error */
+};
+
+struct PageKnown {
+    const char* name;
+    PageOp op;
+    const char* issues; /* the issues of the operation test */
+    const char* reason;
+    unsigned shields; /* the shields of the known failure: DS_REV2, DS_REV01 (0: every shield) */
+    PageGuard guard;
+    const char* guard_issues; /* the issues of the guard */
+    const char* keys;         /* the rule keys that guard_issues track */
+};
+
+static const PageKnown kPageKnown[] = {
+    {"at29c020", OP_CHECK_CHIP_ID, I_ID_PAUSE, "no 10 ms t_IDA wait", 0, GUARD_TRACKED_OK, I_ID_PAUSE, K_ID_PAUSE},
+    {"at29c040a", OP_CHECK_CHIP_ID, I_ID_PAUSE, "no 10 ms t_IDA wait", 0, GUARD_TRACKED_OK, I_ID_PAUSE, K_ID_PAUSE},
+    {"at29c512", OP_CHECK_CHIP_ID, I_ID_PAUSE, "no 10 ms t_IDA wait", 0, GUARD_TRACKED_OK, I_ID_PAUSE, K_ID_PAUSE},
+    {"w29c040", OP_CHECK_CHIP_ID, I_ID_PAUSE, "no 10 us t_IDA wait", 0, GUARD_TRACKED_OK, I_ID_PAUSE, K_ID_PAUSE},
+    {"w29ee011", OP_CHECK_CHIP_ID, I_SHORT_ID, "AA/55/90 is not an entry of the part", 0, GUARD_TRACKED, I_SHORT_ID,
+     K_SHORT_ID},
+    /* On a Rev 0/1 shield the operation test runs. The guard runs on each
+     * shield. */
+    {"at29c256", OP_WRITE, I_PWR, R_PWR, DS_REV2, GUARD_NO_POWER_UP, I_PWR, ""},
+    {"at29c256", OP_CHIP_ERASE, I_PWR, R_PWR, DS_REV2, GUARD_NO_POWER_UP, I_PWR, ""},
+    {"at29c256", OP_CHECK_CHIP_ID, I_ID_PAUSE DS_ON_REV2(I_PWR), "no 10 ms t_IDA wait after the ID entry", 0,
+     GUARD_NO_POWER_UP_TRACKED_OK, I_ID_PAUSE, K_ID_PAUSE},
+};
+
+static const PagePart* g_part = nullptr;
+static PageOp g_op = OP_WRITE;
+static const PageKnown* g_known = nullptr;
+
+/* The known failure entry of the part operation, on any shield. */
+static const PageKnown* known_failure(const char* name, PageOp op) {
+    for (const PageKnown& k : kPageKnown) {
+        if (strcmp(k.name, name) == 0 && k.op == op) {
+            return &k;
+        }
+    }
+    return nullptr;
+}
+
+static bool known_on_this_shield(const PageKnown& k) {
+    return k.shields == 0 || ((k.shields >> ds::kBuildShield) & 1u);
+}
+
+/* The shared operation tests (_shared/ds_shared.h): the groups that
+ * scripts/ds_shared_groups.py found in the trace run. */
+static const std::vector<ds::SharedGroup> kShared = {
+};
+
+static const PagePart* find_part(const char* name) {
+    for (const PagePart& p : kPageParts) {
+        if (strcmp(p.name, name) == 0) return &p;
+    }
+    return nullptr;
+}
+
+/* The part table gives the part the operation. */
+static bool has_op(const PagePart& p, int op) {
+    return op >= 0 && op < OP_COUNT && ((p.ops >> op) & 1u) != 0;
+}
+
+static int op_of(const char* name) {
+    for (int op = 0; op < OP_COUNT; op++) {
+        if (strcmp(kPageOpName[op], name) == 0) return op;
+    }
+    return -1;
+}
+
+/* All that run_op() sends to the firmware or attaches for the operation, the
+ * checks of the row, and the known failure entry. */
+static std::string share_key(const PagePart& p, PageOp op) {
+    const PageFlashSpec& s = p.spec();
+    const PageKnown* k = known_failure(p.name, op);
+    ds::ShareKey key;
+    key.row(*p.row).add(ds::wiring(s, *p.row)).add((uint64_t)op).add((uint64_t)s.size).add((uint64_t)s.page_size);
+    if (op == OP_WRITE) {
+        key.add((uint64_t)p.write_start).add((uint64_t)p.write_len).add((uint64_t)(p.write_sdp_cite != nullptr));
+    }
+    if (op == OP_CHIP_ERASE) key.add((uint64_t)(p.erase_idle_cite != nullptr));
+    if (op == OP_CHECK_CHIP_ID) key.add((uint64_t)p.chip_id);
+    key.add(k ? k->issues : "").add(k ? k->guard_issues : "").add(k ? k->keys : "");
+    key.add((uint64_t)(k ? k->shields : 0)).add((uint64_t)(k ? k->guard : 0));
+    return key.bytes();
+}
+
+/* Each part of the groups has the operation in the part table. */
+static void test_shared_groups_name_part_operations(void) {
+    ds::assert_groups_name_parts(kShared, [](const char* name, const char* op) {
+        const PagePart* p = find_part(name);
+        return p && has_op(*p, op_of(op));
+    });
+}
+
+static ReadResult read_row(PageFlash& chip, const PageFlashSpec& spec, const HostRow& row) {
+    attach(&chip, wiring(spec, row), row.pins);
+    firestarter_handle_t h = make_handle(PROTO_FLASH_5V_PAGE, CMD_READ, row.pins, row.size, row.bus, DB_FLAGS_NONE);
+    return read_seeded(chip.mem, &h);
+}
+
+struct PageRun {
+    uint8_t rc;
+    ReadResult read;
+};
+
+/* Runs operation `op` of part `p` on `chip`. */
+static PageRun run_op(PageFlash& chip, const PageFlashSpec& s, const PagePart& p, PageOp op) {
+    PageRun r{};
+    const HostRow& row = *p.row;
+    switch (op) {
+        case OP_WRITE: {
+            firestarter_handle_t h = command(chip, s, row, CMD_WRITE);
+            r.rc = write_pattern(&h, p.write_start, p.write_len);
+            break;
+        }
+        case OP_CHIP_ERASE: {
+            memset(chip.mem.data(), 0x00, chip.mem.size());
+            firestarter_handle_t h = command(chip, s, row, CMD_ERASE);
+            r.rc = run(&h, 0, nullptr, 0);
+            break;
+        }
+        case OP_CHECK_CHIP_ID: {
+            firestarter_handle_t h = command(chip, s, row, CMD_CHECK_CHIP_ID);
+            h.chip_id = p.chip_id;
+            r.rc = run_then_access(chip, &h);
+            break;
+        }
+        case OP_READ:
+            r.read = read_row(chip, s, row);
+            r.rc = r.read.rc;
+            break;
+        default: break;
+    }
+    return r;
+}
+
+/* The datasheet result of each operation. */
+static void assert_datasheet_result(PageFlash& chip, const PageFlashSpec& s, const PagePart& p, PageOp op,
+                                    const PageRun& r) {
+    switch (op) {
+        case OP_WRITE:
+            DS_ASSERT_OK(r.rc);
+            DS_ASSERT_NO_VIOLATIONS(chip);
+            assert_holds(chip.mem, p.write_start, p.write_len);
+            if (p.write_sdp_cite) {
+                TEST_ASSERT_TRUE_MESSAGE(chip.sdp_enabled, p.write_sdp_cite);
+            }
+            break;
+        case OP_CHIP_ERASE: {
+            const char* cite = p.erase_cite ? p.erase_cite : s.cite_erase;
+            DS_ASSERT_OK(r.rc);
+            DS_ASSERT_NO_VIOLATIONS(chip);
+            TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xFF, chip.mem[0], cite);
+            TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xFF, chip.mem[s.size - 1], cite);
+            if (p.erase_idle_cite) {
+                TEST_ASSERT_TRUE_MESSAGE(chip.idle(now_us()), p.erase_idle_cite);
+            }
+            break;
+        }
+        case OP_CHECK_CHIP_ID:
+            DS_ASSERT_NO_VIOLATIONS(chip);
+            DS_ASSERT_OK(r.rc);
+            break;
+        case OP_READ:
+            DS_ASSERT_NO_VIOLATIONS(chip);
+            assert_read_matches(r.read, p.row->size, read_cite(s));
+            break;
+        default: break;
+    }
 }
 
 /* The part without its power-up times (I_PWR): the spec of a guard. On a
@@ -400,135 +581,72 @@ static PageFlashSpec no_power_up(const PageFlashSpec& spec) {
     return s;
 }
 
-/* The guard: the part with no power-up time (I_PWR). The write is correct,
- * so only the wait after VCC rises is missing. */
-void test_at29c256_write_breaks_only_tracked_rules(void) {
-    const PageFlashSpec spec = no_power_up(AT29C256);
-    PageFlash chip(spec);
-    assert_write(spec, HOST_AT29C256, 0x8000 - 128, 128, chip);
+/* The test of one part operation: the datasheet result. */
+static void test_part_op(void) {
+    if (g_known && known_on_this_shield(*g_known) && !(DS_KNOWN_FAILURES)) {
+        static char msg[320];
+        snprintf(msg, sizeof(msg), "known datasheet divergence (henols/firestarter %s): %s (run " DS_STRICT_RUN ")",
+                 g_known->issues, g_known->reason);
+        TEST_IGNORE_MESSAGE(msg);
+    }
+    if (const ds::SharedGroup* g = ds::shared_lead(kShared, g_part->name, kPageOpName[g_op])) {
+        ds::assert_shared(*g, [](const char* name) { return share_key(*find_part(name), g_op); });
+    }
+    const PageFlashSpec& s = g_part->spec();
+    if (g_op == OP_PIN_MAP) {
+        /* The pinout cite: PageFlashSpec::pinout of the part (page_flash_parts.h). */
+        assert_pin_map(s, *g_part->row);
+        return;
+    }
+    PageFlash chip(s);
+    const PageRun r = run_op(chip, s, *g_part, g_op);
+    assert_datasheet_result(chip, s, *g_part, g_op, r);
 }
 
-/* Memory_Datasheets/08/AT29C256.pdf p. 3 and note 0550B p. 1. */
-void test_at29c256_chip_erase(void) {
-    DS_KNOWN_FAILURE_ON(DS_REV2, I_PWR, R_PWR);
-    PageFlash chip(AT29C256);
-    memset(chip.mem.data(), 0x00, chip.mem.size());
-    firestarter_handle_t h = command(chip, AT29C256, HOST_AT29C256, CMD_ERASE);
-    uint8_t rc = run(&h, 0, nullptr, 0);
-    DS_ASSERT_OK(rc);
-    DS_ASSERT_NO_VIOLATIONS(chip);
-    TEST_ASSERT_EQUAL_HEX8(0xFF, chip.mem[0]);
-    TEST_ASSERT_EQUAL_HEX8(0xFF, chip.mem[0x7FFF]);
+/* The guard of a known failure. GUARD_TRACKED_OK and GUARD_TRACKED: each
+ * firmware violation is one that the issues track. GUARD_NO_POWER_UP: the
+ * part with no power-up time (I_PWR) gives the datasheet result, so only the
+ * wait after VCC rises is missing. */
+static void test_part_op_guard(void) {
+    const bool no_pu = g_known->guard == GUARD_NO_POWER_UP || g_known->guard == GUARD_NO_POWER_UP_TRACKED_OK;
+    const PageFlashSpec s = no_pu ? no_power_up(g_part->spec()) : g_part->spec();
+    PageFlash chip(s);
+    const PageRun r = run_op(chip, s, *g_part, g_op);
+    if (g_known->guard == GUARD_NO_POWER_UP) {
+        assert_datasheet_result(chip, s, *g_part, g_op, r);
+        return;
+    }
+    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, g_known->guard_issues, g_known->keys);
+    if (g_known->guard != GUARD_TRACKED) {
+        DS_ASSERT_OK(r.rc);
+    }
 }
 
-/* The guard: the erase is correct with no power-up time (I_PWR). */
-void test_at29c256_chip_erase_breaks_only_tracked_rules(void) {
-    assert_chip_erase(no_power_up(AT29C256), HOST_AT29C256);
-}
-
-/* Memory_Datasheets/08/AT29C256.pdf p. 10: AA/55/90, PAUSE 10 mS, 1F/DC. */
-void test_at29c256_check_chip_id(void) {
-    DS_KNOWN_FAILURE(I_ID_PAUSE DS_ON_REV2(I_PWR), "no 10 ms t_IDA wait after the ID entry");
-    PageFlash chip(AT29C256);
-    firestarter_handle_t h = command(chip, AT29C256, HOST_AT29C256, CMD_CHECK_CHIP_ID);
-    h.chip_id = 0x1FDC;
-    uint8_t rc = run_then_access(chip, &h);
-    DS_ASSERT_NO_VIOLATIONS(chip);
-    DS_ASSERT_OK(rc);
-}
-
-/* The guard: only the pauses are missing (I_ID_PAUSE). The guard part has no
- * power-up time (I_PWR). */
-void test_at29c256_check_chip_id_breaks_only_tracked_rules(void) {
-    const PageFlashSpec spec = no_power_up(AT29C256);
-    PageFlash chip(spec);
-    uint8_t rc = check_chip_id(chip, spec, HOST_AT29C256);
-    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_ID_PAUSE, K_ID_PAUSE);
-    DS_ASSERT_OK(rc);
-}
-
-/* ------------------------------------------------------------------------
- * The read of each row. The part holds address_pattern(), the host reads
- * the whole row, and each byte must be the byte at its address (the Read
- * row of the operating modes: /CE and /OE low, /WE high). AT29LV256,
- * W29C010M and W29C512A have no row.
- *
- * The pin map of each row with a DIP pinout: each address line, /WE and
- * each line that the row holds high is on the pin that the DIP drawing of
- * the datasheet gives (ds::assert_pin_map). The W29C040 has no DIP package.
- * ---------------------------------------------------------------------- */
-
-static ReadResult read_row(PageFlash& chip, const PageFlashSpec& spec, const HostRow& row) {
-    attach(&chip, wiring(spec, row), row.pins);
-    firestarter_handle_t h = make_handle(PROTO_FLASH_5V_PAGE, CMD_READ, row.pins, row.size, row.bus, DB_FLAGS_NONE);
-    return read_seeded(chip.mem, &h);
-}
-
-static void strict_read(const PageFlashSpec& spec, const HostRow& row) {
-    PageFlash chip(spec);
-    const ReadResult r = read_row(chip, spec, row);
-    DS_ASSERT_NO_VIOLATIONS(chip);
-    assert_read_matches(r, row.size, read_cite(spec));
-}
-
-void test_at29c010a_read(void) {
-    strict_read(at29c010a(), HOST_AT29C010A);
-}
-/* AT29C010A.pdf p.1 Pin Configurations (DIP Top View). */
-void test_at29c010a_pin_map_matches_the_datasheet(void) {
-    assert_pin_map(at29c010a(), HOST_AT29C010A);
-}
-void test_w29c020c_read(void) {
-    strict_read(w29c020c(), HOST_W29C020C);
-}
-/* W29C020C.pdf p.2 Pin Configurations (32-pin DIP). */
-void test_w29c020c_pin_map_matches_the_datasheet(void) {
-    assert_pin_map(w29c020c(), HOST_W29C020C);
-}
-void test_sst29ee010_read(void) {
-    strict_read(sst29ee010(), HOST_SST29EE010);
-}
-/* SST29EE010.pdf p.5 Figure 2 (32-pin PDIP). */
-void test_sst29ee010_pin_map_matches_the_datasheet(void) {
-    assert_pin_map(sst29ee010(), HOST_SST29EE010);
-}
-void test_at29c020_read(void) {
-    strict_read(at29c020(), HOST_AT29C020);
-}
-/* Memory_Datasheets/09/AT29C020.pdf p.1 Pin Configurations (DIP Top View). */
-void test_at29c020_pin_map_matches_the_datasheet(void) {
-    assert_pin_map(at29c020(), HOST_AT29C020);
-}
-void test_at29c040a_read(void) {
-    strict_read(at29c040a(), HOST_AT29C040A);
-}
-/* Memory_Datasheets/09/AT29C040A.pdf p.1 Pin Configurations (DIP Top View). */
-void test_at29c040a_pin_map_matches_the_datasheet(void) {
-    assert_pin_map(at29c040a(), HOST_AT29C040A);
-}
-void test_at29c512_read(void) {
-    strict_read(at29c512(), HOST_AT29C512);
-}
-/* Memory_Datasheets/09/AT29C512.pdf p.1 Pin Configurations (DIP Top View). */
-void test_at29c512_pin_map_matches_the_datasheet(void) {
-    assert_pin_map(at29c512(), HOST_AT29C512);
-}
-void test_w29ee011_read(void) {
-    strict_read(w29ee011(), HOST_W29EE011);
-}
-/* Memory_Datasheets/10/W29EE011.pdf p.2 Pin Configurations (32-pin DIP). */
-void test_w29ee011_pin_map_matches_the_datasheet(void) {
-    assert_pin_map(w29ee011(), HOST_W29EE011);
-}
-void test_w29c040_read(void) {
-    strict_read(w29c040(), HOST_W29C040);
-}
-void test_at29c256_read(void) {
-    strict_read(at29c256(), HOST_AT29C256);
-}
-/* Memory_Datasheets/08/AT29C256.pdf p.1 Pin Configurations (DIP Top View). */
-void test_at29c256_pin_map_matches_the_datasheet(void) {
-    assert_pin_map(at29c256(), HOST_AT29C256);
+static void run_part_tests(void) {
+    static std::deque<std::string> names; /* Unity keeps the name pointers: a deque does not move them */
+    RUN_TEST(test_shared_groups_name_part_operations);
+    for (const PagePart& p : kPageParts) {
+        for (int op = 0; op < OP_COUNT; op++) {
+            if (!has_op(p, op)) {
+                continue;
+            }
+            /* A member of a shared group has no test of its own. The trace
+             * run (DS_TRACE) runs every part, to find the groups. */
+            if (!DS_TRACE && ds::shared_member(kShared, p.name, kPageOpName[op])) {
+                continue;
+            }
+            g_part = &p;
+            g_op = (PageOp)op;
+            g_known = known_failure(p.name, g_op);
+            names.push_back(std::string("test_") + p.name + "_" + kPageOpName[op]);
+            if (DS_TRACE) ds::trace_part_op(p.name, kPageOpName[op], share_key(p, g_op));
+            ds::run_test(test_part_op, names.back().c_str(), __LINE__);
+            if (g_known) {
+                names.push_back(std::string("test_") + p.name + "_" + kPageOpName[op] + "_breaks_only_tracked_rules");
+                ds::run_test(test_part_op_guard, names.back().c_str(), __LINE__);
+            }
+        }
+    }
 }
 
 int main(int argc, char** argv) {
@@ -537,9 +655,6 @@ int main(int argc, char** argv) {
     RUN_TEST(test_at29c010a_write_of_four_sectors);
     RUN_TEST(test_at29c010a_partial_sector_write);
     RUN_TEST(test_w29c020c_write_with_sdp_enabled_at_the_top_of_the_part);
-    RUN_TEST(test_sst29ee010_write);
-    RUN_TEST(test_w29c020c_chip_erase);
-    RUN_TEST(test_sst29ee010_chip_erase);
     RUN_TEST(test_w29c020c_chip_erase_with_a_locked_boot_block_fails);
     RUN_TEST(test_w29c020c_lock_status_reports_a_locked_boot_block);
     RUN_TEST(test_w29c020c_lock_status_breaks_only_tracked_rules);
@@ -548,51 +663,8 @@ int main(int argc, char** argv) {
     RUN_TEST(test_w29c020c_chip_id_waits_after_entry);
     RUN_TEST(test_w29c020c_chip_id_breaks_only_tracked_rules);
     RUN_TEST(test_w29c020c_write_cycle_that_never_ends_fails_the_write);
-    RUN_TEST(test_at29c010a_chip_erase);
-    RUN_TEST(test_at29c020_write);
-    RUN_TEST(test_at29c020_chip_erase);
-    RUN_TEST(test_at29c020_check_chip_id);
-    RUN_TEST(test_at29c020_check_chip_id_breaks_only_tracked_rules);
-    RUN_TEST(test_at29c040a_write);
-    RUN_TEST(test_at29c040a_chip_erase);
-    RUN_TEST(test_at29c040a_check_chip_id);
-    RUN_TEST(test_at29c040a_check_chip_id_breaks_only_tracked_rules);
-    RUN_TEST(test_at29c512_write);
-    RUN_TEST(test_at29c512_chip_erase);
-    RUN_TEST(test_at29c512_check_chip_id);
-    RUN_TEST(test_at29c512_check_chip_id_breaks_only_tracked_rules);
-    RUN_TEST(test_w29c040_write);
-    RUN_TEST(test_w29c040_chip_erase);
-    RUN_TEST(test_w29c040_check_chip_id);
-    RUN_TEST(test_w29c040_check_chip_id_breaks_only_tracked_rules);
-    RUN_TEST(test_w29ee011_write);
-    RUN_TEST(test_w29ee011_chip_erase);
-    RUN_TEST(test_w29ee011_check_chip_id);
-    RUN_TEST(test_w29ee011_check_chip_id_breaks_only_tracked_rules);
     RUN_TEST(test_at29c020_at29c040a_w29c040_lock_status_reports_a_locked_boot_block);
     RUN_TEST(test_at29c020_at29c040a_w29c040_lock_status_breaks_only_tracked_rules);
-    RUN_TEST(test_at29c256_write);
-    RUN_TEST(test_at29c256_write_breaks_only_tracked_rules);
-    RUN_TEST(test_at29c256_chip_erase);
-    RUN_TEST(test_at29c256_chip_erase_breaks_only_tracked_rules);
-    RUN_TEST(test_at29c256_check_chip_id);
-    RUN_TEST(test_at29c256_check_chip_id_breaks_only_tracked_rules);
-    RUN_TEST(test_at29c010a_read);
-    RUN_TEST(test_at29c010a_pin_map_matches_the_datasheet);
-    RUN_TEST(test_w29c020c_read);
-    RUN_TEST(test_w29c020c_pin_map_matches_the_datasheet);
-    RUN_TEST(test_sst29ee010_read);
-    RUN_TEST(test_sst29ee010_pin_map_matches_the_datasheet);
-    RUN_TEST(test_at29c020_read);
-    RUN_TEST(test_at29c020_pin_map_matches_the_datasheet);
-    RUN_TEST(test_at29c040a_read);
-    RUN_TEST(test_at29c040a_pin_map_matches_the_datasheet);
-    RUN_TEST(test_at29c512_read);
-    RUN_TEST(test_at29c512_pin_map_matches_the_datasheet);
-    RUN_TEST(test_w29ee011_read);
-    RUN_TEST(test_w29ee011_pin_map_matches_the_datasheet);
-    RUN_TEST(test_w29c040_read);
-    RUN_TEST(test_at29c256_read);
-    RUN_TEST(test_at29c256_pin_map_matches_the_datasheet);
+    run_part_tests();
     return UNITY_END();
 }
