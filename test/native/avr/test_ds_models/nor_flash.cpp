@@ -1321,6 +1321,105 @@ void test_nx29f010_hardware_id_a8_a2_dont_care(void) {
     ASSERT_CLEAN(b.c);
 }
 
+/* ---------------------------------------------------------------- pinouts */
+
+/* Every spec of nor_flash_parts.h. */
+static const NorSpec& (*const kNorAllSpecs[])() = {
+    am29f040b, am29f002bt, am29f002nbt, hy29f040a, sst39sf040, at49f002, at49f002n, at49f002t,
+    at49f002nt, at49f002a, at49f002an, at49f002at, at49f002ant, at49f040, w49f002u, sst29sf512,
+    sst29sf010, sst29sf020, sst29sf040, am29f010b, a29002t, a29002u, a290021t, a290021u, as29f002t,
+    as29f002b, f49b002ua, hy29f002t, m29f002t, m29f002b, m29f002nt, mbm29f002t, mbm29f002b,
+    mx29f001t, mx29f001b, mx29f002t, mx29f002b, mx29f002nt, mx29f002nb, mx29f004t, mx29f004b,
+    mx29f022t, mx29f022b, mx29f022nt, mx29f022nb, pm29f002t, pm29f002b, a29010, a29512, a29040,
+    en29f010, en29f512, en29f040, m29f040b, m29f010b, nx29f010, pm39f010, pm39f020, pm39f040,
+    s29c51002t, s29c51002b, v29c51002t, v29c51002b, w39f010,
+};
+
+/* Each difference between the DIP pinout of a spec and its other fields:
+ * the pinout has 32 pins, each of A0 to A(n-1) of the part size, DQ0-DQ7,
+ * CE, OE, WE, VCC and GND on one pin, and no higher address pin. reset_line
+ * is the bus line of the RESET pin, 0 when the drawing has none. A spec with
+ * no DIP pinout (cite nullptr) has no pins. */
+static std::vector<std::string> nor_pinout_problems(const NorSpec& s) {
+    std::vector<std::string> out;
+    const Pinout& p = s.pinout;
+    const std::string part = s.part;
+    if (p.cite == nullptr) {
+        if (p.pins != 0 || !p.pin.empty()) {
+            out.push_back(part + ": pins without a cite");
+        }
+        return out;
+    }
+    if (p.pins != 32 || p.pin.size() != 32) {
+        out.push_back(part + ": not 32 pins");
+        return out;
+    }
+    auto count = [&p](const std::string& token) {
+        int n = 0;
+        for (const std::string& name : p.pin) {
+            n += has_token(name, token.c_str()) ? 1 : 0;
+        }
+        return n;
+    };
+    int bits = 0;
+    while (((uint32_t)1 << bits) < s.size) {
+        bits++;
+    }
+    for (int a = 0; a < bits; a++) {
+        if (count("A" + std::to_string(a)) != 1) {
+            out.push_back(part + ": A" + std::to_string(a) + " is not on one pin");
+        }
+    }
+    for (const std::string& name : p.pin) {
+        if (address_bit(name) >= bits) {
+            out.push_back(part + ": " + name + " is above the part size");
+        }
+    }
+    for (int d = 0; d < 8; d++) {
+        if (count("DQ" + std::to_string(d)) != 1) {
+            out.push_back(part + ": DQ" + std::to_string(d) + " is not on one pin");
+        }
+    }
+    for (const char* t : {"CE", "OE", "WE", "VCC", "GND"}) {
+        if (count(t) != 1) {
+            out.push_back(part + ": " + t + " is not on one pin");
+        }
+    }
+    const uint8_t reset = pin_with(p, "RESET") ? line_of(p, "RESET") : 0;
+    if (s.reset_line != reset) {
+        out.push_back(part + ": reset_line " + std::to_string(s.reset_line) + ", the RESET pin of " + p.cite +
+                      " is on line " + std::to_string(reset));
+    }
+    return out;
+}
+
+/* The DIP pinout of every spec agrees with the spec (nor_pinout_problems). */
+void test_nor_pinouts_agree_with_the_specs(void) {
+    std::vector<std::string> all;
+    for (const auto spec : kNorAllSpecs) {
+        const std::vector<std::string> v = nor_pinout_problems(spec());
+        all.insert(all.end(), v.begin(), v.end());
+    }
+    TEST_ASSERT_TRUE_MESSAGE(all.empty(), joined(all).c_str());
+}
+
+/* Negative: a reset_line that is not the line of the RESET pin, a missing
+ * address pin and an address pin above the part size each fail. */
+void test_nor_pinout_problems_are_found(void) {
+    NorSpec s = am29f002bt();
+    s.reset_line = 0;
+    TEST_ASSERT_TRUE(joined(nor_pinout_problems(s)).find("reset_line 0") != std::string::npos);
+    s = am29f002nbt();
+    s.reset_line = 21;
+    TEST_ASSERT_TRUE(joined(nor_pinout_problems(s)).find("reset_line 21") != std::string::npos);
+    s = am29f040b();
+    s.pinout.pin[0] = "NC";
+    TEST_ASSERT_TRUE(joined(nor_pinout_problems(s)).find("A18 is not on one pin") != std::string::npos);
+    s = am29f010b();
+    s.pinout.pin[29] = "A17";
+    TEST_ASSERT_TRUE(joined(nor_pinout_problems(s)).find("A17 is above the part size") != std::string::npos);
+}
+
 /* ------------------------------------------------------------ truth tables */
 
 /* The code that an identifier row reads at `at`: NorSpec::truth_ids, the
@@ -1645,6 +1744,8 @@ void run_nor_flash_tests(void) {
     RUN_TEST(test_f49b002ua_hardware_id_a3_a2);
     RUN_TEST(test_mx29f001_protect_verify_a0_dont_care);
     RUN_TEST(test_nx29f010_hardware_id_a8_a2_dont_care);
+    RUN_TEST(test_nor_pinouts_agree_with_the_specs);
+    RUN_TEST(test_nor_pinout_problems_are_found);
     RUN_TEST(test_am29f040b_truth_table);
     RUN_TEST(test_am29f002bt_truth_table);
     RUN_TEST(test_am29f002nbt_truth_table);

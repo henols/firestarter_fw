@@ -22,6 +22,7 @@
  *   Write with /OE low          p.3, p.8     -                        hm6264a_write_with_oe_low             -
  *   CS2 low: not selected       p.2-3        -                        hm6264a_cs2_low_deselects             (the suite holds CS2 high)
  *   Truth table (every row)     p.3          -                        hm6264a_truth_table                   -
+ *   DIP pinout                  p.2          -                        sram_special_pins_match_the_pinouts   test_hm6264a_pin_map_matches_the_datasheet
  *
  * FM16W08 (FM16W08.pdf)
  *   Function                    Pages        Keys                     Self-tests                            Firmware tests
@@ -29,6 +30,7 @@
  *   Write, /CE-controlled       p.4, p.11    -                        fm16w08_ce_controlled_write           test_fm16w08_write_then_read
  *   Write, /WE-controlled       p.4, p.12    -                        fm16w08_we_controlled_write           -
  *   Truth table (every row)     p.13         -                        fm16w08_truth_table                   -
+ *   DIP pinout                  p.1, p.3     -                        - (SOIC only: no DIP pinout)          -
  *
  * THE PARTS OF Memory_Datasheets FOLDERS 01-03 AND 38-40. <p> is each
  * part's self-test prefix (sram.cpp SRAM_PART_SELFTESTS) and its row in the
@@ -37,6 +39,7 @@
  *   Read, write (/WE and /CE)   address_change_in_write  <p>_read_and_write, <p>_ce_write        <p>_write_read
  *   Every byte (March C-)       -                        -                                       <p>_ram_test
  *   Truth table (every row)     oe_low_in_write (FM1208) <p>_truth_table                         -
+ *   DIP pinout                  -                        sram_pinouts_agree_with_the_specs       <p>_pin_map_matches_the_datasheet
  *   Data retention (VDR)        -                        <p>_retention                           -
  *   Power-fail protection       -                        <p>_power_fail                          -
  *   Recovery after power-up     -                        <p>_recovery                            -
@@ -183,6 +186,183 @@ inline TruthTable m48t_truth(const char* cite) {
             }};
 }
 
+/* ------------------------------------------------------- DIP pinouts */
+
+/* Each pinout is copied pin by pin from the DIP drawing of the part's own
+ * datasheet (pinout.h has the tokens). /CS, /CS1, /E, /E1 are CE; /G is OE;
+ * /W is WE; an active-high CS2 or E2 is CS2; VSS is GND; VDD is VCC. The
+ * Hitachi data pins I/O1..I/O8 (HM6264A) are DQ0..DQ7; I/O0..I/O7 and
+ * DQ0..DQ7 keep their numbers. The pins that the token set does not name
+ * are as printed: INT (M48T08 /INT), RST and IRQ/FT (M48T59), DNV (FM1208
+ * D/NV). */
+
+inline Pinout hm6264a_pinout() {
+    return {"HM6264A.pdf p.2 Pin Arrangement",
+            28,
+            {"NC", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
+             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "CS2", "WE", "VCC"}};
+}
+
+inline Pinout hm62256b_pinout() {
+    return {"Memory_Datasheets/38/HM62256B.pdf p.2 Pin Arrangement (HM62256BLP/BLFP/BLSP)",
+            28,
+            {"A14", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
+             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "A13", "WE", "VCC"}};
+}
+
+inline Pinout hm628128d_pinout() {
+    return {"Memory_Datasheets/03/HM628128D.pdf p.3 Pin Arrangement (32-pin DIP/SOP)",
+            32,
+            {"NC", "A16", "A14", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
+             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "A13", "WE", "CS2", "A15", "VCC"}};
+}
+
+inline Pinout ds1245_pinout() {
+    return {"Memory_Datasheets/02/DS1245Y-AB.pdf p.1 PIN ASSIGNMENT (32-pin encapsulated package)",
+            32,
+            {"NC", "A16", "A14", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
+             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "A13", "WE", "NC", "A15", "VCC"}};
+}
+
+inline Pinout ds1220ab_pinout() {
+    return {"Memory_Datasheets/40/DS1220AB.pdf p.1 PIN ASSIGNMENT (24-pin encapsulated package)",
+            24,
+            {"A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
+             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "WE", "A9", "A8", "VCC"}};
+}
+
+inline Pinout ds1220y_pinout() {
+    return {"Memory_Datasheets/40/DS1220Y.pdf p.1 PIN ASSIGNMENT (24-pin encapsulated package)",
+            24,
+            {"A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
+             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "WE", "A9", "A8", "VCC"}};
+}
+
+inline Pinout ds1225ab_pinout() {
+    return {"Memory_Datasheets/40/DS1225AB.pdf p.1 PIN ASSIGNMENT (28-pin encapsulated package)",
+            28,
+            {"NC", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
+             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "NC", "WE", "VCC"}};
+}
+
+inline Pinout ds1225y_pinout() {
+    return {"Memory_Datasheets/40/DS1225Y.pdf p.1 PIN ASSIGNMENT",
+            28,
+            {"NC", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
+             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "NC", "WE", "VCC"}};
+}
+
+inline Pinout ds1230ab_pinout() {
+    return {"Memory_Datasheets/40/DS1230AB.pdf p.1 PIN ASSIGNMENT (28-pin encapsulated package)",
+            28,
+            {"A14", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
+             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "A13", "WE", "VCC"}};
+}
+
+inline Pinout ds1230w_pinout() {
+    return {"Memory_Datasheets/40/DS1230W.pdf p.1 PIN ASSIGNMENT (28-pin encapsulated package)",
+            28,
+            {"A14", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
+             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "A13", "WE", "VCC"}};
+}
+
+inline Pinout bq4010_pinout() {
+    return {"Memory_Datasheets/40/BQ4010.pdf p.1 Pin Connections (28-pin DIP module)",
+            28,
+            {"NC", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
+             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "NC", "WE", "VCC"}};
+}
+
+inline Pinout bq4011_pinout() {
+    return {"Memory_Datasheets/40/BQ4011.pdf p.1 Pin Connections (28-pin DIP module)",
+            28,
+            {"A14", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
+             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "A13", "WE", "VCC"}};
+}
+
+inline Pinout bq4013_pinout() {
+    return {"Memory_Datasheets/40/BQ4013.pdf p.1 Pin Connections (32-pin DIP module)",
+            32,
+            {"NC", "A16", "A14", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
+             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "A13", "WE", "NC", "A15", "VCC"}};
+}
+
+inline Pinout bq4014_pinout() {
+    return {"Memory_Datasheets/40/BQ4014.pdf p.1 Pin Connections (32-pin DIP module)",
+            32,
+            {"NC", "A16", "A14", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
+             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "A13", "WE", "A17", "A15", "VCC"}};
+}
+
+inline Pinout m48t02_pinout() {
+    return {"Memory_Datasheets/39/M48T02.pdf p.3 Figure 3. DIP Connections",
+            24,
+            {"A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
+             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "WE", "A9", "A8", "VCC"}};
+}
+
+/* Pin 1 is /INT (open drain), pin 26 is E2 (active high). */
+inline Pinout m48t08_pinout() {
+    return {"Memory_Datasheets/39/M48T08.pdf p.4 Figure 4. DIP Connections",
+            28,
+            {"INT", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
+             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "CS2", "WE", "VCC"}};
+}
+
+inline Pinout m48t35_pinout() {
+    return {"Memory_Datasheets/39/M48T35.pdf p.2 Figure 2A. DIP Pin Connections",
+            28,
+            {"A14", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
+             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "A13", "WE", "VCC"}};
+}
+
+/* Pin 1 is /RST and pin 26 /IRQ/FT (both open drain outputs). */
+inline Pinout m48t59_pinout() {
+    return {"Memory_Datasheets/39/M48T59.pdf p.2 Figure 2A. DIP Pin Connections",
+            28,
+            {"RST", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
+             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "IRQ/FT", "WE", "VCC"}};
+}
+
+inline Pinout m48t128_pinout() {
+    return {"Memory_Datasheets/39/M48T128Y.pdf p.3 Figure 3. DIP Connections",
+            32,
+            {"NC", "A16", "A14", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
+             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "A13", "WE", "NC", "A15", "VCC"}};
+}
+
+inline Pinout m48t512_pinout() {
+    return {"Memory_Datasheets/39/M48T512Y.pdf p.3 Figure 3. 32-pin DIP Connections",
+            32,
+            {"A18", "A16", "A14", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
+             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "A13", "WE", "A17", "A15", "VCC"}};
+}
+
+/* Pin 19 is NC, pin 22 is D/NV. */
+inline Pinout fm1208_pinout() {
+    return {"Memory_Datasheets/40/FM1208.pdf p.1 Pin Configuration",
+            24,
+            {"A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
+             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "NC", "OE", "WE", "DNV", "A8", "VCC"}};
+}
+
+/* The p.1 drawing has no pin numbers; the p.2 Pin Description table gives
+ * them (A0-A12 on 2-10, 21, 23-25; DQ0-7 on 11-13, 15-19; /CE 20; /OE 22;
+ * /WE 27; VDD 28; VSS 14). Pins 1 and 26 are NC in the drawing. */
+inline Pinout fm1608_pinout() {
+    return {"Memory_Datasheets/40/FM1608.pdf p.1 Pin Configuration, p.2 Pin Description",
+            28,
+            {"NC", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
+             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "NC", "WE", "VCC"}};
+}
+
+inline Pinout fm1808_pinout() {
+    return {"Memory_Datasheets/40/FM1808.pdf p.1 Pin Configuration",
+            28,
+            {"A14", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
+             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "A13", "WE", "VCC"}};
+}
+
 inline const SramSpec& hm6264a() {
     static SramSpec s = [] {
         SramSpec e = sram_spec();
@@ -193,6 +373,7 @@ inline const SramSpec& hm6264a() {
         e.latch_address = false;      /* p.1: no clock or timing strobe */
         e.retention = true;   /* p.9: Low VCC Data Retention */
         e.cite_vdr = "HM6264A.pdf p.9";
+        e.pinout = hm6264a_pinout();
         /* p.3 Truth Table. */
         e.truth = {"HM6264A.pdf p.3 Truth Table",
                    {
@@ -218,6 +399,8 @@ inline const SramSpec& fm16w08() {
         e.cs2_line = -1;              /* p.3: pin 26 is NC */
         e.latch_address = true;       /* p.3, p.4 */
         e.truth = fm16w08_truth();
+        /* No DIP pinout: p.1 "available in a 28-pin SOIC surface mount
+         * package", p.3 Figure 1 is the 28-pin SOIC. */
         return e;
     }();
     return s;
@@ -239,6 +422,9 @@ inline const SramSpec& hm6116() {
         e.size = 0x800;
         e.retention = true;
         e.cite_vdr = "Memory_Datasheets/01/HM6116.pdf p.5";
+        /* No pinout: in the p.1 PIN ARRANGEMENT (a 300 dpi scan) the
+         * subscripts of the pins 1, 2, 4, 6, 8, 22 and 23 (address) and 9-11,
+         * 13-17 (I/O) cannot be read. */
         /* p.2 Truth Table (CS, OE, WE). */
         e.truth = {"Memory_Datasheets/01/HM6116.pdf p.2 Truth Table",
                    {
@@ -266,6 +452,7 @@ inline const SramSpec& hm62256b() {
         e.size = 0x8000;
         e.retention = true;
         e.cite_vdr = "Memory_Datasheets/38/HM62256B.pdf p.12";
+        e.pinout = hm62256b_pinout();
         /* p.5 Operation Table (WE, CS, OE). */
         e.truth = {"Memory_Datasheets/38/HM62256B.pdf p.5 Operation Table",
                    {
@@ -292,6 +479,7 @@ inline const SramSpec& hm628128d() {
         e.size = 0x20000;
         e.retention = true;
         e.cite_vdr = "Memory_Datasheets/03/HM628128D.pdf p.12";
+        e.pinout = hm628128d_pinout();
         /* p.5 Operation Table (CS1, CS2, WE, OE), as printed: the second
          * and the third Standby rows are both CS1 L, CS2 L. */
         e.truth = {"Memory_Datasheets/03/HM628128D.pdf p.5 Operation Table",
@@ -324,11 +512,12 @@ inline SramSpec nv_sram(const char* part, uint32_t size, uint32_t trec_us, const
     return e;
 }
 
-#define DS_NV(fn, part, size, trec, cw, cp)                     \
+#define DS_NV(fn, part, size, trec, cw, cp, pins)               \
     inline const SramSpec& fn() {                               \
         static SramSpec s = [] {                                \
             SramSpec e = nv_sram(part, size, trec, cw, cp);     \
             e.truth = ds12_truth(cw " READ MODE, WRITE MODE"); \
+            e.pinout = pins();                                  \
             return e;                                           \
         }();                                                    \
         return s;                                               \
@@ -341,39 +530,39 @@ inline SramSpec nv_sram(const char* part, uint32_t size, uint32_t trec_us, const
  * VCC 4.5-5.5 V, VTP 4.25-4.5 V. p.8: tREC 2-125
  * ms. p.1: pin 30 is NC (no CS2). */
 DS_NV(ds1245ab, "DS1245AB", 0x20000, 125000, "Memory_Datasheets/02/DS1245Y-AB.pdf p.2",
-      "Memory_Datasheets/02/DS1245Y-AB.pdf p.2, p.3, p.8")
+      "Memory_Datasheets/02/DS1245Y-AB.pdf p.2, p.3, p.8", ds1245_pinout)
 DS_NV(ds1245y, "DS1245Y", 0x20000, 125000, "Memory_Datasheets/02/DS1245Y-AB.pdf p.2",
-      "Memory_Datasheets/02/DS1245Y-AB.pdf p.2, p.3, p.8")
+      "Memory_Datasheets/02/DS1245Y-AB.pdf p.2, p.3, p.8", ds1245_pinout)
 
 /* Memory_Datasheets/40/DS1220AB.pdf (DS1220AB/AD, 111899). p.1: 2048 x 8.
  * p.2: write at the later fall of CE or WE; "write protects by 4.5V". p.3:
  * VCC 4.75-5.25 V (AB), VTP 4.5-4.75 V; any pin -0.3 to +7.0 V. p.7: tREC
  * 2-125 ms. */
 DS_NV(ds1220ab, "DS1220AB", 0x800, 125000, "Memory_Datasheets/40/DS1220AB.pdf p.2",
-      "Memory_Datasheets/40/DS1220AB.pdf p.2, p.3, p.7")
+      "Memory_Datasheets/40/DS1220AB.pdf p.2, p.3, p.7", ds1220ab_pinout)
 /* Memory_Datasheets/40/DS1220Y.pdf (111899). p.2: "write protects at 4.25
  * nominal". p.3: VCC 4.5-5.5 V, VTP typ 4.25 V; any pin -0.3 to +7.0 V.
  * p.6: tREC max 2 ms. */
 DS_NV(ds1220y, "DS1220Y", 0x800, 2000, "Memory_Datasheets/40/DS1220Y.pdf p.2",
-      "Memory_Datasheets/40/DS1220Y.pdf p.2, p.3, p.6")
+      "Memory_Datasheets/40/DS1220Y.pdf p.2, p.3, p.6", ds1220y_pinout)
 /* Memory_Datasheets/40/DS1225AB.pdf (111899). p.1: 8192 x 8. p.2: "write
  * protects by 4.5 volts". p.3: VCC 4.75-5.25 V, VTP 4.50-4.75 V; any pin
  * -0.3 to +7.0 V. p.7: tREC 2-125 ms. */
 DS_NV(ds1225ab, "DS1225AB", 0x2000, 125000, "Memory_Datasheets/40/DS1225AB.pdf p.2",
-      "Memory_Datasheets/40/DS1225AB.pdf p.2, p.3, p.7")
+      "Memory_Datasheets/40/DS1225AB.pdf p.2, p.3, p.7", ds1225ab_pinout)
 /* Memory_Datasheets/40/DS1225Y.pdf (021998). p.2: "write protects at
  * 4.25 nominal". p.3: VCC 4.5-5.5 V, VTP typ 4.25 V; any pin -0.3 to +7.0
  * V. p.6: tREC max 2 ms. */
 DS_NV(ds1225y, "DS1225Y", 0x2000, 2000, "Memory_Datasheets/40/DS1225Y.pdf p.2",
-      "Memory_Datasheets/40/DS1225Y.pdf p.2, p.3, p.6")
+      "Memory_Datasheets/40/DS1225Y.pdf p.2, p.3, p.6", ds1225y_pinout)
 /* Memory_Datasheets/40/DS1230AB.pdf (DS1230Y/AB, 111899). p.2: 32,768 x
  * 8; "write protects by 4.5 volts". p.3: AB VCC 4.75-5.25 V, VTP 4.50-4.75
  * V; Y VCC 4.5-5.5 V, VTP 4.25-4.5 V; any pin -0.3 to +7.0 V. p.8: tREC
  * 2-125 ms. */
 DS_NV(ds1230ab, "DS1230AB", 0x8000, 125000, "Memory_Datasheets/40/DS1230AB.pdf p.2",
-      "Memory_Datasheets/40/DS1230AB.pdf p.2, p.3, p.8")
+      "Memory_Datasheets/40/DS1230AB.pdf p.2, p.3, p.8", ds1230ab_pinout)
 DS_NV(ds1230y, "DS1230Y", 0x8000, 125000, "Memory_Datasheets/40/DS1230AB.pdf p.2",
-      "Memory_Datasheets/40/DS1230AB.pdf p.2, p.3, p.8")
+      "Memory_Datasheets/40/DS1230AB.pdf p.2, p.3, p.8", ds1230ab_pinout)
 
 /* Memory_Datasheets/40/DS1230W.pdf (3.3 V, 111899). p.2: "write protects
  * by 2.8 volts". p.3: VCC 3.0-3.6 V, VTP 2.8-3.0 V; any pin -0.3 to +4.6
@@ -383,6 +572,7 @@ inline const SramSpec& ds1230w() {
         SramSpec e = nv_sram("DS1230W", 0x8000, 125000, "Memory_Datasheets/40/DS1230W.pdf p.2",
                              "Memory_Datasheets/40/DS1230W.pdf p.2, p.3, p.7");
         e.truth = ds12_truth("Memory_Datasheets/40/DS1230W.pdf p.2 READ MODE, WRITE MODE");
+        e.pinout = ds1230w_pinout();
         return e;
     }();
     return s;
@@ -397,25 +587,26 @@ inline const SramSpec& ds1230w() {
  * WE L write (OE X). The model protects at tWPT max (150 us). tCER max 120
  * ms. Non-Y: VCC 4.75-5.5 V, VPFD 4.55-4.75 V; Y: VCC 4.5-5.5 V, VPFD
  * 4.30-4.50 V. Absolute maximum -0.3 to 7.0 V. */
-#define BQ_NV(fn, part, size, path, pw, po, pv, pt)                                                  \
+#define BQ_NV(fn, part, size, path, pw, po, pv, pt, pins)                                            \
     inline const SramSpec& fn() {                                                                    \
         static SramSpec s = [] {                                                                     \
             SramSpec e = nv_sram(part, size, 120000, path " " pw ", " po, path " p.2, " pv ", " pt); \
             e.wpt_us = 150;                                                                          \
             e.truth = bq_truth(path " " pw " Truth Table");                                          \
+            e.pinout = pins();                                                                       \
             return e;                                                                                \
         }();                                                                                         \
         return s;                                                                                    \
     }
 
-BQ_NV(bq4010, "BQ4010", 0x2000, "Memory_Datasheets/40/BQ4010.pdf", "p.2", "p.6", "p.3", "p.8")
-BQ_NV(bq4010y, "BQ4010Y", 0x2000, "Memory_Datasheets/40/BQ4010.pdf", "p.2", "p.6", "p.3", "p.8")
-BQ_NV(bq4011, "BQ4011", 0x8000, "Memory_Datasheets/40/BQ4011.pdf", "p.2", "p.6", "p.3", "p.8")
-BQ_NV(bq4011y, "BQ4011Y", 0x8000, "Memory_Datasheets/40/BQ4011.pdf", "p.2", "p.6", "p.3", "p.8")
-BQ_NV(bq4013, "BQ4013", 0x20000, "Memory_Datasheets/40/BQ4013.pdf", "p.3", "p.7", "p.4", "p.9")
-BQ_NV(bq4013y, "BQ4013Y", 0x20000, "Memory_Datasheets/40/BQ4013.pdf", "p.3", "p.7", "p.4", "p.9")
-BQ_NV(bq4014, "BQ4014", 0x40000, "Memory_Datasheets/40/BQ4014.pdf", "p.2", "p.6", "p.3", "p.8")
-BQ_NV(bq4014y, "BQ4014Y", 0x40000, "Memory_Datasheets/40/BQ4014.pdf", "p.2", "p.6", "p.3", "p.8")
+BQ_NV(bq4010, "BQ4010", 0x2000, "Memory_Datasheets/40/BQ4010.pdf", "p.2", "p.6", "p.3", "p.8", bq4010_pinout)
+BQ_NV(bq4010y, "BQ4010Y", 0x2000, "Memory_Datasheets/40/BQ4010.pdf", "p.2", "p.6", "p.3", "p.8", bq4010_pinout)
+BQ_NV(bq4011, "BQ4011", 0x8000, "Memory_Datasheets/40/BQ4011.pdf", "p.2", "p.6", "p.3", "p.8", bq4011_pinout)
+BQ_NV(bq4011y, "BQ4011Y", 0x8000, "Memory_Datasheets/40/BQ4011.pdf", "p.2", "p.6", "p.3", "p.8", bq4011_pinout)
+BQ_NV(bq4013, "BQ4013", 0x20000, "Memory_Datasheets/40/BQ4013.pdf", "p.3", "p.7", "p.4", "p.9", bq4013_pinout)
+BQ_NV(bq4013y, "BQ4013Y", 0x20000, "Memory_Datasheets/40/BQ4013.pdf", "p.3", "p.7", "p.4", "p.9", bq4013_pinout)
+BQ_NV(bq4014, "BQ4014", 0x40000, "Memory_Datasheets/40/BQ4014.pdf", "p.2", "p.6", "p.3", "p.8", bq4014_pinout)
+BQ_NV(bq4014y, "BQ4014Y", 0x40000, "Memory_Datasheets/40/BQ4014.pdf", "p.2", "p.6", "p.3", "p.8", bq4014_pinout)
 
 #undef DS_NV
 #undef BQ_NV
@@ -440,7 +631,7 @@ inline ClockSpec m48t_clock(ClockSpec::Ft ft, uint8_t day_reserved, bool clears_
 }
 
 inline SramSpec m48t(const char* part, uint32_t size, uint32_t trec_us, const char* cite_write, const char* cite_pf,
-                     const char* cite_clock, ClockSpec clock, const TruthTable& truth) {
+                     const char* cite_clock, ClockSpec clock, const TruthTable& truth, const Pinout& pinout) {
     SramSpec e = sram_spec();
     e.part = part;
     e.size = size;
@@ -451,6 +642,7 @@ inline SramSpec m48t(const char* part, uint32_t size, uint32_t trec_us, const ch
     e.clock = clock;
     e.cite_clock = cite_clock;
     e.truth = truth;
+    e.pinout = pinout;
     return e;
 }
 
@@ -469,14 +661,16 @@ inline const SramSpec& m48t02() {
     static SramSpec s = m48t("M48T02", 0x800, 2000, "Memory_Datasheets/39/M48T02.pdf p.8",
                              "Memory_Datasheets/39/M48T02.pdf p.6, p.11", "Memory_Datasheets/39/M48T02.pdf p.12-13",
                              m48t_clock(ClockSpec::FT_DQ0, 0xB8, false, false, true, 8),
-                             m48t_truth("Memory_Datasheets/39/M48T02.pdf p.6 Table 6. Operating Modes"));
+                             m48t_truth("Memory_Datasheets/39/M48T02.pdf p.6 Table 6. Operating Modes"),
+                             m48t02_pinout());
     return s;
 }
 inline const SramSpec& m48t12() {
     static SramSpec s = m48t("M48T12", 0x800, 2000, "Memory_Datasheets/39/M48T02.pdf p.8",
                              "Memory_Datasheets/39/M48T02.pdf p.6, p.11", "Memory_Datasheets/39/M48T02.pdf p.12-13",
                              m48t_clock(ClockSpec::FT_DQ0, 0xB8, false, false, true, 8),
-                             m48t_truth("Memory_Datasheets/39/M48T02.pdf p.6 Table 6. Operating Modes"));
+                             m48t_truth("Memory_Datasheets/39/M48T02.pdf p.6 Table 6. Operating Modes"),
+                             m48t02_pinout());
     return s;
 }
 
@@ -507,7 +701,7 @@ inline TruthTable m48t08_truth() {
 inline SramSpec m48t08_spec(const char* part) {
     SramSpec e = m48t(part, 0x2000, 1000, "Memory_Datasheets/39/M48T08.pdf p.11",
                       "Memory_Datasheets/39/M48T08.pdf p.14, p.15", "Memory_Datasheets/39/M48T08.pdf p.16-17",
-                      m48t_clock(ClockSpec::FT_DQ0, 0xB8, false, false, false, 8), m48t08_truth());
+                      m48t_clock(ClockSpec::FT_DQ0, 0xB8, false, false, false, 8), m48t08_truth(), m48t08_pinout());
     e.wpt_us = 40;
     e.cite_od = "Memory_Datasheets/39/M48T08.pdf p.4, p.14";
     return e;
@@ -531,7 +725,7 @@ inline SramSpec m48t35_spec(const char* part) {
     return m48t(part, 0x8000, 200000, "Memory_Datasheets/39/M48T35.pdf p.9",
                 "Memory_Datasheets/39/M48T35.pdf p.4, p.5", "Memory_Datasheets/39/M48T35.pdf p.9, p.11",
                 m48t_clock(ClockSpec::FT_DQ0, 0xB8, false, true, false, 8),
-                m48t_truth("Memory_Datasheets/39/M48T35.pdf p.2 Table 3. Operating Modes"));
+                m48t_truth("Memory_Datasheets/39/M48T35.pdf p.2 Table 3. Operating Modes"), m48t35_pinout());
 }
 inline const SramSpec& m48t35() {
     static SramSpec s = m48t35_spec("M48T35");
@@ -557,7 +751,7 @@ inline SramSpec m48t59_spec(const char* part) {
     SramSpec e = m48t(part, 0x2000, 200000, "Memory_Datasheets/39/M48T59.pdf p.9",
                       "Memory_Datasheets/39/M48T59.pdf p.4, p.5", "Memory_Datasheets/39/M48T59.pdf p.9, p.12-13",
                       m48t_clock(ClockSpec::FT_PIN, 0xB8, true, true, false, 16),
-                      m48t_truth("Memory_Datasheets/39/M48T59.pdf p.2 Table 3. Operating Modes"));
+                      m48t_truth("Memory_Datasheets/39/M48T59.pdf p.2 Table 3. Operating Modes"), m48t59_pinout());
     e.cite_od = "Memory_Datasheets/39/M48T59.pdf p.2, p.12";
     e.rst_pulse_us = 40000;
     return e;
@@ -582,7 +776,8 @@ inline SramSpec m48t128_spec(const char* part) {
                       "Memory_Datasheets/39/M48T128Y.pdf p.10, p.11",
                       "Memory_Datasheets/39/M48T128Y.pdf p.6, p.11-12",
                       m48t_clock(ClockSpec::FT_NO_FUNCTION, 0xB8, false, false, false, 8),
-                      m48t_truth("Memory_Datasheets/39/M48T128Y.pdf p.6 Table 6. Operating Modes"));
+                      m48t_truth("Memory_Datasheets/39/M48T128Y.pdf p.6 Table 6. Operating Modes"),
+                      m48t128_pinout());
     return e;
 }
 inline const SramSpec& m48t128y() {
@@ -605,7 +800,8 @@ inline SramSpec m48t512_spec(const char* part) {
                       "Memory_Datasheets/39/M48T512Y.pdf p.10, p.11",
                       "Memory_Datasheets/39/M48T512Y.pdf p.6, p.11-12",
                       m48t_clock(ClockSpec::FT_NONE, 0xF8, true, false, false, 8),
-                      m48t_truth("Memory_Datasheets/39/M48T512Y.pdf p.6 Table 6. Operating Modes"));
+                      m48t_truth("Memory_Datasheets/39/M48T512Y.pdf p.6 Table 6. Operating Modes"),
+                      m48t512_pinout());
     return e;
 }
 inline const SramSpec& m48t512y() {
@@ -642,6 +838,7 @@ inline const SramSpec& fm1208() {
         e.cite_oe_write = "Memory_Datasheets/40/FM1208.pdf p.3";
         e.refresh_us = 1000;
         e.cite_dnv = "Memory_Datasheets/40/FM1208.pdf p.3, p.7-8";
+        e.pinout = fm1208_pinout();
         /* p.3 Mode Selection (CE, D/NV, WE, OE, Status). D/NV is the aux
          * column. */
         e.truth = {"Memory_Datasheets/40/FM1208.pdf p.3 Mode Selection",
@@ -710,6 +907,7 @@ inline const SramSpec& fm1608() {
         e.cite_ce_low = "Memory_Datasheets/40/FM1608.pdf p.4, p.8";
         e.cite_power_cycle = "Memory_Datasheets/40/FM1608.pdf p.8";
         e.truth = fram_truth("Memory_Datasheets/40/FM1608.pdf p.2 Functional Truth Table");
+        e.pinout = fm1608_pinout();
         return e;
     }();
     return s;
@@ -721,6 +919,7 @@ inline const SramSpec& fm1808() {
         e.cite_ce_low = "Memory_Datasheets/40/FM1808.pdf p.4, p.8";
         e.cite_power_cycle = "Memory_Datasheets/40/FM1808.pdf p.8";
         e.truth = fram_truth("Memory_Datasheets/40/FM1808.pdf p.2 Functional Truth Table");
+        e.pinout = fm1808_pinout();
         return e;
     }();
     return s;

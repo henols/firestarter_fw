@@ -20,6 +20,7 @@
 #include <algorithm>
 
 #include "bench27.h"
+#include "pinout27.h"
 #include "truth27.h"
 
 using namespace ds;
@@ -1026,6 +1027,12 @@ void test_mx26c4000b_truth_table(void) {
     t27::check(mx26c4000b(), w);
 }
 
+/* The spec fields that name a pin agree with the DIP pinout of each
+ * datasheet (pinout27.h). */
+void test_eprom27e_pinouts(void) {
+    p27::assert_spec_pins({&i27011(), &at27c011(), &sst27sf256(), &sst27sf512(), &sst27sf010(), &sst27sf020(), &mx26c1000a(), &mx26c4000b()});
+}
+
 void run_eprom27e_tests(void) {
 #define EPROM27E_RUN(name, spec, flow)       \
     RUN_TEST(test_##name##_read);            \
@@ -1110,4 +1117,5 @@ void run_eprom27e_tests(void) {
     RUN_TEST(test_sst27sf020_truth_table);
     RUN_TEST(test_mx26c1000a_truth_table);
     RUN_TEST(test_mx26c4000b_truth_table);
+    RUN_TEST(test_eprom27e_pinouts);
 }

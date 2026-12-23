@@ -24,9 +24,11 @@
 
 using namespace ds;
 
-/* Each test uses the pin map that the host sends for the database row of its
- * part (host_pin_maps.h). AM29F040B.pdf p. 4 and SST39SF0x0A.pdf p. 3 give the
- * same pins: A17 is pin 30, A18 pin 1 and /WE pin 31. */
+/* Each test gives the firmware the pin map that the host sends for the
+ * database row of its part (host_pin_maps.h). The part is wired to the
+ * socket as the DIP drawing of its datasheet shows (NorSpec::pinout,
+ * ds::wiring): a row that differs from the datasheet gives wrong data. A
+ * part whose datasheet has no DIP package is wired with the row. */
 
 static const NorSpec& AM29F040B = am29f040b();
 static const NorSpec& AM29F002NBT = am29f002nbt();
@@ -53,10 +55,10 @@ void setUp(void) {
 
 void tearDown(void) {}
 
-/* Attaches the part (no VPP pin) and gives the command as the host sends it
- * for the part's row. */
+/* Attaches the part (no VPP pin) with its datasheet wiring and gives the
+ * command as the host sends it for the part's row. */
 static firestarter_handle_t command(NorFlash& chip, const HostRow& row, uint8_t cmd) {
-    attach(&chip, row.bus, row.pins);
+    attach(&chip, ds::wiring(chip.spec(), row), row.pins);
     return make_handle(PROTO_FLASH_NOR_UNLOCK, cmd, row.pins, (uint32_t)chip.mem.size(), row.bus, DB_FLAGS_ERASABLE);
 }
 
@@ -293,15 +295,30 @@ void test_sst39sf040_write_at_the_top_of_the_part(void) {
  *   sector_erase      an erase at the start of sector `sec`
  *   chip_id           the chip ID with the codes of the datasheet
  *   lock_status       the lock status, with the part protected or locked
+ *   read              the whole row, each byte at its address
+ *   pin_map_matches_the_datasheet
+ *                     the row puts each pin where the DIP drawing of the
+ *                     datasheet (NorSpec::pinout) has it (only a part with
+ *                     a DIP package)
  *
  * A part operation that the firmware does not do as the datasheet shows is
  * in kNorKnown. That operation is a known failure, and it gets a guard
  * (_breaks_only_tracked_rules) that runs in every CI.
  * ---------------------------------------------------------------------- */
 
-enum NorOp { OP_WRITE, OP_CHIP_ERASE, OP_SLOW_CHIP_ERASE, OP_SECTOR_ERASE, OP_CHIP_ID, OP_LOCK_STATUS, OP_READ, OP_COUNT };
-static const char* const kNorOpName[OP_COUNT] = {"write",        "chip_erase", "slow_chip_erase", "sector_erase",
-                                                 "chip_id",      "lock_status", "read"};
+enum NorOp {
+    OP_WRITE,
+    OP_CHIP_ERASE,
+    OP_SLOW_CHIP_ERASE,
+    OP_SECTOR_ERASE,
+    OP_CHIP_ID,
+    OP_LOCK_STATUS,
+    OP_READ,
+    OP_PIN_MAP,
+    OP_COUNT
+};
+static const char* const kNorOpName[OP_COUNT] = {"write",   "chip_erase",  "slow_chip_erase", "sector_erase",
+                                                 "chip_id", "lock_status", "read",            "pin_map_matches_the_datasheet"};
 
 struct NorFwPart {
     const char* name;
@@ -659,6 +676,11 @@ static void test_part_op(void) {
                  g_known->issues, g_known->reason);
         TEST_IGNORE_MESSAGE(msg);
     }
+    if (g_op == OP_PIN_MAP) {
+        /* The pinout cite: NorSpec::pinout of the part (nor_flash_parts.h). */
+        ds::assert_pin_map(g_part->spec(), *g_part->row);
+        return;
+    }
     const NorSpec& s = spec_for(*g_part, g_op);
     NorFlash chip(s);
     const NorRun r = run_op(chip, s, *g_part, g_op);
@@ -689,6 +711,9 @@ static void run_part_tests(void) {
             if (op == OP_SLOW_CHIP_ERASE && p.chip_erase_max_us == 0) {
                 continue;
             }
+            if (op == OP_PIN_MAP && p.spec().pinout.cite == nullptr) {
+                continue; /* the datasheet has no DIP package */
+            }
             g_part = &p;
             g_op = (NorOp)op;
             g_known = known_failure(p.name, g_op);
@@ -718,14 +743,30 @@ static void strict_read(const NorSpec& spec, const HostRow& row) {
 void test_am29f002nbt_read(void) {
     strict_read(AM29F002NBT, HOST_AM29F002NBT);
 }
+/* AM29F002B.pdf p.6 Connection Diagrams (PDIP), pin 1 NC on the Am29F002NB. */
+void test_am29f002nbt_pin_map_matches_the_datasheet(void) {
+    ds::assert_pin_map(AM29F002NBT, HOST_AM29F002NBT);
+}
 void test_am29f040b_read(void) {
     strict_read(AM29F040B, HOST_AM29F040B);
+}
+/* AM29F040B.pdf p.4 Connection Diagrams (PDIP). */
+void test_am29f040b_pin_map_matches_the_datasheet(void) {
+    ds::assert_pin_map(AM29F040B, HOST_AM29F040B);
 }
 void test_hy29f040a_read(void) {
     strict_read(HY29F040A, HOST_HY29F040A);
 }
+/* HY29F040A.pdf p.3 Pin Connection (PDIP). */
+void test_hy29f040a_pin_map_matches_the_datasheet(void) {
+    ds::assert_pin_map(HY29F040A, HOST_HY29F040A);
+}
 void test_sst39sf040_read(void) {
     strict_read(SST39SF040, HOST_SST39SF040);
+}
+/* SST39SF0x0A.pdf p.3 Figure 2-1 (32-lead PDIP): A18 on pin 1, A17 on pin 30. */
+void test_sst39sf040_pin_map_matches_the_datasheet(void) {
+    ds::assert_pin_map(SST39SF040, HOST_SST39SF040);
 }
 
 int main(int argc, char** argv) {
@@ -749,8 +790,12 @@ int main(int argc, char** argv) {
     RUN_TEST(test_sst39sf040_write_at_the_top_of_the_part);
     run_part_tests();
     RUN_TEST(test_am29f002nbt_read);
+    RUN_TEST(test_am29f002nbt_pin_map_matches_the_datasheet);
     RUN_TEST(test_am29f040b_read);
+    RUN_TEST(test_am29f040b_pin_map_matches_the_datasheet);
     RUN_TEST(test_hy29f040a_read);
+    RUN_TEST(test_hy29f040a_pin_map_matches_the_datasheet);
     RUN_TEST(test_sst39sf040_read);
+    RUN_TEST(test_sst39sf040_pin_map_matches_the_datasheet);
     return UNITY_END();
 }

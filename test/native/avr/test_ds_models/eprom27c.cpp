@@ -17,6 +17,7 @@
 #include <unity.h>
 
 #include "bench27.h"
+#include "pinout27.h"
 #include "truth27.h"
 
 using namespace ds;
@@ -549,6 +550,12 @@ void test_upd2764_truth_table(void) {
     t27::check(upd2764(), w);
 }
 
+/* The spec fields that name a pin agree with the DIP pinout of each
+ * datasheet (pinout27.h). */
+void test_eprom27c_pinouts(void) {
+    p27::assert_spec_pins({&am27c256(), &am27c128(), &am27c64(), &am27c020(), &am27c080(), &m27c256b(), &m27c801(), &mx27c1000a(), &mx27c4000a(), &i2764(), &i27128(), &upd2764()});
+}
+
 void run_eprom27c_tests(void) {
 #define EPROM27C_RUN(name, spec, flow)       \
     RUN_TEST(test_##name##_algorithm);       \
@@ -610,4 +617,5 @@ void run_eprom27c_tests(void) {
     RUN_TEST(test_2764_truth_table);
     RUN_TEST(test_27128_truth_table);
     RUN_TEST(test_upd2764_truth_table);
+    RUN_TEST(test_eprom27c_pinouts);
 }

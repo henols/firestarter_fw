@@ -114,6 +114,7 @@
 #include <vector>
 
 #include "../ds_socket.h"
+#include "pinout.h"
 #include "truth_table.h"
 
 namespace ds {
@@ -240,6 +241,8 @@ struct NorSpec {
     bool read_we_low;           /* a read with /OE low can have /WE low (a note of the mode table) */
     /* The truth table of the datasheet (truth_table.h). */
     TruthTable truth;
+    /* The DIP pinout of the datasheet (pinout.h; cite nullptr: no DIP package). */
+    Pinout pinout;
     /* The rows of the truth table that set address pins besides A0 and A9:
      * each runs at every address listed. The other rows run at address 0. */
     std::vector<NorTruthAddress> truth_address;
@@ -265,6 +268,9 @@ inline const uint32_t* nor_uniform_sectors(uint32_t size, uint32_t unit) {
 class NorFlash : public Chip {
 public:
     explicit NorFlash(const NorSpec& spec) : s(spec), mem(spec.size, 0xFF) {}
+
+    /* The spec of the part. */
+    const NorSpec& spec() const { return s; }
 
     /* Fault injection. */
     std::set<int> protected_sectors;

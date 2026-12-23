@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "ds_filter.h"
+#include "ds_models/pinout.h"
 #include "ds_socket.h"
 #include "firestarter.h"
 #include "frame_capture.h"
@@ -304,6 +305,38 @@ inline ReadResult read_seeded(std::vector<uint8_t>& mem, firestarter_handle_t* h
     r.rc = run(h, 0, nullptr, 0);
     r.got = read_back();
     return r;
+}
+
+/* The bus that connects the part to the socket: the datasheet pinout of the
+ * spec (part_bus), or the row's bus for a part whose datasheet has no DIP
+ * drawing. A suite attaches the model with it and gives the firmware the
+ * row: a row that differs from the datasheet gives wrong data. */
+template <class Spec, class Row>
+inline bus_config_t wiring(const Spec& spec, const Row& row) {
+    return spec.pinout.cite ? part_bus(spec.pinout) : row.bus;
+}
+
+/* The row puts each address line, /WE, VPP and each line that it holds high
+ * on the pin that the DIP drawing of the datasheet gives (check_pinout). A
+ * difference at a pin that no row can serve (shield_cannot_serve) is a
+ * HARDWARE warning with the shield issue `hardware_issues` ("#NNN"), as
+ * DS_WARN_HARDWARE_LIMITS prints it. With no shield issue it fails. */
+template <class Spec, class Row>
+inline void assert_pin_map(const Spec& spec, const Row& row, const char* hardware_issues = nullptr) {
+    TEST_ASSERT_NOT_NULL_MESSAGE(spec.pinout.cite, "the spec has no DIP pinout");
+    std::vector<std::string> hw;
+    const std::vector<std::string> v = check_row_pinout(spec.pinout, row, &hw);
+    const std::string cite(spec.pinout.cite);
+    if (!v.empty()) {
+        TEST_FAIL_MESSAGE((cite + ": " + joined(v) + (hw.empty() ? "" : "; HARDWARE: " + joined(hw))).c_str());
+    }
+    if (!hw.empty()) {
+        TEST_ASSERT_NOT_NULL_MESSAGE(hardware_issues,
+                                     (cite + ": no row can serve these pins, and no shield issue is given: " +
+                                      joined(hw)).c_str());
+        TEST_MESSAGE((std::string("WARNING (henols/firestarter ") + hardware_issues + ", HARDWARE): " + cite + ": " +
+                      joined(hw)).c_str());
+    }
 }
 
 /* The citation of a read test: the truth table of the spec, else the part. */

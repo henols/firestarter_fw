@@ -310,6 +310,55 @@ inline TruthTable catalyst_modes(const char* cite) {
                       }};
 }
 
+/* ------------------------------------------------------- DIP pinouts */
+
+/* The 28-pin pinout of a 32 KB part, pin by pin from the DIP drawing of each
+ * datasheet that uses it: AT28C256.pdf p.4 (and the p.5 Table 2-1 pin
+ * numbers), CAT28C256.pdf p.2 and X28C256.pdf p.1 (and the p.2 PGA pin
+ * numbers). */
+inline Pinout dip28_256(const char* cite) {
+    return Pinout{cite, 28,
+                  {"A14", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
+                   "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "A13", "WE", "VCC"}};
+}
+
+/* The 28-pin pinout of an 8 KB part, pin by pin from the DIP drawing of each
+ * datasheet that uses it: AT28C64B.pdf p.2, CAT28C64B.pdf p.2, X2864A.pdf
+ * p.1 (pin 1 NC) and AT28C64.pdf p.1 (pin 1 RDY/BUSY). Pin 26 is NC. */
+inline Pinout dip28_64(const char* cite, const char* pin1) {
+    return Pinout{cite, 28,
+                  {pin1, "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
+                   "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "NC", "WE", "VCC"}};
+}
+
+/* The 32-pin pinout of the AT28C010 (p.1 PDIP) and the AT28C040 (p.1 Side
+ * Braze, Flatpack: the datasheet has no PDIP). Pin 1 and pin 30 are NC on
+ * the AT28C010, A18 and A17 on the AT28C040. */
+inline Pinout dip32_28c0x0(const char* cite, const char* pin1, const char* pin30) {
+    return Pinout{cite, 32,
+                  {pin1, "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2",
+                   "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "A13", "A14",
+                   pin30, "WE", "VCC"}};
+}
+
+/* The 24-pin pinout of a 2 KB part, pin by pin from the DIP drawing of each
+ * datasheet that uses it: 28C16A.pdf p.1, AT28C16.pdf p.1 and X2816A.pdf
+ * p.1. */
+inline Pinout dip24_16(const char* cite) {
+    return Pinout{cite, 24,
+                  {"A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
+                   "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "WE", "A9", "A8", "VCC"}};
+}
+
+/* The AT28C17 (Memory_Datasheets/33/AT28C17.pdf p.1 PDIP, SOIC): the
+ * 28-pin pinout of a 2 KB part with RDY/BUSY on pin 1 and NC on pins 2, 23
+ * and 26. */
+inline Pinout dip28_at28c17() {
+    return Pinout{"Memory_Datasheets/33/AT28C17.pdf p.1 Pin Configurations (PDIP, SOIC)", 28,
+                  {"RDY/BUSY", "NC", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
+                   "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "NC", "A9", "A8", "NC", "WE", "VCC"}};
+}
+
 /* AT28C256.pdf: Microchip DS20006386B (2020-2022). */
 inline const Eeprom28Spec& at28c256() {
     static Eeprom28Spec s = [] {
@@ -336,6 +385,7 @@ inline const Eeprom28Spec& at28c256() {
         e.t_puw_us = 5000;
         e.cite_pu = "AT28C256.pdf p.10 VCC power-on delay, 5 ms (typical)";
         e.truth = atmel_modes("AT28C256.pdf p.11 Table 6-1 Operating Modes", true);
+        e.pinout = dip28_256("AT28C256.pdf p.4 1. Package Types (28-Lead PDIP/SOIC)");
         return e;
     }();
     return s;
@@ -364,6 +414,7 @@ inline const Eeprom28Spec& at28c64b() {
         e.t_puw_us = 5000;
         e.cite_pu = "AT28C64B.pdf p.4 VCC power-on delay, 5 ms (typical)";
         e.truth = atmel_modes("AT28C64B.pdf p.5 6. Operating Modes", true);
+        e.pinout = dip28_64("AT28C64B.pdf p.2 2.1 28-lead PDIP", "NC");
         return e;
     }();
     return s;
@@ -387,6 +438,7 @@ inline const Eeprom28Spec& cat28c64b() {
         e.t_puw_us = 10000;
         e.cite_pu = "CAT28C64B.pdf p.6 tINIT 5-10 ms, p.10";
         e.truth = catalyst_modes("CAT28C64B.pdf p.3 Mode Selection");
+        e.pinout = dip28_64("CAT28C64B.pdf p.2 Pin Configuration (DIP Package)", "NC");
         return e;
     }();
     return s;
@@ -409,6 +461,7 @@ inline const Eeprom28Spec& x2864a() {
         e.t_dv_ns = 300;               /* p.4 tDV */
         e.cite_wp = "X2864A.pdf p.4";
         e.truth = xicor_modes("X2864A.pdf p.2 (3-42) Mode Selection");
+        e.pinout = dip28_64("X2864A.pdf p.1 (3-41) Pin Configurations (DIP)", "NC");
         return e;
     }();
     return s;
@@ -433,6 +486,7 @@ inline const Eeprom28Spec& cat28c256() {
         e.t_puw_us = 10000;
         e.cite_pu = "Memory_Datasheets/06/CAT28C256.pdf p.5 tINIT 5-10 ms, p.9";
         e.truth = catalyst_modes("Memory_Datasheets/06/CAT28C256.pdf p.4 Mode Selection");
+        e.pinout = dip28_256("Memory_Datasheets/06/CAT28C256.pdf p.2 Pin Configuration (DIP Package)");
         return e;
     }();
     return s;
@@ -465,6 +519,7 @@ inline const Eeprom28Spec& x28c256() {
         e.t_puw_us = 5000;
         e.cite_pu = "Memory_Datasheets/06/X28C256.pdf p.11 tPUR, tPUW";
         e.truth = xicor_modes("Memory_Datasheets/06/X28C256.pdf p.11 Mode Selection");
+        e.pinout = dip28_256("Memory_Datasheets/06/X28C256.pdf p.1 Pin Configuration (Plastic DIP)");
         return e;
     }();
     return s;
@@ -510,6 +565,7 @@ inline const Eeprom28Spec& at28c010() {
         e.t_puw_us = 5000;
         e.cite_pu = "Memory_Datasheets/31/AT28C010.pdf p.3 VCC power-on delay, 5 ms (typical)";
         e.truth = atmel_modes("Memory_Datasheets/31/AT28C010.pdf p.4 Operating Modes", false);
+        e.pinout = dip32_28c0x0("Memory_Datasheets/31/AT28C010.pdf p.1 Pin Configurations (PDIP)", "NC", "NC");
         return e;
     }();
     return s;
@@ -526,6 +582,7 @@ inline const Eeprom28Spec& at28c040() {
         e.t_puw_us = 5000;
         e.cite_pu = "Memory_Datasheets/31/AT28C040.pdf p.3 VCC power-on delay, 5 ms (typical)";
         e.truth = atmel_modes("Memory_Datasheets/31/AT28C040.pdf p.4 Operating Modes", false);
+        e.pinout = dip32_28c0x0("Memory_Datasheets/31/AT28C040.pdf p.1 Pin Configurations (Side Braze)", "A18", "A17");
         return e;
     }();
     return s;
@@ -596,6 +653,7 @@ inline const Eeprom28Spec& mc28c16a() {
         e.t_dv_ns = 1000;              /* p.4 note 2 */
         e.cite_wp = "Memory_Datasheets/32/28C16A.pdf p.4 note 2";
         e.truth = mc28c16a_modes();
+        e.pinout = dip24_16("Memory_Datasheets/32/28C16A.pdf p.1 Package Types (DIP)");
         return e;
     }();
     return s;
@@ -615,6 +673,7 @@ inline const Eeprom28Spec& at28c16() {
         e.t_puw_us = 5000;
         e.cite_pu = "Memory_Datasheets/32/AT28C16.pdf p.3 VCC power on delay, 5 ms (typical)";
         e.truth = atmel_modes("Memory_Datasheets/32/AT28C16.pdf p.4 Operating Modes", true);
+        e.pinout = dip24_16("Memory_Datasheets/32/AT28C16.pdf p.1 Pin Configurations (PDIP, SOIC)");
         return e;
     }();
     return s;
@@ -637,6 +696,7 @@ inline const Eeprom28Spec& x2816a() {
         e.t_dv_ns = 1000;              /* p.4 tDV */
         e.cite_wp = "Memory_Datasheets/32/X2816A.pdf p.4";
         e.truth = xicor_modes("Memory_Datasheets/32/X2816A.pdf p.2 (3-14) Mode Selection");
+        e.pinout = dip24_16("Memory_Datasheets/32/X2816A.pdf p.1 (3-13) Pin Configurations (DIP)");
         return e;
     }();
     return s;
@@ -666,6 +726,7 @@ inline const Eeprom28Spec& at28c17() {
         e.t_puw_us = 5000;
         e.cite_pu = "Memory_Datasheets/33/AT28C17.pdf p.3 VCC power on delay, 5 ms (typical)";
         e.truth = atmel_modes("Memory_Datasheets/33/AT28C17.pdf p.4 Operating Modes", true);
+        e.pinout = dip28_at28c17();
         return e;
     }();
     return s;
@@ -681,6 +742,7 @@ inline const Eeprom28Spec& at28c64() {
         e.t_puw_us = 5000;
         e.cite_pu = "Memory_Datasheets/33/AT28C64.pdf p.3 VCC power on delay, 5 ms (typical)";
         e.truth = atmel_modes("Memory_Datasheets/33/AT28C64.pdf p.4 Operating Modes", true);
+        e.pinout = dip28_64("Memory_Datasheets/33/AT28C64.pdf p.1 Pin Configurations (PDIP, SOIC)", "RDY/BUSY");
         return e;
     }();
     return s;

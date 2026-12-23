@@ -91,6 +91,7 @@
 #include <vector>
 
 #include "../ds_socket.h"
+#include "pinout.h"
 #include "truth_table.h"
 
 namespace ds {
@@ -110,12 +111,15 @@ struct SramSpec {
     const char* cite_write;
     uint32_t size;
     /* The bus line of CS2 (HM6264A pin 26), or -1: the part has no CS2. The
-     * line depends on the pin map, so the suite sets it. */
+     * line depends on the socket pin, so the spec has -1 and the user sets
+     * it (socket_lines() below, or a self-test bench). */
     int cs2_line;
     /* FM16W08: the address is latched at the fall of /CE (p.3, p.4). */
     bool latch_address;
     /* The truth table of the datasheet (truth_table.h). */
     TruthTable truth;
+    /* The DIP pinout of the datasheet (pinout.h). */
+    Pinout pinout;
 
     /* The functions below are zero (or -1) when the part does not have
      * them. */
@@ -152,6 +156,26 @@ inline SramSpec sram_spec() {
     e.irq_line = -1;
     e.rst_line = -1;
     e.int_line = -1;
+    return e;
+}
+
+/* The bus line of the DIP pin with the token, as the shield socket gives it
+ * (pinout.h kSocketLine), or -1. */
+inline int socket_line(const Pinout& p, const char* token) {
+    const uint8_t line = line_of(p, token);
+    return line == kNoLine ? -1 : (int)line;
+}
+
+/* The spec with the bus line of each pin that the model reads from the bus:
+ * CS2 (CS2, E2), D/NV (FM1208), IRQ/FT and RST (M48T59), INT (M48T08). The
+ * lines are those of the DIP pins of the pinout in the shield socket. A spec
+ * with no DIP pinout keeps -1. */
+inline SramSpec socket_lines(SramSpec e) {
+    e.cs2_line = socket_line(e.pinout, "CS2");
+    e.dnv_line = socket_line(e.pinout, "DNV");
+    e.irq_line = socket_line(e.pinout, "IRQ");
+    e.rst_line = socket_line(e.pinout, "RST");
+    e.int_line = socket_line(e.pinout, "INT");
     return e;
 }
 

@@ -17,6 +17,7 @@
 #include "../_shared/ds_models/tms2716.h"
 #include "../_shared/ds_pins.h"
 #include "selftest.h"
+#include "pinout27.h"
 #include "truth27.h"
 
 using namespace ds;
@@ -706,6 +707,21 @@ void test_nmc27c32b_truth_table(void) {
     t27::check(nmc27c32b(), w);
 }
 
+/* The spec fields that name a pin agree with the DIP pinout of each
+ * datasheet (pinout27.h). */
+void test_eprom24_pinouts(void) {
+    p27::assert_spec_pins({&tms2516(), &tms2532(), &am2716(), &mbm2716(), &nmc27c16(), &nmc27c16b(), &am2716b(), &am2732b(), &i2732(), &etc2732(), &m2732a(), &mbm2732(), &tms2732a(), &nmc27c32b()});
+}
+
+/* tms2716.h reads A10 from the /OE line (socket pin 24) and gives no VPP pin:
+ * Memory_Datasheets/28/TMS2716.pdf p.1 has A10 on pin 20 and no VPP pin. */
+void test_tms2716_pinout(void) {
+    const Pinout& p = tms2716_spec().pinout;
+    TEST_ASSERT_EQUAL_UINT8(p27::pin_on_socket(24, 24), pin_with(p, "A10"));
+    TEST_ASSERT_EQUAL_UINT8(0, pin_with(p, "VPP"));
+    TEST_ASSERT_EQUAL_UINT8(Tms2716().vpp_pin(24), pin_with(p, "VPP"));
+}
+
 void run_eprom24_tests(void) {
     RUN_TEST(test_tms2516_program);
     RUN_TEST(test_tms2516_read);
@@ -765,4 +781,6 @@ void run_eprom24_tests(void) {
     RUN_TEST(test_mbm2732_truth_table);
     RUN_TEST(test_tms2732a_truth_table);
     RUN_TEST(test_nmc27c32b_truth_table);
+    RUN_TEST(test_eprom24_pinouts);
+    RUN_TEST(test_tms2716_pinout);
 }

@@ -27,6 +27,12 @@
  * (test_ds_models/truth27.h) drives each row through the model. The TMS2716
  * has no table in its file (tms2716.h).
  *
+ * PINOUTS. Each part has the DIP pinout of its datasheet, pin by pin, in
+ * EpromSpec::pinout (pinout.h), with the page of the drawing. The suites
+ * wire the model to the socket from it (ds::wiring) and check the database
+ * row against it (ds::assert_pin_map). The self-test <group>_pinouts
+ * (test_ds_models/pinout27.h) checks the spec fields that name a pin.
+ *
  * M27C512 (ST, 28-pin, VPP on G)
  *   Read (E L, G L)            p.5 T3, p.13 T9   tACC        m27c512_read            all writes (verify)
  *   Output disable, standby    p.5 T3            socket      socket_read_gating      -
@@ -508,6 +514,11 @@ inline const EpromSpec& m27c512() {
                        /* Table 4: A0 VIH */
                        row("Electronic Signature, Device Code", L, L, X, X, VE, H, Mode::ID),
                    }};
+        e.pinout = {"M27C512.pdf p.4 Figure 2 DIP connections", 28,
+                    {"A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", /* 1-8 */
+                     "A1", "A0", "DQ0", "DQ1", "DQ2", "GND", "DQ3", "DQ4", /* 9-16 */
+                     "DQ5", "DQ6", "DQ7", "CE", "A10", "OE/VPP", "A11", "A9", /* 17-24 */
+                     "A8", "A13", "A14", "VCC"}}; /* 25-28 */
         return e;
     }();
     return s;
@@ -562,6 +573,11 @@ inline const EpromSpec& m27c1001() {
                        /* Table 3: A0 VIH */
                        row("Electronic Signature, Device Code", L, L, H, H, VE, H, Mode::ID),
                    }};
+        e.pinout = {"M27C1001.pdf p.6 Figure 2 DIP Connections", 32,
+                    {"VPP", "A16", "A15", "A12", "A7", "A6", "A5", "A4", /* 1-8 */
+                     "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND", /* 9-16 */
+                     "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", /* 17-24 */
+                     "A11", "A9", "A8", "A13", "A14", "NC", "PGM", "VCC"}}; /* 25-32 */
         return e;
     }();
     return s;
@@ -617,6 +633,11 @@ inline const EpromSpec& i2764a() {
                        row("inteligent Identifier, device", L, L, H, H, VE, H, Mode::ID),
                        row("inteligent Programming", L, H, L, VP, X, X, Mode::PROGRAM, Pulse::WE),
                    }};
+        e.pinout = {"2764A.pdf p.1 Figure 2 Pin Configurations", 28,
+                    {"VPP", "A12", "A7", "A6", "A5", "A4", "A3", "A2", /* 1-8 */
+                     "A1", "A0", "DQ0", "DQ1", "DQ2", "GND", "DQ3", "DQ4", /* 9-16 */
+                     "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", /* 17-24 */
+                     "A8", "NC", "PGM", "VCC"}}; /* 25-28 */
         return e;
     }();
     return s;
@@ -662,6 +683,11 @@ inline const EpromSpec& i2716() {
                        row("Verify", L, L, X, VP, X, X, Mode::VERIFY),
                        row("Program Inhibit", L, H, X, VP, X, X, Mode::PROGRAM_INHIBIT),
                    }};
+        /* The drawing names pin 18 CE (the mode table: CE/PGM). */
+        e.pinout = {"2716.pdf p.1 Figure 1 Pin Configuration", 24,
+                    {"A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", /* 1-8 */
+                     "DQ0", "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", /* 9-16 */
+                     "DQ7", "CE", "A10", "OE", "VPP", "A9", "A8", "VCC"}}; /* 17-24 */
         return e;
     }();
     return s;
@@ -712,6 +738,10 @@ inline const EpromSpec& i2732a() {
                        /* p.5: A0 VIH */
                        row("inteligent Identifier, device", L, L, X, X, VE, H, Mode::ID),
                    }};
+        e.pinout = {"2732A.pdf p.1 Figure 2 Pin Configuration", 24,
+                    {"A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", /* 1-8 */
+                     "DQ0", "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", /* 9-16 */
+                     "DQ7", "CE", "A10", "OE/VPP", "A11", "A9", "A8", "VCC"}}; /* 17-24 */
         return e;
     }();
     return s;
@@ -776,6 +806,11 @@ inline const EpromSpec& w27c512() {
                        row("Product Identifier-manufacturer", L, L, X, X, VE, L, Mode::ID),
                        row("Product Identifier-device", L, L, X, X, VE, H, Mode::ID),
                    }};
+        e.pinout = {"W27C512.pdf p.1 PIN CONFIGURATIONS (28-pin DIP)", 28,
+                    {"A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", /* 1-8 */
+                     "A1", "A0", "DQ0", "DQ1", "DQ2", "GND", "DQ3", "DQ4", /* 9-16 */
+                     "DQ5", "DQ6", "DQ7", "CE", "A10", "OE/VPP", "A11", "A9", /* 17-24 */
+                     "A8", "A13", "A14", "VCC"}}; /* 25-28 */
         return e;
     }();
     return s;
@@ -827,6 +862,13 @@ inline const EpromSpec& tms2516() {
                        row("Program Verification (VPP +25 V)", L, L, X, VP, X, X, Mode::VERIFY),
                        row("Program Verification (VPP +5 V)", L, L, X, H, X, X, Mode::VERIFY),
                    }};
+        /* The outputs Q1-Q8 are DQ0-DQ7. /CS (pin 20) gates the outputs as /OE
+         * does, and PD/PGM (pin 18) selects the part as /CE does (p.2 mode
+         * table): the tokens CS and PD (pinout.h). */
+        e.pinout = {"Memory_Datasheets/27/TMS2516.pdf p.1 24-pin dual-in-line package", 24,
+                    {"A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", /* 1-8 */
+                     "DQ0", "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", /* 9-16 */
+                     "DQ7", "PD/PGM", "A10", "CS", "VPP", "A9", "A8", "VCC"}}; /* 17-24 */
         return e;
     }();
     return s;
@@ -871,6 +913,11 @@ inline const EpromSpec& tms2532() {
                        row("Start Programming", X, L, X, VP, X, X, Mode::PROGRAM, Pulse::OE),
                        row("Inhibit Programming", X, H, X, VP, X, X, Mode::PROGRAM_INHIBIT),
                    }};
+        /* The outputs Q1-Q8 are DQ0-DQ7. */
+        e.pinout = {"Memory_Datasheets/27/TMS2532.pdf p.1 24-pin dual-in-line package", 24,
+                    {"A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", /* 1-8 */
+                     "DQ0", "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", /* 9-16 */
+                     "DQ7", "A11", "A10", "PD/PGM", "VPP", "A9", "A8", "VCC"}}; /* 17-24 */
         return e;
     }();
     return s;
@@ -922,6 +969,10 @@ inline const EpromSpec& am2716() {
                        row("Program Verify", L, L, X, VP, X, X, Mode::VERIFY),
                        row("Program Inhibit", L, H, X, VP, X, X, Mode::PROGRAM_INHIBIT),
                    }};
+        e.pinout = {"Memory_Datasheets/29/AM2716.pdf p.1 CONNECTION DIAGRAM", 24,
+                    {"A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", /* 1-8 */
+                     "DQ0", "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", /* 9-16 */
+                     "DQ7", "CE/PGM", "A10", "OE", "VPP", "A9", "A8", "VCC"}}; /* 17-24 */
         return e;
     }();
     return s;
@@ -953,6 +1004,10 @@ inline const EpromSpec& mbm2716() {
                        row("Program Verify", L, L, X, VP, X, X, Mode::VERIFY),
                        row("Program Inhibit", L, H, X, VP, X, X, Mode::PROGRAM_INHIBIT),
                    }};
+        e.pinout = {"Memory_Datasheets/29/MBM2716.pdf p.1 PIN ASSIGNMENT", 24,
+                    {"A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", /* 1-8 */
+                     "DQ0", "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", /* 9-16 */
+                     "DQ7", "CE/PGM", "A10", "OE", "VPP", "A9", "A8", "VCC"}}; /* 17-24 */
         return e;
     }();
     return s;
@@ -981,6 +1036,11 @@ inline const EpromSpec& nmc27c16() {
                        row("Program Inhibit", L, H, X, VP, X, X, Mode::PROGRAM_INHIBIT),
                        row("Output Disable", X, H, X, H, X, X, Mode::OUTPUT_DISABLE),
                    }};
+        /* The drawing names pin 18 CE. */
+        e.pinout = {"Memory_Datasheets/29/NMC27C16.pdf p.2 Connection Diagram", 24,
+                    {"A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", /* 1-8 */
+                     "DQ0", "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", /* 9-16 */
+                     "DQ7", "CE", "A10", "OE", "VPP", "A9", "A8", "VCC"}}; /* 17-24 */
         return e;
     }();
     return s;
@@ -1034,6 +1094,10 @@ inline const EpromSpec& nmc27c16b() {
                        row("Manufacturer Code", L, L, X, H, VE, L, Mode::ID),
                        row("Device Code", L, L, X, H, VE, H, Mode::ID),
                    }};
+        e.pinout = {"Memory_Datasheets/29/NMC27C16B.pdf p.2 Connection Diagram", 24,
+                    {"A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", /* 1-8 */
+                     "DQ0", "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", /* 9-16 */
+                     "DQ7", "CE/PGM", "A10", "OE", "VPP", "A9", "A8", "VCC"}}; /* 17-24 */
         return e;
     }();
     return s;
@@ -1097,6 +1161,11 @@ inline const EpromSpec& am2716b() {
                        /* Table 4: A0 VIH */
                        row("Auto Select, Am2716B Device Code", L, L, X, H, VE, H, Mode::ID),
                    }};
+        /* Note 1: pin 20 OE, note 2: pin 21 VPP. */
+        e.pinout = {"Memory_Datasheets/29/AM2716B-AM2732B.pdf p.2 CONNECTION DIAGRAMS (DIP, notes 1 and 2)", 24,
+                    {"A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", /* 1-8 */
+                     "DQ0", "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", /* 9-16 */
+                     "DQ7", "CE/PGM", "A10", "OE", "VPP", "A9", "A8", "VCC"}}; /* 17-24 */
         return e;
     }();
     return s;
@@ -1129,6 +1198,11 @@ inline const EpromSpec& am2732b() {
                        /* Table 4: A0 VIH */
                        row("Auto Select, Am2732B Device Code", L, L, X, X, VE, H, Mode::ID),
                    }};
+        /* Note 1: pin 20 OE/VPP, note 2: pin 21 A11. */
+        e.pinout = {"Memory_Datasheets/29/AM2716B-AM2732B.pdf p.2 CONNECTION DIAGRAMS (DIP, notes 1 and 2)", 24,
+                    {"A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", /* 1-8 */
+                     "DQ0", "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", /* 9-16 */
+                     "DQ7", "CE/PGM", "A10", "OE/VPP", "A11", "A9", "A8", "VCC"}}; /* 17-24 */
         return e;
     }();
     return s;
@@ -1176,6 +1250,10 @@ inline const EpromSpec& i2732() {
                        row("Program Verify", L, L, X, X, X, X, Mode::VERIFY),
                        row("Program Inhibit", H, VP, X, X, X, X, Mode::PROGRAM_INHIBIT),
                    }};
+        e.pinout = {"Memory_Datasheets/30/2732.pdf p.3 2732 PIN CONFIGURATION", 24,
+                    {"A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", /* 1-8 */
+                     "DQ0", "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", /* 9-16 */
+                     "DQ7", "CE", "A10", "OE/VPP", "A11", "A9", "A8", "VCC"}}; /* 17-24 */
         return e;
     }();
     return s;
@@ -1210,6 +1288,10 @@ inline const EpromSpec& etc2732() {
                        row("Program Verify", L, L, X, X, X, X, Mode::VERIFY),
                        row("Program Inhibit", H, VP, X, X, X, X, Mode::PROGRAM_INHIBIT),
                    }};
+        e.pinout = {"Memory_Datasheets/30/ETC2732.pdf p.1 PIN CONNECTIONS", 24,
+                    {"A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", /* 1-8 */
+                     "DQ0", "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", /* 9-16 */
+                     "DQ7", "CE", "A10", "OE/VPP", "A11", "A9", "A8", "VCC"}}; /* 17-24 */
         return e;
     }();
     return s;
@@ -1243,6 +1325,10 @@ inline const EpromSpec& m2732a() {
                        row("Program Inhibit", H, VP, X, X, X, X, Mode::PROGRAM_INHIBIT),
                        row("Standby", H, X, X, X, X, X, Mode::STANDBY),
                    }};
+        e.pinout = {"Memory_Datasheets/30/M2732A.pdf p.2 Figure 2 DIP Pin Connections", 24,
+                    {"A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", /* 1-8 */
+                     "DQ0", "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", /* 9-16 */
+                     "DQ7", "CE", "A10", "OE/VPP", "A11", "A9", "A8", "VCC"}}; /* 17-24 */
         return e;
     }();
     return s;
@@ -1280,6 +1366,11 @@ inline const EpromSpec& mbm2732() {
                        row("Program Verify", L, L, X, X, X, X, Mode::VERIFY),
                        row("Program Inhibit", H, VP, X, X, X, X, Mode::PROGRAM_INHIBIT),
                    }};
+        /* The outputs O1-O8 are DQ0-DQ7. */
+        e.pinout = {"Memory_Datasheets/30/MBM2732.pdf p.1 PIN ASSIGNMENT", 24,
+                    {"A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", /* 1-8 */
+                     "DQ0", "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", /* 9-16 */
+                     "DQ7", "CE", "A10", "OE/VPP", "A11", "A9", "A8", "VCC"}}; /* 17-24 */
         return e;
     }();
     return s;
@@ -1316,6 +1407,11 @@ inline const EpromSpec& tms2732a() {
                        row("Program Verification", L, L, X, X, X, X, Mode::VERIFY),
                        row("Inhibit Programming", H, VP, X, X, X, X, Mode::PROGRAM_INHIBIT),
                    }};
+        /* The outputs Q1-Q8 are DQ0-DQ7. */
+        e.pinout = {"Memory_Datasheets/30/TMS2732A.pdf p.1 J package (top view)", 24,
+                    {"A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", /* 1-8 */
+                     "DQ0", "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", /* 9-16 */
+                     "DQ7", "CE", "A10", "OE/VPP", "A11", "A9", "A8", "VCC"}}; /* 17-24 */
         return e;
     }();
     return s;
@@ -1362,6 +1458,10 @@ inline const EpromSpec& nmc27c32b() {
                        row("Manufacturer Code", L, L, X, X, VE, L, Mode::ID),
                        row("Device Code", L, L, X, X, VE, H, Mode::ID),
                    }};
+        e.pinout = {"Memory_Datasheets/30/NMC27C32B.pdf p.2 Connection Diagram", 24,
+                    {"A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", /* 1-8 */
+                     "DQ0", "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", /* 9-16 */
+                     "DQ7", "CE", "A10", "OE/VPP", "A11", "A9", "A8", "VCC"}}; /* 17-24 */
         return e;
     }();
     return s;
@@ -1431,6 +1531,11 @@ inline const EpromSpec& am27c256() {
                        row("Autoselect, Manufacturer Code", L, L, X, X, VE, L, Mode::ID),
                        row("Autoselect, Device Code", L, L, X, X, VE, H, Mode::ID),
                    }};
+        e.pinout = {"Memory_Datasheets/18/AM27C256.pdf p.2 CONNECTION DIAGRAMS (DIP)", 28,
+                    {"VPP", "A12", "A7", "A6", "A5", "A4", "A3", "A2", /* 1-8 */
+                     "A1", "A0", "DQ0", "DQ1", "DQ2", "GND", "DQ3", "DQ4", /* 9-16 */
+                     "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", /* 17-24 */
+                     "A8", "A13", "A14", "VCC"}}; /* 25-28 */
         return e;
     }();
     return s;
@@ -1470,6 +1575,11 @@ inline const EpromSpec& am27c128() {
                        row("Autoselect, Manufacturer Code", L, L, X, X, VE, L, Mode::ID),
                        row("Autoselect, Device Code", L, L, X, X, VE, H, Mode::ID),
                    }};
+        e.pinout = {"Memory_Datasheets/20/AM27C128.pdf p.2 CONNECTION DIAGRAMS (DIP)", 28,
+                    {"VPP", "A12", "A7", "A6", "A5", "A4", "A3", "A2", /* 1-8 */
+                     "A1", "A0", "DQ0", "DQ1", "DQ2", "GND", "DQ3", "DQ4", /* 9-16 */
+                     "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", /* 17-24 */
+                     "A8", "A13", "PGM", "VCC"}}; /* 25-28 */
         return e;
     }();
     return s;
@@ -1507,6 +1617,11 @@ inline const EpromSpec& am27c64() {
                        row("Autoselect, Manufacturer Code", L, L, X, X, VE, L, Mode::ID),
                        row("Autoselect, Device Code", L, L, X, X, VE, H, Mode::ID),
                    }};
+        e.pinout = {"Memory_Datasheets/20/AM27C64.pdf p.2 CONNECTION DIAGRAMS (DIP)", 28,
+                    {"VPP", "A12", "A7", "A6", "A5", "A4", "A3", "A2", /* 1-8 */
+                     "A1", "A0", "DQ0", "DQ1", "DQ2", "GND", "DQ3", "DQ4", /* 9-16 */
+                     "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", /* 17-24 */
+                     "A8", "NC", "PGM", "VCC"}}; /* 25-28 */
         return e;
     }();
     return s;
@@ -1543,6 +1658,11 @@ inline const EpromSpec& am27c020() {
                        row("Autoselect, Manufacturer Code", L, L, X, X, VE, L, Mode::ID),
                        row("Autoselect, Device Code", L, L, X, X, VE, H, Mode::ID),
                    }};
+        e.pinout = {"Memory_Datasheets/24/AM27C020.pdf p.2 CONNECTION DIAGRAMS (DIP)", 32,
+                    {"VPP", "A16", "A15", "A12", "A7", "A6", "A5", "A4", /* 1-8 */
+                     "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND", /* 9-16 */
+                     "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", /* 17-24 */
+                     "A11", "A9", "A8", "A13", "A14", "A17", "PGM", "VCC"}}; /* 25-32 */
         return e;
     }();
     return s;
@@ -1581,6 +1701,11 @@ inline const EpromSpec& am27c080() {
                        row("Auto Select, Manufacturer Code", L, L, X, X, VE, L, Mode::ID),
                        row("Auto Select, Device Code", L, L, X, X, VE, H, Mode::ID),
                    }};
+        e.pinout = {"Memory_Datasheets/23/AM27C080.pdf p.2 CONNECTION DIAGRAMS (DIP)", 32,
+                    {"A19", "A16", "A15", "A12", "A7", "A6", "A5", "A4", /* 1-8 */
+                     "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND", /* 9-16 */
+                     "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE/PGM", "A10", "OE/VPP", /* 17-24 */
+                     "A11", "A9", "A8", "A13", "A14", "A17", "A18", "VCC"}}; /* 25-32 */
         return e;
     }();
     return s;
@@ -1639,6 +1764,11 @@ inline const EpromSpec& m27c256b() {
                        /* Table 3: A0 VIH */
                        row("Electronic Signature, Device Code", L, L, X, H, VE, H, Mode::ID),
                    }};
+        e.pinout = {"Memory_Datasheets/18/M27C256B.pdf p.6 Figure 2 DIP connections", 28,
+                    {"VPP", "A12", "A7", "A6", "A5", "A4", "A3", "A2", /* 1-8 */
+                     "A1", "A0", "DQ0", "DQ1", "DQ2", "GND", "DQ3", "DQ4", /* 9-16 */
+                     "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", /* 17-24 */
+                     "A8", "A13", "A14", "VCC"}}; /* 25-28 */
         return e;
     }();
     return s;
@@ -1702,6 +1832,11 @@ inline const EpromSpec& m27c801() {
                        /* Table 4: A0 VIH */
                        row("Electronic Signature, Device Code", L, L, X, X, VE, H, Mode::ID),
                    }};
+        e.pinout = {"Memory_Datasheets/23/M27C801.pdf p.2 Figure 2A DIP Connections", 32,
+                    {"A19", "A16", "A15", "A12", "A7", "A6", "A5", "A4", /* 1-8 */
+                     "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND", /* 9-16 */
+                     "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE/VPP", /* 17-24 */
+                     "A11", "A9", "A8", "A13", "A14", "A17", "A18", "VCC"}}; /* 25-32 */
         return e;
     }();
     return s;
@@ -1769,6 +1904,11 @@ inline const EpromSpec& mx27c1000a() {
                        row("Manufacturer Code", L, L, X, H, VE, L, Mode::ID),
                        row("Device Code(27C1000)", L, L, X, H, VE, H, Mode::ID),
                    }};
+        e.pinout = {"Memory_Datasheets/26/MX27C1000A.pdf p.1 PIN CONFIGURATIONS (32 PDIP/SOP)", 32,
+                    {"VPP", "A16", "A15", "A12", "A7", "A6", "A5", "A4", /* 1-8 */
+                     "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND", /* 9-16 */
+                     "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", /* 17-24 */
+                     "A11", "A9", "A8", "A13", "A14", "NC", "PGM", "VCC"}}; /* 25-32 */
         return e;
     }();
     return s;
@@ -1809,6 +1949,11 @@ inline const EpromSpec& mx27c4000a() {
                        row("Manufacturer Code", L, L, X, H, VE, L, Mode::ID),
                        row("Device Code", L, L, X, H, VE, H, Mode::ID),
                    }};
+        e.pinout = {"Memory_Datasheets/26/MX27C4000A.pdf p.1 PIN CONFIGURATIONS (32 PDIP/SOP)", 32,
+                    {"VPP", "A16", "A15", "A12", "A7", "A6", "A5", "A4", /* 1-8 */
+                     "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND", /* 9-16 */
+                     "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", /* 17-24 */
+                     "A11", "A9", "A8", "A13", "A14", "A17", "A18", "VCC"}}; /* 25-32 */
         return e;
     }();
     return s;
@@ -1881,6 +2026,11 @@ inline const EpromSpec& i2764() {
                        /* the 1 ms pulse on PGM */
                        row("inteligent Programming", L, H, L, VP, X, X, Mode::PROGRAM, Pulse::WE),
                    }};
+        e.pinout = {"Memory_Datasheets/21/2764.pdf p.1 Figure 2 Pin Configurations", 28,
+                    {"VPP", "A12", "A7", "A6", "A5", "A4", "A3", "A2", /* 1-8 */
+                     "A1", "A0", "DQ0", "DQ1", "DQ2", "GND", "DQ3", "DQ4", /* 9-16 */
+                     "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", /* 17-24 */
+                     "A8", "NC", "PGM", "VCC"}}; /* 25-28 */
         return e;
     }();
     return s;
@@ -1920,6 +2070,11 @@ inline const EpromSpec& i27128() {
                        /* the 1 ms pulse on PGM */
                        row("inteligent Programming", L, H, L, VP, X, X, Mode::PROGRAM, Pulse::WE),
                    }};
+        e.pinout = {"Memory_Datasheets/21/27128.pdf p.1 Figure 2 Pin Configurations", 28,
+                    {"VPP", "A12", "A7", "A6", "A5", "A4", "A3", "A2", /* 1-8 */
+                     "A1", "A0", "DQ0", "DQ1", "DQ2", "GND", "DQ3", "DQ4", /* 9-16 */
+                     "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", /* 17-24 */
+                     "A8", "A13", "PGM", "VCC"}}; /* 25-28 */
         return e;
     }();
     return s;
@@ -1956,6 +2111,11 @@ inline const EpromSpec& upd2764() {
                        row("Program Verify", L, L, H, VP, X, X, Mode::VERIFY),
                        row("Program Inhibit", H, X, X, VP, X, X, Mode::PROGRAM_INHIBIT),
                    }};
+        e.pinout = {"Memory_Datasheets/21/UPD2764.pdf p.1 Pin Configuration", 28,
+                    {"VPP", "A12", "A7", "A6", "A5", "A4", "A3", "A2", /* 1-8 */
+                     "A1", "A0", "DQ0", "DQ1", "DQ2", "GND", "DQ3", "DQ4", /* 9-16 */
+                     "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", /* 17-24 */
+                     "A8", "NC", "PGM", "VCC"}}; /* 25-28 */
         return e;
     }();
     return s;
@@ -2034,6 +2194,13 @@ inline const EpromSpec& i27011() {
                        row("inteligent Identifier, Manufacturer", L, L, H, H, VE, L, Mode::ID),
                        row("inteligent Identifier, Device", L, L, H, H, VE, H, Mode::ID),
                    }};
+        /* Pin 1 VPP/RST (RST: the page reset); pins 11-13 D0/O0-D2/O2. */
+        e.pinout = {"Memory_Datasheets/19/27011.pdf p.2 Figure 2 Pin Configuration", 28,
+                    {"VPP/RESET", "A12", "A7", "A6", "A5", "A4", "A3", "A2", /* 1-8 */
+                     "A1", "A0", "DQ0", "DQ1", "DQ2", "GND", "DQ3", "DQ4", /* 9-16 */
+                     "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", /* 17-24 */
+                     "A8", "A13", "PGM/WE", "VCC"}}; /* 25-28 */
+        e.pinout.window = 0x4000; /* A0-A13 reach one 16 KB page */
         return e;
     }();
     return s;
@@ -2080,6 +2247,13 @@ inline const EpromSpec& at27c011() {
                        row("Product Identification, manufacturer", L, L, H, H, VE, L, Mode::ID),
                        row("Product Identification, device", L, L, H, H, VE, H, Mode::ID),
                    }};
+        /* Pin 1 RST/VPP (RST: the page reset). */
+        e.pinout = {"Memory_Datasheets/19/AT27C011.pdf p.1 Pin Configurations (DIP)", 28,
+                    {"RESET/VPP", "A12", "A7", "A6", "A5", "A4", "A3", "A2", /* 1-8 */
+                     "A1", "A0", "DQ0", "DQ1", "DQ2", "GND", "DQ3", "DQ4", /* 9-16 */
+                     "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", /* 17-24 */
+                     "A8", "A13", "PGM/WE", "VCC"}}; /* 25-28 */
+        e.pinout.window = 0x4000; /* A0-A13 reach one 16 KB page */
         return e;
     }();
     return s;
@@ -2166,6 +2340,12 @@ inline const EpromSpec& sst27sf256() {
                        row("Product Identification, Manufacturer's ID", L, L, X, X, VE, L, Mode::ID),
                        row("Product Identification, Device ID", L, L, X, X, VE, H, Mode::ID),
                    }};
+        /* VDD (pin 28) is the supply: VCC. */
+        e.pinout = {"Memory_Datasheets/22/SST27SF256-512-010-020.pdf p.5 Figure 3 (28-pin PDIP)", 28,
+                    {"VPP", "A12", "A7", "A6", "A5", "A4", "A3", "A2", /* 1-8 */
+                     "A1", "A0", "DQ0", "DQ1", "DQ2", "GND", "DQ3", "DQ4", /* 9-16 */
+                     "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", /* 17-24 */
+                     "A8", "A13", "A14", "VCC"}}; /* 25-28 */
         return e;
     }();
     return s;
@@ -2193,6 +2373,12 @@ inline const EpromSpec& sst27sf512() {
                        row("Product Identification, Manufacturer's ID", L, L, X, X, VE, L, Mode::ID),
                        row("Product Identification, Device ID", L, L, X, X, VE, H, Mode::ID),
                    }};
+        /* VDD (pin 28) is the supply: VCC. */
+        e.pinout = {"Memory_Datasheets/22/SST27SF256-512-010-020.pdf p.5 Figure 3 (28-pin PDIP)", 28,
+                    {"A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", /* 1-8 */
+                     "A1", "A0", "DQ0", "DQ1", "DQ2", "GND", "DQ3", "DQ4", /* 9-16 */
+                     "DQ5", "DQ6", "DQ7", "CE", "A10", "OE/VPP", "A11", "A9", /* 17-24 */
+                     "A8", "A13", "A14", "VCC"}}; /* 25-28 */
         return e;
     }();
     return s;
@@ -2226,12 +2412,30 @@ inline EpromSpec sst27sf0x0(const char* part, uint32_t size, uint8_t device_id) 
 }
 
 inline const EpromSpec& sst27sf010() {
-    static EpromSpec s = sst27sf0x0("SST27SF010", 0x20000, 0xA5);
+    static EpromSpec s = [] {
+        EpromSpec e = sst27sf0x0("SST27SF010", 0x20000, 0xA5);
+        /* VDD (pin 32) is the supply: VCC. */
+        e.pinout = {"Memory_Datasheets/22/SST27SF256-512-010-020.pdf p.5 Figure 3 (32-pin PDIP)", 32,
+                    {"VPP", "A16", "A15", "A12", "A7", "A6", "A5", "A4", /* 1-8 */
+                     "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND", /* 9-16 */
+                     "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", /* 17-24 */
+                     "A11", "A9", "A8", "A13", "A14", "NC", "PGM", "VCC"}}; /* 25-32 */
+        return e;
+    }();
     return s;
 }
 
 inline const EpromSpec& sst27sf020() {
-    static EpromSpec s = sst27sf0x0("SST27SF020", 0x40000, 0xA6);
+    static EpromSpec s = [] {
+        EpromSpec e = sst27sf0x0("SST27SF020", 0x40000, 0xA6);
+        /* VDD (pin 32) is the supply: VCC. */
+        e.pinout = {"Memory_Datasheets/22/SST27SF256-512-010-020.pdf p.5 Figure 3 (32-pin PDIP)", 32,
+                    {"VPP", "A16", "A15", "A12", "A7", "A6", "A5", "A4", /* 1-8 */
+                     "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND", /* 9-16 */
+                     "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", /* 17-24 */
+                     "A11", "A9", "A8", "A13", "A14", "A17", "PGM", "VCC"}}; /* 25-32 */
+        return e;
+    }();
     return s;
 }
 
@@ -2298,6 +2502,11 @@ inline const EpromSpec& mx26c1000a() {
                        row("Manufacturer Code", L, L, X, H, VE, L, Mode::ID),
                        row("Device Code(26C1000)", L, L, X, H, VE, H, Mode::ID),
                    }};
+        e.pinout = {"Memory_Datasheets/25/MX26C1000A.pdf p.1 PIN CONFIGURATIONS (PDIP/SOP)", 32,
+                    {"VPP", "A16", "A15", "A12", "A7", "A6", "A5", "A4", /* 1-8 */
+                     "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND", /* 9-16 */
+                     "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", /* 17-24 */
+                     "A11", "A9", "A8", "A13", "A14", "NC", "PGM", "VCC"}}; /* 25-32 */
         return e;
     }();
     return s;
@@ -2357,6 +2566,11 @@ inline const EpromSpec& mx26c4000b() {
                        row("Verify", H, L, X, VP, X, X, Mode::VERIFY),
                        row("Program Inhibit", H, H, X, VP, X, X, Mode::PROGRAM_INHIBIT),
                    }};
+        e.pinout = {"Memory_Datasheets/25/MX26C4000B.pdf p.1 PIN CONFIGURATIONS (32 PDIP/SOP)", 32,
+                    {"VPP", "A16", "A15", "A12", "A7", "A6", "A5", "A4", /* 1-8 */
+                     "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND", /* 9-16 */
+                     "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", /* 17-24 */
+                     "A11", "A9", "A8", "A13", "A14", "A17", "A18", "VCC"}}; /* 25-32 */
         return e;
     }();
     return s;

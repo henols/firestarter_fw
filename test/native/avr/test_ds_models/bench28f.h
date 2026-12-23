@@ -13,7 +13,9 @@
 #include <string.h>
 
 #include <memory>
+#include <string>
 
+#include "../_shared/ds_models/pinout.h"
 #include "../_shared/ds_models/truth_table.h"
 #include "../_shared/ds_pins.h"
 
@@ -71,6 +73,32 @@ TruthAdapter flash_truth(const Spec& spec, uint8_t mfr, uint8_t dev) {
     a.did = [](Chip& c) { return static_cast<Part&>(c).command_writes > 0; };
     a.id = [mfr, dev](uint32_t at) { return (at & 1) ? dev : mfr; };
     return a;
+}
+
+/* The DIP pinout of a spec (pinout.h) agrees with the fields of the spec
+ * and the model: one name per pin, A0 up to the highest address bit of the
+ * size and no other address pin, and the VPP pin of the model
+ * (Chip::vpp_pin) on the VPP pin of the pinout. */
+template <class Part, class Spec>
+void assert_pinout_agrees(const Spec& spec) {
+    const Pinout& p = spec.pinout;
+    const std::string part = std::string(spec.part) + ": ";
+    TEST_ASSERT_NOT_NULL_MESSAGE(p.cite, (part + "no DIP pinout").c_str());
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(p.pins, p.pin.size(), (part + "one name per pin").c_str());
+    uint8_t bits = 0;
+    while ((1ul << bits) < spec.size) bits++;
+    for (uint8_t n = 1; n <= p.pins; n++) {
+        const int a = address_bit(p.pin[n - 1]);
+        TEST_ASSERT_TRUE_MESSAGE(a < (int)bits, (part + "pin " + std::to_string(n) + " " + p.pin[n - 1] +
+                                                 " is past the size of the part").c_str());
+    }
+    for (uint8_t a = 0; a < bits; a++) {
+        const std::string name = "A" + std::to_string(a);
+        TEST_ASSERT_NOT_EQUAL_MESSAGE(0, pin_with(p, name.c_str()), (part + "no pin " + name).c_str());
+    }
+    const Part chip(spec);
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(pin_with(p, "VPP"), chip.vpp_pin(p.pins),
+                                    (part + "vpp_pin() is not the VPP pin of " + p.cite).c_str());
 }
 
 }  // namespace ds

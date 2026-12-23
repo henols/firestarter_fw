@@ -34,7 +34,8 @@
 using namespace ds;
 
 /* A part as the host sends it: the protocol, the socket and the pin map of
- * its database row (HOST_<part>, _shared/host_pin_maps.h), the database VPP
+ * its database row (HOST_<part>, _shared/host_pin_maps.h; the model is wired
+ * from the datasheet pinout of the spec, ds::wiring), the database VPP
  * (chip_database.json "vpp_mv": the firmware selects the rail level from it,
  * eprom.cpp eprom_hv_route_mask; the host has no chip-ID voltage for these
  * rows, so the chip-ID command also gets it), the pulse time, and where the
@@ -125,8 +126,10 @@ void tearDown(void) {}
 
 /* ---- Scenarios. Each runs the real handler once. ------------------------ */
 
+/* The model is wired as its datasheet pinout shows (ds::wiring), and the
+ * firmware gets the bus of the row. */
 static firestarter_handle_t command(Eprom27& chip, const Fixture& fx, uint8_t cmd) {
-    attach(&chip, fx.bus, fx.pins);
+    attach(&chip, wiring(fx.spec, fx), fx.pins);
     firestarter_handle_t h = make_handle(fx.protocol, cmd, fx.pins, fx.spec.size, fx.bus, fx.db_flags);
     h.vpp_mv = fx.vpp_mv;
     h.pulse_delay = fx.pulse_us;
@@ -827,55 +830,123 @@ static void guard_read(const Fixture& fx, const char* issues, const char* tracke
 void test_m27c512_read(void) {
     strict_read(M27C512);
 }
+/* M27C512.pdf p.4 Figure 2 DIP connections. */
+void test_m27c512_pin_map_matches_the_datasheet(void) {
+    assert_pin_map(m27c512(), HOST_M27C512);
+}
 void test_m27c1001_read(void) {
     strict_read(M27C1001);
+}
+/* M27C1001.pdf p.6 Figure 2 DIP Connections. */
+void test_m27c1001_pin_map_matches_the_datasheet(void) {
+    assert_pin_map(m27c1001(), HOST_M27C1001);
 }
 void test_2764a_read(void) {
     strict_read(I2764A);
 }
+/* 2764A.pdf p.1 Figure 2 Pin Configurations. */
+void test_2764a_pin_map_matches_the_datasheet(void) {
+    assert_pin_map(i2764a(), HOST_I2764A);
+}
 void test_w27c512_read(void) {
     strict_read(W27C512);
+}
+/* W27C512.pdf p.1 PIN CONFIGURATIONS (28-pin DIP). */
+void test_w27c512_pin_map_matches_the_datasheet(void) {
+    assert_pin_map(w27c512(), HOST_W27C512);
 }
 void test_am27c256_read(void) {
     strict_read(AM27C256);
 }
+/* Memory_Datasheets/18/AM27C256.pdf p.2 CONNECTION DIAGRAMS (DIP). */
+void test_am27c256_pin_map_matches_the_datasheet(void) {
+    assert_pin_map(am27c256(), HOST_AM27C256);
+}
 void test_m27c256b_read(void) {
     strict_read(M27C256B);
+}
+/* Memory_Datasheets/18/M27C256B.pdf p.6 Figure 2 DIP connections. */
+void test_m27c256b_pin_map_matches_the_datasheet(void) {
+    assert_pin_map(m27c256b(), HOST_M27C256B);
 }
 void test_am27c128_read(void) {
     strict_read(AM27C128);
 }
+/* Memory_Datasheets/20/AM27C128.pdf p.2 CONNECTION DIAGRAMS (DIP). */
+void test_am27c128_pin_map_matches_the_datasheet(void) {
+    assert_pin_map(am27c128(), HOST_AM27C128);
+}
 void test_am27c64_read(void) {
     strict_read(AM27C64);
+}
+/* Memory_Datasheets/20/AM27C64.pdf p.2 CONNECTION DIAGRAMS (DIP). */
+void test_am27c64_pin_map_matches_the_datasheet(void) {
+    assert_pin_map(am27c64(), HOST_AM27C64);
 }
 void test_2764_read(void) {
     strict_read(I2764);
 }
+/* Memory_Datasheets/21/2764.pdf p.1 Figure 2 Pin Configurations. */
+void test_2764_pin_map_matches_the_datasheet(void) {
+    assert_pin_map(i2764(), HOST_I2764);
+}
 void test_27128_read(void) {
     strict_read(I27128);
+}
+/* Memory_Datasheets/21/27128.pdf p.1 Figure 2 Pin Configurations. */
+void test_27128_pin_map_matches_the_datasheet(void) {
+    assert_pin_map(i27128(), HOST_I27128);
 }
 void test_upd2764_read(void) {
     strict_read(UPD2764);
 }
+/* Memory_Datasheets/21/UPD2764.pdf p.1 Pin Configuration. */
+void test_upd2764_pin_map_matches_the_datasheet(void) {
+    assert_pin_map(upd2764(), HOST_UPD2764);
+}
 void test_am27c080_read(void) {
     strict_read(AM27C080);
+}
+/* Memory_Datasheets/23/AM27C080.pdf p.2 CONNECTION DIAGRAMS (DIP). */
+void test_am27c080_pin_map_matches_the_datasheet(void) {
+    assert_pin_map(am27c080(), HOST_AM27C080);
 }
 void test_m27c801_read(void) {
     strict_read(M27C801);
 }
+/* Memory_Datasheets/23/M27C801.pdf p.2 Figure 2A DIP Connections. */
+void test_m27c801_pin_map_matches_the_datasheet(void) {
+    assert_pin_map(m27c801(), HOST_M27C801);
+}
 void test_am27c020_read(void) {
     strict_read(AM27C020);
+}
+/* Memory_Datasheets/24/AM27C020.pdf p.2 CONNECTION DIAGRAMS (DIP). */
+void test_am27c020_pin_map_matches_the_datasheet(void) {
+    assert_pin_map(am27c020(), HOST_AM27C020);
 }
 void test_mx27c1000a_read(void) {
     strict_read(MX27C1000A);
 }
+/* Memory_Datasheets/26/MX27C1000A.pdf p.1 PIN CONFIGURATIONS (32 PDIP/SOP). */
+void test_mx27c1000a_pin_map_matches_the_datasheet(void) {
+    assert_pin_map(mx27c1000a(), HOST_MX27C1000A);
+}
 void test_mx27c4000a_read(void) {
     strict_read(MX27C4000A);
+}
+/* Memory_Datasheets/26/MX27C4000A.pdf p.1 PIN CONFIGURATIONS (32 PDIP/SOP). */
+void test_mx27c4000a_pin_map_matches_the_datasheet(void) {
+    assert_pin_map(mx27c4000a(), HOST_MX27C4000A);
 }
 /* 27011.pdf p.8 Table 2: each page needs its page-select write. */
 void test_27011_read(void) {
     DS_KNOWN_FAILURE(I_PAGE, "no page-select write: each page reads as page 0");
     strict_read(I27011);
+}
+/* Memory_Datasheets/19/27011.pdf p.2 Figure 2 Pin Configuration. */
+void test_27011_pin_map_matches_the_datasheet(void) {
+    assert_pin_map(i27011(), HOST_I27011);
 }
 void test_27011_read_breaks_only_tracked_rules(void) {
     guard_read(I27011, I_PAGE, "");
@@ -883,6 +954,10 @@ void test_27011_read_breaks_only_tracked_rules(void) {
 void test_at27c011_read(void) {
     DS_KNOWN_FAILURE(I_PAGE, "no page-select write: each page reads as page 0");
     strict_read(AT27C011);
+}
+/* Memory_Datasheets/19/AT27C011.pdf p.1 Pin Configurations (DIP). */
+void test_at27c011_pin_map_matches_the_datasheet(void) {
+    assert_pin_map(at27c011(), HOST_AT27C011);
 }
 void test_at27c011_read_breaks_only_tracked_rules(void) {
     guard_read(AT27C011, I_PAGE, "");
@@ -892,6 +967,10 @@ void test_sst27sf256_read(void) {
     DS_KNOWN_FAILURE_ON(DS_REV2, I_PWR, R_PUR);
     strict_read(SST27SF256);
 }
+/* Memory_Datasheets/22/SST27SF256-512-010-020.pdf p.5 Figure 3 (28-pin PDIP). */
+void test_sst27sf256_pin_map_matches_the_datasheet(void) {
+    assert_pin_map(sst27sf256(), HOST_SST27SF256);
+}
 void test_sst27sf256_read_breaks_only_tracked_rules(void) {
     guard_read(SST27SF256, I_PWR, "tPUR");
 }
@@ -899,20 +978,40 @@ void test_sst27sf512_read(void) {
     DS_KNOWN_FAILURE_ON(DS_REV2, I_PWR, R_PUR);
     strict_read(SST27SF512);
 }
+/* Memory_Datasheets/22/SST27SF256-512-010-020.pdf p.5 Figure 3 (28-pin PDIP). */
+void test_sst27sf512_pin_map_matches_the_datasheet(void) {
+    assert_pin_map(sst27sf512(), HOST_SST27SF512);
+}
 void test_sst27sf512_read_breaks_only_tracked_rules(void) {
     guard_read(SST27SF512, I_PWR, "tPUR");
 }
 void test_sst27sf010_read(void) {
     strict_read(SST27SF010);
 }
+/* Memory_Datasheets/22/SST27SF256-512-010-020.pdf p.5 Figure 3 (32-pin PDIP). */
+void test_sst27sf010_pin_map_matches_the_datasheet(void) {
+    assert_pin_map(sst27sf010(), HOST_SST27SF010);
+}
 void test_sst27sf020_read(void) {
     strict_read(SST27SF020);
+}
+/* Memory_Datasheets/22/SST27SF256-512-010-020.pdf p.5 Figure 3 (32-pin PDIP). */
+void test_sst27sf020_pin_map_matches_the_datasheet(void) {
+    assert_pin_map(sst27sf020(), HOST_SST27SF020);
 }
 void test_mx26c1000_read(void) {
     strict_read(MX26C1000);
 }
+/* Memory_Datasheets/25/MX26C1000A.pdf p.1 PIN CONFIGURATIONS (PDIP/SOP). */
+void test_mx26c1000_pin_map_matches_the_datasheet(void) {
+    assert_pin_map(mx26c1000a(), HOST_MX26C1000);
+}
 void test_mx26c4000_read(void) {
     strict_read(MX26C4000);
+}
+/* Memory_Datasheets/25/MX26C4000B.pdf p.1 PIN CONFIGURATIONS (32 PDIP/SOP). */
+void test_mx26c4000_pin_map_matches_the_datasheet(void) {
+    assert_pin_map(mx26c4000b(), HOST_MX26C4000);
 }
 
 /* ---- MX26C2000B (the MX26C2000 row): a command-register part ------------ */
@@ -922,7 +1021,7 @@ void test_mx26c4000_read(void) {
  * read, at most 25 pulses; the erase 20H 20H, 100 ms, A0H, 6 us, a read, at
  * most 30. The row uses protocol 0x08 (27C pulses). */
 static firestarter_handle_t mx2000_command(QuickPulse28F& chip, uint8_t cmd) {
-    attach(&chip, HOST_MX26C2000.bus, HOST_MX26C2000.pins);
+    attach(&chip, wiring(mx26c2000b(), HOST_MX26C2000), HOST_MX26C2000.pins);
     firestarter_handle_t h =
         make_handle(PROTO_EPROM_32PIN, cmd, HOST_MX26C2000.pins, 0x40000, HOST_MX26C2000.bus, DB_FLAGS_ERASABLE);
     h.vpp_mv = 12000; /* the database VPP of the row */
@@ -980,6 +1079,11 @@ void test_mx26c2000_read(void) {
     const ReadResult r = read_seeded(chip.mem, &h);
     DS_ASSERT_NO_VIOLATIONS(chip);
     assert_read_matches(r, HOST_MX26C2000.size, "Memory_Datasheets/25/MX26C2000B.pdf p.5 Table 1");
+}
+
+/* Memory_Datasheets/25/MX26C2000B.pdf p.1 Pin Configurations (32 PDIP/SOP). */
+void test_mx26c2000_pin_map_matches_the_datasheet(void) {
+    assert_pin_map(mx26c2000b(), HOST_MX26C2000);
 }
 void test_mx26c2000_erase(void) {
     DS_KNOWN_FAILURE(I_MXDB, R_MX2000);
@@ -1099,33 +1203,58 @@ int main(int argc, char** argv) {
     RUN_TEST(test_mx26c2000_erase);
     RUN_TEST(test_mx26c2000_erase_breaks_only_tracked_rules);
     RUN_TEST(test_m27c512_read);
+    RUN_TEST(test_m27c512_pin_map_matches_the_datasheet);
     RUN_TEST(test_m27c1001_read);
+    RUN_TEST(test_m27c1001_pin_map_matches_the_datasheet);
     RUN_TEST(test_2764a_read);
+    RUN_TEST(test_2764a_pin_map_matches_the_datasheet);
     RUN_TEST(test_w27c512_read);
+    RUN_TEST(test_w27c512_pin_map_matches_the_datasheet);
     RUN_TEST(test_am27c256_read);
+    RUN_TEST(test_am27c256_pin_map_matches_the_datasheet);
     RUN_TEST(test_m27c256b_read);
+    RUN_TEST(test_m27c256b_pin_map_matches_the_datasheet);
     RUN_TEST(test_am27c128_read);
+    RUN_TEST(test_am27c128_pin_map_matches_the_datasheet);
     RUN_TEST(test_am27c64_read);
+    RUN_TEST(test_am27c64_pin_map_matches_the_datasheet);
     RUN_TEST(test_2764_read);
+    RUN_TEST(test_2764_pin_map_matches_the_datasheet);
     RUN_TEST(test_27128_read);
+    RUN_TEST(test_27128_pin_map_matches_the_datasheet);
     RUN_TEST(test_upd2764_read);
+    RUN_TEST(test_upd2764_pin_map_matches_the_datasheet);
     RUN_TEST(test_am27c080_read);
+    RUN_TEST(test_am27c080_pin_map_matches_the_datasheet);
     RUN_TEST(test_m27c801_read);
+    RUN_TEST(test_m27c801_pin_map_matches_the_datasheet);
     RUN_TEST(test_am27c020_read);
+    RUN_TEST(test_am27c020_pin_map_matches_the_datasheet);
     RUN_TEST(test_mx27c1000a_read);
+    RUN_TEST(test_mx27c1000a_pin_map_matches_the_datasheet);
     RUN_TEST(test_mx27c4000a_read);
+    RUN_TEST(test_mx27c4000a_pin_map_matches_the_datasheet);
     RUN_TEST(test_27011_read);
+    RUN_TEST(test_27011_pin_map_matches_the_datasheet);
     RUN_TEST(test_27011_read_breaks_only_tracked_rules);
     RUN_TEST(test_at27c011_read);
+    RUN_TEST(test_at27c011_pin_map_matches_the_datasheet);
     RUN_TEST(test_at27c011_read_breaks_only_tracked_rules);
     RUN_TEST(test_sst27sf256_read);
+    RUN_TEST(test_sst27sf256_pin_map_matches_the_datasheet);
     RUN_TEST(test_sst27sf256_read_breaks_only_tracked_rules);
     RUN_TEST(test_sst27sf512_read);
+    RUN_TEST(test_sst27sf512_pin_map_matches_the_datasheet);
     RUN_TEST(test_sst27sf512_read_breaks_only_tracked_rules);
     RUN_TEST(test_sst27sf010_read);
+    RUN_TEST(test_sst27sf010_pin_map_matches_the_datasheet);
     RUN_TEST(test_sst27sf020_read);
+    RUN_TEST(test_sst27sf020_pin_map_matches_the_datasheet);
     RUN_TEST(test_mx26c1000_read);
+    RUN_TEST(test_mx26c1000_pin_map_matches_the_datasheet);
     RUN_TEST(test_mx26c4000_read);
+    RUN_TEST(test_mx26c4000_pin_map_matches_the_datasheet);
     RUN_TEST(test_mx26c2000_read);
+    RUN_TEST(test_mx26c2000_pin_map_matches_the_datasheet);
     return UNITY_END();
 }

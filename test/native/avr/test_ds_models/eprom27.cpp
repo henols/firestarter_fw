@@ -24,6 +24,7 @@
 #include "../_shared/ds_models/eprom27_parts.h"
 #include "../_shared/ds_pins.h"
 #include "selftest.h"
+#include "pinout27.h"
 #include "truth27.h"
 
 using namespace ds;
@@ -1434,6 +1435,12 @@ void test_w27c512_truth_table(void) {
     t27::check(w27c512(), w);
 }
 
+/* The spec fields that name a pin agree with the DIP pinout of each
+ * datasheet (pinout27.h). */
+void test_eprom27_pinouts(void) {
+    p27::assert_spec_pins({&m27c512(), &m27c1001(), &i2764a(), &i2716(), &i2732a(), &w27c512()});
+}
+
 void run_eprom27_tests(void) {
     RUN_TEST(test_m27c512_presto_iib);
     RUN_TEST(test_m27c512_presto_iib_fails_after_25_pulses);
@@ -1538,4 +1545,5 @@ void run_eprom27_tests(void) {
     RUN_TEST(test_2716_truth_table);
     RUN_TEST(test_2732a_truth_table);
     RUN_TEST(test_w27c512_truth_table);
+    RUN_TEST(test_eprom27_pinouts);
 }

@@ -769,6 +769,19 @@ void test_auto_mx_read_needs_we_high(void) {
     ASSERT_CLEAN(b.c);
 }
 
+/* ------------------------------------------------------- DIP pinouts */
+
+/* The pinout of each spec: VPP on the VPP pin of the model, and no VPP pin
+ * on the SST28SF040A (SST28SF040A.pdf p.5 Figure 3: pin 1 is A18). */
+void test_auto_pinouts_agree_with_the_specs(void) {
+    const Auto28FSpec* specs[] = {&am28f010a(), &am28f020a(), &mx28f1000p(), &mx28f2000p(), &mx28f2000t()};
+    for (const Auto28FSpec* s : specs) {
+        assert_pinout_agrees<Auto28F>(*s);
+    }
+    assert_pinout_agrees<Sst28SF>(sst28sf040a());
+    TEST_ASSERT_EQUAL_UINT8(0, pin_with(sst28sf040a().pinout, "VPP"));
+}
+
 void run_auto28f_tests(void) {
     RUN_TEST(test_auto_amd_read_only_with_vpp_low);
     RUN_TEST(test_auto_amd_embedded_program);
@@ -825,4 +838,5 @@ void run_auto28f_tests(void) {
     RUN_TEST(test_sst28sf040a_truth_table);
     RUN_TEST(test_auto_amd_read_with_we_low_at_vppl);
     RUN_TEST(test_auto_mx_read_needs_we_high);
+    RUN_TEST(test_auto_pinouts_agree_with_the_specs);
 }

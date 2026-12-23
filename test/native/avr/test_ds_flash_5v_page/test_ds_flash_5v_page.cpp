@@ -36,17 +36,10 @@
 using namespace ds;
 
 /* The pin maps are the rows of the host database (_shared/host_pin_maps.h).
- * AT29C010A.pdf p. 1 and SST29EE010.pdf p. 5: /WE is pin 31. W29C020C.pdf
- * p. 2: A17 is pin 30. Memory_Datasheets/09/AT29C512.pdf p.1: A15 is pin 3,
- * pins 1, 2 and 30 are NC. Memory_Datasheets/09/AT29C040A.pdf p.1: A18 is
- * pin 1, A17 pin 30. The AT29C256 row is DIP28_AT29C256: /WE on pin 1 (bus
- * line 15), A14 on pin 27 (bus line 14). */
-
-/* The AT29C256 as Memory_Datasheets/08/AT29C256.pdf p.1 draws it: /WE on
- * pin 1 (bus line 15), A14 on pin 27 (bus line 14). The tests connect the
- * part with this map and give the firmware the row, so a wrong row fails. */
-/* not a host map: the datasheet pinout of the AT29C256 */
-static const bus_config_t BUS_AT29C256_PART = pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14}, 15);
+ * Each test connects the part as the DIP pinout of its spec draws it
+ * (ds::wiring) and gives the firmware the row, so a wrong row gives wrong
+ * data. The W29C040 datasheet has no DIP package: that part is connected
+ * with its row. */
 
 static const PageFlashSpec& AT29C010A = at29c010a();
 static const PageFlashSpec& W29C020C = w29c020c();
@@ -75,25 +68,17 @@ void setUp(void) {
 
 void tearDown(void) {}
 
-/* Attaches the part (no VPP pin) and gives the command as the host sends it.
- * The database clears FLAG_CAN_ERASE for algorithm 5. Only the `erase` command
- * sets it, for that one command (firestarter_app firestarter/flash4_erase_gate.py
+/* Attaches the part (no VPP pin) as its datasheet draws it and gives the
+ * command as the host sends it, with the pin map of the row. The database
+ * clears FLAG_CAN_ERASE for algorithm 5. Only the `erase` command sets it,
+ * for that one command (firestarter_app firestarter/flash4_erase_gate.py
  * with_erase_flag). */
 /* `row` is the database row of the part: its pin map and its package. */
 static firestarter_handle_t command(PageFlash& chip, const PageFlashSpec& spec, const HostRow& row, uint8_t cmd) {
-    attach(&chip, row.bus, row.pins);
+    attach(&chip, wiring(spec, row), row.pins);
     firestarter_handle_t h = make_handle(PROTO_FLASH_5V_PAGE, cmd, row.pins, spec.size, row.bus,
                                          cmd == CMD_ERASE ? DB_FLAGS_ERASABLE : DB_FLAGS_NONE);
     h.page_size = (uint16_t)spec.page_size;
-    return h;
-}
-
-/* The part is wired as its datasheet draws it (`part_bus`), and the firmware
- * gets the pin map of the row (`row`). */
-static firestarter_handle_t command_wired(PageFlash& chip, const PageFlashSpec& spec, const bus_config_t& part_bus,
-                                          const HostRow& row, uint8_t cmd) {
-    firestarter_handle_t h = command(chip, spec, row, cmd);
-    attach(&chip, part_bus, row.pins);
     return h;
 }
 
@@ -391,10 +376,9 @@ void test_at29c020_at29c040a_w29c040_lock_status_breaks_only_tracked_rules(void)
 }
 
 /* Memory_Datasheets/08/AT29C256.pdf p. 1: /WE is pin 1 and A14 is pin 27.
- * The part is wired as the datasheet draws it. Two pages at the top (A14
- * high). */
+ * Two pages at the top (A14 high). */
 static uint8_t at29c256_write_on_the_part_pins(PageFlash& chip) {
-    firestarter_handle_t h = command_wired(chip, AT29C256, BUS_AT29C256_PART, HOST_AT29C256, CMD_WRITE);
+    firestarter_handle_t h = command(chip, AT29C256, HOST_AT29C256, CMD_WRITE);
     return write_pattern(&h, 0x8000 - 128, 128);
 }
 
@@ -429,7 +413,7 @@ void test_at29c256_chip_erase(void) {
     DS_KNOWN_FAILURE_ON(DS_REV2, I_PWR, R_PWR);
     PageFlash chip(AT29C256);
     memset(chip.mem.data(), 0x00, chip.mem.size());
-    firestarter_handle_t h = command_wired(chip, AT29C256, BUS_AT29C256_PART, HOST_AT29C256, CMD_ERASE);
+    firestarter_handle_t h = command(chip, AT29C256, HOST_AT29C256, CMD_ERASE);
     uint8_t rc = run(&h, 0, nullptr, 0);
     DS_ASSERT_OK(rc);
     DS_ASSERT_NO_VIOLATIONS(chip);
@@ -446,7 +430,7 @@ void test_at29c256_chip_erase_breaks_only_tracked_rules(void) {
 void test_at29c256_check_chip_id(void) {
     DS_KNOWN_FAILURE(I_ID_PAUSE DS_ON_REV2(I_PWR), "no 10 ms t_IDA wait after the ID entry");
     PageFlash chip(AT29C256);
-    firestarter_handle_t h = command_wired(chip, AT29C256, BUS_AT29C256_PART, HOST_AT29C256, CMD_CHECK_CHIP_ID);
+    firestarter_handle_t h = command(chip, AT29C256, HOST_AT29C256, CMD_CHECK_CHIP_ID);
     h.chip_id = 0x1FDC;
     uint8_t rc = run_then_access(chip, &h);
     DS_ASSERT_NO_VIOLATIONS(chip);
@@ -468,49 +452,83 @@ void test_at29c256_check_chip_id_breaks_only_tracked_rules(void) {
  * the whole row, and each byte must be the byte at its address (the Read
  * row of the operating modes: /CE and /OE low, /WE high). AT29LV256,
  * W29C010M and W29C512A have no row.
+ *
+ * The pin map of each row with a DIP pinout: each address line, /WE and
+ * each line that the row holds high is on the pin that the DIP drawing of
+ * the datasheet gives (ds::assert_pin_map). The W29C040 has no DIP package.
  * ---------------------------------------------------------------------- */
 
-static ReadResult read_row(PageFlash& chip, const bus_config_t& part_bus, const HostRow& row) {
-    attach(&chip, part_bus, row.pins);
+static ReadResult read_row(PageFlash& chip, const PageFlashSpec& spec, const HostRow& row) {
+    attach(&chip, wiring(spec, row), row.pins);
     firestarter_handle_t h = make_handle(PROTO_FLASH_5V_PAGE, CMD_READ, row.pins, row.size, row.bus, DB_FLAGS_NONE);
     return read_seeded(chip.mem, &h);
 }
 
-static void strict_read(const PageFlashSpec& spec, const bus_config_t& part_bus, const HostRow& row) {
+static void strict_read(const PageFlashSpec& spec, const HostRow& row) {
     PageFlash chip(spec);
-    const ReadResult r = read_row(chip, part_bus, row);
+    const ReadResult r = read_row(chip, spec, row);
     DS_ASSERT_NO_VIOLATIONS(chip);
     assert_read_matches(r, row.size, read_cite(spec));
 }
 
 void test_at29c010a_read(void) {
-    strict_read(at29c010a(), HOST_AT29C010A.bus, HOST_AT29C010A);
+    strict_read(at29c010a(), HOST_AT29C010A);
+}
+/* AT29C010A.pdf p.1 Pin Configurations (DIP Top View). */
+void test_at29c010a_pin_map_matches_the_datasheet(void) {
+    assert_pin_map(at29c010a(), HOST_AT29C010A);
 }
 void test_w29c020c_read(void) {
-    strict_read(w29c020c(), HOST_W29C020C.bus, HOST_W29C020C);
+    strict_read(w29c020c(), HOST_W29C020C);
+}
+/* W29C020C.pdf p.2 Pin Configurations (32-pin DIP). */
+void test_w29c020c_pin_map_matches_the_datasheet(void) {
+    assert_pin_map(w29c020c(), HOST_W29C020C);
 }
 void test_sst29ee010_read(void) {
-    strict_read(sst29ee010(), HOST_SST29EE010.bus, HOST_SST29EE010);
+    strict_read(sst29ee010(), HOST_SST29EE010);
+}
+/* SST29EE010.pdf p.5 Figure 2 (32-pin PDIP). */
+void test_sst29ee010_pin_map_matches_the_datasheet(void) {
+    assert_pin_map(sst29ee010(), HOST_SST29EE010);
 }
 void test_at29c020_read(void) {
-    strict_read(at29c020(), HOST_AT29C020.bus, HOST_AT29C020);
+    strict_read(at29c020(), HOST_AT29C020);
+}
+/* Memory_Datasheets/09/AT29C020.pdf p.1 Pin Configurations (DIP Top View). */
+void test_at29c020_pin_map_matches_the_datasheet(void) {
+    assert_pin_map(at29c020(), HOST_AT29C020);
 }
 void test_at29c040a_read(void) {
-    strict_read(at29c040a(), HOST_AT29C040A.bus, HOST_AT29C040A);
+    strict_read(at29c040a(), HOST_AT29C040A);
+}
+/* Memory_Datasheets/09/AT29C040A.pdf p.1 Pin Configurations (DIP Top View). */
+void test_at29c040a_pin_map_matches_the_datasheet(void) {
+    assert_pin_map(at29c040a(), HOST_AT29C040A);
 }
 void test_at29c512_read(void) {
-    strict_read(at29c512(), HOST_AT29C512.bus, HOST_AT29C512);
+    strict_read(at29c512(), HOST_AT29C512);
+}
+/* Memory_Datasheets/09/AT29C512.pdf p.1 Pin Configurations (DIP Top View). */
+void test_at29c512_pin_map_matches_the_datasheet(void) {
+    assert_pin_map(at29c512(), HOST_AT29C512);
 }
 void test_w29ee011_read(void) {
-    strict_read(w29ee011(), HOST_W29EE011.bus, HOST_W29EE011);
+    strict_read(w29ee011(), HOST_W29EE011);
+}
+/* Memory_Datasheets/10/W29EE011.pdf p.2 Pin Configurations (32-pin DIP). */
+void test_w29ee011_pin_map_matches_the_datasheet(void) {
+    assert_pin_map(w29ee011(), HOST_W29EE011);
 }
 void test_w29c040_read(void) {
-    strict_read(w29c040(), HOST_W29C040.bus, HOST_W29C040);
+    strict_read(w29c040(), HOST_W29C040);
 }
-/* Memory_Datasheets/08/AT29C256.pdf p.1: the part is wired as its datasheet
- * draws it (/WE on pin 1, A14 on pin 27), and the firmware gets the row. */
 void test_at29c256_read(void) {
-    strict_read(at29c256(), BUS_AT29C256_PART, HOST_AT29C256);
+    strict_read(at29c256(), HOST_AT29C256);
+}
+/* Memory_Datasheets/08/AT29C256.pdf p.1 Pin Configurations (DIP Top View). */
+void test_at29c256_pin_map_matches_the_datasheet(void) {
+    assert_pin_map(at29c256(), HOST_AT29C256);
 }
 
 int main(int argc, char** argv) {
@@ -560,13 +578,21 @@ int main(int argc, char** argv) {
     RUN_TEST(test_at29c256_check_chip_id);
     RUN_TEST(test_at29c256_check_chip_id_breaks_only_tracked_rules);
     RUN_TEST(test_at29c010a_read);
+    RUN_TEST(test_at29c010a_pin_map_matches_the_datasheet);
     RUN_TEST(test_w29c020c_read);
+    RUN_TEST(test_w29c020c_pin_map_matches_the_datasheet);
     RUN_TEST(test_sst29ee010_read);
+    RUN_TEST(test_sst29ee010_pin_map_matches_the_datasheet);
     RUN_TEST(test_at29c020_read);
+    RUN_TEST(test_at29c020_pin_map_matches_the_datasheet);
     RUN_TEST(test_at29c040a_read);
+    RUN_TEST(test_at29c040a_pin_map_matches_the_datasheet);
     RUN_TEST(test_at29c512_read);
+    RUN_TEST(test_at29c512_pin_map_matches_the_datasheet);
     RUN_TEST(test_w29ee011_read);
+    RUN_TEST(test_w29ee011_pin_map_matches_the_datasheet);
     RUN_TEST(test_w29c040_read);
     RUN_TEST(test_at29c256_read);
+    RUN_TEST(test_at29c256_pin_map_matches_the_datasheet);
     return UNITY_END();
 }

@@ -89,6 +89,7 @@
 #include <vector>
 
 #include "../ds_socket.h"
+#include "pinout.h"
 #include "truth_table.h"
 
 namespace ds {
@@ -135,6 +136,8 @@ struct PageFlashSpec {
     bool hv_erase;             /* /CE and /WE low with /OE at VH erase the part */
     /* The operating modes table of the datasheet (truth_table.h). */
     TruthTable truth;
+    /* The DIP pinout of the datasheet (pinout.h). */
+    Pinout pinout;
 };
 
 class PageFlash : public Chip {
