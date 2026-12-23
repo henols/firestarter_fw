@@ -348,6 +348,14 @@ match. With BOOT0 high, the touch is refused and the application keeps running.
 the IWDG) then boots the ROM loader with no D+ pulse, and the host keeps the application's stale
 enumeration. `main()` therefore maps main flash at 0 before anything else.
 
+**Start through GO.** A start through GO also keeps the state that the ROM loader leaves: its
+clocks, its USB controller, its interrupt state and its stack pointer. `main()` reads `MEM_MODE`
+before it maps main flash at 0. If `MEM_MODE` was not main flash and BOOT0 (PF8) is low, `main()`
+does one system reset before `HAL_Init()` (`py32_go_start_needs_reset()` in
+`include/boards/py32f071_go_start.h`). The next start reads `MEM_MODE` 0 and starts as from
+power-up. With BOOT0 high, a reset boots the ROM loader, so the application starts without the
+reset. A power-up, an IWDG reset and a touch reset have main flash at 0 and do no extra reset.
+
 Bench, one MicroPetal Uno, 2026-12-13, with the IWDG on: the ROM loader stayed up for 20 s (five
 IWDG periods) and still answered. Touches reached the loader in about 0.6 s, and the application
 enumerated about 0.5 s after each GO, with no replug or host reset. This includes touches on an
@@ -357,7 +365,7 @@ was refused. Keep hardware BOOT/RESET recovery.
 **USB start.** Every application start holds D+ (PA12) low for 100 ms before USB starts
 (`py32_usb_detach_hold()` and `py32_usb_detach_release()` in `src/usb_detach.c`, which
 `jump_to_rom()` also uses). Before that, it stops and resets the USB controller,
-which the ROM loader leaves running after GO. Without the pulse, the host keeps the loader's
+which the ROM loader leaves running after GO with BOOT0 high. Without the pulse, the host keeps the loader's
 enumeration after GO, and the CDC port appears only after a replug. With it, the port appears
 about 0.5 s after an install, also while the BOOT jumper is still fitted. Every start, power-up
 included, takes 100 ms longer.
