@@ -34,6 +34,12 @@
 #include <string>
 #include <vector>
 
+#include "ds_trace.h"
+#if DS_TRACE
+#include <stdio.h>
+#include <stdlib.h>
+#endif
+
 namespace ds {
 
 struct TestFilter {
@@ -137,16 +143,51 @@ inline int select_tests(int argc, char** argv) {
     return 0;
 }
 
+#if DS_TRACE
+/* The suite folder of a source file path: ".../test_ds_eprom/x.cpp" gives
+ * "test_ds_eprom". */
+inline std::string suite_of(const char* file) {
+    std::string f(file);
+    const size_t end = f.find_last_of('/');
+    if (end == std::string::npos) return "?";
+    const size_t start = f.find_last_of('/', end - 1);
+    return f.substr(start == std::string::npos ? 0 : start + 1, end - (start == std::string::npos ? 0 : start + 1));
+}
+
+/* Runs the test and appends its trace line (ds_trace.h). */
+inline void run_traced(UnityTestFunction func, const char* name, int line, const char* file) {
+    trace_hash() = 0xCBF29CE484222325ULL;
+    const UNITY_COUNTER_TYPE failures = Unity.TestFailures;
+    const UNITY_COUNTER_TYPE ignores = Unity.TestIgnores;
+    UnityDefaultTestRun(func, name, line);
+    const char* out = getenv("DS_TRACE_OUT");
+    if (out == nullptr) return;
+    FILE* f = fopen(out, "a");
+    if (f == nullptr) return;
+    const TracePart& t = trace_part();
+    fprintf(f, "%s|%s|%s|%s|%016llx|%016llx|%d|%d\n", suite_of(file).c_str(), name, t.part.c_str(), t.op.c_str(),
+            (unsigned long long)t.key, (unsigned long long)trace_hash(), Unity.TestFailures != failures,
+            Unity.TestIgnores != ignores);
+    fclose(f);
+    trace_part() = TracePart();
+}
+#endif
+
 /* RUN_TEST of the datasheet suites. A test with a generated name (the part
  * tables) calls it directly. */
-inline void run_test(UnityTestFunction func, const char* name, int line) {
+inline void run_test(UnityTestFunction func, const char* name, int line, const char* file = __builtin_FILE()) {
     if (!selected(name)) return;
     if (test_filter().list_only) {
         UnityPrint(name);
         UNITY_PRINT_EOL();
         return;
     }
+#if DS_TRACE
+    run_traced(func, name, line, file);
+#else
+    (void)file;
     UnityDefaultTestRun(func, name, line);
+#endif
 }
 
 }  // namespace ds

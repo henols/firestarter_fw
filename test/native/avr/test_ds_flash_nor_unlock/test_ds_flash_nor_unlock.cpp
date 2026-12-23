@@ -286,7 +286,9 @@ void test_sst39sf040_write_at_the_top_of_the_part(void) {
 /* ------------------------------------------------------------------------
  * The parts of Memory_Datasheets folders 12-17 (and the Am29F002BT) that
  * have a row in the chip database. Each part gets the same operations, as
- * the host sends them on the pin map of the part's row (DIP32_SST39SF040):
+ * the host sends them on the pin map of the part's row (DIP32_SST39SF040).
+ * A part that has its own tests above gets only the operations of its
+ * `ops` mask:
  *
  *   write             64 bytes at the top of the part, without erase
  *   chip_erase        an erase at address 0 (the 6-cycle Chip Erase)
@@ -327,6 +329,7 @@ struct NorFwPart {
     int sec;                    /* the sector of the sector_erase test */
     uint64_t chip_erase_max_us; /* the datasheet maximum (0: not given or not more than the model time) */
     const char* cite_max;
+    unsigned ops; /* the operations of the part, a bit for each NorOp (0: every operation) */
 };
 
 struct NorKnown {
@@ -339,6 +342,7 @@ struct NorKnown {
 
 #define ERASE_MAX(us, cite) us, cite
 #define NO_ERASE_MAX 0, nullptr
+#define OPS_READ_AND_PIN_MAP ((1u << OP_READ) | (1u << OP_PIN_MAP))
 
 static const NorFwPart kNorParts[] = {
     {"am29f002bt", am29f002bt, &HOST_AM29F002BT, 4, NO_ERASE_MAX},
@@ -401,10 +405,19 @@ static const NorFwPart kNorParts[] = {
     {"v29c51002t", v29c51002t, &HOST_V29C51002T, 100, NO_ERASE_MAX},
     {"v29c51002b", v29c51002b, &HOST_V29C51002B, 500, NO_ERASE_MAX},
     {"w39f010", w39f010, &HOST_W39F010, 9, ERASE_MAX(100000ULL, "Memory_Datasheets/17/W39F010.pdf p.16: TEC max 100 ms")},
+    /* AM29F002B.pdf p.6 Connection Diagrams (PDIP), pin 1 NC on the Am29F002NB. */
+    {"am29f002nbt", am29f002nbt, &HOST_AM29F002NBT, 0, NO_ERASE_MAX, OPS_READ_AND_PIN_MAP},
+    /* AM29F040B.pdf p.4 Connection Diagrams (PDIP). */
+    {"am29f040b", am29f040b, &HOST_AM29F040B, 0, NO_ERASE_MAX, OPS_READ_AND_PIN_MAP},
+    /* HY29F040A.pdf p.3 Pin Connection (PDIP). */
+    {"hy29f040a", hy29f040a, &HOST_HY29F040A, 0, NO_ERASE_MAX, OPS_READ_AND_PIN_MAP},
+    /* SST39SF0x0A.pdf p.3 Figure 2-1 (32-lead PDIP): A18 on pin 1, A17 on pin 30. */
+    {"sst39sf040", sst39sf040, &HOST_SST39SF040, 0, NO_ERASE_MAX, OPS_READ_AND_PIN_MAP},
 };
 
 #undef ERASE_MAX
 #undef NO_ERASE_MAX
+#undef OPS_READ_AND_PIN_MAP
 
 static const NorKnown kNorKnown[] = {
     {"at49f002", OP_CHIP_ERASE, I_ERASE_TIMEOUT, "", "erase timeout 9 s, below the datasheet maximum"},
@@ -546,6 +559,120 @@ static const NorKnown* known_failure(const char* name, NorOp op) {
     return nullptr;
 }
 
+/* The shared operation tests (_shared/ds_shared.h): the groups that
+ * scripts/ds_shared_groups.py found in the trace run. */
+static const std::vector<ds::SharedGroup> kShared = {
+    {"write", "am29f002bt", {"as29f002t", "as29f002b"}},
+    {"write", "at49f002", {"at49f002t", "w49f002u"}},
+    {"write", "at49f002n", {"at49f002nt", "at49f002an", "at49f002ant", "pm29f002t", "pm29f002b"}},
+    {"write", "at49f002a", {"at49f002at"}},
+    {"write", "sst29sf512", {"a29512"}},
+    {"write", "sst29sf010", {"a29010"}},
+    {"write", "sst29sf020", {"a290021t", "a290021u"}},
+    {"write", "am29f010b", {"nx29f010"}},
+    {"write", "a29002t", {"a29002u"}},
+    {"write", "m29f002t", {"m29f002b"}},
+    {"write", "mbm29f002t", {"mbm29f002b"}},
+    {"write", "mx29f001t", {"mx29f001b"}},
+    {"write", "mx29f002t", {"mx29f002b", "mx29f022t", "mx29f022b"}},
+    {"write", "mx29f002nt", {"mx29f002nb", "mx29f022nt", "mx29f022nb"}},
+    {"write", "mx29f004t", {"mx29f004b"}},
+    {"write", "s29c51002t", {"s29c51002b"}},
+    {"write", "v29c51002t", {"v29c51002b"}},
+    {"chip_erase", "at49f002", {"at49f002t"}},
+    {"chip_erase", "at49f002n", {"at49f002nt"}},
+    {"chip_erase", "at49f002a", {"at49f002at"}},
+    {"chip_erase", "at49f002an", {"at49f002ant"}},
+    {"chip_erase", "sst29sf512", {"a29512"}},
+    {"chip_erase", "sst29sf010", {"a29010"}},
+    {"chip_erase", "sst29sf020", {"a290021t", "a290021u"}},
+    {"chip_erase", "am29f010b", {"nx29f010"}},
+    {"chip_erase", "a29002t", {"a29002u"}},
+    {"chip_erase", "as29f002t", {"as29f002b"}},
+    {"chip_erase", "f49b002ua", {"s29c51002t", "s29c51002b"}},
+    {"chip_erase", "m29f002t", {"m29f002b"}},
+    {"chip_erase", "mbm29f002t", {"mbm29f002b"}},
+    {"chip_erase", "mx29f001t", {"mx29f001b"}},
+    {"chip_erase", "mx29f002t", {"mx29f002b", "mx29f022t", "mx29f022b"}},
+    {"chip_erase", "mx29f002nt", {"mx29f002nb", "mx29f022nt", "mx29f022nb"}},
+    {"chip_erase", "mx29f004t", {"mx29f004b"}},
+    {"chip_erase", "pm29f002t", {"pm29f002b"}},
+    {"chip_erase", "v29c51002t", {"v29c51002b"}},
+    {"sector_erase", "at49f002an", {"at49f002ant"}},
+    {"sector_erase", "mx29f002b", {"mx29f022b"}},
+    {"lock_status", "am29f002bt", {"as29f002t", "as29f002b", "m29f002t", "m29f002b", "mx29f002t", "mx29f002b", "mx29f022t", "mx29f022b"}},
+    {"lock_status", "at49f002", {"at49f002t"}},
+    {"lock_status", "at49f002n", {"at49f002nt", "at49f002an", "at49f002ant", "f49b002ua", "pm29f002t", "pm39f020", "s29c51002t", "v29c51002t"}},
+    {"lock_status", "at49f002a", {"at49f002at"}},
+    {"lock_status", "at49f040", {"pm39f040"}},
+    {"lock_status", "am29f010b", {"mx29f001t", "mx29f001b", "en29f010", "m29f010b", "nx29f010"}},
+    {"lock_status", "a29002t", {"a29002u"}},
+    {"lock_status", "a290021t", {"a290021u"}},
+    {"lock_status", "hy29f002t", {"mbm29f002t", "mbm29f002b"}},
+    {"lock_status", "m29f002nt", {"mx29f002nt", "mx29f002nb", "mx29f022nt", "mx29f022nb", "pm29f002b", "s29c51002b", "v29c51002b"}},
+    {"lock_status", "mx29f004t", {"mx29f004b", "a29040", "en29f040", "m29f040b"}},
+    {"read", "am29f002bt", {"at49f002", "at49f002t", "w49f002u", "a29002t", "a29002u", "as29f002t", "as29f002b", "m29f002t", "m29f002b", "mx29f002t", "mx29f002b", "mx29f022t", "mx29f022b"}},
+    {"read", "at49f002n", {"at49f002nt", "at49f002an", "at49f002ant", "sst29sf020", "a290021t", "a290021u", "f49b002ua", "m29f002nt", "mx29f002nt", "mx29f002nb", "mx29f022nt", "mx29f022nb", "pm29f002t", "pm29f002b", "pm39f020", "s29c51002t", "s29c51002b", "v29c51002t", "v29c51002b", "am29f002nbt"}},
+    {"read", "at49f002a", {"at49f002at", "hy29f002t", "mbm29f002t", "mbm29f002b"}},
+    {"read", "at49f040", {"sst29sf040", "mx29f004t", "mx29f004b", "a29040", "en29f040", "m29f040b", "pm39f040", "am29f040b", "hy29f040a", "sst39sf040"}},
+    {"read", "sst29sf512", {"a29512", "en29f512"}},
+    {"read", "sst29sf010", {"am29f010b", "mx29f001t", "mx29f001b", "a29010", "en29f010", "m29f010b", "nx29f010", "pm39f010", "w39f010"}},
+    {"slow_chip_erase", "at49f002a", {"at49f002at"}},
+    {"slow_chip_erase", "at49f002an", {"at49f002ant"}},
+    {"slow_chip_erase", "am29f010b", {"mx29f001t", "mx29f001b", "nx29f010"}},
+    {"slow_chip_erase", "a29002t", {"a29002u"}},
+    {"slow_chip_erase", "a290021t", {"a290021u"}},
+    {"slow_chip_erase", "m29f002t", {"m29f002b"}},
+    {"slow_chip_erase", "mx29f002t", {"mx29f002b", "mx29f022t", "mx29f022b"}},
+    {"slow_chip_erase", "mx29f002nt", {"mx29f002nb", "mx29f022nt", "mx29f022nb"}},
+    {"slow_chip_erase", "mx29f004t", {"mx29f004b", "a29040"}},
+    {"slow_chip_erase", "pm29f002t", {"pm29f002b"}},
+    {"slow_chip_erase", "pm39f010", {"w39f010"}},
+};
+
+static const NorFwPart* find_part(const char* name) {
+    for (const NorFwPart& p : kNorParts) {
+        if (strcmp(p.name, name) == 0) return &p;
+    }
+    return nullptr;
+}
+
+/* The part table gives the part the operation. */
+static bool has_op(const NorFwPart& p, int op) {
+    if (p.ops != 0 && (p.ops & (1u << op)) == 0) return false;
+    if (op == OP_SLOW_CHIP_ERASE && p.chip_erase_max_us == 0) return false;
+    if (op == OP_PIN_MAP && p.spec().pinout.cite == nullptr) return false; /* the datasheet has no DIP package */
+    return true;
+}
+
+static int op_of(const char* name) {
+    for (int op = 0; op < OP_COUNT; op++) {
+        if (strcmp(kNorOpName[op], name) == 0) return op;
+    }
+    return -1;
+}
+
+/* All that run_op() sends to the firmware or attaches for the operation, and
+ * the known failure entry. */
+static std::string share_key(const NorFwPart& p, NorOp op) {
+    const NorSpec& s = p.spec();
+    const NorKnown* k = known_failure(p.name, op);
+    ds::ShareKey key;
+    key.row(*p.row).add(ds::wiring(s, *p.row)).add((uint64_t)op).add((uint64_t)s.size);
+    if (op == OP_SECTOR_ERASE) key.add((uint64_t)s.sector_starts[p.sec]);
+    if (op == OP_CHIP_ID) key.add((uint64_t)(s.manufacturer_id << 8 | s.device_id));
+    key.add(k ? k->issues : "").add(k ? k->keys : "");
+    return key.bytes();
+}
+
+/* Each part of the groups has the operation in the part table. */
+static void test_shared_groups_name_part_operations(void) {
+    ds::assert_groups_name_parts(kShared, [](const char* name, const char* op) {
+        const NorFwPart* p = find_part(name);
+        return p && op_of(op) >= 0 && has_op(*p, op_of(op));
+    });
+}
+
 /* The status the part gives: the sector, the boot block or the chip that the
  * part's lock query reads is protected. */
 static void protect_for_lock_status(NorFlash& chip, const NorSpec& s) {
@@ -652,7 +779,7 @@ static void assert_datasheet_result(const NorFlash& chip, const NorSpec& s, cons
             break;
         case OP_READ:
             /* The Read row of the bus operations: /CE and /OE low, /WE high. */
-            assert_read_matches(r.read, p.row->size, s.part);
+            assert_read_matches(r.read, p.row->size, read_cite(s));
             break;
         default: break;
     }
@@ -675,6 +802,9 @@ static void test_part_op(void) {
         snprintf(msg, sizeof(msg), "known datasheet divergence (henols/firestarter %s): %s (run " DS_STRICT_RUN ")",
                  g_known->issues, g_known->reason);
         TEST_IGNORE_MESSAGE(msg);
+    }
+    if (const ds::SharedGroup* g = ds::shared_lead(kShared, g_part->name, kNorOpName[g_op])) {
+        ds::assert_shared(*g, [](const char* name) { return share_key(*find_part(name), g_op); });
     }
     if (g_op == OP_PIN_MAP) {
         /* The pinout cite: NorSpec::pinout of the part (nor_flash_parts.h). */
@@ -706,18 +836,22 @@ static void test_part_op_guard(void) {
 
 static void run_part_tests(void) {
     static std::deque<std::string> names; /* Unity keeps the name pointers: a deque does not move them */
+    RUN_TEST(test_shared_groups_name_part_operations);
     for (const NorFwPart& p : kNorParts) {
         for (int op = 0; op < OP_COUNT; op++) {
-            if (op == OP_SLOW_CHIP_ERASE && p.chip_erase_max_us == 0) {
+            if (!has_op(p, op)) {
                 continue;
             }
-            if (op == OP_PIN_MAP && p.spec().pinout.cite == nullptr) {
-                continue; /* the datasheet has no DIP package */
+            /* A member of a shared group has no test of its own. The trace
+             * run (DS_TRACE) runs every part, to find the groups. */
+            if (!DS_TRACE && ds::shared_member(kShared, p.name, kNorOpName[op])) {
+                continue;
             }
             g_part = &p;
             g_op = (NorOp)op;
             g_known = known_failure(p.name, g_op);
             names.push_back(std::string("test_") + p.name + "_" + kNorOpName[op]);
+            if (DS_TRACE) ds::trace_part_op(p.name, kNorOpName[op], share_key(p, g_op));
             ds::run_test(test_part_op, names.back().c_str(), __LINE__);
             if (g_known) {
                 names.push_back(std::string("test_") + p.name + "_" + kNorOpName[op] + "_breaks_only_tracked_rules");
@@ -725,48 +859,6 @@ static void run_part_tests(void) {
             }
         }
     }
-}
-
-/* The read of each row that has its own tests: the Read row of the bus
- * operations (/CE and /OE low, /WE high). The part holds address_pattern(),
- * the host reads the whole row, and each byte must be the byte at its
- * address. */
-static void strict_read(const NorSpec& spec, const HostRow& row) {
-    NorFlash chip(spec);
-    firestarter_handle_t h = command(chip, row, CMD_READ);
-    h.mem_size = row.size;
-    const ReadResult r = read_seeded(chip.mem, &h);
-    DS_ASSERT_NO_VIOLATIONS(chip);
-    assert_read_matches(r, row.size, read_cite(spec));
-}
-
-void test_am29f002nbt_read(void) {
-    strict_read(AM29F002NBT, HOST_AM29F002NBT);
-}
-/* AM29F002B.pdf p.6 Connection Diagrams (PDIP), pin 1 NC on the Am29F002NB. */
-void test_am29f002nbt_pin_map_matches_the_datasheet(void) {
-    ds::assert_pin_map(AM29F002NBT, HOST_AM29F002NBT);
-}
-void test_am29f040b_read(void) {
-    strict_read(AM29F040B, HOST_AM29F040B);
-}
-/* AM29F040B.pdf p.4 Connection Diagrams (PDIP). */
-void test_am29f040b_pin_map_matches_the_datasheet(void) {
-    ds::assert_pin_map(AM29F040B, HOST_AM29F040B);
-}
-void test_hy29f040a_read(void) {
-    strict_read(HY29F040A, HOST_HY29F040A);
-}
-/* HY29F040A.pdf p.3 Pin Connection (PDIP). */
-void test_hy29f040a_pin_map_matches_the_datasheet(void) {
-    ds::assert_pin_map(HY29F040A, HOST_HY29F040A);
-}
-void test_sst39sf040_read(void) {
-    strict_read(SST39SF040, HOST_SST39SF040);
-}
-/* SST39SF0x0A.pdf p.3 Figure 2-1 (32-lead PDIP): A18 on pin 1, A17 on pin 30. */
-void test_sst39sf040_pin_map_matches_the_datasheet(void) {
-    ds::assert_pin_map(SST39SF040, HOST_SST39SF040);
 }
 
 int main(int argc, char** argv) {
@@ -789,13 +881,5 @@ int main(int argc, char** argv) {
     RUN_TEST(test_sst39sf040_sector_erase_erases_one_4k_sector);
     RUN_TEST(test_sst39sf040_write_at_the_top_of_the_part);
     run_part_tests();
-    RUN_TEST(test_am29f002nbt_read);
-    RUN_TEST(test_am29f002nbt_pin_map_matches_the_datasheet);
-    RUN_TEST(test_am29f040b_read);
-    RUN_TEST(test_am29f040b_pin_map_matches_the_datasheet);
-    RUN_TEST(test_hy29f040a_read);
-    RUN_TEST(test_hy29f040a_pin_map_matches_the_datasheet);
-    RUN_TEST(test_sst39sf040_read);
-    RUN_TEST(test_sst39sf040_pin_map_matches_the_datasheet);
     return UNITY_END();
 }

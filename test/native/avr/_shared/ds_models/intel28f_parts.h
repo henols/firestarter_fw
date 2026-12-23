@@ -14,18 +14,18 @@
  *
  * 28F001BX-T and 28F001BX-B (28F001BX.pdf)
  *   Function                   Pages            Keys                Self-tests                              Firmware tests
- *   Read array, power-up       p.12-13          -                   wsm_read_array                          test_28f001bx_write_programs_each_byte
- *   Program (40H + PD)         p.14, p.17, p.31 vpp_level           wsm_program                             test_28f001bx_write_programs_each_byte
- *   Status latch at OE#/CE#    p.15             -                   wsm_status_latch_needs_a_new_read_cycle test_28f001bx_write_programs_each_byte
+ *   Read array, power-up       p.12-13          -                   wsm_read_array                          test_28f001bx_write
+ *   Program (40H + PD)         p.14, p.17, p.31 vpp_level           wsm_program                             test_28f001bx_write
+ *   Status latch at OE#/CE#    p.15             -                   wsm_status_latch_needs_a_new_read_cycle test_28f001bx_write
  *   70H at any time            p.15, p.17       command_while_busy  wsm_read_status_during_a_program        -
- *   Block erase (20H + D0H)    p.11, p.15, p.32 command_sequence    wsm_block_erase                         test_28f001bx_erase_leaves_the_part_blank
+ *   Block erase (20H + D0H)    p.11, p.15, p.32 command_sequence    wsm_block_erase                         test_28f001bx_erase
  *   Erase suspend and resume   p.15-16, p.21    command_in_suspend  wsm_erase_suspend_and_resume            -
  *   Clear status (50H)         p.15             -                   wsm_clear_status                        test_28f001bx_program_error_fails_the_write
  *   SR.3: VPP low              p.15-17, p.22    -                   wsm_vpp_low_sets_sr3                    test_28f001bx_vpp_low_status_fails_the_write
  *   VPP drop aborts            p.17             -                   wsm_vpp_drop_aborts_the_program         -
  *   SR.4: program error        p.16-17          -                   wsm_zero_to_one_is_not_an_error         test_28f001bx_program_error_fails_the_write
- *   Boot block lock            p.4, p.18        -                   wsm_boot_block_is_locked                test_28f001bx_write_in_the_boot_block
- *   Boot block, OE# at VHH     p.12 note 8, p.18 vh_level boot_block_rail wsm_boot_block_with_oe_at_vhh           test_28f001bx_write_in_the_boot_block
+ *   Boot block lock            p.4, p.18        -                   wsm_boot_block_is_locked                test_28f001bx_boot_block_write
+ *   Boot block, OE# at VHH     p.12 note 8, p.18 vh_level boot_block_rail wsm_boot_block_with_oe_at_vhh           test_28f001bx_boot_block_write
  *   Identifier command (90H)   p.13-14          -                   wsm_identifier_command                  test_28f001bx_check_chip_id
  *   Identifier, A9 at VID      p.12-13, p.25    vh_level            wsm_identifier_with_a9_at_vid           -
  *                                               hw_id_address
@@ -110,10 +110,10 @@
  * CAT28F001P-T and -B (Memory_Datasheets/37/CAT28F001P.pdf): the 28F001BX
  * rows above, with manufacturer 31H, and:
  *   Function                   Pages            Keys                Self-tests                              Firmware tests
- *   10H program setup          p.7              -                   wsm_cat28f001p_program_with_10h         test_cat28f001p_t_write_programs_each_byte
+ *   10H program setup          p.7              -                   wsm_cat28f001p_program_with_10h         test_cat28f001p_t_write
  *   Codes not in the table     p.7              -                   wsm_cat28f001p_code_not_in_the_table    -
- *   Block erase                p.9              command_sequence    wsm_block_erase                         test_cat28f001p_t_erase_leaves_the_part_blank
- *   Boot block, OE# at VHH     p.10             vh_level boot_block_rail wsm_boot_block_with_oe_at_vhh           test_cat28f001p_b_write_in_the_boot_block
+ *   Block erase                p.9              command_sequence    wsm_block_erase                         test_cat28f001p_t_erase
+ *   Boot block, OE# at VHH     p.10             vh_level boot_block_rail wsm_boot_block_with_oe_at_vhh           test_cat28f001p_b_boot_block_write
  *   Identifier command (90H)   p.7-8            -                   wsm_identifier_command                  test_cat28f001p_t_check_chip_id
  *   Truth table (Function      p.7              -                   cat28f001p_t_truth_table                -
  *     Table)                                                        cat28f001p_b_truth_table

@@ -109,7 +109,7 @@
  *                              p.7                 -           x2864a_has_no_toggle_bit
  *                                                                                      x2864a_write_with_16_byte_pages
  *   No SDP, no command decoder p.7                 -           x2864a_has_no_command_decoder
- *                                                                                      x2864a_erase_leaves_the_part_blank_or_fails
+ *                                                                                      x2864a_erase
  *   No high voltage (any pin 7 V max)
  *                              p.2                 stray_hv (socket)
  *                                                              x2864a_allows_no_high_voltage -
