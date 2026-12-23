@@ -95,45 +95,6 @@ static void guard_row(const EpromSpec& spec, const HostRow& row, uint32_t start,
     TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, ids_text().c_str());
 }
 
-/* The INTEL 2716 and 2732A rows: VPP 25 V and 500 us pulses. */
-static uint8_t write(Eprom27& chip, const EpromSpec& spec, const HostRow& row, uint32_t start) {
-    return write_row(chip, spec, row, start, DB_VPP, 500);
-}
-
-/* 2716.pdf p.2: one 45-55 ms active-high pulse on CE/PGM per byte. CE/PGM
- * low with VPP on is Program Inhibit. The host sends 500 us (INTEL M2716
- * row). */
-void test_2716_write_with_one_50_ms_active_high_pulse(void) {
-    DS_KNOWN_FAILURE_ON(DS_REV2, I_VPE " " I_2716, R_VPE "500 us CE-low pulses, 2716 needs one 50 ms CE-high pulse");
-    Eprom27 chip(i2716());
-    uint8_t rc = write(chip, i2716(), HOST_2716, 0x100);
-    DS_ASSERT_NO_VIOLATIONS(chip);
-    DS_ASSERT_OK(rc);
-    assert_holds(chip.mem, 0x100, 4);
-}
-
-/* Guard (every CI): the same write. Only the tracked rules break, and no
- * high voltage reaches a pin other than VPP. */
-void test_2716_write_breaks_only_tracked_rules(void) {
-    guard_row(i2716(), HOST_2716, 0x100, DB_VPP, 500, I_VPE " " I_2716, K_VPE " " K_2716);
-}
-
-/* 2732A.pdf p.4 and p.6: one CE low pulse of 20-55 ms (50 typical) per byte
- * with OE/VPP at VPP. The host sends 500 us (INTEL 2732A row). */
-void test_2732a_write_with_one_50_ms_pulse(void) {
-    DS_KNOWN_FAILURE(I_VPE " " I_2732A, R_VPE "500 us pulses, 2732A needs one 50 ms pulse");
-    Eprom27 chip(i2732a());
-    uint8_t rc = write(chip, i2732a(), HOST_2732, 0x200);
-    DS_ASSERT_NO_VIOLATIONS(chip);
-    DS_ASSERT_OK(rc);
-    assert_holds(chip.mem, 0x200, 4);
-}
-
-/* Guard (every CI): the same write. Only the tracked rules break. */
-void test_2732a_write_breaks_only_tracked_rules(void) {
-    guard_row(i2732a(), HOST_2732, 0x200, DB_VPP, 500, I_VPE " " I_2732A, K_VPE " " K_2732A);
-}
-
 /* =================================================================== */
 /* Memory_Datasheets/ folders 27-30                                     */
 /* =================================================================== */
@@ -212,15 +173,16 @@ struct Eprom24Known {
 };
 
 #define WRITE(start, vpp_mv, pulse_us) start, vpp_mv, pulse_us
-#define NO_WRITE 0, 0, 0
 
 static const Eprom24Part kEprom24Parts[] = {
-    /* The write of the 2716 is test_2716_write_with_one_50_ms_active_high_pulse.
+    /* INTEL M2716 row (25 V, 500 us). 2716.pdf p.2: one 45-55 ms active-high
+     * pulse on CE/PGM per byte. CE/PGM low with VPP on is Program Inhibit.
      * 2716.pdf p.1 Figure 1 Pin Configuration. */
-    {"2716", i2716, &HOST_2716, NO_WRITE, nullptr},
-    /* The write of the 2732A is test_2732a_write_with_one_50_ms_pulse.
+    {"2716", i2716, &HOST_2716, WRITE(0x100, DB_VPP, 500), nullptr},
+    /* INTEL 2732A row (25 V, 500 us). 2732A.pdf p.4 and p.6: one CE low pulse
+     * of 20-55 ms (50 typical) per byte with OE/VPP at VPP.
      * 2732A.pdf p.1 Figure 2 Pin Configuration. */
-    {"2732a", i2732a, &HOST_2732, NO_WRITE, nullptr},
+    {"2732a", i2732a, &HOST_2732, WRITE(0x200, DB_VPP, 500), nullptr},
     /* TI 2516 row (25 V, 500 us). Memory_Datasheets/27/TMS2516.pdf p.2, p.5: one
      * 45-55 ms high pulse on PD/PGM with /CS high, the JEDEC 2716 pins.
      * Memory_Datasheets/27/TMS2516.pdf p.1 24-pin dual-in-line package. */
@@ -295,11 +257,14 @@ static const Eprom24Part kEprom24Parts[] = {
 };
 
 #undef WRITE
-#undef NO_WRITE
 
 /* The 2716-type parts have VPP on pin 21 (socket pin 25): their known
  * failures are on Rev 2.x only (DS_REV2). */
 static const Eprom24Known kEprom24Known[] = {
+    {"2716", OP_WRITE, I_VPE " " I_2716, nullptr, K_VPE " " K_2716,
+     R_VPE "500 us CE-low pulses, 2716 needs one 50 ms CE-high pulse", DS_REV2},
+    {"2732a", OP_WRITE, I_VPE " " I_2732A, nullptr, K_VPE " " K_2732A, R_VPE "500 us pulses, 2732A needs one 50 ms pulse",
+     0},
     {"tms2516", OP_WRITE, I_VPE " " I_2716, nullptr, K_VPE " " K_2716,
      R_VPE "500 us CE-low pulses, the TMS2516 needs one 50 ms PD/PGM-high pulse", DS_REV2},
     {"am2716", OP_WRITE, I_VPE " " I_2716, nullptr, K_VPE " " K_2716,
@@ -499,10 +464,6 @@ static void run_part_tests(void) {
 int main(int argc, char** argv) {
     if (const int r = ds::select_tests(argc, argv)) return r;
     UNITY_BEGIN();
-    RUN_TEST(test_2716_write_with_one_50_ms_active_high_pulse);
-    RUN_TEST(test_2716_write_breaks_only_tracked_rules);
-    RUN_TEST(test_2732a_write_with_one_50_ms_pulse);
-    RUN_TEST(test_2732a_write_breaks_only_tracked_rules);
     run_part_tests();
     return UNITY_END();
 }
