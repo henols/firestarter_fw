@@ -8,12 +8,14 @@
  * The meta repository generates the file from the chip database of the CLI
  * (tools/dsgroups). Do not edit it.
  *
- * A group is the database rows that give the same facts to one operation of
- * a protocol (the key). A chip is in one group for each operation of its
- * protocol. A member that has a host pin map (host_pin_maps.h) names its
- * HOST_<id> rows in "hosts": the datasheet model of such a row stands for the
- * group. The part tables (ds_part_table.h) run each operation once for each
- * group.
+ * A group is the chip names that give the same facts to one operation of a
+ * protocol and have the same datasheet model (the key). All members have the
+ * same specs for the tests of the operation, so each result applies to every
+ * member. A chip is in one group for each operation of its protocol. A
+ * member with a model names its HOST_<id> row (host_pin_maps.h) in "hosts",
+ * and a group has at most one model. A group without a model has no test.
+ * Each test of a suite runs in the group of its host row and its operation
+ * (ds_part_table.h).
  *
  * The environment variable DS_GROUPS_JSON gives another file. A file that is
  * missing or that is not valid stops the suite.

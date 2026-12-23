@@ -14,6 +14,8 @@
 
 #include <string.h>
 
+#include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -85,6 +87,36 @@ void test_groups_file_of_the_suites_has_groups(void) {
     TEST_ASSERT_TRUE(chip_groups().size() > 0);
     TEST_ASSERT_NOT_NULL(group_of("M27C512", "read"));
     TEST_ASSERT_NULL(group_of("M27C512", "no_such_operation"));
+}
+
+/* One test stands for each member of a group, so a group has one datasheet
+ * model, and a model has one group for each operation. */
+void test_each_group_of_the_suites_has_at_most_one_model(void) {
+    std::map<std::pair<std::string, std::string>, std::string> group_of_model;
+    for (const ChipGroup& g : chip_groups()) {
+        std::set<std::string> models;
+        for (const GroupMember& m : g.members) models.insert(m.hosts.begin(), m.hosts.end());
+        TEST_ASSERT_TRUE_MESSAGE(models.size() <= 1, (g.id + " has more than one model").c_str());
+        for (const std::string& model : models) {
+            const auto key = std::make_pair(g.operation, model);
+            const auto it = group_of_model.find(key);
+            TEST_ASSERT_TRUE_MESSAGE(it == group_of_model.end() || it->second == g.id,
+                                     (model + " is in " + g.id + " and in another " + g.operation + " group").c_str());
+            group_of_model[key] = g.id;
+        }
+    }
+}
+
+/* Parts with the same row facts and different datasheets are in groups of
+ * their own: each test checks the specs of its own part. */
+void test_parts_with_other_datasheets_have_groups_of_their_own(void) {
+    const ChipGroup* x2816a = group_of("X2816A", "write");
+    const ChipGroup* c16a = group_of("28C16A", "write");
+    TEST_ASSERT_NOT_NULL(x2816a);
+    TEST_ASSERT_NOT_NULL(c16a);
+    TEST_ASSERT_TRUE(x2816a != c16a);
+    TEST_ASSERT_NOT_NULL(group_of("M27C256B_2", "check_chip_id"));
+    TEST_ASSERT_TRUE(group_of("M27C256B_2", "check_chip_id") != group_of("M27C256B", "check_chip_id"));
 }
 
 void test_chip_name_ignores_the_case_and_the_manufacturer(void) {
@@ -176,6 +208,8 @@ void run_harness_tests(void) {
     RUN_TEST(test_groups_reader_reads_the_groups);
     RUN_TEST(test_groups_reader_refuses_a_file_that_is_not_a_groups_file);
     RUN_TEST(test_groups_file_of_the_suites_has_groups);
+    RUN_TEST(test_each_group_of_the_suites_has_at_most_one_model);
+    RUN_TEST(test_parts_with_other_datasheets_have_groups_of_their_own);
     RUN_TEST(test_chip_name_ignores_the_case_and_the_manufacturer);
     RUN_TEST(test_chip_name_selects_the_groups_of_its_members);
     RUN_TEST(test_shield_rule_low_address_lines_are_the_same);

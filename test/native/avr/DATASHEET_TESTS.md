@@ -332,8 +332,12 @@ A spec field that names a line of the part (for example `reset_line` or
 
 ### Chip groups
 
-Many chips make the same bus cycles for one operation. The part tables run
-each operation once for each chip group, not once for each part.
+Many chips make the same bus cycles for one operation and have the same
+specs for it. The part tables run the tests of each operation once for each
+chip group, not once for each part. All members of a group have exactly the
+same specs for those tests, so each result applies to every chip of the
+group. To test one chip, run the tests of each group that has the chip
+(`-c`). A failure names the operation and the group.
 
 - `_shared/ds_groups.json` holds the groups. **This file is generated. Do
   not edit it.** The meta repository writes it with
@@ -346,29 +350,54 @@ each operation once for each chip group, not once for each part.
   the protocol, the pin count, the pinout, the size and the bus. A write or
   an erase also adds the VPP, the pulse, the page size, the flags, the chip
   ID and the operation voltages. On 0x0D, SDP (`protect-on-after`) is also
-  a fact, and on SRAM, `non-volatile`. So a chip can be in a different group
-  for each operation.
+  a fact, and on SRAM, `non-volatile`. The pin map test uses the pin count,
+  the pinout, the size and the bus. A group also has one datasheet
+  model, or none (see below). So a chip can be in a different group for each
+  operation.
+- A row that the CLI refuses (for example AT27C011: its pin map reaches 16 KB
+  of its 128 KB) is in groups too. Its tests show what the firmware does with
+  the row.
 - A row that the CLI runs only with `--force` (VCC below 5V) is in groups of
   its own, because the host sends `FLAG_FORCE` for it. The suites send no
   `FLAG_FORCE`, so these groups have no datasheet model.
-- A member names its chip, and the `HOST_<id>` rows of `host_pin_maps.h`
-  that select its row. A row has a member for each name that the CLI takes
-  for it. An alias without its mode annotation (`DS1230AB` for
+- A member names its chip. A row has a member for each name that the CLI
+  takes for it. An alias without its mode annotation (`DS1230AB` for
   `DS1230AB(RW)`) is a member name when the CLI resolves that name to the
   row. The group id is `<operation>:<first chip>`.
+- The datasheet model of a member is the row of the meta file
+  `tools/pinmap/ds_rows.toml` whose chip name selects the member name. Such a
+  member names its `HOST_<id>` row (`host_pin_maps.h`) in `hosts`, and the
+  model is in the key of its groups (`"model"`). So two parts with the same
+  row facts and different datasheets (X2816A and 28C16A) are in different
+  groups. A group has at most one model, and a model has one group for each
+  operation (self-test `test_each_group_of_the_suites_has_at_most_one_model`).
+- A member with no model has unknown specs: an alias that no `ds_rows.toml`
+  chip names (AT28HC256 on the AT28C256 row), or a name that selects two
+  models (DS1220(RW): DS1220AB and DS1220Y have different tREC). It is only
+  in groups without a model, and those groups have no test.
 - `_shared/ds_groups.h` reads the file. The environment variable
   `DS_GROUPS_JSON` gives another path. A missing or bad file stops the run.
-- The part table (`ds::run_part_table()`) finds the group of each part and
-  operation from the host row of the part. The first part of the table in a
-  group runs the test, as `test_<part>_<operation>`. The other parts of the
-  group have no test for that operation. A part operation with no group
-  (the pin map, or a row that the database cannot program) runs alone.
+- Each test of a suite runs in one group: the group of the host row of its
+  part and its operation. The part table (`ds::run_part_table()`) finds the
+  group of each part and operation, and runs the test as
+  `test_<part>_<operation>`, against the model of the part. A scenario test
+  names its host row and its operation:
+  `RUN_GROUP_TEST(test_am29f040b_sector_erase_erases_only_that_sector, HOST_AM29F040B, "sector_erase")`,
+  or `ds::run_named()` for a scenario with generated arguments. A group can
+  have more than one test of its operation (a part table test and scenario
+  tests), and they all run against that model. A test of another host row in
+  a group that already has a test fails (`a group has one model`): one model
+  cannot stand for another.
+- A test with no group does not run: no chip name of the database has its
+  model (DS1220AB and DS1220Y, which share the name DS1220(RW)). At the end,
+  the suite prints `WARNING: <test> has no chip group: no chip name of the
+  database has its model` for each.
 - A group with no part in a suite has no datasheet model. The suite does
   not fail for it. At the end, the suite prints one line for each protocol:
   `WARNING: N chip groups of protocol 0xNN have no datasheet model`. With
   `-c`, it prints each such group of the chip. So a new chip in the
   database joins a group, and needs no model to do so.
-- Pin-map tests, scenario tests and the self-tests are not grouped.
+- The self-tests of `test_ds_models` are not grouped.
 
 ### Shield revisions
 
@@ -651,12 +680,12 @@ file of the suite. `-n NAME` selects `NAME`, `NAME_rev22` and `NAME_rev01`.
 The filter also selects the generated names of the part tables (for example
 `test_at49f040_chip_id`) and the self-tests in `test_ds_models`.
 
-`-c NAME` selects the tests of each chip group that has the chip, and the
-pin-map test of the part, in every suite. The case is not important.
+`-c NAME` selects the tests of each chip group that has the chip, in every
+suite. The case is not important.
 `@MANUFACTURER` is optional, and a prefix of the manufacturer is
 sufficient. A name that no group has stops each suite with
-`no chip group has NAME`. `-c` does not select the scenario tests or the
-self-tests of `test_ds_models`.
+`no chip group has NAME`. `-c` does not select the self-tests of
+`test_ds_models`.
 
 A test must agree with each option. `-l` and `-W` can be in any position.
 pio shows the list only with `-v`. A test that the options do not select is
@@ -1026,7 +1055,8 @@ pio test -e native_ds -v -f native/avr/test_ds_eprom | grep WARNING
    then calls a base test of `_shared/ds_base.h` (see "How a suite works").
    Do not write a new read, write, erase or chip ID check in the suite.
 7. Run `tools/dsgroups/sync_to_subrepos.sh` in the meta repository, so
-   that the groups name the new host row. A part with no group runs alone.
+   that the groups name the new host row. A test with no group does not
+   run.
 8. Add the suite to the `test_filter` of `[env:native_ds]` and to
    `shared_build_flags` (`-I`) in `[native_base]` in `platformio.ini`.
 9. Break the handler on purpose in one place and make sure that a test
