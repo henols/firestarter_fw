@@ -61,7 +61,8 @@ static firestarter_handle_t command(NorFlash& chip, const HostRow& row, uint8_t 
 }
 
 /* Programs `len` bytes of pattern() at `start` and asserts the part holds
- * them, with no datasheet rule broken. */
+ * them, with no datasheet rule broken. With FLAG_CAN_ERASE the chip erase
+ * comes first, so each byte outside the range must read FFh. */
 static void assert_write(NorFlash& chip, const HostRow& row, uint32_t start, uint32_t len, uint16_t flags) {
     firestarter_handle_t h = command(chip, row, CMD_WRITE);
     h.ctrl_flags |= flags;
@@ -69,6 +70,9 @@ static void assert_write(NorFlash& chip, const HostRow& row, uint32_t start, uin
 
     DS_ASSERT_OK(rc);
     DS_ASSERT_NO_VIOLATIONS(chip);
+    if (flags & FLAG_CAN_ERASE) {
+        memory_before_write().assign(chip.mem.size(), 0xFF);
+    }
     assert_holds(chip.mem, start, len);
 }
 
@@ -708,7 +712,7 @@ static void strict_read(const NorSpec& spec, const HostRow& row) {
     h.mem_size = row.size;
     const ReadResult r = read_seeded(chip.mem, &h);
     DS_ASSERT_NO_VIOLATIONS(chip);
-    assert_read_matches(r, row.size, spec.part);
+    assert_read_matches(r, row.size, read_cite(spec));
 }
 
 void test_am29f002nbt_read(void) {

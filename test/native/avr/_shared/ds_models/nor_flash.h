@@ -76,6 +76,7 @@
  *                         ID entry or the ID exit is over
  *   - Autoselect (hardware): A9 at VID, /CE and /OE low, the hw_id_low_mask
  *     bits low (A6 on AMD), A1 and A0 (and hw_id_select) select the code.
+ *     The lock query has its own low bits on a part with hw_lock_low_mask.
  *     vh_level            A9 (or /OE for the protect pulse) at a high voltage
  *                         outside VID
  *     hw_id_address       A9 at VID with a hw_id_low_mask bit high, or an
@@ -93,9 +94,11 @@
  *     lockout_enters_id the 40h command also starts the autoselect mode.
  *     lockout_pause       (lockout_us) an access before the pause after the
  *                         lockout command is over
- *   - /RESET (reset_line, the bus line of the /RESET pin): low halts the part
- *     and sets its outputs to high impedance.
- *     reset_low           a read or a write while /RESET is low
+ *   - Read: /CE and /OE low, /WE high. On a part with read_we_low (a note of
+ *     its mode table) /WE can also be low: /OE high then starts the write.
+ *   - /RESET (reset_line, the bus line of the /RESET pin): low halts the part,
+ *     sets its outputs to high impedance and makes it ignore all reads and
+ *     writes until /RESET is high again.
  *   The socket records stray_hv for a high voltage on a pin that has no
  *   high-voltage function.
  */
@@ -111,6 +114,7 @@
 #include <vector>
 
 #include "../ds_socket.h"
+#include "truth_table.h"
 
 namespace ds {
 
@@ -136,6 +140,22 @@ enum NorLockout : uint8_t {
 struct NorId {
     uint32_t address;
     uint8_t value;
+};
+
+/* An address of a truth-table row that sets address pins besides A0 and A9
+ * (A1, A6, A8, the sector address). */
+struct NorTruthAddress {
+    const char* row; /* the TruthRow name */
+    uint32_t address;
+};
+
+/* A truth-table row that the datasheet gives after a command sequence (the
+ * software ID, the verify after the protect without 12 V): the bus writes
+ * (address, data) before the row, then a wait in us. */
+struct NorTruthSetup {
+    const char* row; /* the TruthRow name */
+    std::vector<std::pair<uint32_t, uint8_t>> writes;
+    uint64_t wait_us;
 };
 
 /* hw_id_low_mask: no address bit must be low (only A1 and A0 select). */
@@ -215,6 +235,19 @@ struct NorSpec {
     uint64_t protect_pulse_us;  /* the protect /WE pulse (0: not in the datasheet) */
     uint64_t unprotect_pulse_us; /* A6 high: the unprotect /WE pulse (0: none) */
     bool protect_command;       /* AA/55/80/AA/55/20, then the protect write (no 12 V) */
+    uint32_t hw_lock_low_mask;  /* address bits that must be low in the hardware lock query (0: hw_id_low_mask) */
+    bool hw_lock_a1_only;       /* the hardware lock query decodes A1 only (A0 don't care) */
+    bool read_we_low;           /* a read with /OE low can have /WE low (a note of the mode table) */
+    /* The truth table of the datasheet (truth_table.h). */
+    TruthTable truth;
+    /* The rows of the truth table that set address pins besides A0 and A9:
+     * each runs at every address listed. The other rows run at address 0. */
+    std::vector<NorTruthAddress> truth_address;
+    /* The codes of the identifier rows of the truth table, as the datasheet
+     * table prints them, at each address that the rows run at. */
+    std::vector<NorId> truth_ids;
+    /* The rows of the truth table that come after a command sequence. */
+    std::vector<NorTruthSetup> truth_setup;
 };
 
 /* Uniform sectors of `unit` bytes in a part of `size` bytes. */
@@ -246,6 +279,10 @@ public:
     uint32_t programs_started = 0;
     uint32_t chip_erases = 0;
     uint32_t sector_erases = 0;
+    /* Write cycles that reached the command interface, and protect or
+     * unprotect operations: what a truth-table Write or protect row does. */
+    uint32_t bus_writes = 0;
+    uint32_t protect_ops = 0;
 
     std::vector<uint8_t> mem;
 
@@ -283,10 +320,12 @@ public:
         return (uint8_t)((s.has_vid ? HV_A9 : 0) | (s.oe_vid ? HV_OE : 0));
     }
 
-    /* Read: /CE and /OE low, /WE high and /RESET high. /OE at a high voltage
-     * is not low. */
+    const std::vector<uint8_t>* memory() const override { return &mem; }
+
+    /* Read: /CE and /OE low, /WE high (or low on a part with read_we_low)
+     * and /RESET high. /OE at a high voltage is not low. */
     bool outputs_enabled(const Pins& p) const override {
-        return p.ce_low && p.oe_low && p.oe == LOGIC_LOW && !p.we_low && !reset_is_low(p);
+        return p.ce_low && p.oe_low && p.oe == LOGIC_LOW && (!p.we_low || s.read_we_low) && !reset_is_low(p);
     }
 
     void pins(const Pins& p, uint64_t t) override {
@@ -317,6 +356,7 @@ public:
         if (before_power_up(start_us, s.t_puw_us, "tPUW", "a write", s.part, s.cite_pu)) {
             return; /* the write is inhibited */
         }
+        bus_writes++;
         address %= s.size;
         update(end_us);
         pause_check(end_us, "write");
@@ -404,8 +444,10 @@ public:
             return software_autoselect(address, t_us);
         }
         if (protect_verify && (raw & 0x202) == 0x202) {
-            /* The verify of the protect without 12 V: A1 and A9 high. */
-            return chip_protected ? 0x01 : 0x00;
+            /* The verify of the protect without 12 V: A1 and A9 high, 01H
+             * when the sector at the address is protected (MX29F002-002N.pdf
+             * p.38: "Read from Sector Addr=SA, A1=1", "Data=01H?"). */
+            return is_protected(sector_of(address)) ? 0x01 : 0x00;
         }
         uint8_t v = mem[address];
         if (t_us < done_us + s.outputs_settle_us && address == last_op_address) {
@@ -481,14 +523,11 @@ private:
         return s.reset_line && ((p.lines >> s.reset_line) & 1u) == 0;
     }
 
-    /* /RESET low: the part stops, the operation is lost and the outputs are
-     * off (the cite_reset page). */
+    /* /RESET low: the part stops, the operation is lost, the outputs are off
+     * and the part ignores all reads and writes (the cite_reset page). */
     void reset_pin(const Pins& p, uint64_t t) {
+        (void)t;
         const bool low = reset_is_low(p);
-        if (low && p.ce_low && (p.oe_low || p.we_low)) {
-            rule(t, FIRMWARE, "reset_low", "%s: access with /RESET (bus line %u) low; the part is held in reset [%s]",
-                 s.part, (unsigned)s.reset_line, s.cite_reset);
-        }
         if (low && !reset_held) {
             prog_active = false;
             failed = false;
@@ -901,14 +940,17 @@ private:
     int lock_status(uint32_t address, bool hardware) const {
         switch (s.lock_query) {
         case NOR_LQ_SECTOR:
-        case NOR_LQ_CHIP:
-            if (hardware ? (address & 0x3) != 0x2 : (address & 0xFF) != 0x02) {
+        case NOR_LQ_CHIP: {
+            const bool query = hardware ? (s.hw_lock_a1_only ? (address & 0x2) != 0 : (address & 0x3) == 0x2)
+                                        : (address & 0xFF) == 0x02;
+            if (!query) {
                 return -1;
             }
             if (s.lock_query == NOR_LQ_CHIP) {
                 return chip_protected ? 0x01 : 0x00;
             }
             return is_protected(sector_of(address)) ? 0x01 : 0x00;
+        }
         case NOR_LQ_BOOT: {
             const uint32_t care = ~s.lock_dont_care & (s.size - 1);
             bool locked;
@@ -965,8 +1007,9 @@ private:
                  level_name(cur_a9), s.cite_id);
         }
         const uint32_t low = s.hw_id_low_mask == kNorNoLowBits ? 0 : s.hw_id_low_mask ? s.hw_id_low_mask : 0x40;
+        const uint32_t lock_low = !s.hw_lock_low_mask ? low : s.hw_lock_low_mask == kNorNoLowBits ? 0 : s.hw_lock_low_mask;
         const int lock = lock_status(address, true);
-        if (!(address & low) && lock >= 0) {
+        if (!(address & lock_low) && lock >= 0) {
             return (uint8_t)lock;
         }
         const uint32_t compare = 0x3 | s.hw_id_select;
@@ -1006,6 +1049,7 @@ private:
     /* A protect of the sector at the address, the boot block or the chip;
      * an unprotect is for the whole chip. */
     void apply_protect(uint32_t address, bool unprotect) {
+        protect_ops++;
         switch (s.protect_unit) {
         case NOR_PROTECT_CHIP:
             chip_protected = !unprotect;
