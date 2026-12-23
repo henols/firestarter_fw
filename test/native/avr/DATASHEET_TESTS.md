@@ -552,6 +552,12 @@ sure that:
 - only a row that the datasheet does not allow gives a rule violation.
 - a row with VCC at L switches VCC off.
 
+Some rows come after bus cycles: for example a NOR flash software ID row
+comes after the ID command. The `before` hook of the family adapter writes
+those cycles at the idle levels, before the row. A NOR flash table also has
+the hardware autoselect rows (A9 at VID) and the reset rows (RESET# low: the
+part ignores reads and writes, and the outputs are off).
+
 `test_<part>_truth_table` in `test_ds_models` runs the check for each part.
 When the model and the table do not agree, correct the model. Do not change
 a table to agree with a model or with the firmware. A model must also not be
