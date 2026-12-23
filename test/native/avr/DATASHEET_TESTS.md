@@ -417,10 +417,10 @@ these parts, and the part tables run one test for each group.
 - Pin-map tests, chip ID tests and the tests that are not in a part table
   are not shared.
 
-The lists have 115 groups. Their 253 members have no test of their own:
-105 reads, 41 writes, 39 lock status reads, 28 chip erases, 18 slow chip
-erases, 11 erases, 7 NV SRAM write and read tests, 2 sector erases, 1 SDP
-lock and 1 SDP unlock. The NOR suite has 166 of them.
+The lists have 119 groups. Their 261 members have no test of their own:
+109 reads, 43 writes, 40 lock status reads, 28 chip erases, 18 slow chip
+erases, 12 erases, 7 NV SRAM write and read tests, 2 sector erases, 1 SDP
+lock and 1 SDP unlock. The NOR suite has 170 of them.
 
 To make the groups again, run the trace build of the suites in strict mode
 (so the known failures run too), and compare the lists with the trace:
