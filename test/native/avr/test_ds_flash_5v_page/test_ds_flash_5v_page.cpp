@@ -366,6 +366,7 @@ static const std::vector<ds::SharedGroup> kShared = {
     {"chip_erase", "at29c040a", {"w29c040"}},
     {"read", "at29c010a", {"sst29ee010", "w29ee011"}},
     {"read", "at29c040a", {"w29c040"}},
+    {"lock_status", "at29c040a", {"w29c040"}},
 };
 
 static const PagePart* find_part(const char* name) {

@@ -535,11 +535,13 @@ static const std::vector<ds::SharedGroup> kShared = {
     {"write", "p28f512", {"am28f512"}},
     {"write", "am28f010", {"is28f010", "tms28f010a", "mbm28f010", "m28f101"}},
     {"write", "mx28f2000p", {"mx28f2000t"}},
+    {"write", "28f001bx", {"cat28f001p_t"}},
     {"erase", "p28f020", {"am28f020", "m28f201"}},
     {"erase", "p28f256a", {"am28f256"}},
     {"erase", "p28f512", {"am28f512"}},
     {"erase", "am28f010", {"is28f010", "tms28f010a", "mbm28f010", "m28f101", "m5m28f101a"}},
     {"erase", "mx28f2000p", {"mx28f2000t"}},
+    {"erase", "28f001bx", {"cat28f001p_t"}},
 };
 
 static const IntelPart* find_part(const char* name) {
