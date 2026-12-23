@@ -845,6 +845,109 @@ FRAM_TRUTH_TEST(fm1808, fm1808())
 #undef SRAM_TRUTH_TEST
 #undef FRAM_TRUTH_TEST
 
+/* ------------------------------------------------------ the pinouts */
+
+/* Each spec with a DIP pinout: the pinout has every pin once (A0..An-1 of
+ * the size, DQ0..DQ7, /CE, /OE, /WE, VCC, GND), and the pins of the
+ * spec's functions: a CS2 column in the truth table and a CS2 (E2) pin,
+ * a D/NV column and the DNV pin, an FT output and the IRQ/FT pin, the
+ * M48T59 registers and the RST pin, an open-drain cite and an open-drain
+ * pin (INT, RST, IRQ/FT). */
+static void assert_pinout_agrees(const SramSpec& s) {
+    const Pinout& p = s.pinout;
+    if (!p.cite) {
+        return;
+    }
+    char m[200];
+    snprintf(m, sizeof(m), "%s: %s", s.part, p.cite);
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(p.pins, (uint8_t)p.pin.size(), m);
+    uint8_t bits = 0;
+    while (((uint32_t)1 << bits) < s.size) bits++;
+    for (int a = 0; a < 24; a++) {
+        int count = 0;
+        for (const std::string& n : p.pin) count += address_bit(n) == a ? 1 : 0;
+        TEST_ASSERT_EQUAL_INT_MESSAGE(a < bits ? 1 : 0, count, (std::string(m) + ": A" + std::to_string(a)).c_str());
+    }
+    for (int d = 0; d < 8; d++) {
+        int count = 0;
+        for (const std::string& n : p.pin) count += numbered_token(n, "DQ") == d ? 1 : 0;
+        TEST_ASSERT_EQUAL_INT_MESSAGE(1, count, (std::string(m) + ": DQ" + std::to_string(d)).c_str());
+    }
+    for (const char* t : {"CE", "OE", "WE", "VCC", "GND"}) {
+        TEST_ASSERT_NOT_EQUAL_MESSAGE(0, pin_with(p, t), (std::string(m) + ": no " + t).c_str());
+    }
+    bool cs2_column = false;
+    bool aux_column = false;
+    for (const TruthRow& r : s.truth.rows) {
+        cs2_column = cs2_column || r.cs2 != T::X;
+        aux_column = aux_column || r.aux != T::X;
+    }
+    TEST_ASSERT_EQUAL_MESSAGE(cs2_column, pin_with(p, "CS2") != 0, (std::string(m) + ": CS2").c_str());
+    TEST_ASSERT_EQUAL_MESSAGE(aux_column, pin_with(p, "DNV") != 0, (std::string(m) + ": D/NV").c_str());
+    TEST_ASSERT_EQUAL_MESSAGE(s.refresh_us != 0, pin_with(p, "DNV") != 0, (std::string(m) + ": D/NV").c_str());
+    TEST_ASSERT_EQUAL_MESSAGE(s.clock.ft == ClockSpec::FT_PIN, pin_with(p, "FT") != 0, (std::string(m) + ": FT").c_str());
+    TEST_ASSERT_EQUAL_MESSAGE(s.clock.regs == 16, pin_with(p, "RST") != 0, (std::string(m) + ": RST").c_str());
+    const bool open_drain = pin_with(p, "INT") || pin_with(p, "RST") || pin_with(p, "IRQ");
+    TEST_ASSERT_EQUAL_MESSAGE(s.cite_od != nullptr, open_drain, (std::string(m) + ": open drain").c_str());
+}
+
+void test_sram_pinouts_agree_with_the_specs(void) {
+    assert_pinout_agrees(hm6264a());
+    assert_pinout_agrees(fm16w08());
+#define SRAM_PINOUT(name) assert_pinout_agrees(name());
+    SRAM_PARTS(SRAM_PINOUT)
+#undef SRAM_PINOUT
+}
+
+/* The pins that the spec comments name, and the socket lines that the
+ * firmware suite gives the model (socket_lines()). */
+void test_sram_special_pins_match_the_pinouts(void) {
+    /* HM6264A.pdf p.2: CS2 on pin 26, socket 28, line 13. */
+    TEST_ASSERT_EQUAL_UINT8(26, pin_with(hm6264a().pinout, "CS2"));
+    TEST_ASSERT_EQUAL_INT(13, socket_lines(hm6264a()).cs2_line);
+    /* HM628128D.pdf p.3: CS2 on pin 30, socket 30, line 20. */
+    TEST_ASSERT_EQUAL_UINT8(30, pin_with(hm628128d().pinout, "CS2"));
+    TEST_ASSERT_EQUAL_INT(20, socket_lines(hm628128d()).cs2_line);
+    /* M48T08.pdf p.4: E2 on pin 26 (line 13), /INT on pin 1 (socket 3,
+     * line 15). */
+    for (const SramSpec* e : {&m48t08(), &m48t18()}) {
+        TEST_ASSERT_EQUAL_UINT8(26, pin_with(e->pinout, "CS2"));
+        TEST_ASSERT_EQUAL_UINT8(1, pin_with(e->pinout, "INT"));
+        const SramSpec l = socket_lines(*e);
+        TEST_ASSERT_EQUAL_INT(13, l.cs2_line);
+        TEST_ASSERT_EQUAL_INT(15, l.int_line);
+        TEST_ASSERT_EQUAL_INT(-1, l.irq_line);
+        TEST_ASSERT_EQUAL_INT(-1, l.rst_line);
+    }
+    /* M48T59.pdf p.2: /RST on pin 1 (line 15), /IRQ/FT on pin 26 (line
+     * 13). */
+    for (const SramSpec* e : {&m48t59(), &m48t59y()}) {
+        TEST_ASSERT_EQUAL_UINT8(1, pin_with(e->pinout, "RST"));
+        TEST_ASSERT_EQUAL_UINT8(26, pin_with(e->pinout, "IRQ"));
+        TEST_ASSERT_EQUAL_UINT8(26, pin_with(e->pinout, "FT"));
+        const SramSpec l = socket_lines(*e);
+        TEST_ASSERT_EQUAL_INT(15, l.rst_line);
+        TEST_ASSERT_EQUAL_INT(13, l.irq_line);
+        TEST_ASSERT_EQUAL_INT(-1, l.cs2_line);
+        TEST_ASSERT_EQUAL_INT(-1, l.int_line);
+    }
+    /* FM1208.pdf p.1: pin 19 NC, D/NV on pin 22 (24-pin: socket 26, line
+     * 9). */
+    TEST_ASSERT_EQUAL_UINT8(19, pin_with(fm1208().pinout, "NC"));
+    TEST_ASSERT_EQUAL_UINT8(22, pin_with(fm1208().pinout, "DNV"));
+    TEST_ASSERT_EQUAL_INT(9, socket_lines(fm1208()).dnv_line);
+    /* M48T512Y.pdf p.3: A18 on pin 1, A17 on pin 30. */
+    for (const SramSpec* e : {&m48t512y(), &m48t512v()}) {
+        TEST_ASSERT_EQUAL_UINT8(1, pin_with(e->pinout, "A18"));
+        TEST_ASSERT_EQUAL_UINT8(30, pin_with(e->pinout, "A17"));
+    }
+    /* DS1245Y-AB.pdf p.1: pin 30 is NC (no CS2). FM16W08.pdf p.3: pin 26
+     * is NC; the part has no DIP package. */
+    TEST_ASSERT_EQUAL_INT(-1, socket_lines(ds1245ab()).cs2_line);
+    TEST_ASSERT_NULL(fm16w08().pinout.cite);
+    TEST_ASSERT_EQUAL_INT(-1, socket_lines(fm16w08()).cs2_line);
+}
+
 void run_sram_tests(void) {
     RUN_TEST(test_hm6264a_read);
     RUN_TEST(test_hm6264a_read_follows_the_address);
@@ -918,4 +1021,6 @@ void run_sram_tests(void) {
     RUN_TEST(test_fm1208_truth_table);
     RUN_TEST(test_fm1608_truth_table);
     RUN_TEST(test_fm1808_truth_table);
+    RUN_TEST(test_sram_pinouts_agree_with_the_specs);
+    RUN_TEST(test_sram_special_pins_match_the_pinouts);
 }
