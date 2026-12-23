@@ -55,7 +55,7 @@
  *   Software product ID (AA/55/90, AA/55/F0, PAUSE 10 mS, A1-A15 low, 1F/D5)
  *                              p.12 notes 2, 5     id_pause id_address id_mode_data
  *                                                              at29c010a_software_product_id
- *                                                                                      at29c010a_chip_id_waits_after_entry_and_exit
+ *                                                                                      at29c010a_check_chip_id
  *   Hardware product ID (A9 at VH 12 V +-0.5 V, A1-A16 low)
  *                              p.5 notes 3, 4      vh_level hw_id_address
  *                                                              at29c010a_hardware_product_id -
@@ -91,8 +91,8 @@
  *   low, DA/45); lockout detection at 00002 and 3FFF2
  *                              p.5, p.8            id_pause id_address
  *                                                              w29c020c_six_byte_product_id_entry
- *                                                                                      w29c020c_chip_id_waits_after_entry
- *                                                                                      w29c020c_lock_status_reports_a_locked_boot_block
+ *                                                                                      w29c020c_check_chip_id
+ *                                                                                      w29c020c_lock_status
  *   Hardware product ID (A9 at VHH 12 V, A1-A17 low; "not included in all
  *   parts")                    p.5                 vh_level hw_id_address
  *                                                              w29c020c_hardware_product_id -
@@ -189,7 +189,7 @@
  *   00002 and FFFF2H, lockout disables the chip erase
  *                              p.3, p.4, p.10      lockout_pause
  *                                                              at29c020_boot_block_lockout
- *                                                                                      at29c020_at29c040a_w29c040_lock_status_reports_a_locked_boot_block
+ *                                                                                      at29c020_lock_status
  *   Software product ID (PAUSE 10 mS, A1-A17 low, 1F/DA)
  *                              p.4 note 4, p.10    id_pause id_address id_mode_data
  *                                                              at29c020_software_product_id
@@ -210,7 +210,7 @@
  *   Boot block lockout (two 16K blocks, PAUSE 10 mS), lock status at 00002 and 7FFF2
  *                              p.4, p.12           lockout_pause
  *                                                              at29c040a_boot_block_lockout_of_16k
- *                                                                                      at29c020_at29c040a_w29c040_lock_status_reports_a_locked_boot_block
+ *                                                                                      at29c040a_lock_status
  *   Software product ID (PAUSE 10 mS, A1-A18 low, 1F/A4)
  *                              p.5 note 4, p.12    id_pause id_address id_mode_data
  *                                                              at29c040a_software_product_id
@@ -277,7 +277,7 @@
  *   the model takes both), Pause 10 mS; lock status at 00002 and 7FFF2
  *                              p.4, p.9, p.20      lockout_pause
  *                                                              w29c040_boot_block_lockout_of_16k
- *                                                                                      at29c020_at29c040a_w29c040_lock_status_reports_a_locked_boot_block
+ *                                                                                      w29c040_lock_status
  *   Software product ID (3-byte or 6-byte entry, Pause 10 uS, DA/46, A1-A18 low)
  *                              p.5, p.8            id_pause id_address
  *                                                              w29c040_software_product_id
