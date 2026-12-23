@@ -419,12 +419,11 @@ inline std::string ids_text() {
  * failure has a GitHub issue in henols/firestarter, and DATASHEET_TESTS.md
  * lists them.
  *
- * DS_KNOWN_FAILURES=0 (the default, used by [env:native] and by the release
+ * DS_KNOWN_FAILURES=0 (the default, used by [env:native_ds] and by the release
  * CI): the test is reported as IGNORED with its issue and reason, so a
  * release is possible.
  * DS_KNOWN_FAILURES=1 ([env:native_ds_strict]): the test runs and fails until
- * the fix. [env:native_ds_rev01] runs the suites on a Rev 0/1 shield. Its
- * strict run adds the flag with PLATFORMIO_BUILD_FLAGS (DS_STRICT_RUN).
+ * the fix.
  *
  * Put DS_KNOWN_FAILURE("#NNN", "reason") on the first line of the test body.
  * Name every issue whose rule the test breaks: "#NNN #MMM".
@@ -435,44 +434,41 @@ inline std::string ids_text() {
 #define DS_KNOWN_FAILURES 0
 #endif
 
-/* The strict run of this build. */
-#ifdef DS_SHIELD_REV01
-#define DS_STRICT_RUN "PLATFORMIO_BUILD_FLAGS=-DDS_KNOWN_FAILURES=1 pio test -e native_ds_rev01"
-#else
+/* The strict run. */
 #define DS_STRICT_RUN "pio test -e native_ds_strict"
-#endif
 
-#define DS_KNOWN_FAILURE(issues, reason)                                                           \
-    do {                                                                                           \
-        if (!(DS_KNOWN_FAILURES)) {                                                                \
-            TEST_IGNORE_MESSAGE("known datasheet divergence (henols/firestarter " issues "): " reason \
-                                " (run " DS_STRICT_RUN ")");                                       \
-        }                                                                                          \
-    } while (0)
+namespace ds {
 
-/* The shields of a known failure that only some revisions have (for example
- * a host pin map that gives a 24-pin part no VCC on Rev 2.x). A limit
- * that only a shield change can remove is a warning, not a known failure. */
+/* Ends the test as IGNORED when the build does not run the known failures. */
+inline void skip_known_failure(const char* issues, const char* reason) {
+    if (DS_KNOWN_FAILURES) {
+        return;
+    }
+    static char msg[400];
+    snprintf(msg, sizeof(msg), "known datasheet divergence (henols/firestarter %s): %s (run " DS_STRICT_RUN ")",
+             issues, reason);
+    TEST_IGNORE_MESSAGE(msg);
+}
+
+}  // namespace ds
+
+#define DS_KNOWN_FAILURE(issues, reason) ds::skip_known_failure((issues), (reason))
+
+/* A set of shields: a known failure that only some revisions have (for
+ * example a VCC pin that a bus line switches on Rev 2.x). A limit that only a
+ * shield change can remove is a warning, not a known failure. 0: every
+ * shield. */
 #define DS_REV2 (1u << ds::SHIELD_REV_2_2)
 #define DS_REV01 (1u << ds::SHIELD_REV_1)
 
-/* A known failure on the shields in the mask `shields` only. On another
- * shield the test runs as a normal test. */
-#define DS_KNOWN_FAILURE_ON(shields, issues, reason)                                               \
-    do {                                                                                           \
-        if (((shields) >> ds::kBuildShield) & 1u) {                                                \
-            DS_KNOWN_FAILURE(issues, reason);                                                      \
-        }                                                                                          \
-    } while (0)
+namespace ds {
 
-/* The issue text `s` on a Rev 2.x build, and nothing on a Rev 0/1 build. Use
- * it in the issue list of a known failure (all revisions) that breaks one
- * more rule on Rev 2.x only: DS_KNOWN_FAILURE("#NNN" DS_ON_REV2("#MMM"), ...). */
-#ifdef DS_SHIELD_REV01
-#define DS_ON_REV2(s) ""
-#else
-#define DS_ON_REV2(s) " " s
-#endif
+/* True when the test runs on a shield of the set (0: every shield). */
+inline bool on_shields(unsigned shields) {
+    return shields == 0 || ((shields >> current_shield()) & 1u);
+}
+
+}  // namespace ds
 
 /* A guard test for a known failure. It runs in every CI. It asserts the
  * parts of the scenario that the firmware does correctly, and that each
@@ -488,9 +484,6 @@ inline std::string ids_text() {
         TEST_ASSERT_TRUE_MESSAGE(_u.empty(), (std::string("violations that ") + issues +           \
                                               " do not track: " + _u).c_str());                   \
     } while (0)
-
-/* The firmware did not report an error. The message lists the messages sent. */
-#define DS_ASSERT_OK(rc) TEST_ASSERT_NOT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, (rc), ds::ids_text().c_str())
 
 /* The model saw no break of a datasheet rule that software can correct. */
 #define DS_ASSERT_NO_VIOLATIONS(chip)                                                                         \

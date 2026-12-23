@@ -12,10 +12,13 @@
  *   pio test -v -e native_ds -f native/avr/test_ds_eprom -a "-l -f m27c512"
  *
  * The options match the name of the test only, not the file of the suite.
+ * A firmware suite runs each test on each shield, and the name ends in the
+ * shield: _rev22 or _rev01 (_shared/ds_shields.h). So "-f rev01" selects
+ * the Rev 0/1 runs.
  *
  * -f LIST   run only the tests whose name includes a pattern of LIST
  * -x LIST   do not run the tests whose name includes a pattern of LIST
- * -n NAME   run only the test named NAME
+ * -n NAME   run only the test named NAME, on each shield
  * -l        list the names of the tests that match, and run none
  *
  * LIST is a comma list of patterns. In a pattern, * is any run of
@@ -81,9 +84,23 @@ inline bool any_in(const char* name, const std::vector<std::string>& patterns) {
     return false;
 }
 
+/* The name suffix of a run on each shield, indexed by ds::Shield. */
+static const char* const kShieldSuffixes[] = {"_rev22", "_rev01"};
+
+/* The name without its shield suffix. */
+inline std::string without_shield(const std::string& name) {
+    for (const char* suffix : kShieldSuffixes) {
+        const std::string s(suffix);
+        if (name.size() > s.size() && name.compare(name.size() - s.size(), s.size(), s) == 0) {
+            return name.substr(0, name.size() - s.size());
+        }
+    }
+    return name;
+}
+
 inline bool selected(const char* name) {
     const TestFilter& f = test_filter();
-    if (!f.exact.empty() && f.exact != name) return false;
+    if (!f.exact.empty() && f.exact != name && f.exact != without_shield(name)) return false;
     if (!f.include.empty() && !any_in(name, f.include)) return false;
     return !any_in(name, f.exclude);
 }

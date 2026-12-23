@@ -32,8 +32,8 @@ tag into `include/version.h` before it builds, because the CMake build of the PY
 4. `pio run` three times: plain, with `-D DEV_TOOLS=1`, and with `-D RAM_TEST=0`.
 
 `release.yml` runs the same tests, then builds the configuration that the tag asks for. For a beta tag
-(`3.3.1b1`) it also runs the datasheet-cited suites: `native_ds` and `native_ds_rev01` must pass, and
-the two strict runs are informational.
+(`3.3.1b1`) it also runs the datasheet-cited suites: `native_ds` must pass, and the strict run
+(`native_ds_strict`) is informational. Each datasheet test runs once on each shield revision.
 
 **The MicroPetal builds with PlatformIO too, but only when you name its env.** `pio run -e
 micropetal` uses the local platform in `platform/py32f071/pio/`, whose builder runs the CMake
@@ -531,8 +531,9 @@ match the firmware. A model implements every function of its part, also the ones
 does not use. A test that the system fails is a known failure: it keeps its strict assertions, it
 starts with `DS_KNOWN_FAILURE("#NNN", "reason")`, and issue #NNN in `henols/firestarter` tracks it.
 The suites run only on request (`pio test -e native_ds`) and in the release of a beta tag:
-`pio test -e native` and `build.yml` do not run them. `native_ds` and `native_ds_rev01` build
-with `DS_KNOWN_FAILURES=0`, so these tests are reported as ignored and a release is possible.
+`pio test -e native` and `build.yml` do not run them. Each test runs once on each shield revision
+in one build (names end in `_rev22` and `_rev01`). `native_ds` builds with `DS_KNOWN_FAILURES=0`,
+so these tests are reported as ignored and a release is possible.
 `pio test -e native_ds_strict` sets `DS_KNOWN_FAILURES=1` and runs them. `-a "-f NAME"` runs only the
 tests whose name includes NAME (`_shared/ds_filter.h`). A guard test
 (`..._breaks_only_tracked_rules`) runs the same scenario in every run of the suites and fails on a
@@ -540,7 +541,9 @@ violation that the issue does not track. `test_ds_models` tests
 the socket and the models with a pin-level driver (`_shared/ds_pins.h`), without the firmware. When
 a fix makes a test pass in `native_ds_strict`, remove its `DS_KNOWN_FAILURE` line and close the
 issue. The known-failure table, the rule categories, the limit of the virtual clock and the steps
-to add a part are in `test/native/avr/DATASHEET_TESTS.md`.
+to add a part are in `test/native/avr/DATASHEET_TESTS.md`. Each type of operation has one base
+test (`_shared/ds_base.h`), and each suite has a part table (`_shared/ds_part_table.h`): a suite
+does not write its own read, write, erase or chip ID check.
 
 ### Add a native test suite
 

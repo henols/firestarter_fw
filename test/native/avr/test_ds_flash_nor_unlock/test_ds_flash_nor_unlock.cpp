@@ -16,9 +16,9 @@
  * The specs and the feature matrix are in _shared/ds_models/nor_flash_parts.h.
  */
 
-#include <deque>
+#include <string>
 
-#include "../_shared/ds_harness.h"
+#include "../_shared/ds_part_table.h"
 #include "../_shared/ds_models/nor_flash_parts.h"
 #include "../_shared/host_pin_maps.h"
 
@@ -55,69 +55,49 @@ void setUp(void) {
 
 void tearDown(void) {}
 
-/* Attaches the part (no VPP pin) with its datasheet wiring and gives the
- * command as the host sends it for the part's row. */
-static firestarter_handle_t command(NorFlash& chip, const HostRow& row, uint8_t cmd) {
-    attach(&chip, ds::wiring(chip.spec(), row), row.pins);
-    return make_handle(PROTO_FLASH_NOR_UNLOCK, cmd, row.pins, (uint32_t)chip.mem.size(), row.bus, DB_FLAGS_ERASABLE);
+/* The command of the part's row, as the host sends it, with the part wired
+ * as its datasheet shows. The part has no VPP pin. */
+static Target row(const NorSpec& spec, const HostRow& r) {
+    return row_target(PROTO_FLASH_NOR_UNLOCK, r, DB_FLAGS_ERASABLE).wired(wiring(spec, r));
 }
 
-/* Programs `len` bytes of pattern() at `start` and asserts the part holds
- * them, with no datasheet rule broken. With FLAG_CAN_ERASE the chip erase
- * comes first, so each byte outside the range must read FFh. */
-static void assert_write(NorFlash& chip, const HostRow& row, uint32_t start, uint32_t len, uint16_t flags) {
-    firestarter_handle_t h = command(chip, row, CMD_WRITE);
-    h.ctrl_flags |= flags;
-    uint8_t rc = write_pattern(&h, start, len);
-
-    DS_ASSERT_OK(rc);
-    DS_ASSERT_NO_VIOLATIONS(chip);
-    if (flags & FLAG_CAN_ERASE) {
-        memory_before_write().assign(chip.mem.size(), 0xFF);
+/* A write from address 0 with FLAG_CAN_ERASE: the chip erase, then the
+ * program of `len` bytes. After a pass the part holds the bytes, and every
+ * other byte is FFh. */
+static void write_from_0_with_erase(NorFlash& chip, const HostRow& r, uint32_t len, const char* cite) {
+    const uint8_t rc =
+        base_write(chip, row(chip.spec(), r).flags(FLAG_CAN_ERASE), 0, len, Expect().no_data().source(cite));
+    if (rc != RESPONSE_CODE_ERROR) {
+        for (uint32_t a = 0; a < chip.mem.size(); a++) {
+            TEST_ASSERT_EQUAL_HEX8_MESSAGE(a < len ? pattern(a) : 0xFF, chip.mem[a], cite);
+        }
     }
-    assert_holds(chip.mem, start, len);
 }
 
 /* AM29F040B.pdf p. 12 Table 4 (Program and Chip Erase rows, note 4) and p. 13
  * Figure 3: a write from address 0 with erase erases the chip and programs
- * every byte, each Program command decoded on A10-A0. */
+ * every byte, each Program command decoded on A10-A0. Old data in the first
+ * and the last sector, so the erase must reach both. */
 void test_am29f040b_write_from_0_erases_the_chip_and_programs(void) {
     NorFlash chip(AM29F040B);
-    memset(chip.mem.data(), 0x00, 0x100);  /* old data, so the erase must happen */
+    memset(chip.mem.data(), 0x00, 0x100);
     memset(chip.mem.data() + 0x70000, 0x12, 0x10);
-    assert_write(chip, HOST_AM29F040B, 0, 128, FLAG_CAN_ERASE);
-    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xFF, chip.mem[0x70000], "the chip erase must reach the last sector");
+    write_from_0_with_erase(chip, HOST_AM29F040B, 128, "AM29F040B.pdf p.12 Table 4: the chip erase, then the program");
 }
 
 /* AM29F040B.pdf p. 25 "Erase and Programming Performance": the chip erase
  * time is 64 s at most (8 s typical). A part that erases within the maximum
- * is a good part, and the firmware must wait for it. */
-static NorSpec slow_am29f040b() {
+ * is a good part, and the firmware must wait for it. The guard checks that
+ * only the tracked rules break, and that a Chip Erase reached the part. */
+static void am29f040b_slow_chip_erase(const Known* k, bool guard) {
     NorSpec slow = AM29F040B;
-    slow.chip_erase_us = 64000000ULL;  /* p.25: chip erase max */
-    return slow;
-}
-
-void test_am29f040b_chip_erase_that_takes_the_datasheet_maximum_succeeds(void) {
-    DS_KNOWN_FAILURE(I_ERASE_TIMEOUT, "erase timeout 9 s, AM29F040B max 64 s");
-    static const NorSpec slow = slow_am29f040b();
-    NorFlash slow_chip(slow);
-    slow_chip.mem[0x1234] = 0x00;
-    firestarter_handle_t h = command(slow_chip, HOST_AM29F040B, CMD_ERASE);
-    uint8_t rc = run(&h, 0, nullptr, 0);
-    std::string msg = "AM29F040B.pdf p.25: chip erase max 64 s; the firmware gave up first. " + ids_text();
-    TEST_ASSERT_NOT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, msg.c_str());
-    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xFF, slow_chip.mem[0x1234], "the part must be erased");
-}
-
-/* The guard of I_ERASE_TIMEOUT on the chip erase: only the tracked rules break. */
-void test_am29f040b_slow_chip_erase_breaks_only_tracked_rules(void) {
-    static const NorSpec slow = slow_am29f040b();
-    NorFlash slow_chip(slow);
-    firestarter_handle_t h = command(slow_chip, HOST_AM29F040B, CMD_ERASE);
-    run(&h, 0, nullptr, 0);
-    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(slow_chip, I_ERASE_TIMEOUT, K_ERASE_TIMEOUT);
-    TEST_ASSERT_TRUE_MESSAGE(slow_chip.chip_erases >= 1, "non-vacuity: a Chip Erase reached the part");
+    slow.chip_erase_us = 64000000ULL; /* p.25: chip erase max */
+    NorFlash chip(slow);
+    base_erase(chip, row(slow, HOST_AM29F040B), 0x00,
+               expect_for(k, guard).source("AM29F040B.pdf p.25: chip erase max 64 s; the firmware gave up first"));
+    if (guard) {
+        TEST_ASSERT_TRUE_MESSAGE(chip.chip_erases >= 1, "non-vacuity: a Chip Erase reached the part");
+    }
 }
 
 /* AM29F040B.pdf p. 12 Table 4 (Sector Erase: SA with 30h) and p. 25 (sector
@@ -125,11 +105,7 @@ void test_am29f040b_slow_chip_erase_breaks_only_tracked_rules(void) {
  * nothing else. */
 void test_am29f040b_sector_erase_erases_only_that_sector(void) {
     NorFlash chip(AM29F040B);
-    memset(chip.mem.data(), 0x00, chip.mem.size());
-    firestarter_handle_t h = command(chip, HOST_AM29F040B, CMD_ERASE);
-    uint8_t rc = run(&h, 0x20000, nullptr, 0);
-    DS_ASSERT_OK(rc);
-    DS_ASSERT_NO_VIOLATIONS(chip);
+    base_erase(chip, row(AM29F040B, HOST_AM29F040B), 0x00, Expect().no_data(), 0x20000);
     TEST_ASSERT_EQUAL_HEX8(0xFF, chip.mem[0x20000]);
     TEST_ASSERT_EQUAL_HEX8(0xFF, chip.mem[0x2FFFF]);
     TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x00, chip.mem[0x1FFFF], "the sector below must stay programmed");
@@ -142,46 +118,33 @@ void test_am29f040b_sector_erase_erases_only_that_sector(void) {
 void test_am29f040b_byte_that_does_not_program_fails_and_resets_the_part(void) {
     NorFlash chip(AM29F040B);
     chip.failing_addresses.insert(3);
-    uint8_t data[8] = {0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x08};
-    firestarter_handle_t h = command(chip, HOST_AM29F040B, CMD_WRITE);
-    uint8_t rc = run(&h, 0, data, sizeof(data));
-    TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, "a byte that never programs must fail the write");
+    base_write(chip, row(AM29F040B, HOST_AM29F040B), 0, 8,
+               Expect().fails().source("a byte that never programs must fail the write"));
     TEST_ASSERT_TRUE_MESSAGE(chip.in_read_mode(), "AM29F040B.pdf p.12 Table 4 note 6: the reset must return the part to read mode");
 }
 
 /* AM29F040B.pdf p. 13 Figure 3 "Data# Polling Algorithm": when DQ7 is not
  * the datum and DQ5 = 1, the system reads DQ7 once more (note 2) and, if it is
  * still not the datum, the operation has FAILED. The firmware must stop
- * polling there, not poll on until its own time limit. */
-static uint8_t dq5_write(NorFlash& chip) {
+ * polling there, not poll on until its own time limit. The write of one byte
+ * that does not program must fail, and the reset (Table 4 note 6) must return
+ * the part to read mode. The guard checks all but the number of status
+ * reads. */
+static void am29f040b_dq5_write(const Known* k, bool guard) {
+    NorFlash chip(AM29F040B);
     chip.failing_addresses.insert(0);
-    uint8_t data[1] = {0x5A};
-    firestarter_handle_t h = command(chip, HOST_AM29F040B, CMD_WRITE);
-    return run(&h, 0, data, sizeof(data));
-}
-
-void test_am29f040b_polling_stops_when_dq5_reports_a_failure(void) {
-    DS_KNOWN_FAILURE(I_DQ5, "DQ5 is not read");
-    NorFlash chip(AM29F040B);
-    dq5_write(chip);
-    char msg[160];
-    snprintf(msg, sizeof(msg),
-             "AM29F040B.pdf p.13 Figure 3: after DQ5 = 1 the algorithm reads DQ7 once more and fails; "
-             "the firmware read %u status bytes with DQ5 = 1",
-             (unsigned)chip.dq5_status_reads);
+    base_write(chip, row(AM29F040B, HOST_AM29F040B), 0, 1,
+               expect_for(k, guard).fails().source("the write must fail"));
     TEST_ASSERT_TRUE_MESSAGE(chip.dq5_status_reads >= 1, "non-vacuity: the part must have shown DQ5 = 1");
-    TEST_ASSERT_TRUE_MESSAGE(chip.dq5_status_reads <= 2, msg);
-}
-
-/* The guard of I_DQ5: the firmware polls the program address, fails the write
- * and resets the part. Only the number of status reads is wrong. */
-void test_am29f040b_dq5_failure_breaks_only_tracked_rules(void) {
-    NorFlash chip(AM29F040B);
-    uint8_t rc = dq5_write(chip);
-    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_DQ5, K_DQ5);
-    TEST_ASSERT_TRUE_MESSAGE(chip.dq5_status_reads >= 1, "non-vacuity: the part must have shown DQ5 = 1");
-    TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, "the write must fail");
     TEST_ASSERT_TRUE_MESSAGE(chip.in_read_mode(), "AM29F040B.pdf p.12 Table 4 note 6: the reset after DQ5 = 1");
+    if (!guard) {
+        char msg[160];
+        snprintf(msg, sizeof(msg),
+                 "AM29F040B.pdf p.13 Figure 3: after DQ5 = 1 the algorithm reads DQ7 once more and fails; "
+                 "the firmware read %u status bytes with DQ5 = 1",
+                 (unsigned)chip.dq5_status_reads);
+        TEST_ASSERT_TRUE_MESSAGE(chip.dq5_status_reads <= 2, msg);
+    }
 }
 
 /* AM29F040B.pdf p. 12 Table 4 (Sector Protect Verify: AA/55/90, then read
@@ -190,14 +153,9 @@ void test_am29f040b_dq5_failure_breaks_only_tracked_rules(void) {
 void test_am29f040b_lock_status_reads_sector_protect_verify(void) {
     NorFlash chip(AM29F040B);
     chip.protected_sectors.insert(0);
-    firestarter_handle_t h = command(chip, HOST_AM29F040B, CMD_LOCK_STATUS);
-    run(&h, 0, nullptr, 0);
-    std::vector<uint8_t> status;
-    TEST_ASSERT_TRUE_MESSAGE(sent_params(MSG_DATA_PROTECTION_STATUS, &status) && status.size() >= 2,
-                             ids_text().c_str());
+    const std::vector<uint8_t> status = base_lock_status(chip, row(AM29F040B, HOST_AM29F040B));
     TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x01, status[0], "AM29F040B.pdf p.12 Table 4 note 8: 01h = protected");
     TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x01, status[1], "the decode must say protected");
-    DS_ASSERT_NO_VIOLATIONS(chip);
 }
 
 /* AM29F002B.pdf p. 10 Table 2: SA4 is the 8 KB sector 38000h-39FFFh of the
@@ -206,11 +164,7 @@ void test_am29f040b_lock_status_reads_sector_protect_verify(void) {
  * Am29F002BT has RESET# on pin 1: its tests are in the part table. */
 void test_am29f002nbt_sector_erase_of_an_8k_boot_sector(void) {
     NorFlash chip(AM29F002NBT);
-    memset(chip.mem.data(), 0x00, chip.mem.size());
-    firestarter_handle_t h = command(chip, HOST_AM29F002NBT, CMD_ERASE);
-    uint8_t rc = run(&h, 0x38000, nullptr, 0);
-    DS_ASSERT_OK(rc);
-    DS_ASSERT_NO_VIOLATIONS(chip);
+    base_erase(chip, row(AM29F002NBT, HOST_AM29F002NBT), 0x00, Expect().no_data(), 0x38000);
     TEST_ASSERT_EQUAL_HEX8(0xFF, chip.mem[0x38000]);
     TEST_ASSERT_EQUAL_HEX8(0xFF, chip.mem[0x39FFF]);
     TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x00, chip.mem[0x37FFF], "SA3 must stay programmed");
@@ -221,36 +175,29 @@ void test_am29f002nbt_sector_erase_of_an_8k_boot_sector(void) {
  * cycles, so a write at the top of the 256 KB part still decodes. */
 void test_am29f002nbt_write_in_the_boot_block(void) {
     NorFlash chip(AM29F002NBT);
-    assert_write(chip, HOST_AM29F002NBT, 0x3C000, 64, 0);
+    base_write(chip, row(AM29F002NBT, HOST_AM29F002NBT), 0x3C000, 64);
 }
 
 /* HY29F040A.pdf p. 36 "Erase and Programming Performance": the sector erase
- * time is 15 s at most. */
-void test_hy29f040a_sector_erase_that_takes_the_datasheet_maximum_succeeds(void) {
-    DS_KNOWN_FAILURE(I_ERASE_TIMEOUT, "erase timeout 9 s, HY29F040A max 15 s");
+ * time is 15 s at most. The guard checks that only the tracked rules break,
+ * and that a Sector Erase reached the part. */
+static void hy29f040a_slow_sector_erase(const Known* k, bool guard) {
     NorFlash chip(HY29F040A);
-    memset(chip.mem.data(), 0x00, chip.mem.size());
-    firestarter_handle_t h = command(chip, HOST_HY29F040A, CMD_ERASE);
-    uint8_t rc = run(&h, 0x10000, nullptr, 0);
-    std::string msg = "HY29F040A.pdf p.36: sector erase max 15 s; the firmware gave up first. " + ids_text();
-    TEST_ASSERT_NOT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, msg.c_str());
-    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xFF, chip.mem[0x10000], "the sector must be erased");
-}
-
-/* The guard of I_ERASE_TIMEOUT on the sector erase: only the tracked rules break. */
-void test_hy29f040a_slow_sector_erase_breaks_only_tracked_rules(void) {
-    NorFlash chip(HY29F040A);
-    firestarter_handle_t h = command(chip, HOST_HY29F040A, CMD_ERASE);
-    run(&h, 0x10000, nullptr, 0);
-    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_ERASE_TIMEOUT, K_ERASE_TIMEOUT);
-    TEST_ASSERT_TRUE_MESSAGE(chip.sector_erases >= 1, "non-vacuity: a Sector Erase reached the part");
+    const Expect e = expect_for(k, guard).source("HY29F040A.pdf p.36: sector erase max 15 s; the firmware gave up first");
+    const uint8_t rc = base_erase(chip, row(HY29F040A, HOST_HY29F040A), 0x00, Expect(e).no_data(), 0x10000);
+    if (check_data(e, rc)) {
+        TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xFF, chip.mem[0x10000], "the sector must be erased");
+    }
+    if (guard) {
+        TEST_ASSERT_TRUE_MESSAGE(chip.sector_erases >= 1, "non-vacuity: a Sector Erase reached the part");
+    }
 }
 
 /* HY29F040A.pdf p. 7 Table 4 note 2: the part decodes A10-A0 in a command
  * cycle. */
 void test_hy29f040a_write(void) {
     NorFlash chip(HY29F040A);
-    assert_write(chip, HOST_HY29F040A, 0x40000, 64, 0);
+    base_write(chip, row(HY29F040A, HOST_HY29F040A), 0x40000, 64);
 }
 
 /* SST39SF0x0A.pdf p. 8 Table 4-2 (Byte Program, Chip Erase; note 1: A14-A0)
@@ -258,18 +205,14 @@ void test_hy29f040a_write(void) {
 void test_sst39sf040_write_from_0_erases_the_chip_and_programs(void) {
     NorFlash chip(SST39SF040);
     memset(chip.mem.data(), 0x00, 0x100);
-    assert_write(chip, HOST_SST39SF040, 0, 128, FLAG_CAN_ERASE);
+    write_from_0_with_erase(chip, HOST_SST39SF040, 128, "SST39SF0x0A.pdf p.8 Table 4-2: the chip erase, then the program");
 }
 
 /* SST39SF0x0A.pdf p. 8 Table 4-2 (Sector Erase: SAX with 30H; note 3: AMS-A12
  * select the sector) and p. 11 (TSE 25 ms): one 4 KB sector only. */
 void test_sst39sf040_sector_erase_erases_one_4k_sector(void) {
     NorFlash chip(SST39SF040);
-    memset(chip.mem.data(), 0x00, chip.mem.size());
-    firestarter_handle_t h = command(chip, HOST_SST39SF040, CMD_ERASE);
-    uint8_t rc = run(&h, 0x7F000, nullptr, 0);
-    DS_ASSERT_OK(rc);
-    DS_ASSERT_NO_VIOLATIONS(chip);
+    base_erase(chip, row(SST39SF040, HOST_SST39SF040), 0x00, Expect().no_data(), 0x7F000);
     TEST_ASSERT_EQUAL_HEX8(0xFF, chip.mem[0x7F000]);
     TEST_ASSERT_EQUAL_HEX8(0xFF, chip.mem[0x7FFFF]);
     TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x00, chip.mem[0x7EFFF], "the 4 KB sector below must stay programmed");
@@ -280,7 +223,7 @@ void test_sst39sf040_sector_erase_erases_one_4k_sector(void) {
  * A15-A18 of the command cycles do not change the decode. */
 void test_sst39sf040_write_at_the_top_of_the_part(void) {
     NorFlash chip(SST39SF040);
-    assert_write(chip, HOST_SST39SF040, 0x7FF00, 64, 0);
+    base_write(chip, row(SST39SF040, HOST_SST39SF040), 0x7FF00, 64);
 }
 
 /* ------------------------------------------------------------------------
@@ -297,14 +240,18 @@ void test_sst39sf040_write_at_the_top_of_the_part(void) {
  *   sector_erase      an erase at the start of sector `sec`
  *   chip_id           the chip ID with the codes of the datasheet
  *   lock_status       the lock status, with the part protected or locked
- *   read              the whole row, each byte at its address
+ *   read              the Read row of the bus operations (/CE and /OE low,
+ *                     /WE high): the part holds address_pattern(), the host
+ *                     reads the whole row, and each byte must be the byte at
+ *                     its address
  *   pin_map_matches_the_datasheet
  *                     the row puts each pin where the DIP drawing of the
  *                     datasheet (NorSpec::pinout) has it (only a part with
  *                     a DIP package)
  *
+ * Each operation is followed by one read, as the next command makes it.
  * A part operation that the firmware does not do as the datasheet shows is
- * in kNorKnown. That operation is a known failure, and it gets a guard
+ * in kKnown. That operation is a known failure, and it gets a guard
  * (_breaks_only_tracked_rules) that runs in every CI.
  * ---------------------------------------------------------------------- */
 
@@ -330,14 +277,6 @@ struct NorFwPart {
     uint64_t chip_erase_max_us; /* the datasheet maximum (0: not given or not more than the model time) */
     const char* cite_max;
     unsigned ops; /* the operations of the part, a bit for each NorOp (0: every operation) */
-};
-
-struct NorKnown {
-    const char* name;
-    NorOp op;
-    const char* issues;
-    const char* keys; /* the rule keys the issues track ("": the defect is not a rule of the model) */
-    const char* reason;
 };
 
 #define ERASE_MAX(us, cite) us, cite
@@ -419,7 +358,11 @@ static const NorFwPart kNorParts[] = {
 #undef NO_ERASE_MAX
 #undef OPS_READ_AND_PIN_MAP
 
-static const NorKnown kNorKnown[] = {
+/* The guard of each entry checks the rule keys only (GUARD_TRACKED_ONLY),
+ * except where an entry gives its own. The last entries are the known
+ * failures of the scenario tests above: the Am29F040B and the HY29F040A have
+ * no write or erase in the part table. */
+static const Known kKnown[] = {
     {"at49f002", OP_CHIP_ERASE, I_ERASE_TIMEOUT, "", "erase timeout 9 s, below the datasheet maximum"},
     {"at49f002", OP_SECTOR_ERASE, I_ERASE_TIMEOUT, "", "erase timeout 9 s, below the datasheet maximum"},
     {"at49f002", OP_LOCK_STATUS, I_LOCK, "id_address", "lock status at 00002h, whole byte"},
@@ -544,20 +487,11 @@ static const NorKnown kNorKnown[] = {
     {"w39f010", OP_SECTOR_ERASE, I_ERASE_CMD, "no_sector_erase", "SA/30h is not the sector erase of the part"},
     {"w39f010", OP_CHIP_ID, I_ID_PAUSE_06, "id_pause", "no 10 us pause after the ID entry"},
     {"w39f010", OP_LOCK_STATUS, I_LOCK " " I_ID_PAUSE_06, "id_address id_pause", "lock status at 00002h, whole byte; no 10 us pause after the ID entry"},
+    {"am29f040b", OP_SLOW_CHIP_ERASE, I_ERASE_TIMEOUT, K_ERASE_TIMEOUT, "erase timeout 9 s, AM29F040B max 64 s"},
+    {"hy29f040a", OP_SECTOR_ERASE, I_ERASE_TIMEOUT, K_ERASE_TIMEOUT, "erase timeout 9 s, HY29F040A max 15 s"},
+    /* The guard checks that the write fails. */
+    {"am29f040b", OP_WRITE, I_DQ5, K_DQ5, "DQ5 is not read", 0, GUARD_FAILS},
 };
-
-static const NorFwPart* g_part;
-static NorOp g_op;
-static const NorKnown* g_known;
-
-static const NorKnown* known_failure(const char* name, NorOp op) {
-    for (const NorKnown& k : kNorKnown) {
-        if (k.name && strcmp(k.name, name) == 0 && k.op == op) {
-            return &k;
-        }
-    }
-    return nullptr;
-}
 
 /* The shared operation tests (_shared/ds_shared.h): the groups that
  * scripts/ds_shared_groups.py found in the trace run. */
@@ -652,16 +586,17 @@ static int op_of(const char* name) {
     return -1;
 }
 
-/* All that run_op() sends to the firmware or attaches for the operation, and
- * the known failure entry. */
-static std::string share_key(const NorFwPart& p, NorOp op) {
+/* All that part_test() sends to the firmware or attaches for the operation,
+ * and the known failure entry on the shield of the test. */
+static std::string share_key(const char* name, int op) {
+    const NorFwPart& p = *find_part(name);
     const NorSpec& s = p.spec();
-    const NorKnown* k = known_failure(p.name, op);
+    const Known* k = find_known(DS_KNOWN_LIST(kKnown), p.name, op);
     ds::ShareKey key;
     key.row(*p.row).add(ds::wiring(s, *p.row)).add((uint64_t)op).add((uint64_t)s.size);
     if (op == OP_SECTOR_ERASE) key.add((uint64_t)s.sector_starts[p.sec]);
     if (op == OP_CHIP_ID) key.add((uint64_t)(s.manufacturer_id << 8 | s.device_id));
-    key.add(k ? k->issues : "").add(k ? k->keys : "");
+    key.add(k ? k->issues : "").add(k ? k->keys : "").add((uint64_t)(k ? k->guard : 0));
     return key.bytes();
 }
 
@@ -684,63 +619,6 @@ static void protect_for_lock_status(NorFlash& chip, const NorSpec& s) {
     }
 }
 
-struct NorRun {
-    uint8_t rc;
-    std::vector<uint8_t> status;
-    ReadResult read;
-};
-
-/* Runs operation `op` of part `p` on `chip`. */
-static NorRun run_op(NorFlash& chip, const NorSpec& s, const NorFwPart& p, NorOp op) {
-    NorRun r{};
-    const HostRow& row = *p.row;
-    switch (op) {
-        case OP_WRITE: {
-            firestarter_handle_t h = command(chip, row, CMD_WRITE);
-            h.address = s.size - 64; /* the command frame carries the start address (command_decoder.c) */
-            r.rc = write_pattern(&h, s.size - 64, 64);
-            break;
-        }
-        case OP_CHIP_ERASE:
-        case OP_SLOW_CHIP_ERASE: {
-            memset(chip.mem.data(), 0x00, chip.mem.size());
-            firestarter_handle_t h = command(chip, row, CMD_ERASE);
-            r.rc = run(&h, 0, nullptr, 0);
-            break;
-        }
-        case OP_SECTOR_ERASE: {
-            memset(chip.mem.data(), 0x00, chip.mem.size());
-            firestarter_handle_t h = command(chip, row, CMD_ERASE);
-            r.rc = run(&h, s.sector_starts[p.sec], nullptr, 0);
-            break;
-        }
-        case OP_CHIP_ID: {
-            firestarter_handle_t h = command(chip, row, CMD_CHECK_CHIP_ID);
-            h.chip_id = (uint16_t)(s.manufacturer_id << 8 | s.device_id);
-            r.rc = run(&h, 0, nullptr, 0);
-            break;
-        }
-        case OP_LOCK_STATUS: {
-            protect_for_lock_status(chip, s);
-            firestarter_handle_t h = command(chip, row, CMD_LOCK_STATUS);
-            r.rc = run(&h, 0, nullptr, 0);
-            sent_params(MSG_DATA_PROTECTION_STATUS, &r.status);
-            break;
-        }
-        case OP_READ: {
-            firestarter_handle_t h = command(chip, row, CMD_READ);
-            h.mem_size = row.size;
-            r.read = read_seeded(chip.mem, &h);
-            r.rc = r.read.rc;
-            break;
-        }
-        default: break;
-    }
-    elapse_us(1); /* the next command: one read after this one */
-    chip.read(0, now_us());
-    return r;
-}
-
 /* The bytes of sector `sec` (and of the sectors that its erase also erases)
  * are FFh. The other sectors keep their 00h. */
 static void assert_sector_erase(const NorFlash& chip, const NorSpec& s, int sec) {
@@ -756,126 +634,75 @@ static void assert_sector_erase(const NorFlash& chip, const NorSpec& s, int sec)
     }
 }
 
-/* The datasheet result of each operation. */
-static void assert_datasheet_result(const NorFlash& chip, const NorSpec& s, const NorFwPart& p, NorOp op,
-                                    const NorRun& r) {
-    DS_ASSERT_OK(r.rc);
-    DS_ASSERT_NO_VIOLATIONS(chip);
-    switch (op) {
-        case OP_WRITE:
-            assert_holds(chip.mem, s.size - 64, 64);
-            break;
-        case OP_CHIP_ERASE:
-        case OP_SLOW_CHIP_ERASE:
-            TEST_ASSERT_EQUAL_HEX8(0xFF, chip.mem[0]);
-            TEST_ASSERT_EQUAL_HEX8(0xFF, chip.mem[s.size - 1]);
-            break;
-        case OP_SECTOR_ERASE:
-            assert_sector_erase(chip, s, p.sec);
-            break;
-        case OP_LOCK_STATUS:
-            TEST_ASSERT_TRUE_MESSAGE(r.status.size() >= 2, ids_text().c_str());
-            TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x01, r.status[1], s.cite_id);
-            break;
-        case OP_READ:
-            /* The Read row of the bus operations: /CE and /OE low, /WE high. */
-            assert_read_matches(r.read, p.row->size, read_cite(s));
-            break;
-        default: break;
-    }
-}
-
-static NorSpec g_spec; /* the spec of the running test: the chip keeps a reference */
-
-static const NorSpec& spec_for(const NorFwPart& p, NorOp op) {
-    g_spec = p.spec();
-    if (op == OP_SLOW_CHIP_ERASE) {
-        g_spec.chip_erase_us = p.chip_erase_max_us;
-    }
-    return g_spec;
-}
-
-/* The test of one part operation: the datasheet result. */
-static void test_part_op(void) {
-    if (g_known && !(DS_KNOWN_FAILURES)) {
-        static char msg[320];
-        snprintf(msg, sizeof(msg), "known datasheet divergence (henols/firestarter %s): %s (run " DS_STRICT_RUN ")",
-                 g_known->issues, g_known->reason);
-        TEST_IGNORE_MESSAGE(msg);
-    }
-    if (const ds::SharedGroup* g = ds::shared_lead(kShared, g_part->name, kNorOpName[g_op])) {
-        ds::assert_shared(*g, [](const char* name) { return share_key(*find_part(name), g_op); });
-    }
-    if (g_op == OP_PIN_MAP) {
+/* One operation of a part: the datasheet result (guard false), or the guard
+ * of the known failure `k`. When the time limit (I_ERASE_TIMEOUT) is the only
+ * defect, the guard also checks that an erase command reached the part. */
+static void part_test(const NorFwPart& p, int op, const Known* k, bool guard) {
+    if (op == OP_PIN_MAP) {
         /* The pinout cite: NorSpec::pinout of the part (nor_flash_parts.h). */
-        ds::assert_pin_map(g_part->spec(), *g_part->row);
+        assert_pin_map(p.spec(), *p.row);
         return;
     }
-    const NorSpec& s = spec_for(*g_part, g_op);
-    NorFlash chip(s);
-    const NorRun r = run_op(chip, s, *g_part, g_op);
-    if (g_op == OP_SLOW_CHIP_ERASE) {
-        TEST_ASSERT_NOT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, r.rc, g_part->cite_max);
+    NorSpec spec = p.spec();
+    if (op == OP_SLOW_CHIP_ERASE) {
+        spec.chip_erase_us = p.chip_erase_max_us;
     }
-    assert_datasheet_result(chip, s, *g_part, g_op, r);
-}
-
-/* The guard of a known failure: every firmware violation is one that the
- * issues track. When the time limit (I_ERASE_TIMEOUT) is the only defect, an erase
- * command reached the part (non-vacuity). */
-static void test_part_op_guard(void) {
-    const NorSpec& s = spec_for(*g_part, g_op);
-    NorFlash chip(s);
-    const NorRun r = run_op(chip, s, *g_part, g_op);
-    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, g_known->issues, g_known->keys);
-    if (strcmp(g_known->issues, I_ERASE_TIMEOUT) == 0) {
-        const uint32_t erases = g_op == OP_SECTOR_ERASE ? chip.sector_erases : chip.chip_erases;
+    NorFlash chip(spec);
+    const Target t = row(spec, *p.row).then_read();
+    Expect e = expect_for(k, guard);
+    switch (op) {
+        case OP_WRITE: base_write(chip, t, spec.size - 64, 64, e); break;
+        case OP_CHIP_ERASE: base_erase(chip, t, 0x00, e.source(spec.cite_erase)); break;
+        case OP_SLOW_CHIP_ERASE: base_erase(chip, t, 0x00, e.source(p.cite_max)); break;
+        case OP_SECTOR_ERASE: {
+            const uint8_t rc = base_erase(chip, t, 0x00, Expect(e).no_data(), spec.sector_starts[p.sec]);
+            if (check_data(e, rc)) {
+                assert_sector_erase(chip, spec, p.sec);
+            }
+            break;
+        }
+        case OP_CHIP_ID: base_chip_id(chip, t, (uint16_t)(spec.manufacturer_id << 8 | spec.device_id), e); break;
+        case OP_LOCK_STATUS: {
+            protect_for_lock_status(chip, spec);
+            const std::vector<uint8_t> status = base_lock_status(chip, t, e);
+            if (e.data) {
+                TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x01, status[1], spec.cite_id);
+            }
+            break;
+        }
+        case OP_READ: base_read(chip, t, read_cite(spec), e); break;
+        default: break;
+    }
+    if (guard && strcmp(k->issues, I_ERASE_TIMEOUT) == 0) {
+        const uint32_t erases = op == OP_SECTOR_ERASE ? chip.sector_erases : chip.chip_erases;
         TEST_ASSERT_TRUE_MESSAGE(erases >= 1, "non-vacuity: an erase command reached the part");
     }
 }
 
 static void run_part_tests(void) {
-    static std::deque<std::string> names; /* Unity keeps the name pointers: a deque does not move them */
+    static const Sharing sharing{&kShared, share_key};
     RUN_TEST(test_shared_groups_name_part_operations);
-    for (const NorFwPart& p : kNorParts) {
-        for (int op = 0; op < OP_COUNT; op++) {
-            if (!has_op(p, op)) {
-                continue;
-            }
-            /* A member of a shared group has no test of its own. The trace
-             * run (DS_TRACE) runs every part, to find the groups. */
-            if (!DS_TRACE && ds::shared_member(kShared, p.name, kNorOpName[op])) {
-                continue;
-            }
-            g_part = &p;
-            g_op = (NorOp)op;
-            g_known = known_failure(p.name, g_op);
-            names.push_back(std::string("test_") + p.name + "_" + kNorOpName[op]);
-            if (DS_TRACE) ds::trace_part_op(p.name, kNorOpName[op], share_key(p, g_op));
-            ds::run_test(test_part_op, names.back().c_str(), __LINE__);
-            if (g_known) {
-                names.push_back(std::string("test_") + p.name + "_" + kNorOpName[op] + "_breaks_only_tracked_rules");
-                ds::run_test(test_part_op_guard, names.back().c_str(), __LINE__);
-            }
-        }
-    }
+    run_part_table(kNorParts, kNorOpName, OP_COUNT, DS_KNOWN_LIST(kKnown), has_op, part_test, __LINE__, &sharing);
 }
 
 int main(int argc, char** argv) {
     if (const int r = ds::select_tests(argc, argv)) return r;
     UNITY_BEGIN();
     RUN_TEST(test_am29f040b_write_from_0_erases_the_chip_and_programs);
-    RUN_TEST(test_am29f040b_chip_erase_that_takes_the_datasheet_maximum_succeeds);
-    RUN_TEST(test_am29f040b_slow_chip_erase_breaks_only_tracked_rules);
+    run_known("test_am29f040b_chip_erase_that_takes_the_datasheet_maximum_succeeds",
+              "test_am29f040b_slow_chip_erase_breaks_only_tracked_rules", DS_KNOWN_LIST(kKnown), "am29f040b",
+              OP_SLOW_CHIP_ERASE, am29f040b_slow_chip_erase, __LINE__);
     RUN_TEST(test_am29f040b_sector_erase_erases_only_that_sector);
     RUN_TEST(test_am29f040b_byte_that_does_not_program_fails_and_resets_the_part);
-    RUN_TEST(test_am29f040b_polling_stops_when_dq5_reports_a_failure);
-    RUN_TEST(test_am29f040b_dq5_failure_breaks_only_tracked_rules);
+    run_known("test_am29f040b_polling_stops_when_dq5_reports_a_failure",
+              "test_am29f040b_dq5_failure_breaks_only_tracked_rules", DS_KNOWN_LIST(kKnown), "am29f040b", OP_WRITE,
+              am29f040b_dq5_write, __LINE__);
     RUN_TEST(test_am29f040b_lock_status_reads_sector_protect_verify);
     RUN_TEST(test_am29f002nbt_sector_erase_of_an_8k_boot_sector);
     RUN_TEST(test_am29f002nbt_write_in_the_boot_block);
-    RUN_TEST(test_hy29f040a_sector_erase_that_takes_the_datasheet_maximum_succeeds);
-    RUN_TEST(test_hy29f040a_slow_sector_erase_breaks_only_tracked_rules);
+    run_known("test_hy29f040a_sector_erase_that_takes_the_datasheet_maximum_succeeds",
+              "test_hy29f040a_slow_sector_erase_breaks_only_tracked_rules", DS_KNOWN_LIST(kKnown), "hy29f040a",
+              OP_SECTOR_ERASE, hy29f040a_slow_sector_erase, __LINE__);
     RUN_TEST(test_hy29f040a_write);
     RUN_TEST(test_sst39sf040_write_from_0_erases_the_chip_and_programs);
     RUN_TEST(test_sst39sf040_sector_erase_erases_one_4k_sector);

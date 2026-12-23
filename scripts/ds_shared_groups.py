@@ -3,7 +3,9 @@
 
 Reads the trace file of a DS_TRACE build (test/native/avr/_shared/ds_trace.h)
 and finds, for each suite and part operation, the parts that made the same
-bus cycles and have the same share key (test/native/avr/_shared/ds_shared.h).
+bus cycles and have the same share key (test/native/avr/_shared/ds_shared.h)
+on each shield. Each test runs once on each shield (_shared/ds_shields.h), so
+a part operation has one trace line for each shield.
 Each such group of two or more parts becomes one shared test: the first part
 in the part table is the lead, and the others are members.
 
@@ -38,20 +40,35 @@ SKIPPED_OPS = ("pin_map", "chip_id")
 ENTRY = re.compile(r'\{\s*"(\w+)"\s*,\s*"(\w+)"\s*,\s*\{([^{}]*)\}\s*\}')
 
 
+SHIELD_SUFFIXES = ("_rev22", "_rev01")
+
+
+def shield_of(test):
+    """The shield suffix of a test name ("" when it has none)."""
+    for suffix in SHIELD_SUFFIXES:
+        if test.endswith(suffix):
+            return suffix
+    return ""
+
+
 def read_trace(path):
-    """Returns {suite: {op: [(part, key, hash)]}} in trace order."""
+    """Returns {suite: {op: [(part, run)]}} in trace order. run is the tuple
+    of (shield, key, hash) of each shield, sorted by shield."""
     suites = OrderedDict()
     for line in Path(path).read_text().splitlines():
         fields = line.split("|")
         if len(fields) != 8:
             continue
-        suite, _test, part, op, key, trace, _failed, _ignored = fields
+        suite, test, part, op, key, trace, _failed, _ignored = fields
         if not part or any(s in op for s in SKIPPED_OPS):
             continue
         ops = suites.setdefault(suite, OrderedDict())
-        runs = ops.setdefault(op, [])
-        if part not in [p for p, _, _ in runs]:
-            runs.append((part, key, trace))
+        runs = ops.setdefault(op, OrderedDict())
+        runs.setdefault(part, {})[shield_of(test)] = (key, trace)
+    for ops in suites.values():
+        for op, runs in ops.items():
+            ops[op] = [(part, tuple(sorted((s,) + v for s, v in by_shield.items())))
+                       for part, by_shield in runs.items()]
     return suites
 
 
@@ -62,8 +79,8 @@ def groups_of(suites):
         groups = []
         for op, runs in ops.items():
             by_run = OrderedDict()
-            for part, key, trace in runs:
-                by_run.setdefault((key, trace), []).append(part)
+            for part, run in runs:
+                by_run.setdefault(run, []).append(part)
             for parts in by_run.values():
                 if len(parts) > 1:
                     groups.append((op, parts[0], parts[1:]))

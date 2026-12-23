@@ -56,10 +56,11 @@
  *     2.3 nets for Rev 2.2. Rev 2.0 and Rev 2.1 have no route to socket pin
  *     25 (JP4 has no pole to it). The socket does not model them.
  *
- * The shield is a Rev 2.2 board (kShieldRev22), or a Rev 0/1 board
- * (kShieldRev1) in [env:native_ds_rev01] (-D DS_SHIELD_REV01). Rev 0 and Rev
- * 1 differ only in the voltage ladder of the VPP measurement, which the
- * socket does not model. attach() takes the shield (default kBuildShield).
+ * The shield is a Rev 2.2 board (kShieldRev22) or a Rev 0/1 board
+ * (kShieldRev1). A firmware suite runs each test on both
+ * (_shared/ds_shields.h). Rev 0 and Rev 1 differ only in the voltage ladder
+ * of the VPP measurement, which the socket does not model. attach() takes the
+ * shield (default current_shield()).
  * The socket models:
  *   - The data bus D0..D7: the last byte that the shield drove (a latch byte
  *     or a data byte), and whether the shield drives it.
@@ -269,6 +270,10 @@ public:
      * start of a write, so a test can check that the write changed no byte
      * outside its range. */
     virtual const std::vector<uint8_t>* memory() const { return nullptr; }
+
+    /* The memory array, for a test that fills it before a command. nullptr
+     * when the part has no memory() array. */
+    std::vector<uint8_t>* mutable_memory() { return const_cast<std::vector<uint8_t>*>(memory()); }
 
     /* The datasheet pin number of the VPP pin of the part in the package
      * with `pins` pins. 0: the part has no VPP pin. A part with VPP on /OE
@@ -484,11 +489,12 @@ inline uint8_t vpp_route(const ShieldMap& map, uint8_t socket) {
     return 0;
 }
 
-#ifdef DS_SHIELD_REV01
-static const Shield kBuildShield = SHIELD_REV_1;
-#else
-static const Shield kBuildShield = SHIELD_REV_2_2;
-#endif
+/* The shield of the test that runs now. ds::run_on_shields() sets it
+ * (_shared/ds_shields.h). attach() uses it when the test gives no shield. */
+inline Shield& current_shield() {
+    static Shield s = SHIELD_REV_2_2;
+    return s;
+}
 
 /* Rev 2.x: the bus line that switches VCC onto socket pin 28 (P28: Q11 and
  * Q12 from A13, U3.14), the VCC pin of a 24-pin part. Socket pin 30 (P30, the
@@ -505,12 +511,12 @@ inline uint8_t socket_pin(uint8_t chip_pin, uint8_t pins) {
 /* Connects a model and the handle's pin map to the socket, and resets the
  * clock, the register cache and every pin. Call it before ds::run(). pins:
  * the package (24, 28 or 32), for the VCC pin and the routes. shield: the
- * board under the socket (the build default is kBuildShield).
+ * board under the socket (default: current_shield()).
  * The route of the VPP pin of the part (Chip::vpp_pin) comes from the
  * shield: socket pin 24 is the /OE route (Q2), a pin in ShieldMap::p1_route
  * is the P1 route (Q3). A VPP pin that no route reaches cannot get VPP:
  * attach() then reports a HARDWARE warning and ends the test as passed. */
-void attach(Chip* chip, const bus_config_t& bus, uint8_t pins, Shield shield = kBuildShield);
+void attach(Chip* chip, const bus_config_t& bus, uint8_t pins, Shield shield = current_shield());
 
 /* The shield that attach() set. */
 Shield shield();
