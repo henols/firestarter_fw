@@ -15,11 +15,11 @@
  *       25-27 V; note 1: every absolute maximum rating is "with respect to
  *       the most-negative supply voltage, VBB (substrate)"
  *
- * On the shield, with the DIP24_2716 pin map of the database row: pin 18 is
- * the /CE line, pin 19 is the A10 line, pin 20 is the /OE line, and pin 24
- * is VCC 5 V. The model reads them so: A10 = the /OE line, VDD = the A10
- * line. VBB (-5 V) and VDD (+12 V) are not among the four levels of the
- * socket (ds_socket.h, Level), and the part has no VPP pin.
+ * In the socket (pinout.h): pin 18 is the /CE line, pin 19 is bus line 10
+ * (A10 of the DIP24_2716 row), pin 20 is the /OE line, and pin 24 is VCC
+ * 5 V. The model reads them so: A10 = the /OE line. VBB (-5 V) and VDD
+ * (+12 V) are not among the four levels of the socket (ds_socket.h, Level),
+ * and the part has no VPP pin.
  *
  * The keys:
  *   supplies        (HARDWARE) the shield has no -5 V for VBB and drives VDD
@@ -46,8 +46,28 @@
 #include <vector>
 
 #include "../ds_socket.h"
+#include "pinout.h"
 
 namespace ds {
+
+/* The part as the suites cite it: the DIP pinout of its datasheet (pinout.h).
+ * The part has no EpromSpec. */
+struct Tms2716Spec {
+    const char* part;
+    Pinout pinout;
+};
+
+/* Memory_Datasheets/28/TMS2716.pdf p.1: the outputs Q1-Q8 are DQ0-DQ7, pin 18
+ * is /CS (program), pin 24 VCC (PE). */
+inline const Tms2716Spec& tms2716_spec() {
+    static const Tms2716Spec s = {
+        "TMS2716",
+        {"Memory_Datasheets/28/TMS2716.pdf p.1 24-pin dual-in-line package", 24,
+         {"A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", /* 1-8 */
+          "DQ0", "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", /* 9-16 */
+          "DQ7", "CE/PROGRAM", "VDD", "A10", "VBB", "A9", "A8", "VCC/PE"}}}; /* 17-24 */
+    return s;
+}
 
 class Tms2716 : public Chip {
 public:

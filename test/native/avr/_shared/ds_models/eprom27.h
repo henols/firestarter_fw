@@ -149,6 +149,7 @@
 #include <vector>
 
 #include "../ds_socket.h"
+#include "pinout.h"
 #include "truth_table.h"
 
 namespace ds {
@@ -324,6 +325,8 @@ struct EpromSpec {
 
     /* The truth table of the datasheet (truth_table.h). */
     TruthTable truth;
+    /* The DIP pinout of the datasheet (pinout.h). */
+    Pinout pinout;
 };
 
 class Eprom27 : public Chip {
