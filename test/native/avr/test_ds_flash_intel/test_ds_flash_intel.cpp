@@ -33,23 +33,10 @@ using namespace ds;
 
 /* The pin maps are the rows of the host database (_shared/host_pin_maps.h):
  * DIP32_28F020, with VPP on bus line 21 (socket pin 1) and /WE on line 22.
- * 28F001BX.pdf p. 8 shows both pinouts: pin 1 VPP, pin 31 WE#. */
+ * 28F001BX.pdf p. 8 shows both pinouts: pin 1 VPP, pin 31 WE#. The
+ * DIP32_28F001BX rows hold pin 30 (RP#, bus line 20) high: 28F001BX.pdf p. 7. */
 
-/* The row with pin 30 (bus line 20) held high. 28F001BX.pdf p. 7: pin 30 is
- * RP#, and RP# low puts the part in deep power-down. The host pin map for
- * P28F001BX-T/-B does not hold it high; that is a host database finding
- * (DATASHEET_TESTS.md), so this suite gives the part the level the datasheet
- * requires and tests the firmware. */
-static HostRow rp_high(const HostRow& row) {
-    HostRow r = row;
-    r.bus.static_high_mask |= (uint32_t)1 << 20;
-    return r;
-}
-/* not a host map: the P28F001BX-T row with RP# (bus line 20) held high */
-static const HostRow ROW_28F001BX_RP = rp_high(HOST_P28F001BX_T);
-
-/* The 28F001BX-T spec (intel28f_parts.h) with RP# (pin 30) on bus line 20 of
- * ROW_28F001BX_RP. */
+/* The 28F001BX-T spec (intel28f_parts.h) with RP# (pin 30) on bus line 20. */
 static const Wsm28FSpec P28F001BX_T = [] {
     Wsm28FSpec e = p28f001bx_t();
     e.rp_line = 20;
@@ -97,7 +84,7 @@ static firestarter_handle_t command(Part& chip, const HostRow& row, uint8_t cmd)
 void test_28f001bx_write_programs_each_byte(void) {
     DS_KNOWN_FAILURE(I_VPE, "the write runs with the rail at VPE");
     Wsm28F chip(P28F001BX_T);
-    firestarter_handle_t h = command(chip, ROW_28F001BX_RP, CMD_WRITE);
+    firestarter_handle_t h = command(chip, HOST_P28F001BX_T, CMD_WRITE);
     uint8_t rc = write_pattern(&h, 0x100, 256);
     DS_ASSERT_OK(rc);
     DS_ASSERT_NO_VIOLATIONS(chip);
@@ -107,7 +94,7 @@ void test_28f001bx_write_programs_each_byte(void) {
 
 void test_28f001bx_write_breaks_only_tracked_rules(void) {
     Wsm28F chip(P28F001BX_T);
-    firestarter_handle_t h = command(chip, ROW_28F001BX_RP, CMD_WRITE);
+    firestarter_handle_t h = command(chip, HOST_P28F001BX_T, CMD_WRITE);
     uint8_t rc = write_pattern(&h, 0x100, 256);
     DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_VPE, K_VPE);
     TEST_ASSERT_TRUE_MESSAGE(chip.programs >= 1, "non-vacuity: a program reached the part");
@@ -118,7 +105,7 @@ void test_28f001bx_write_breaks_only_tracked_rules(void) {
  * 00000H and 94H at 00001H; it works with VPP low. */
 void test_28f001bx_check_chip_id(void) {
     Wsm28F chip(P28F001BX_T);
-    firestarter_handle_t h = command(chip, ROW_28F001BX_RP, CMD_CHECK_CHIP_ID);
+    firestarter_handle_t h = command(chip, HOST_P28F001BX_T, CMD_CHECK_CHIP_ID);
     h.chip_id = 0x8994;
     uint8_t rc = run(&h, 0, nullptr, 0);
     DS_ASSERT_OK(rc);
@@ -133,7 +120,7 @@ void test_28f001bx_erase_leaves_the_part_blank(void) {
     DS_KNOWN_FAILURE(I_BLOCK_ERASE " " I_VPE, "only the block at address 0 is erased, with the rail at VPE");
     Wsm28F chip(P28F001BX_T);
     memset(chip.mem.data(), 0x00, chip.mem.size());
-    firestarter_handle_t h = command(chip, ROW_28F001BX_RP, CMD_ERASE);
+    firestarter_handle_t h = command(chip, HOST_P28F001BX_T, CMD_ERASE);
     uint8_t rc = run(&h, 0, nullptr, 0);
     DS_ASSERT_NO_VIOLATIONS(chip);
     if (rc == RESPONSE_CODE_ERROR) {
@@ -148,7 +135,7 @@ void test_28f001bx_erase_leaves_the_part_blank(void) {
 void test_28f001bx_erase_breaks_only_tracked_rules(void) {
     Wsm28F chip(P28F001BX_T);
     memset(chip.mem.data(), 0x00, chip.mem.size());
-    firestarter_handle_t h = command(chip, ROW_28F001BX_RP, CMD_ERASE);
+    firestarter_handle_t h = command(chip, HOST_P28F001BX_T, CMD_ERASE);
     run(&h, 0, nullptr, 0);
     DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_BLOCK_ERASE " " I_VPE, K_BLOCK_ERASE " " K_VPE);
     TEST_ASSERT_TRUE_MESSAGE(chip.erases >= 1, "non-vacuity: an Erase Confirm reached the part");
@@ -163,7 +150,7 @@ void test_28f001bx_main_block_erase_that_takes_the_datasheet_maximum_succeeds(vo
     slow.main_erase_us = 20900000ULL;
     Wsm28F chip(slow);
     memset(chip.mem.data(), 0x00, 0x100);
-    firestarter_handle_t h = command(chip, ROW_28F001BX_RP, CMD_ERASE);
+    firestarter_handle_t h = command(chip, HOST_P28F001BX_T, CMD_ERASE);
     uint8_t rc = run(&h, 0, nullptr, 0);
     DS_ASSERT_NO_VIOLATIONS(chip);
     std::string msg = "28F001BX.pdf p.32: main block erase max 20.9 s; the firmware gave up first. " + ids_text();
@@ -175,7 +162,7 @@ void test_28f001bx_slow_erase_breaks_only_tracked_rules(void) {
     static Wsm28FSpec slow = P28F001BX_T;
     slow.main_erase_us = 20900000ULL;
     Wsm28F chip(slow);
-    firestarter_handle_t h = command(chip, ROW_28F001BX_RP, CMD_ERASE);
+    firestarter_handle_t h = command(chip, HOST_P28F001BX_T, CMD_ERASE);
     run(&h, 0, nullptr, 0);
     DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_ERASE_TIMEOUT " " I_VPE, K_ERASE_TIMEOUT " " K_VPE);
     TEST_ASSERT_TRUE_MESSAGE(chip.erases >= 1, "non-vacuity: an Erase Confirm reached the part");
@@ -190,7 +177,7 @@ void test_28f001bx_slow_erase_breaks_only_tracked_rules(void) {
 void test_28f001bx_write_in_the_boot_block(void) {
     DS_KNOWN_FAILURE(I_VPE, "the write runs with the rail at VPE");
     Wsm28F chip(P28F001BX_T);
-    firestarter_handle_t h = command(chip, ROW_28F001BX_RP, CMD_WRITE);
+    firestarter_handle_t h = command(chip, HOST_P28F001BX_T, CMD_WRITE);
     uint8_t rc = write_pattern(&h, 0x1E000, 16);
     DS_WARN_HARDWARE_LIMITS(chip, I_BOOT_BLOCK);
     DS_ASSERT_NO_VIOLATIONS(chip);
@@ -200,7 +187,7 @@ void test_28f001bx_write_in_the_boot_block(void) {
 
 void test_28f001bx_boot_block_write_breaks_only_tracked_rules(void) {
     Wsm28F chip(P28F001BX_T);
-    firestarter_handle_t h = command(chip, ROW_28F001BX_RP, CMD_WRITE);
+    firestarter_handle_t h = command(chip, HOST_P28F001BX_T, CMD_WRITE);
     uint8_t rc = write_pattern(&h, 0x1E000, 16);
     DS_WARN_HARDWARE_LIMITS(chip, I_BOOT_BLOCK);
     DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_VPE, K_VPE);
@@ -213,7 +200,7 @@ void test_28f001bx_boot_block_write_breaks_only_tracked_rules(void) {
 void test_28f001bx_vpp_low_status_fails_the_write(void) {
     Wsm28F chip(P28F001BX_T);
     chip.vpp_pin_open = true;
-    firestarter_handle_t h = command(chip, ROW_28F001BX_RP, CMD_WRITE);
+    firestarter_handle_t h = command(chip, HOST_P28F001BX_T, CMD_WRITE);
     uint8_t rc = write_pattern(&h, 0, 4);
     TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, "28F001BX.pdf p.16 Table 4: SR.3 = VPP low");
 }
@@ -222,7 +209,7 @@ void test_28f001bx_vpp_low_status_fails_the_write(void) {
 void test_28f001bx_program_error_fails_the_write(void) {
     Wsm28F chip(P28F001BX_T);
     chip.failing_addresses.insert(2);
-    firestarter_handle_t h = command(chip, ROW_28F001BX_RP, CMD_WRITE);
+    firestarter_handle_t h = command(chip, HOST_P28F001BX_T, CMD_WRITE);
     uint8_t rc = write_pattern(&h, 0, 8);
     TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, "28F001BX.pdf p.19 Figure 8: SR.4 = byte program error");
 }
@@ -425,7 +412,7 @@ QP_PART_TESTS(m5m28f101a, m5m28f101a(), HOST_M5M28F101A, I_28F010, "erase_setup"
 /* ------------------------------------------------------- CAT28F001P */
 
 /* Memory_Datasheets/37/CAT28F001P.pdf p.1: an Intel 28F001BX second source; pin 30 is RP# as on
- * the 28F001BX, so the suite holds bus line 20 high. */
+ * the 28F001BX, on bus line 20. */
 static Wsm28FSpec with_rp(const Wsm28FSpec& base) {
     Wsm28FSpec e = base;
     e.rp_line = 20;
@@ -433,16 +420,12 @@ static Wsm28FSpec with_rp(const Wsm28FSpec& base) {
 }
 static const Wsm28FSpec CAT_T = with_rp(cat28f001p_t());
 static const Wsm28FSpec CAT_B = with_rp(cat28f001p_b());
-/* not a host map: the CAT28F001P-T row with RP# (bus line 20) held high */
-static const HostRow ROW_CAT28F001P_T_RP = rp_high(HOST_CAT28F001P_T);
-/* not a host map: the CAT28F001P-B row with RP# (bus line 20) held high */
-static const HostRow ROW_CAT28F001P_B_RP = rp_high(HOST_CAT28F001P_B);
 
 /* Memory_Datasheets/37/CAT28F001P.pdf p.7, p.11 Figure 4: 40H, PA/PD, poll SR.7. */
 void test_cat28f001p_t_write_programs_each_byte(void) {
     DS_KNOWN_FAILURE(I_VPE, "the write runs with the rail at VPE");
     Wsm28F chip(CAT_T);
-    firestarter_handle_t h = command(chip, ROW_CAT28F001P_T_RP, CMD_WRITE);
+    firestarter_handle_t h = command(chip, HOST_CAT28F001P_T, CMD_WRITE);
     uint8_t rc = write_pattern(&h, 0x100, 256);
     DS_ASSERT_OK(rc);
     DS_ASSERT_NO_VIOLATIONS(chip);
@@ -452,7 +435,7 @@ void test_cat28f001p_t_write_programs_each_byte(void) {
 
 void test_cat28f001p_t_write_breaks_only_tracked_rules(void) {
     Wsm28F chip(CAT_T);
-    firestarter_handle_t h = command(chip, ROW_CAT28F001P_T_RP, CMD_WRITE);
+    firestarter_handle_t h = command(chip, HOST_CAT28F001P_T, CMD_WRITE);
     uint8_t rc = write_pattern(&h, 0x100, 256);
     DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_VPE, K_VPE);
     TEST_ASSERT_TRUE_MESSAGE(chip.programs >= 1, "non-vacuity: a program reached the part");
@@ -462,7 +445,7 @@ void test_cat28f001p_t_write_breaks_only_tracked_rules(void) {
 /* Memory_Datasheets/37/CAT28F001P.pdf p.7, p.8: 90H, then 31H at 0000H and 94H at 0001H. */
 void test_cat28f001p_t_check_chip_id(void) {
     Wsm28F chip(CAT_T);
-    firestarter_handle_t h = command(chip, ROW_CAT28F001P_T_RP, CMD_CHECK_CHIP_ID);
+    firestarter_handle_t h = command(chip, HOST_CAT28F001P_T, CMD_CHECK_CHIP_ID);
     h.chip_id = 0x3194;
     uint8_t rc = run(&h, 0, nullptr, 0);
     DS_ASSERT_OK(rc);
@@ -477,7 +460,7 @@ void test_cat28f001p_t_erase_leaves_the_part_blank(void) {
     DS_KNOWN_FAILURE(I_BLOCK_ERASE " " I_VPE, "only the block at address 0 is erased, with the rail at VPE");
     Wsm28F chip(CAT_T);
     memset(chip.mem.data(), 0x00, chip.mem.size());
-    firestarter_handle_t h = command(chip, ROW_CAT28F001P_T_RP, CMD_ERASE);
+    firestarter_handle_t h = command(chip, HOST_CAT28F001P_T, CMD_ERASE);
     uint8_t rc = run(&h, 0, nullptr, 0);
     DS_ASSERT_NO_VIOLATIONS(chip);
     if (rc == RESPONSE_CODE_ERROR) {
@@ -492,7 +475,7 @@ void test_cat28f001p_t_erase_leaves_the_part_blank(void) {
 void test_cat28f001p_t_erase_breaks_only_tracked_rules(void) {
     Wsm28F chip(CAT_T);
     memset(chip.mem.data(), 0x00, chip.mem.size());
-    firestarter_handle_t h = command(chip, ROW_CAT28F001P_T_RP, CMD_ERASE);
+    firestarter_handle_t h = command(chip, HOST_CAT28F001P_T, CMD_ERASE);
     run(&h, 0, nullptr, 0);
     DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_BLOCK_ERASE " " I_VPE, K_BLOCK_ERASE " " K_VPE);
     TEST_ASSERT_TRUE_MESSAGE(chip.erases >= 1, "non-vacuity: an Erase Confirm reached the part");
@@ -505,7 +488,7 @@ void test_cat28f001p_t_erase_breaks_only_tracked_rules(void) {
 void test_cat28f001p_b_write_in_the_boot_block(void) {
     DS_KNOWN_FAILURE(I_VPE, "the write runs with the rail at VPE");
     Wsm28F chip(CAT_B);
-    firestarter_handle_t h = command(chip, ROW_CAT28F001P_B_RP, CMD_WRITE);
+    firestarter_handle_t h = command(chip, HOST_CAT28F001P_B, CMD_WRITE);
     uint8_t rc = write_pattern(&h, 0x100, 16);
     DS_WARN_HARDWARE_LIMITS(chip, I_BOOT_BLOCK);
     DS_ASSERT_NO_VIOLATIONS(chip);
@@ -514,7 +497,7 @@ void test_cat28f001p_b_write_in_the_boot_block(void) {
 
 void test_cat28f001p_b_boot_block_write_breaks_only_tracked_rules(void) {
     Wsm28F chip(CAT_B);
-    firestarter_handle_t h = command(chip, ROW_CAT28F001P_B_RP, CMD_WRITE);
+    firestarter_handle_t h = command(chip, HOST_CAT28F001P_B, CMD_WRITE);
     uint8_t rc = write_pattern(&h, 0x100, 16);
     DS_WARN_HARDWARE_LIMITS(chip, I_BOOT_BLOCK);
     DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_VPE, K_VPE);
@@ -679,8 +662,7 @@ void test_sst28sf040a_check_chip_id(void) {
 }
 
 /* ------------------------------------------------------------------------
- * The read of each row, as the host sends it (the rows of I_RP too: RP# is
- * not held high). The part holds address_pattern(), the host reads the whole
+ * The read of each row, as the host sends it. The part holds address_pattern(), the host reads the whole
  * row, and each byte must be the byte at its address (the Read row of the
  * bus operations: /CE and /OE low, /WE high, VPP at VPPL).
  * ---------------------------------------------------------------------- */
@@ -700,18 +682,6 @@ static void strict_read(const Spec& spec, const HostRow& row) {
     DS_ASSERT_NO_VIOLATIONS(chip);
     assert_read_matches(r, row.size, read_cite(spec));
 }
-
-/* Guard: the read breaks only the tracked rules. The strict test checks the
- * data. */
-template <class Part, class Spec>
-static void guard_read(const Spec& spec, const HostRow& row, const char* issues, const char* tracked) {
-    Part chip(spec);
-    read_row(chip, row);
-    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, issues, tracked);
-}
-
-#define I_RP "#267"
-#define R_RP "the row does not hold RP# (pin 30) high: the part is in deep power-down"
 
 void test_28f010_read(void) {
     strict_read<QuickPulse28F>(p28f010(), HOST_P28F010);
@@ -774,25 +744,13 @@ void test_mx28f2000t_read(void) {
     strict_read<Auto28F>(mx28f2000t(), HOST_MX28F2000T);
 }
 void test_28f001bx_t_read(void) {
-    DS_KNOWN_FAILURE(I_RP, R_RP);
     strict_read<Wsm28F>(P28F001BX_T, HOST_P28F001BX_T);
 }
-void test_28f001bx_t_read_breaks_only_tracked_rules(void) {
-    guard_read<Wsm28F>(P28F001BX_T, HOST_P28F001BX_T, I_RP, "");
-}
 void test_cat28f001p_t_read(void) {
-    DS_KNOWN_FAILURE(I_RP, R_RP);
     strict_read<Wsm28F>(CAT_T, HOST_CAT28F001P_T);
 }
-void test_cat28f001p_t_read_breaks_only_tracked_rules(void) {
-    guard_read<Wsm28F>(CAT_T, HOST_CAT28F001P_T, I_RP, "");
-}
 void test_cat28f001p_b_read(void) {
-    DS_KNOWN_FAILURE(I_RP, R_RP);
     strict_read<Wsm28F>(CAT_B, HOST_CAT28F001P_B);
-}
-void test_cat28f001p_b_read_breaks_only_tracked_rules(void) {
-    guard_read<Wsm28F>(CAT_B, HOST_CAT28F001P_B, I_RP, "");
 }
 void test_sst28sf040a_read(void) {
     strict_read<Sst28SF>(sst28sf040a(), HOST_SST28SF040A);
@@ -965,11 +923,8 @@ int main(int argc, char** argv) {
     RUN_TEST(test_mx28f2000p_read);
     RUN_TEST(test_mx28f2000t_read);
     RUN_TEST(test_28f001bx_t_read);
-    RUN_TEST(test_28f001bx_t_read_breaks_only_tracked_rules);
     RUN_TEST(test_cat28f001p_t_read);
-    RUN_TEST(test_cat28f001p_t_read_breaks_only_tracked_rules);
     RUN_TEST(test_cat28f001p_b_read);
-    RUN_TEST(test_cat28f001p_b_read_breaks_only_tracked_rules);
     RUN_TEST(test_sst28sf040a_read);
     return UNITY_END();
 }

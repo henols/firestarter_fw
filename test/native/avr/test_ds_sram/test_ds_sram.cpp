@@ -167,28 +167,23 @@ struct SramKnown {
 /* The issues of the known failures (henols/firestarter). */
 #define I_CLOCK "#285"
 #define I_IRQ "#286"
-#define I_CS2 "#287"
 #define I_FM1208 "#288"
 /* Rev 2.x only: the latch switches the VCC pin of a 24-pin and a 28-pin part
  * (DATASHEET_TESTS.md "Shield revisions"). */
-#define I_VCC24 "#302"
 #define I_PWR "#303"
 #define R_CLOCK "the row size includes the TIMEKEEPER registers; the pattern sets bits that must be 0"
 #define R_IRQ "pin 26 (/IRQ/FT, open drain) is held high"
 #define R_FM1208 "the row is 2048 bytes; the part is 512 x 8 and A9 drives D/NV"
-#define R_VCC24 "Rev 2.x: the DIP24_6116 row has no static-high pin 24, so the part has no VCC"
 #define R_TREC "Rev 2.x: VCC rises with the first address, and /CE goes low in tREC"
 
 /* The first entry that matches the part and the shield wins.
  * So the Rev 2.x entries come first. */
 static const SramKnown kSramKnown[] = {
-    /* Rev 2.x only (I_VCC24, I_PWR). */
-    {"hm6116", I_VCC24, "vcc_off", R_VCC24, DS_REV2},
-    {"ds1220ab", I_VCC24, "vcc_off", R_VCC24, DS_REV2},
-    {"ds1220y", I_VCC24, "vcc_off", R_VCC24, DS_REV2},
-    {"fm1208", I_FM1208 " " I_VCC24, "dynamic_refresh vcc_off", R_FM1208 "; " R_VCC24, DS_REV2},
-    {"m48t02", I_CLOCK " " I_VCC24, "clock_reserved_bit vcc_off", R_CLOCK "; " R_VCC24, DS_REV2},
-    {"m48t12", I_CLOCK " " I_VCC24, "clock_reserved_bit vcc_off", R_CLOCK "; " R_VCC24, DS_REV2},
+    /* Rev 2.x only (I_PWR). */
+    {"ds1220ab", I_PWR, "tREC", R_TREC, DS_REV2},
+    {"ds1220y", I_PWR, "tREC", R_TREC, DS_REV2},
+    {"m48t02", I_CLOCK " " I_PWR, "clock_reserved_bit tREC", R_CLOCK "; " R_TREC, DS_REV2},
+    {"m48t12", I_CLOCK " " I_PWR, "clock_reserved_bit tREC", R_CLOCK "; " R_TREC, DS_REV2},
     {"ds1225ab", I_PWR, "tREC", R_TREC, DS_REV2},
     {"ds1225y", I_PWR, "tREC", R_TREC, DS_REV2},
     {"bq4010y", I_PWR, "tREC", R_TREC, DS_REV2},
@@ -200,7 +195,6 @@ static const SramKnown kSramKnown[] = {
     {"m48t59", I_CLOCK " " I_IRQ " " I_PWR, "clock_reserved_bit open_drain_driven tREC", R_CLOCK "; " R_IRQ "; " R_TREC, DS_REV2},
     {"m48t59y", I_CLOCK " " I_IRQ " " I_PWR, "clock_reserved_bit open_drain_driven tREC", R_CLOCK "; " R_IRQ "; " R_TREC, DS_REV2},
     /* Every shield. */
-    {"hm628128d", I_CS2, "", "CS2 (pin 30) stays low: the part is never selected"},
     {"m48t02", I_CLOCK, "clock_reserved_bit", R_CLOCK},
     {"m48t12", I_CLOCK, "clock_reserved_bit", R_CLOCK},
     {"m48t08", I_CLOCK, "clock_reserved_bit", R_CLOCK},

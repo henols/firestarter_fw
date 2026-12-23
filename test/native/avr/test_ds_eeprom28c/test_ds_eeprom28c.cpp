@@ -48,8 +48,6 @@ static const Eeprom28Spec& X2864A = x2864a();
 #define K_X2864A_ERASE "page_leave" /* the code bytes are data in two pages */
 /* Rev 2.x only: the latch switches the VCC pin of a 24-pin and a 28-pin part
  * (DATASHEET_TESTS.md "Shield revisions"). */
-#define I_VCC24 "#302"
-#define R_VCC24 "the DIP24_2816 row has no static-high pin 24, so on Rev 2.x the part has no VCC"
 #define I_PWR "#303"
 #define R_PWR "VCC rises with the first address of the command, and the first write comes before tPUW"
 
@@ -321,19 +319,12 @@ static const Fx28 X2816A_FX = {"X2816A", x2816a(), HOST_X2816A.bus, HOST_X2816A.
 static const Fx28 AT28C17_FX = {"AT28C17", at28c17(), HOST_AT28C17.bus, HOST_AT28C17.pins, 1, FLAG_SKIP_SDP_UNLOCK};
 static const Fx28 AT28C64_FX = {"AT28C64", at28c64(), HOST_AT28C64.bus, HOST_AT28C64.pins, 1, FLAG_SKIP_SDP_UNLOCK};
 
-/* The fixture of a guard: the scenario without the two Rev 2.x supply defects.
- * The part has no power-up time (I_PWR). A 24-pin row also drives bus line 13
- * high (I_VCC24): socket pin 28, the VCC pin 24 of the part, as the DIP24_2716
- * row of the host does. On a Rev 0/1 shield both changes have no effect. */
+/* The fixture of a guard: the part has no power-up time (I_PWR). On a Rev 0/1
+ * shield VCC is on from the start, so the change has no effect. */
 struct Repaired {
     Eeprom28Spec spec;
     Fx28 fx;
-    explicit Repaired(const Fx28& f)
-        : spec(no_power_up(f.spec)), fx{f.name, spec, f.bus, f.pins, f.page, f.flags} {
-        if (f.pins == 24) {
-            fx.bus.static_high_mask |= 1ul << 13;
-        }
-    }
+    explicit Repaired(const Fx28& f) : spec(no_power_up(f.spec)), fx{f.name, spec, f.bus, f.pins, f.page, f.flags} {}
 };
 
 static firestarter_handle_t command(Eeprom28& chip, const Fx28& fx, uint8_t cmd) {
@@ -439,7 +430,7 @@ static void strict_unlock(const Fx28& fx) {
 #define I_SWERASE I_X2864A_ERASE /* the 6-byte software erase on a part that has none */
 #define R_SWERASE "the part has no AA/55/80/AA/55/10 software erase; the code bytes are data"
 
-/* A strict test that is a known failure on Rev 2.x only (I_VCC24, I_PWR), and its
+/* A strict test that is a known failure on Rev 2.x only (I_PWR), and its
  * guard: the strict assertions on the repaired fixture. */
 #define REV2_TESTS(id, strict, FX, issues, reason)                        \
     void test_##id(void) {                                                \
@@ -465,10 +456,12 @@ void test_at28c010_write(void) {
 void test_at28c040_write(void) {
     strict_write(AT28C040_FX);
 }
-REV2_TESTS(28c16a_write, strict_write, MC28C16A_FX, I_VCC24, R_VCC24)
-REV2_TESTS(at28c16_write, strict_write, AT28C16_FX, I_VCC24 " " I_PWR, R_VCC24)
+void test_28c16a_write(void) {
+    strict_write(MC28C16A_FX);
+}
+REV2_TESTS(at28c16_write, strict_write, AT28C16_FX, I_PWR, R_PWR)
 void test_x2816a_write(void) {
-    DS_KNOWN_FAILURE(I_NO_POLL DS_ON_REV2(I_VCC24), "the DQ7 poll reads the floating bus (FFh) during the cycle");
+    DS_KNOWN_FAILURE(I_NO_POLL, "the DQ7 poll reads the floating bus (FFh) during the cycle");
     strict_write(X2816A_FX);
 }
 /* Guard of I_NO_POLL: no rule breaks. A write that passes must hold the data. */
@@ -493,21 +486,21 @@ void test_at28c010_erase(void) {
 void test_at28c040_erase(void) {
     strict_erase(AT28C040_FX);
 }
-#define SWERASE_TESTS(id, FX, keys, rev2)                          \
+#define SWERASE_TESTS(id, FX, keys, issues)                        \
     void test_##id##_erase(void) {                                 \
-        DS_KNOWN_FAILURE(I_SWERASE DS_ON_REV2(rev2), R_SWERASE);   \
+        DS_KNOWN_FAILURE(issues, R_SWERASE);                       \
         strict_erase(FX);                                          \
     }                                                              \
     void test_##id##_erase_breaks_only_tracked_rules(void) {       \
         guard_erase(FX, I_SWERASE, keys);                          \
     }
-SWERASE_TESTS(cat28c256, CAT28C256_FX, "", I_PWR)
-SWERASE_TESTS(x28c256, X28C256_FX, "page_leave", I_PWR)
-SWERASE_TESTS(28c16a, MC28C16A_FX, "t_wc_write", I_VCC24)
-SWERASE_TESTS(at28c16, AT28C16_FX, "t_wc_write", I_VCC24 " " I_PWR)
-SWERASE_TESTS(x2816a, X2816A_FX, "t_wc_write", I_VCC24)
-SWERASE_TESTS(at28c17, AT28C17_FX, "t_wc_write", I_PWR)
-SWERASE_TESTS(at28c64, AT28C64_FX, "t_wc_write", I_PWR)
+SWERASE_TESTS(cat28c256, CAT28C256_FX, "", I_SWERASE DS_ON_REV2(I_PWR))
+SWERASE_TESTS(x28c256, X28C256_FX, "page_leave", I_SWERASE DS_ON_REV2(I_PWR))
+SWERASE_TESTS(28c16a, MC28C16A_FX, "t_wc_write", I_SWERASE)
+SWERASE_TESTS(at28c16, AT28C16_FX, "t_wc_write", I_SWERASE DS_ON_REV2(I_PWR))
+SWERASE_TESTS(x2816a, X2816A_FX, "t_wc_write", I_SWERASE)
+SWERASE_TESTS(at28c17, AT28C17_FX, "t_wc_write", I_SWERASE DS_ON_REV2(I_PWR))
+SWERASE_TESTS(at28c64, AT28C64_FX, "t_wc_write", I_SWERASE DS_ON_REV2(I_PWR))
 
 /* SDP lock and unlock of the SDP parts. */
 REV2_TESTS(cat28c256_sdp_lock, strict_lock, CAT28C256_FX, I_PWR, R_PWR)
@@ -585,25 +578,13 @@ void test_at28c040_read(void) {
     strict_read(at28c040(), HOST_AT28C040);
 }
 void test_28c16a_read(void) {
-    DS_KNOWN_FAILURE_ON(DS_REV2, I_VCC24, R_VCC24);
     strict_read(mc28c16a(), HOST_28C16A);
 }
-void test_28c16a_read_breaks_only_tracked_rules(void) {
-    guard_read(mc28c16a(), HOST_28C16A, I_VCC24, "vcc_off");
-}
 void test_at28c16_read(void) {
-    DS_KNOWN_FAILURE_ON(DS_REV2, I_VCC24, R_VCC24);
     strict_read(at28c16(), HOST_AT28C16);
 }
-void test_at28c16_read_breaks_only_tracked_rules(void) {
-    guard_read(at28c16(), HOST_AT28C16, I_VCC24, "vcc_off");
-}
 void test_x2816a_read(void) {
-    DS_KNOWN_FAILURE_ON(DS_REV2, I_VCC24, R_VCC24);
     strict_read(x2816a(), HOST_X2816A);
-}
-void test_x2816a_read_breaks_only_tracked_rules(void) {
-    guard_read(x2816a(), HOST_X2816A, I_VCC24, "vcc_off");
 }
 void test_at28c17_read(void) {
     strict_read(at28c17(), HOST_AT28C17);
@@ -643,7 +624,6 @@ int main(int argc, char** argv) {
     RUN_TEST(test_at28c010_write);
     RUN_TEST(test_at28c040_write);
     RUN_TEST(test_28c16a_write);
-    RUN_TEST(test_28c16a_write_breaks_only_tracked_rules);
     RUN_TEST(test_at28c16_write);
     RUN_TEST(test_at28c16_write_breaks_only_tracked_rules);
     RUN_TEST(test_x2816a_write);
@@ -690,11 +670,8 @@ int main(int argc, char** argv) {
     RUN_TEST(test_at28c010_read);
     RUN_TEST(test_at28c040_read);
     RUN_TEST(test_28c16a_read);
-    RUN_TEST(test_28c16a_read_breaks_only_tracked_rules);
     RUN_TEST(test_at28c16_read);
-    RUN_TEST(test_at28c16_read_breaks_only_tracked_rules);
     RUN_TEST(test_x2816a_read);
-    RUN_TEST(test_x2816a_read_breaks_only_tracked_rules);
     RUN_TEST(test_at28c17_read);
     RUN_TEST(test_at28c64_read);
     return UNITY_END();

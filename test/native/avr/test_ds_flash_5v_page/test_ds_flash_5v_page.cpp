@@ -39,12 +39,13 @@ using namespace ds;
  * AT29C010A.pdf p. 1 and SST29EE010.pdf p. 5: /WE is pin 31. W29C020C.pdf
  * p. 2: A17 is pin 30. Memory_Datasheets/09/AT29C512.pdf p.1: A15 is pin 3,
  * pins 1, 2 and 30 are NC. Memory_Datasheets/09/AT29C040A.pdf p.1: A18 is
- * pin 1, A17 pin 30. The AT29C256 row is DIP28_28C256: A14 on pin 1 (bus line
- * 15), /WE on pin 27 (bus line 14). */
+ * pin 1, A17 pin 30. The AT29C256 row is DIP28_AT29C256: /WE on pin 1 (bus
+ * line 15), A14 on pin 27 (bus line 14). */
 
 /* The AT29C256 as Memory_Datasheets/08/AT29C256.pdf p.1 draws it: /WE on
- * pin 1 (bus line 15), A14 on pin 27 (bus line 14). */
-/* not a host map: the datasheet pinout of the AT29C256 (I_AT29C256_PINS) */
+ * pin 1 (bus line 15), A14 on pin 27 (bus line 14). The tests connect the
+ * part with this map and give the firmware the row, so a wrong row fails. */
+/* not a host map: the datasheet pinout of the AT29C256 */
 static const bus_config_t BUS_AT29C256_PART = pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14}, 15);
 
 static const PageFlashSpec& AT29C010A = at29c010a();
@@ -64,9 +65,9 @@ static const PageFlashSpec& W29EE011 = w29ee011();
 #define K_ID_PAUSE "id_pause"
 #define I_SHORT_ID "#278"
 #define K_SHORT_ID "id_entry_short page_leave"
-#define I_AT29C256_PINS "#277"
 /* Rev 2.x only: VCC rises with the first address of the command (I_PWR). */
 #define I_PWR "#303"
+#define R_PWR "VCC rises with the first address of the command, and the first write comes before tPUW"
 
 void setUp(void) {
     install_fakes();
@@ -390,15 +391,15 @@ void test_at29c020_at29c040a_w29c040_lock_status_breaks_only_tracked_rules(void)
 }
 
 /* Memory_Datasheets/08/AT29C256.pdf p. 1: /WE is pin 1 and A14 is pin 27.
- * The row uses DIP28_28C256, which has A14 on pin 1 and /WE on pin 27. The
- * part is wired as the datasheet draws it. Two pages at the top (A14 high). */
+ * The part is wired as the datasheet draws it. Two pages at the top (A14
+ * high). */
 static uint8_t at29c256_write_on_the_part_pins(PageFlash& chip) {
     firestarter_handle_t h = command_wired(chip, AT29C256, BUS_AT29C256_PART, HOST_AT29C256, CMD_WRITE);
     return write_pattern(&h, 0x8000 - 128, 128);
 }
 
 void test_at29c256_write(void) {
-    DS_KNOWN_FAILURE(I_AT29C256_PINS DS_ON_REV2(I_PWR), "the row swaps /WE (pin 1) and A14 (pin 27)");
+    DS_KNOWN_FAILURE_ON(DS_REV2, I_PWR, R_PWR);
     PageFlash chip(AT29C256);
     uint8_t rc = at29c256_write_on_the_part_pins(chip);
     DS_ASSERT_OK(rc);
@@ -415,9 +416,8 @@ static PageFlashSpec no_power_up(const PageFlashSpec& spec) {
     return s;
 }
 
-/* The guard: with the pins as the row gives them on both sides, the write is
- * correct. So only the pin map is wrong. The guard part has no power-up time
- * (I_PWR). */
+/* The guard: the part with no power-up time (I_PWR). The write is correct,
+ * so only the wait after VCC rises is missing. */
 void test_at29c256_write_breaks_only_tracked_rules(void) {
     const PageFlashSpec spec = no_power_up(AT29C256);
     PageFlash chip(spec);
@@ -426,7 +426,7 @@ void test_at29c256_write_breaks_only_tracked_rules(void) {
 
 /* Memory_Datasheets/08/AT29C256.pdf p. 3 and note 0550B p. 1. */
 void test_at29c256_chip_erase(void) {
-    DS_KNOWN_FAILURE(I_AT29C256_PINS DS_ON_REV2(I_PWR), "the row swaps /WE (pin 1) and A14 (pin 27)");
+    DS_KNOWN_FAILURE_ON(DS_REV2, I_PWR, R_PWR);
     PageFlash chip(AT29C256);
     memset(chip.mem.data(), 0x00, chip.mem.size());
     firestarter_handle_t h = command_wired(chip, AT29C256, BUS_AT29C256_PART, HOST_AT29C256, CMD_ERASE);
@@ -437,14 +437,14 @@ void test_at29c256_chip_erase(void) {
     TEST_ASSERT_EQUAL_HEX8(0xFF, chip.mem[0x7FFF]);
 }
 
-/* The guard: the erase is correct on the row pins (no power-up time, I_PWR). */
+/* The guard: the erase is correct with no power-up time (I_PWR). */
 void test_at29c256_chip_erase_breaks_only_tracked_rules(void) {
     assert_chip_erase(no_power_up(AT29C256), HOST_AT29C256);
 }
 
 /* Memory_Datasheets/08/AT29C256.pdf p. 10: AA/55/90, PAUSE 10 mS, 1F/DC. */
 void test_at29c256_check_chip_id(void) {
-    DS_KNOWN_FAILURE(I_AT29C256_PINS " " I_ID_PAUSE DS_ON_REV2(I_PWR), "the row swaps /WE and A14; no 10 ms t_IDA wait");
+    DS_KNOWN_FAILURE(I_ID_PAUSE DS_ON_REV2(I_PWR), "no 10 ms t_IDA wait after the ID entry");
     PageFlash chip(AT29C256);
     firestarter_handle_t h = command_wired(chip, AT29C256, BUS_AT29C256_PART, HOST_AT29C256, CMD_CHECK_CHIP_ID);
     h.chip_id = 0x1FDC;
@@ -453,8 +453,8 @@ void test_at29c256_check_chip_id(void) {
     DS_ASSERT_OK(rc);
 }
 
-/* The guard: on the row pins only the pauses are missing (I_ID_PAUSE). The guard
- * part has no power-up time (I_PWR). */
+/* The guard: only the pauses are missing (I_ID_PAUSE). The guard part has no
+ * power-up time (I_PWR). */
 void test_at29c256_check_chip_id_breaks_only_tracked_rules(void) {
     const PageFlashSpec spec = no_power_up(AT29C256);
     PageFlash chip(spec);
@@ -510,14 +510,7 @@ void test_w29c040_read(void) {
 /* Memory_Datasheets/08/AT29C256.pdf p.1: the part is wired as its datasheet
  * draws it (/WE on pin 1, A14 on pin 27), and the firmware gets the row. */
 void test_at29c256_read(void) {
-    DS_KNOWN_FAILURE(I_AT29C256_PINS, "the row puts /WE (pin 1) on the A14 line: /WE is low for the lower half");
     strict_read(at29c256(), BUS_AT29C256_PART, HOST_AT29C256);
-}
-/* Guard: the read breaks no rule. The strict test checks the data. */
-void test_at29c256_read_breaks_only_tracked_rules(void) {
-    PageFlash chip(at29c256());
-    read_row(chip, BUS_AT29C256_PART, HOST_AT29C256);
-    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_AT29C256_PINS, "");
 }
 
 int main(int argc, char** argv) {
@@ -575,6 +568,5 @@ int main(int argc, char** argv) {
     RUN_TEST(test_w29ee011_read);
     RUN_TEST(test_w29c040_read);
     RUN_TEST(test_at29c256_read);
-    RUN_TEST(test_at29c256_read_breaks_only_tracked_rules);
     return UNITY_END();
 }
