@@ -70,36 +70,41 @@ does. So the spec of each part holds the truth table of its datasheet (see
 A test that the system fails is a known failure. Its assertions stay strict.
 Each known failure has an issue in `henols/firestarter`, and its first line is
 `DS_KNOWN_FAILURE("#NNN", "reason")` (`_shared/ds_harness.h`). The part
-tables of `test_ds_flash_nor_unlock` and `test_ds_sram` have a list
-(`kNorKnown`, `kSramKnown`) instead: each
-entry gives the part, the operation, the issues, the rule keys and the
-reason. The suite skips the test of that entry in the same way, and the
-entry also makes its guard. A switch controls these tests:
+table of a suite (`_shared/ds_part_table.h`) has a list of `ds::Known`
+entries instead: each entry gives the part, the operation, the issues, the
+rule keys, the reason, the shields and how the guard checks the run. The
+table skips the test of that entry in the same way, and the entry also makes
+its guard. A switch controls these tests:
 
 | Command | `DS_KNOWN_FAILURES` | Known failures |
 |---|---|---|
 | `pio test -e native_ds` (beta release CI) | 0 (default) | Reported as `IGNORED`, with the issue and the reason. The run passes. |
 | `pio test -e native_ds_strict` (beta release CI, informational) | 1 | Run, and fail until the fix. |
-| `pio test -e native_ds_rev01` (beta release CI) | 0 (default) | The suites on a Rev 0/1 shield. Reported as `IGNORED`. |
-| `PLATFORMIO_BUILD_FLAGS=-DDS_KNOWN_FAILURES=1 pio test -e native_ds_rev01` (beta release CI, informational) | 1 | Run on a Rev 0/1 shield, and fail until the fix. |
 
 The suites run only on request and in the release of a beta tag (`3.3.1b1`).
 `pio test -e native`, `build.yml` and the release of an rc or a stable tag
-do not run them. In the beta release, a failure of `native_ds` or
-`native_ds_rev01` stops the release. The two strict runs are informational
-steps that do not fail the job. So a release is possible while a protocol is
+do not run them. In the beta release, a failure of `native_ds` stops the
+release. The strict run is an informational step that does not fail the
+job. So a release is possible while a protocol is
 broken, and the work on the firmware continues.
 
-Some known failures occur on one shield revision only:
+Each test runs once on each shield revision (see "Shield revisions"). Some
+known failures occur on one shield revision only. Such a known failure is a
+`ds::Known` entry with its shields (`DS_REV2`, `DS_REV01`, 0 for every
+shield):
 
-- `DS_KNOWN_FAILURE_ON(DS_REV2, "#NNN", "reason")` skips the test on a Rev
-  2.x build only. Use it for a defect that software can fix. A limit that
-  only a shield change can remove is a warning (see "Warnings"). On a Rev 0/1 build the test runs as a normal test.
-- `DS_ON_REV2("#NNN")` adds an issue to the list of a `DS_KNOWN_FAILURE` on
-  a Rev 2.x build only.
-- The `shields` field of a `kSramKnown` entry (`DS_REV2`, `DS_REV01`, 0 for
-  every shield) does the same in the SRAM part table. The first entry that
-  matches wins.
+- On the shields of the entry, the test is skipped and its guard runs. On
+  each other shield the test runs as a normal test and must pass, and the
+  guard does not run.
+- Use it for a defect that software can fix. A limit that only a shield
+  change can remove is a warning (see "Warnings").
+- When more than one entry matches the part, the operation and the shield,
+  the test has the issues, the rule keys and the reasons of each entry. So a
+  Rev 2.x entry gives only what Rev 2.x adds. The first entry that matches
+  gives the guard (`Known::guard`), so the entry for every shield comes
+  first.
+- A scenario test with its own name uses `ds::run_known()` with a `Known`
+  list (for example the AT28C256 scenarios of `test_ds_eeprom28c`).
 
 ### Guard tests
 
@@ -121,7 +126,8 @@ The guard does not replace the strict test.
 
 The guards of #303 (the power-up time on Rev 2.x) in `test_ds_eeprom28c`
 and `test_ds_flash_5v_page` run the scenario again on a part that has no
-power-up time. Then they make every assertion of the strict test. So a
+power-up time (`ds::no_power_up(spec)`, and `Known::repaired` in a part
+table). Then they make every assertion of the strict test. So a
 guard shows that the firmware does all other steps correctly. The SRAM
 guards of #303 check the rule key `tREC`.
 
@@ -129,7 +135,7 @@ guards of #303 check the rule key `tREC`.
 
 1. Fix the firmware (or the database row, or the shield).
 2. Run `pio test -e native_ds_strict -a "-n <test name>"` and make sure that the test passes.
-3. Remove the `DS_KNOWN_FAILURE` line (or the `kNorKnown` entry) and the row
+3. Remove the `DS_KNOWN_FAILURE` line (or the `ds::Known` entry) and the row
    in the table below. Remove the rule keys of the issue from the guard.
    Close the issue.
 
@@ -149,7 +155,7 @@ database can fix.
 | [#270](https://github.com/henols/firestarter/issues/270) | `test_etc2732_write`, `test_mbm2732_write`, `test_tms2732a_write`, `test_nmc27c32b_nsc_write`, `test_nmc27c32b_write`, `test_am2732b_write`, `test_nmc27c16b_write`, `test_am2716b_write` (guards, key `tPW`) | the parts in `Memory_Datasheets/29` and `30` | The pulse width of the row is not the datasheet tPW. The AM2716, MBM2716 and NMC27C16 rows also have the wrong width, but their tests stop first at the pulse polarity (#256). |
 | [#271](https://github.com/henols/firestarter/issues/271) | `test_nmc27c16b_write`, `test_am2716b_write`, `test_nmc27c32b_write`, `test_nmc27c32b_nsc_write`, `test_am2732b_write` | `Memory_Datasheets/29/NMC27C16B.pdf` p.6-7, `Memory_Datasheets/29/AM2716B-AM2732B.pdf` p.5, p.11, `Memory_Datasheets/30/NMC27C32B.pdf` p.6-7 | A fast algorithm: at most 25 (National) or 15 (AMD) pulses, the AMD overprogram pulse, and a verify of all bytes at VCC 5 V. Protocol 0x0B has no pulse limit for these parts, no overprogram pulse and no final check. |
 | [#265](https://github.com/henols/firestarter/issues/265) | `test_am29f040b_chip_erase_that_takes_the_datasheet_maximum_succeeds`, `test_hy29f040a_sector_erase_that_takes_the_datasheet_maximum_succeeds` (guards: `test_am29f040b_slow_chip_erase_breaks_only_tracked_rules`, `test_hy29f040a_slow_sector_erase_breaks_only_tracked_rules`, key `command_during_erase`) | AM29F040B.pdf p.25, HY29F040A.pdf p.9-10, p.36 | Erase max is 64 s and 15 s. The firmware stops at 9 s (`FLASH_ERASE_TIMEOUT_MS`). After the timeout the firmware sends AA/55/F0. The HY29F040A takes a command in a running sector erase as a reset, and the data of the sectors is then not defined. |
-| [#265](https://github.com/henols/firestarter/issues/265) (part table) | the part table of `test_ds_flash_nor_unlock`: `test_<part>_slow_chip_erase` of 30 parts, `test_<part>_sector_erase` of 10 parts and `test_<part>_chip_erase` of 5 parts. `kNorKnown` lists them (guards `..._breaks_only_tracked_rules`, key `reset_wait` on the M29F002 and M29F040B) | the erase maximum of each part (see the issue) | The maximum is 10 s to 64 s. The firmware stops at 9 s. On the M29F002 and M29F040B it then reads 3 us after the reset, and a reset that ends an erase needs 10 us. |
+| [#265](https://github.com/henols/firestarter/issues/265) (part table) | the part table of `test_ds_flash_nor_unlock`: `test_<part>_slow_chip_erase` of 30 parts, `test_<part>_sector_erase` of 10 parts and `test_<part>_chip_erase` of 5 parts. its `ds::Known` list has them (guards `..._breaks_only_tracked_rules`, key `reset_wait` on the M29F002 and M29F040B) | the erase maximum of each part (see the issue) | The maximum is 10 s to 64 s. The firmware stops at 9 s. On the M29F002 and M29F040B it then reads 3 us after the reset, and a reset that ends an erase needs 10 us. |
 | [#280](https://github.com/henols/firestarter/issues/280) | every operation of `sst29sf512`, `sst29sf010`, `sst29sf020`, `sst29sf040`, `a29002t`, `a29002u`, `a290021t`, `a290021u`, `a29010`, `a29512` (guards `..._breaks_only_tracked_rules`, no key) | `Memory_Datasheets/14/SST29SF512-010-020-040.pdf` p.7, `Memory_Datasheets/16/A29002.pdf` p.11 note 4, `Memory_Datasheets/17/A29010.pdf` p.11 note 4 | The parts decode 555h/2AAh on A14-A0 (SST) or A11-A0 (AMIC). The firmware sends 5555h/2AAAh, and the part sees no command. |
 | [#281](https://github.com/henols/firestarter/issues/281) | `test_<part>_sector_erase` of `sst29sf512`, `sst29sf010`, `sst29sf020`, `sst29sf040`, `w39f010`, `at49f040` (guards `..._breaks_only_tracked_rules`, key `no_sector_erase`) | `Memory_Datasheets/14/SST29SF512-010-020-040.pdf` p.7, `Memory_Datasheets/17/W39F010.pdf` p.8, p.10, `Memory_Datasheets/12/AT49F040.pdf` p.3 | The sector erase is SAX/20h (SST29SF) or PA/50h (W39F010). The AT49F040 has no sector erase. The firmware sends SA/30h. |
 | [#282](https://github.com/henols/firestarter/issues/282) | `test_en29f010_chip_id`, `test_en29f512_chip_id`, `test_en29f040_chip_id` (guards `..._breaks_only_tracked_rules`, no key) | `Memory_Datasheets/17/EN29F010.pdf` p.5 and the same page of the EN29F512 and EN29F040 | The Eon code 1Ch is at 100h, and 000h gives 7Fh. The rows have the chip ID 0x0000, and the firmware reads at 0 and 1. |
@@ -175,7 +181,7 @@ database can fix.
 | [#273](https://github.com/henols/firestarter/issues/273) | `test_hn28f101_write`, `test_hn28f101_erase` (guards: `test_hn28f101_write_breaks_only_tracked_rules`, `test_hn28f101_erase_breaks_only_tracked_rules`, key `vpp_switch`) | `Memory_Datasheets/37/HN28F101.pdf` p.12 note 1 | CE, OE and WE must be high while VPP switches. The firmware switches VPP with /WE low. |
 | [#274](https://github.com/henols/firestarter/issues/274) | `test_am28f010a_write`, `test_am28f010a_erase`, `test_am28f010a_check_chip_id`, the same for `am28f020a` (guards `..._breaks_only_tracked_rules`, no key) | `Memory_Datasheets/34/AM28F010A.pdf` and `Memory_Datasheets/34/AM28F020A.pdf` p.11 Table 3, p.12-17 | An embedded algorithm: 10H or 50H program, 30H 30H erase, DQ7, DQ6 and DQ5. The firmware sends the 28F001BX codes, which are not in the table, and reads the array as a status register. It sends 90H with VPP off. |
 | [#275](https://github.com/henols/firestarter/issues/275) | `test_mx28f1000p_write`, `test_mx28f1000p_erase`, `test_mx28f1000p_check_chip_id`, the same for `mx28f2000p` and `mx28f2000t` (guards `..._breaks_only_tracked_rules`, key `t_bal` for write and erase) | `Memory_Datasheets/37/MX28F1000P.pdf`, `Memory_Datasheets/37/MX28F2000P.pdf`, `Memory_Datasheets/37/MX28F2000T.pdf` p.6 Table 1, p.9-10, p.14, p.21 | An auto algorithm with DQ7 and DQ6 and no status register. 20H D0H erases one block, and the poll must wait tBAL. The firmware polls at once, erases only the block at address 0, and reads FFH as "VPP low". It sends 90H with VPP off. |
-| [#311](https://github.com/henols/firestarter/issues/311) | Every write and erase of protocol 0x10. The WSM parts: `test_28f001bx_write`, `test_28f001bx_erase`, `test_28f001bx_main_block_erase_that_takes_the_datasheet_maximum_succeeds`, `test_28f001bx_boot_block_write`. Also `test_cat28f001p_t_write`, `test_cat28f001p_t_erase`, `test_cat28f001p_b_boot_block_write`. The other parts: `test_28f010_write_with_quick_pulse_programming`, `test_28f010_erase_with_quick_erase`. Also `test_<part>_write` and `test_<part>_erase` of the 28F010-kind parts (#264), `am28f010a`, `am28f020a`, `mx28f1000p`, `mx28f2000p`, `mx28f2000t`. Each has a guard (key `vpp_level`). | the bus operations table of each part: a write needs VPP at VPPH | `flash_intel.cpp` switches the regulator and P1 on without the drop bit, so the rail is at VPE. A write cycle needs VPP at VPPH (VPP). The WSM parts flag the program or erase (`vpp_level`). The 28F010-kind and auto parts ignore each command write. So these tests also show the command defects (#264, #274, #275) only after this fix. |
+| [#311](https://github.com/henols/firestarter/issues/311) | Every write and erase of protocol 0x10. The WSM parts: `test_28f001bx_write`, `test_28f001bx_erase`, `test_28f001bx_main_block_erase_that_takes_the_datasheet_maximum_succeeds`, `test_28f001bx_boot_block_write`, `test_28f001bx_program_error_fails_the_write`. Also `test_cat28f001p_t_write`, `test_cat28f001p_t_erase`, `test_cat28f001p_b_boot_block_write`. The other parts: `test_28f010_write_with_quick_pulse_programming`, `test_28f010_erase_with_quick_erase`. Also `test_<part>_write` and `test_<part>_erase` of the 28F010-kind parts (#264), `am28f010a`, `am28f020a`, `mx28f1000p`, `mx28f2000p`, `mx28f2000t`. Each has a guard (key `vpp_level`). | the bus operations table of each part: a write needs VPP at VPPH | `flash_intel.cpp` switches the regulator and P1 on without the drop bit, so the rail is at VPE. A write cycle needs VPP at VPPH (VPP). The WSM parts flag the program or erase (`vpp_level`). The 28F010-kind and auto parts ignore each command write. So these tests also show the command defects (#264, #274, #275) only after this fix. |
 | [#276](https://github.com/henols/firestarter/issues/276) | `test_sst28sf040a_write`, `test_sst28sf040a_erase` (guards `..._breaks_only_tracked_rules`, no key) | `Memory_Datasheets/36/SST28SF040A.pdf` p.2-3, p.6 Table 4 | A 5 V SuperFlash: SDP unprotect with seven reads, 10H program, 20H D0H sector erase, DQ7 and DQ6. Protocol 0x10 has no such algorithm, and the firmware refuses a row with no VPP. The host refuses the row ([#154](https://github.com/henols/firestarter/issues/154)). |
 | [#278](https://github.com/henols/firestarter/issues/278) | `test_w29ee011_check_chip_id` (guard: `test_w29ee011_check_chip_id_breaks_only_tracked_rules`, keys `id_entry_short` and `page_leave`) | `Memory_Datasheets/10/W29EE011.pdf` p.4, p.8 | The product ID entry is AA/55/80/AA/55/60 only. The firmware sends AA/55/90. The part takes the three bytes as data, and the firmware reads the array. |
 | [#258](https://github.com/henols/firestarter/issues/258) | `test_x2864a_erase` (guard: `test_x2864a_erase_breaks_only_tracked_rules`, key `page_leave`). `test_<part>_erase` of `cat28c256` (no key), `x28c256` (key `page_leave`), `28c16a`, `at28c16`, `x2816a`, `at28c17`, `at28c64` (key `t_wc_write`) (guards `..._breaks_only_tracked_rules`) | X2864A.pdf p.6-7, `Memory_Datasheets/06/CAT28C256.pdf` p.9-10, `Memory_Datasheets/06/X28C256.pdf` p.6-8, `Memory_Datasheets/32/`, `Memory_Datasheets/33/` | The part has no software erase. The firmware writes the command bytes as data and reports success. On the X2864A and X28C256 the code bytes are one load in two pages. On a byte-write part each code byte starts a write cycle, and the next byte comes during the cycle. The 28C16A, AT28C16, AT28C17 and AT28C64 have a chip clear with /OE at 12 V (28C16A p.5, AT28C16 p.7, AT28C17 p.7, AT28C64 p.7). |
@@ -212,7 +218,8 @@ database can fix.
      `bus_contention`.
 2. `ds::attach(chip, bus, pins)` puts a model in the socket. `pins` is the
    package of the row (24, 28 or 32). A fourth argument gives the shield.
-   The default is the shield of the build (see "Shield revisions"). The part
+   The default is `ds::current_shield()`, the shield of the test run (see
+   "Shield revisions"). The part
    gives the pin of its VPP (`Chip::vpp_pin()`), and the socket connects the
    route that reaches that pin (see "Routes"). `attach()` also resets the
    clock, the latches, every pin and the rail.
@@ -254,8 +261,28 @@ database can fix.
      that the host data asks for (28F001BX, NOR from address 0, W27C512).
 8. A test asserts that the part holds the data, that the model saw no
    violation, and that the firmware reported the result that the datasheet
-   requires. The helpers are `DS_ASSERT_OK(rc)`, `ds::write_pattern()` and
-   `ds::assert_holds()`.
+   requires. Each type of operation has one base test in
+   `_shared/ds_base.h`: `ds::base_write()`, `ds::base_read()`,
+   `ds::base_erase()`, `ds::base_chip_id()`, `ds::base_lock_status()` and
+   `ds::base_command()`. Every suite uses them, so an operation has the same
+   checks in each suite.
+   - `ds::Target` is the bus configuration of the command: the protocol,
+     the package, the pin map that the host sends (`bus`), the wiring of the
+     part (`part_bus`, default `bus`), the sizes, the flags, VPP, the pulse
+     and the page. `ds::row_target(protocol, HOST_<id>, DB_FLAGS_*)` makes
+     one from a host row.
+   - `ds::Expect` is what the run must show. The default is a strict test:
+     no violation, `RESPONSE_CODE_OK` and the data. `Expect::guard(issues,
+     keys)` makes the check of a guard. `.warn(issue)` reports the HARDWARE
+     limits of the run first (see "Warnings"). `.fails()` and `.any()` give
+     the result that the datasheet requires.
+   - `ds::check()` makes the assertions in one order: the warning, the
+     violations, then the response code.
+   - A test for one bus configuration or one scenario sets up only what is
+     special to it (for example the pulses that a byte needs, or SDP on), and
+     then calls a base test.
+   The part table of a suite (`_shared/ds_part_table.h`, `ds::run_part_table()`)
+   makes `test_<part>_<op>` for each part and each operation of the suite.
 
 A test sends the database VPP of the row, as the host does. The firmware
 selects the level of the rail from the command (for example `eprom.cpp`
@@ -405,8 +432,12 @@ these parts, and the part tables run one test for each group.
   the firmware or attaches to the socket. That is the row, the datasheet
   wiring, the values of the part table and the known failure entry.
 - A group: the parts of one suite and operation with the same trace and the
-  same share key. `scripts/ds_shared_groups.py` finds the groups and prints
-  them as the `kShared` list of each suite.
+  same share key on each shield. Each test runs on each shield, so the trace
+  has one line for each shield. `scripts/ds_shared_groups.py` finds the
+  groups and prints them as the `kShared` list of each suite.
+- The part table (`ds::run_part_table()` with a `ds::Sharing`) skips the
+  members and makes the lead's check. The share key of a part operation has
+  the `ds::Known` entry of the shield of the test.
 - In a group, only the lead (the first part in the table) runs the test, and
   its guard. The members have no test for that operation. So the datasheet
   limits of a member for that operation are not checked.
@@ -417,10 +448,10 @@ these parts, and the part tables run one test for each group.
 - Pin-map tests, chip ID tests and the tests that are not in a part table
   are not shared.
 
-The lists have 119 groups. Their 261 members have no test of their own:
-109 reads, 43 writes, 40 lock status reads, 28 chip erases, 18 slow chip
-erases, 12 erases, 7 NV SRAM write and read tests, 2 sector erases, 1 SDP
-lock and 1 SDP unlock. The NOR suite has 170 of them.
+The lists have 118 groups. Their 261 members have no test of their own:
+110 reads, 43 writes, 40 lock status reads, 28 chip erases, 18 slow chip
+erases, 12 erases, 7 NV SRAM write and read tests, 2 sector erases and 1 SDP
+lock. The NOR suite has 170 of them.
 
 To make the groups again, run the trace build of the suites in strict mode
 (so the known failures run too), and compare the lists with the trace:
@@ -442,7 +473,7 @@ AndersBNielsen/Relatively-Universal-ROM-Programmer: rev0 `486f3d12`, rev1
 repository has only gerbers for Rev 2.2, so the socket takes the Rev 2.x nets
 for Rev 2.2.
 
-| | Rev 2.2 (`SHIELD_REV_2_2`, default) | Rev 0/1 (`SHIELD_REV_1`, `-D DS_SHIELD_REV01`) |
+| | Rev 2.2 (`SHIELD_REV_2_2`) | Rev 0/1 (`SHIELD_REV_1`) |
 |---|---|---|
 | Bus line 16 (A16) | latch bit 5 | latch bit 0, also the VPE drop |
 | Bus line 20 (A17) | latch bit 4 | latch bit 4 |
@@ -456,7 +487,13 @@ for Rev 2.2.
 | VCC of a 32-pin part (socket pin 32) | +5 V | +5 V |
 
 Rev 0 and Rev 1 differ only in the voltage ladder of the VPP measurement.
-The socket does not model the measurement, so one env runs both.
+The socket does not model the measurement, so one shield model covers both.
+
+Each test runs once on each shield in one build (`_shared/ds_shields.h`).
+The name of the run ends in the shield: `test_m27c512_read_rev22` and
+`test_m27c512_read_rev01`. `RUN_TEST` and the part tables add the suffix.
+The names in this file have no suffix. `test_ds_models` gives the shield to
+each self-test itself, so its tests run once and have no suffix.
 
 When the VCC pin of a part goes from LOGIC_LOW to LOGIC_HIGH, the model
 gets `Chip::vcc_switched()`. A model with a power-up time (tPUW, tINIT,
@@ -679,8 +716,6 @@ pio test -e native_ds -f native/avr/test_ds_eprom       # one suite
 pio test -e native_ds_strict                             # known failures run
 pio test -e native_ds_strict -f native/avr/test_ds_eprom
 pio test -e native_ds -v -f native/avr/test_ds_eprom | grep WARNING   # HARDWARE warnings
-pio test -e native_ds_rev01                              # Rev 0/1 shield, known failures skipped
-PLATFORMIO_BUILD_FLAGS=-DDS_KNOWN_FAILURES=1 pio test -e native_ds_rev01   # Rev 0/1, known failures run
 ```
 
 A program argument (`-a`) selects the tests in a suite by name
@@ -690,22 +725,23 @@ A program argument (`-a`) selects the tests in a suite by name
 pio test -e native_ds -f native/avr/test_ds_eprom -a "-f m27c512"         # names that include m27c512
 pio test -e native_ds_strict -a "-f m27c1001,2764a"                        # a comma list
 pio test -e native_ds -a "-f test_*_check_chip_id"                         # * is any run of characters
-pio test -e native_ds -f native/avr/test_ds_eprom -a "-n test_m27c512_check_chip_id"   # one test
+pio test -e native_ds -f native/avr/test_ds_eprom -a "-n test_m27c512_check_chip_id"   # one test, both shields
+pio test -e native_ds -a "-f rev01"                                        # the Rev 0/1 runs only
 pio test -e native_ds -a "-x breaks_only_tracked_rules"                    # all but the guards
 pio test -v -e native_ds -f native/avr/test_ds_eprom -a "-l -f m27c512"    # list the names, run none
 ```
 
 The options match the name of the test only, not the file of the suite. `-l`
-can be in any position. pio shows the list only with `-v`. The filter also
+can be in any position. pio shows the list only with `-v`. `-n NAME`
+selects `NAME`, `NAME_rev22` and `NAME_rev01`. The filter also
 selects the generated names of the part tables (for example
 `test_at49f040_chip_id`) and the self-tests in `test_ds_models`. A test that
 the filter does not select is not counted.
 
 The suites are in `[env:native_ds]`, not in `[native_base]`, so
 `pio test -e native` does not run them. The suites that have a
-`DS_KNOWN_FAILURE` are also in `native_ds_strict` and `native_ds_rev01`.
-`test_ds_models` has none, so it is not there. It tests both shields in one
-build. The suites are not in `native_nodevtools`.
+`DS_KNOWN_FAILURE` are also in `native_ds_strict`. `test_ds_models` has
+none, so it is not there. The suites are not in `native_nodevtools`.
 
 ## Warnings
 
@@ -1061,11 +1097,14 @@ pio test -e native_ds -v -f native/avr/test_ds_eprom | grep WARNING
    attach the model with `ds::wiring(spec, HOST_<id>)`, and add
    `test_<part>_pin_map_matches_the_datasheet` (see "Pinouts and the
    socket").
-6. Copy `host_stubs.cpp` from an existing `test_ds_*` suite.
+6. Copy `host_stubs.cpp` from an existing `test_ds_*` suite. Include
+   `_shared/ds_part_table.h`. Give the part a row in the part table of the
+   suite, with a `ds::row_target()`. A scenario test does its own setup and
+   then calls a base test of `_shared/ds_base.h` (see "How a suite works").
+   Do not write a new read, write, erase or chip ID check in the suite.
 7. Add the suite to the `test_filter` of `[env:native_ds]` and to
    `shared_build_flags` (`-I`) in `[native_base]` in `platformio.ini`. When
    the suite has a
-   `DS_KNOWN_FAILURE`, also add it to `[env:native_ds_strict]` and
-   `[env:native_ds_rev01]`.
+   `DS_KNOWN_FAILURE`, also add it to `[env:native_ds_strict]`.
 8. Break the handler on purpose in one place and make sure that a test
    fails. Then undo the change.

@@ -27,10 +27,9 @@
  * rule is a warning: the test prints it and passes.
  */
 
-#include <deque>
 #include <string>
 
-#include "../_shared/ds_harness.h"
+#include "../_shared/ds_part_table.h"
 #include "../_shared/ds_models/eprom27_parts.h"
 #include "../_shared/ds_models/tms2716.h"
 #include "../_shared/host_pin_maps.h"
@@ -58,47 +57,12 @@ void tearDown(void) {}
 #define K_VPE "mode"
 #define R_VPE "program pulses with VPP at VPE; "
 /* The 2716-type parts have VPP on pin 21 (socket pin 25). On a Rev 0/1 shield
- * no route reaches that pin, and the socket prints a HARDWARE warning and does not
- * run the test. So their known failures are DS_KNOWN_FAILURE_ON(DS_REV2). */
+ * no route reaches that pin, and the socket prints a HARDWARE warning and does
+ * not run the test. So their known failures are on Rev 2.x only (DS_REV2). */
 #define I_2716 "#256"   /* 2716: 500 us /CE-low pulses, not one 50 ms CE high pulse */
 #define K_2716 "vpp_standby tOES tDH tAH tPW vpp_drop"
 #define I_2732A "#257" /* 2732A row: 500 us pulses */
 #define K_2732A "tPW"
-
-/* A write of 4 bytes of pattern() at start, as the host sends it for a row:
- * the pin map, the database VPP and pulse. The model is wired as the
- * datasheet pinout of the spec shows (ds::wiring), and the firmware gets the
- * bus of the row. */
-template <class C, class S>
-static uint8_t write_row(C& chip, const S& spec, const HostRow& row, uint32_t start, uint16_t vpp_mv,
-                         uint32_t pulse_us) {
-    attach(&chip, wiring(spec, row), row.pins);
-    firestarter_handle_t h =
-        make_handle(PROTO_EPROM_24PIN, CMD_WRITE, row.pins, (uint32_t)chip.mem.size(), row.bus, DB_FLAGS_NONE);
-    h.vpp_mv = vpp_mv;
-    h.pulse_delay = pulse_us;
-    return write_pattern(&h, start, 4);
-}
-
-/* The guard of a row write. Only the tracked rules break, and the firmware
- * gave a program pulse (non-vacuity). The pulses do not program the part, so
- * the verify fails and the write must fail. */
-static void guard_row(const EpromSpec& spec, const HostRow& row, uint32_t start, uint16_t vpp_mv, uint32_t pulse_us,
-                      const char* issues, const char* tracked) {
-    Eprom27 chip(spec);
-    uint8_t rc = write_row(chip, spec, row, start, vpp_mv, pulse_us);
-    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, issues, tracked);
-    /* With VPP at VPE (I_VPE) the pins select no mode: the model records
-     * "mode" for the pulse and counts no program pulse. */
-    TEST_ASSERT_TRUE_MESSAGE(chip.pulses[start] >= 1 || chip.has("mode"),
-                             "non-vacuity: the firmware gave a program pulse with VPP on");
-    TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, ids_text().c_str());
-}
-
-/* =================================================================== */
-/* Memory_Datasheets/ folders 27-30                                     */
-/* =================================================================== */
-
 #define I_DB24 "#270"   /* the row pulse is not the datasheet value */
 #define I_FAST24 "#271" /* 0x0B: no datasheet pulse limit, overprogram or final check */
 #define I_TMS2716 "#272" /* HARDWARE: the shield has no -5 V (VBB) and no +12 V (VDD) */
@@ -106,47 +70,24 @@ static void guard_row(const EpromSpec& spec, const HostRow& row, uint32_t start,
 #define K_FAST_2716 "vpp_standby tOES tDH tAH tPW vpp_drop verify_between max_pulses"
 #define K_FAST_2732 "tPW tDH max_pulses"
 
-/* A row write: the model sees no break of a rule, the firmware reports no
- * error, and the part holds the bytes. */
-#define ASSERT_ROW_WRITE(chip, rc, start)    \
-    do {                                     \
-        DS_ASSERT_NO_VIOLATIONS(chip);       \
-        DS_ASSERT_OK(rc);                    \
-        assert_holds((chip).mem, (start), 4); \
-    } while (0)
-
-/* The read row of the mode table (spec.cite_modes). The part holds
- * address_pattern(), the host reads the whole row, and each byte must be the
- * byte at its address. The TMS2716 has no read test: the shield cannot
- * supply the part (I_TMS2716). */
-static ReadResult read_row(Eprom27& chip, const EpromSpec& spec, const HostRow& row) {
-    attach(&chip, wiring(spec, row), row.pins);
-    firestarter_handle_t h = make_handle(PROTO_EPROM_24PIN, CMD_READ, row.pins, row.size, row.bus, DB_FLAGS_NONE);
-    return read_seeded(chip.mem, &h);
-}
-
-static void strict_read(const EpromSpec& spec, const HostRow& row) {
-    Eprom27 chip(spec);
-    const ReadResult r = read_row(chip, spec, row);
-    DS_ASSERT_NO_VIOLATIONS(chip);
-    assert_read_matches(r, row.size, read_cite(spec));
-}
-
 /* ----------------------------------------------------------------------
  * The part table. Each part gets one test for each operation that the
  * table gives it, test_<part>_<operation>:
  *   write    a write of 4 bytes of pattern() at `start`, as the host sends
- *            it for the row: the database VPP and pulse. The model sees no
- *            break of a rule, the firmware reports no error, and the part
- *            holds the bytes.
- *   read     the read row of the mode table (read_row)
+ *            it for the row: the database VPP and pulse (base_write). The
+ *            model sees no break of a rule, the firmware reports no error,
+ *            and the part holds the bytes.
+ *   read     the read row of the mode table (spec.cite_modes): the part holds
+ *            address_pattern(), the host reads the whole row, and each byte
+ *            must be the byte at its address (base_read). The TMS2716 has no
+ *            read test: the shield cannot supply the part (I_TMS2716).
  *   pin_map_matches_the_datasheet
  *            the row puts each pin where the DIP drawing of the datasheet
  *            (spec.pinout) has it
  *
  * A part operation that the firmware does not do as the datasheet shows is
- * in kEprom24Known. That operation is a known failure, and it gets a guard
- * (_breaks_only_tracked_rules) that runs in every CI.
+ * in kKnown. That operation is a known failure, and it gets a guard
+ * (_breaks_only_tracked_rules) that runs in every run of the suites.
  * ---------------------------------------------------------------------- */
 
 enum Eprom24Op { OP_WRITE, OP_READ, OP_PIN_MAP, OP_COUNT };
@@ -160,16 +101,6 @@ struct Eprom24Part {
     uint16_t vpp_mv;            /* the database VPP of the row */
     uint32_t pulse_us;          /* the database pulse of the row (0: the table gives no write) */
     const char* hw;             /* the shield issue of the HARDWARE rules of the part (nullptr: none) */
-};
-
-struct Eprom24Known {
-    const char* name;
-    Eprom24Op op;
-    const char* issues;
-    const char* guard_issues; /* the issues that the guard names (nullptr: issues) */
-    const char* keys;         /* the rule keys the issues track */
-    const char* reason;
-    unsigned shields; /* the shields that skip the test (DS_REV2; 0: every shield). The guard runs on every shield. */
 };
 
 #define WRITE(start, vpp_mv, pulse_us) start, vpp_mv, pulse_us
@@ -258,68 +189,48 @@ static const Eprom24Part kEprom24Parts[] = {
 
 #undef WRITE
 
-/* The 2716-type parts have VPP on pin 21 (socket pin 25): their known
- * failures are on Rev 2.x only (DS_REV2). */
-static const Eprom24Known kEprom24Known[] = {
-    {"2716", OP_WRITE, I_VPE " " I_2716, nullptr, K_VPE " " K_2716,
-     R_VPE "500 us CE-low pulses, 2716 needs one 50 ms CE-high pulse", DS_REV2},
-    {"2732a", OP_WRITE, I_VPE " " I_2732A, nullptr, K_VPE " " K_2732A, R_VPE "500 us pulses, 2732A needs one 50 ms pulse",
-     0},
-    {"tms2516", OP_WRITE, I_VPE " " I_2716, nullptr, K_VPE " " K_2716,
-     R_VPE "500 us CE-low pulses, the TMS2516 needs one 50 ms PD/PGM-high pulse", DS_REV2},
-    {"am2716", OP_WRITE, I_VPE " " I_2716, nullptr, K_VPE " " K_2716,
-     R_VPE "500 us CE-low pulses, the AM2716 needs one 50 ms CE-high pulse", DS_REV2},
-    {"mbm2716", OP_WRITE, I_VPE " " I_2716, nullptr, K_VPE " " K_2716,
-     R_VPE "500 us CE-low pulses, the MBM2716 needs one 50 ms CE-high pulse", DS_REV2},
-    {"nmc27c16", OP_WRITE, I_VPE " " I_2716, nullptr, K_VPE " " K_2716,
-     R_VPE "500 us CE-low pulses, the NMC27C16 needs one 50 ms CE-high pulse", DS_REV2},
-    {"nmc27c16b", OP_WRITE, I_VPE " " I_2716 " " I_FAST24 " " I_DB24, I_VPE " " I_2716 " " I_FAST24,
-     K_VPE " " K_FAST_2716,
-     R_VPE "CE-low pulses of 500 us and no pulse limit, the NMC27C16B "
-           "needs 100 us high pulses, at most 25, and a final check",
-     DS_REV2},
-    {"am2716b", OP_WRITE, I_VPE " " I_2716 " " I_FAST24 " " I_DB24, I_VPE " " I_2716 " " I_FAST24,
-     K_VPE " " K_FAST_2716,
-     R_VPE "CE-low pulses of 500 us and no pulse limit, the AM2716B "
-           "needs 1 ms high pulses, at most 15, an overprogram pulse and a final check",
-     DS_REV2},
-    {"2732", OP_WRITE, I_VPE, nullptr, K_VPE, "program pulses with VPP at VPE", 0},
-    {"etc2732", OP_WRITE, I_VPE " " I_DB24, nullptr, K_VPE " tPW", R_VPE "1 ms pulses, the ETC2732 needs a 50 ms pulse", 0},
-    {"m2732a", OP_WRITE, I_VPE " " I_2732A " " I_TDH, nullptr, K_VPE " tPW tDH",
-     R_VPE "500 us pulses, the M2732A needs 45-55 ms; tDH 2 us", 0},
-    {"mbm2732", OP_WRITE, I_VPE " " I_DB24, nullptr, K_VPE " tPW", R_VPE "200 us pulses, the MBM2732 needs a 50 ms pulse", 0},
-    {"tms2732a", OP_WRITE, I_VPE " " I_DB24, nullptr, K_VPE " tPW", R_VPE "1 ms pulses, the TMS2732A needs a 10 ms pulse", 0},
-    {"nmc27c32b_nsc", OP_WRITE, I_VPE " " I_DB24 " " I_FAST24 " " I_TDH, nullptr, K_VPE " " K_FAST_2732,
-     R_VPE "200 us pulses and no pulse limit, the NMC27C32B needs 100 us "
-           "pulses, at most 25, and a final check",
-     0},
-    {"nmc27c32b", OP_WRITE, I_VPE " " I_DB24 " " I_FAST24 " " I_TDH, nullptr, K_VPE " " K_FAST_2732,
-     R_VPE "200 us pulses and no pulse limit, the NMC27C32B needs 100 us "
-           "pulses, at most 25, and a final check",
-     0},
-    {"am2732b", OP_WRITE, I_VPE " " I_DB24 " " I_FAST24 " " I_TDH, nullptr, K_VPE " " K_FAST_2732,
-     R_VPE "500 us pulses and no pulse limit, the AM2732B needs 1 ms "
-           "pulses, at most 15, an overprogram pulse and a final check",
-     0},
+#define R_2716_KIND(part) R_VPE "500 us CE-low pulses, the " part " needs one 50 ms CE-high pulse"
+#define R_FAST_32 "200 us pulses and no pulse limit, the NMC27C32B needs 100 us pulses, at most 25, and a final check"
+
+/* The pulses do not program these parts, so each guard checks that the write
+ * fails (GUARD_FAILS). The 2716-type parts have VPP on pin 21 (socket pin
+ * 25): their known failures are on Rev 2.x only (DS_REV2). */
+static const Known kKnown[] = {
+    {"2716", OP_WRITE, I_VPE " " I_2716, K_VPE " " K_2716,
+     R_VPE "500 us CE-low pulses, 2716 needs one 50 ms CE-high pulse", DS_REV2, GUARD_FAILS},
+    {"2732a", OP_WRITE, I_VPE " " I_2732A, K_VPE " " K_2732A, R_VPE "500 us pulses, 2732A needs one 50 ms pulse", 0,
+     GUARD_FAILS},
+    {"tms2516", OP_WRITE, I_VPE " " I_2716, K_VPE " " K_2716,
+     R_VPE "500 us CE-low pulses, the TMS2516 needs one 50 ms PD/PGM-high pulse", DS_REV2, GUARD_FAILS},
+    {"am2716", OP_WRITE, I_VPE " " I_2716, K_VPE " " K_2716, R_2716_KIND("AM2716"), DS_REV2, GUARD_FAILS},
+    {"mbm2716", OP_WRITE, I_VPE " " I_2716, K_VPE " " K_2716, R_2716_KIND("MBM2716"), DS_REV2, GUARD_FAILS},
+    {"nmc27c16", OP_WRITE, I_VPE " " I_2716, K_VPE " " K_2716, R_2716_KIND("NMC27C16"), DS_REV2, GUARD_FAILS},
+    {"nmc27c16b", OP_WRITE, I_VPE " " I_2716 " " I_FAST24 " " I_DB24, K_VPE " " K_FAST_2716,
+     R_VPE "CE-low pulses of 500 us and no pulse limit, the NMC27C16B needs 100 us high pulses, at most 25, "
+           "and a final check",
+     DS_REV2, GUARD_FAILS},
+    {"am2716b", OP_WRITE, I_VPE " " I_2716 " " I_FAST24 " " I_DB24, K_VPE " " K_FAST_2716,
+     R_VPE "CE-low pulses of 500 us and no pulse limit, the AM2716B needs 1 ms high pulses, at most 15, an "
+           "overprogram pulse and a final check",
+     DS_REV2, GUARD_FAILS},
+    {"2732", OP_WRITE, I_VPE, K_VPE, "program pulses with VPP at VPE", 0, GUARD_FAILS},
+    {"etc2732", OP_WRITE, I_VPE " " I_DB24, K_VPE " tPW", R_VPE "1 ms pulses, the ETC2732 needs a 50 ms pulse", 0,
+     GUARD_FAILS},
+    {"m2732a", OP_WRITE, I_VPE " " I_2732A " " I_TDH, K_VPE " tPW tDH",
+     R_VPE "500 us pulses, the M2732A needs 45-55 ms; tDH 2 us", 0, GUARD_FAILS},
+    {"mbm2732", OP_WRITE, I_VPE " " I_DB24, K_VPE " tPW", R_VPE "200 us pulses, the MBM2732 needs a 50 ms pulse", 0,
+     GUARD_FAILS},
+    {"tms2732a", OP_WRITE, I_VPE " " I_DB24, K_VPE " tPW", R_VPE "1 ms pulses, the TMS2732A needs a 10 ms pulse", 0,
+     GUARD_FAILS},
+    {"nmc27c32b_nsc", OP_WRITE, I_VPE " " I_DB24 " " I_FAST24 " " I_TDH, K_VPE " " K_FAST_2732, R_VPE R_FAST_32, 0,
+     GUARD_FAILS},
+    {"nmc27c32b", OP_WRITE, I_VPE " " I_DB24 " " I_FAST24 " " I_TDH, K_VPE " " K_FAST_2732, R_VPE R_FAST_32, 0,
+     GUARD_FAILS},
+    {"am2732b", OP_WRITE, I_VPE " " I_DB24 " " I_FAST24 " " I_TDH, K_VPE " " K_FAST_2732,
+     R_VPE "500 us pulses and no pulse limit, the AM2732B needs 1 ms pulses, at most 15, an overprogram pulse "
+           "and a final check",
+     0, GUARD_FAILS},
 };
-
-static const Eprom24Part* g_part;
-static Eprom24Op g_op;
-static const Eprom24Known* g_known;
-
-static const Eprom24Known* known_failure(const char* name, Eprom24Op op) {
-    for (const Eprom24Known& k : kEprom24Known) {
-        if (k.name && strcmp(k.name, name) == 0 && k.op == op) {
-            return &k;
-        }
-    }
-    return nullptr;
-}
-
-/* The known failure skips the test on this shield. */
-static bool skips_on_this_shield(const Eprom24Known& k) {
-    return k.shields == 0 || ((k.shields >> ds::kBuildShield) & 1u);
-}
 
 /* The shared operation tests (_shared/ds_shared.h): the groups that
  * scripts/ds_shared_groups.py found in the trace run. */
@@ -358,14 +269,21 @@ static bus_config_t part_wiring(const Eprom24Part& p) {
     return p.spec ? wiring(p.spec(), *p.row) : wiring(tms2716_spec(), *p.row);
 }
 
+/* The command of the row: the pin map, the database VPP and pulse, and the
+ * model wired as the datasheet pinout shows. */
+static Target row_of(const Eprom24Part& p) {
+    return row_target(PROTO_EPROM_24PIN, *p.row, DB_FLAGS_NONE).vpp(p.vpp_mv).pulse(p.pulse_us).wired(part_wiring(p));
+}
+
 /* All that the operation test sends to the firmware or attaches, and the
- * known failure entry. */
-static std::string share_key(const Eprom24Part& p, Eprom24Op op) {
-    const Eprom24Known* k = known_failure(p.name, op);
+ * known failure entry on the shield of the test. */
+static std::string share_key(const char* name, int op) {
+    const Eprom24Part& p = *find_part(name);
+    const Known* k = find_known(DS_KNOWN_LIST(kKnown), p.name, op);
     ds::ShareKey key;
     key.row(*p.row).add(part_wiring(p)).add((uint64_t)op).add((uint64_t)(p.spec == nullptr)).add(p.hw);
     if (op == OP_WRITE) key.add((uint64_t)p.start).add((uint64_t)p.vpp_mv).add((uint64_t)p.pulse_us);
-    key.add(k ? k->issues : "").add(k ? k->keys : "").add((uint64_t)(k ? k->shields : 0));
+    key.add(k ? k->issues : "").add(k ? k->keys : "").add((uint64_t)(k ? k->guard : 0));
     return key.bytes();
 }
 
@@ -382,39 +300,35 @@ static void test_shared_groups_name_part_operations(void) {
  * write must fail. No FIRMWARE rule breaks, and data reached the part. */
 static void tms2716_write(const Eprom24Part& p) {
     Tms2716 chip;
-    uint8_t rc = write_row(chip, tms2716_spec(), *p.row, p.start, p.vpp_mv, p.pulse_us);
-    DS_WARN_HARDWARE_LIMITS(chip, p.hw);
-    DS_ASSERT_NO_VIOLATIONS(chip);
+    base_write(chip, row_of(p), p.start, 4,
+               Expect().warn(p.hw).fails().source("the part is not programmed, so the write must fail"));
     TEST_ASSERT_TRUE_MESSAGE(chip.driven.test(p.start), "non-vacuity: the firmware drove the first byte into the part");
-    TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, "the part is not programmed, so the write must fail");
 }
 
-/* The test of one part operation: the datasheet result. */
-static void test_part_op(void) {
-    if (g_known && skips_on_this_shield(*g_known) && !(DS_KNOWN_FAILURES)) {
-        static char msg[512];
-        snprintf(msg, sizeof(msg), "known datasheet divergence (henols/firestarter %s): %s (run " DS_STRICT_RUN ")",
-                 g_known->issues, g_known->reason);
-        TEST_IGNORE_MESSAGE(msg);
-    }
-    if (const ds::SharedGroup* g = ds::shared_lead(kShared, g_part->name, kEprom24OpName[g_op])) {
-        ds::assert_shared(*g, [](const char* name) { return share_key(*find_part(name), g_op); });
-    }
-    const Eprom24Part& p = *g_part;
-    switch (g_op) {
+/* The test of one part operation. The guard of a write also needs a program
+ * pulse with VPP on (non-vacuity). With VPP at VPE (I_VPE) the pins select no
+ * mode: the model records "mode" for the pulse and counts no program pulse. */
+static void part_test(const Eprom24Part& p, int op, const Known* k, bool guard) {
+    const Expect e = expect_for(k, guard);
+    switch (op) {
         case OP_WRITE: {
             if (!p.spec) {
                 tms2716_write(p);
                 return;
             }
             Eprom27 chip(p.spec());
-            uint8_t rc = write_row(chip, p.spec(), *p.row, p.start, p.vpp_mv, p.pulse_us);
-            ASSERT_ROW_WRITE(chip, rc, p.start);
+            base_write(chip, row_of(p), p.start, 4, e);
+            if (e.tracked) {
+                TEST_ASSERT_TRUE_MESSAGE(chip.pulses[p.start] >= 1 || chip.has("mode"),
+                                         "non-vacuity: the firmware gave a program pulse with VPP on");
+            }
             break;
         }
-        case OP_READ:
-            strict_read(p.spec(), *p.row);
+        case OP_READ: {
+            Eprom27 chip(p.spec());
+            base_read(chip, row_of(p), read_cite(p.spec()), e);
             break;
+        }
         case OP_PIN_MAP:
             if (p.spec) {
                 assert_pin_map(p.spec(), *p.row, p.hw);
@@ -426,40 +340,11 @@ static void test_part_op(void) {
     }
 }
 
-/* The guard of a known failure (every known failure of the table is a write):
- * only the tracked rules break, and the firmware gave a program pulse. */
-static void test_part_op_guard(void) {
-    TEST_ASSERT_EQUAL_MESSAGE(OP_WRITE, g_op, "the guard of the part table is a write guard");
-    const Eprom24Part& p = *g_part;
-    guard_row(p.spec(), *p.row, p.start, p.vpp_mv, p.pulse_us,
-              g_known->guard_issues ? g_known->guard_issues : g_known->issues, g_known->keys);
-}
-
 static void run_part_tests(void) {
-    static std::deque<std::string> names; /* Unity keeps the name pointers: a deque does not move them */
+    static const Sharing sharing{&kShared, share_key};
     RUN_TEST(test_shared_groups_name_part_operations);
-    for (const Eprom24Part& p : kEprom24Parts) {
-        for (int op = 0; op < OP_COUNT; op++) {
-            if (!has_op(p, op)) {
-                continue;
-            }
-            /* A member of a shared group has no test of its own. The trace
-             * run (DS_TRACE) runs every part, to find the groups. */
-            if (!DS_TRACE && ds::shared_member(kShared, p.name, kEprom24OpName[op])) {
-                continue;
-            }
-            g_part = &p;
-            g_op = (Eprom24Op)op;
-            g_known = known_failure(p.name, g_op);
-            names.push_back(std::string("test_") + p.name + "_" + kEprom24OpName[op]);
-            if (DS_TRACE) ds::trace_part_op(p.name, kEprom24OpName[op], share_key(p, g_op));
-            ds::run_test(test_part_op, names.back().c_str(), __LINE__);
-            if (g_known) {
-                names.push_back(std::string("test_") + p.name + "_" + kEprom24OpName[op] + "_breaks_only_tracked_rules");
-                ds::run_test(test_part_op_guard, names.back().c_str(), __LINE__);
-            }
-        }
-    }
+    run_part_table(kEprom24Parts, kEprom24OpName, OP_COUNT, DS_KNOWN_LIST(kKnown), has_op, part_test, __LINE__,
+                   &sharing);
 }
 
 int main(int argc, char** argv) {

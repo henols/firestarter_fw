@@ -25,11 +25,9 @@
  * rule is a warning: the test prints it and passes.
  */
 
-#include <deque>
 #include <string>
-#include <type_traits>
 
-#include "../_shared/ds_harness.h"
+#include "../_shared/ds_part_table.h"
 #include "../_shared/ds_models/intel28f_parts.h"
 #include "../_shared/host_pin_maps.h"
 
@@ -43,8 +41,6 @@ using namespace ds;
  * 20) high: 28F001BX.pdf p. 7. */
 
 static const Wsm28FSpec& P28F001BX_T = p28f001bx_t();
-
-static const QuickPulse28FSpec& P28F010 = p28f010();
 
 /* Known failures (DATASHEET_TESTS.md). A guard runs the same command and
  * allows only the rules that the issue names. */
@@ -69,120 +65,32 @@ void setUp(void) {
 
 void tearDown(void) {}
 
-/* Attaches the part as its datasheet shows and gives the command as the
- * host sends it for the database row `row`, with the database VPP of 12 V. */
-template <class Part, class Spec>
-static firestarter_handle_t command(Part& chip, const Spec& spec, const HostRow& row, uint8_t cmd) {
-    attach(&chip, wiring(spec, row), row.pins);
-    firestarter_handle_t h =
-        make_handle(PROTO_FLASH_INTEL, cmd, row.pins, (uint32_t)chip.mem.size(), row.bus, DB_FLAGS_ERASABLE);
-    h.vpp_mv = 12000;
-    return h;
-}
-
-/* 28F001BX.pdf p. 32 10.7 "Erase and Programming Performance": main block
- * erase 20.9 s max. A part that erases within the maximum is a good part. */
-void test_28f001bx_main_block_erase_that_takes_the_datasheet_maximum_succeeds(void) {
-    DS_KNOWN_FAILURE(I_ERASE_TIMEOUT " " I_VPE, "erase timeout 15 s, max 20.9 s, with the rail at VPE");
-    Wsm28FSpec slow = P28F001BX_T;
-    slow.main_erase_us = 20900000ULL;
-    Wsm28F chip(slow);
-    memset(chip.mem.data(), 0x00, 0x100);
-    firestarter_handle_t h = command(chip, slow, HOST_P28F001BX_T, CMD_ERASE);
-    uint8_t rc = run(&h, 0, nullptr, 0);
-    DS_ASSERT_NO_VIOLATIONS(chip);
-    std::string msg = "28F001BX.pdf p.32: main block erase max 20.9 s; the firmware gave up first. " + ids_text();
-    TEST_ASSERT_NOT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, msg.c_str());
-    TEST_ASSERT_EQUAL_HEX8(0xFF, chip.mem[0]);
-}
-
-void test_28f001bx_slow_erase_breaks_only_tracked_rules(void) {
-    static Wsm28FSpec slow = P28F001BX_T;
-    slow.main_erase_us = 20900000ULL;
-    Wsm28F chip(slow);
-    firestarter_handle_t h = command(chip, slow, HOST_P28F001BX_T, CMD_ERASE);
-    run(&h, 0, nullptr, 0);
-    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_ERASE_TIMEOUT " " I_VPE, K_ERASE_TIMEOUT " " K_VPE);
-    TEST_ASSERT_TRUE_MESSAGE(chip.erases >= 1, "non-vacuity: an Erase Confirm reached the part");
-}
-
-/* 28F001BX.pdf p. 16 Table 4: SR.3 = 1, "VPP Low Detect; Operation Abort".
- * The write must fail. */
-void test_28f001bx_vpp_low_status_fails_the_write(void) {
-    Wsm28F chip(P28F001BX_T);
-    chip.vpp_pin_open = true;
-    firestarter_handle_t h = command(chip, P28F001BX_T, HOST_P28F001BX_T, CMD_WRITE);
-    uint8_t rc = write_pattern(&h, 0, 4);
-    TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, "28F001BX.pdf p.16 Table 4: SR.3 = VPP low");
-}
-
-/* 28F001BX.pdf p. 19 Figure 8: SR.4 = 1 is "Byte Program Error". */
-void test_28f001bx_program_error_fails_the_write(void) {
-    Wsm28F chip(P28F001BX_T);
-    chip.failing_addresses.insert(2);
-    firestarter_handle_t h = command(chip, P28F001BX_T, HOST_P28F001BX_T, CMD_WRITE);
-    uint8_t rc = write_pattern(&h, 0, 8);
-    TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, "28F001BX.pdf p.19 Figure 8: SR.4 = byte program error");
-}
-
-/* 28F010.pdf p. 11 Figure 5 "Quick Pulse Programming Algorithm": 40H, PA/PD,
- * wait tWHWH1 (10 us), C0H (Program Verify), wait tWHGL, read and compare,
- * up to 25 pulses; then 00H (read). The part has no status register. */
-void test_28f010_write_with_quick_pulse_programming(void) {
-    DS_KNOWN_FAILURE(I_28F010 " " I_VPE, "28F001BX algorithm used on a 28F010, with the rail at VPE");
-    QuickPulse28F chip(P28F010);
-    firestarter_handle_t h = command(chip, P28F010, HOST_P28F010, CMD_WRITE);
-    uint8_t rc = write_pattern(&h, 0x100, 16);
-    DS_ASSERT_NO_VIOLATIONS(chip);
-    DS_ASSERT_OK(rc);
-    assert_holds(chip.mem, 0x100, 16, "28F010.pdf p.11 Figure 5: the byte must program");
-}
-
-void test_28f010_write_breaks_only_tracked_rules(void) {
-    QuickPulse28F chip(P28F010);
-    firestarter_handle_t h = command(chip, P28F010, HOST_P28F010, CMD_WRITE);
-    uint8_t rc = write_pattern(&h, 0x100, 16);
-    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_28F010 " " I_VPE, K_28F010_WRITE " " K_VPE);
-    /* With the rail at VPE (I_VPE) the part ignores each command write
-     * (vpp_level). At VPPH, the 28F001BX erase reaches the part (erase_setup). */
-    TEST_ASSERT_TRUE_MESSAGE(chip.has("vpp_level") || chip.has("erase_setup"),
-                             "non-vacuity: the 28F001BX erase reached the part");
-    TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, ids_text().c_str());
-}
-
-/* 28F010.pdf p. 12 Figure 6 "Quick Erase Algorithm": program every byte to
- * 00H, then 20H 20H, wait tWHWH2 (9.5 ms), A0H at the address to verify,
- * wait tWHGL, read FFH, up to 1000 pulses. p. 8 Table 3: the erase command is
- * 20H then 20H. */
-void test_28f010_erase_with_quick_erase(void) {
-    DS_KNOWN_FAILURE(I_28F010 " " I_VPE, "20H D0H sent with the rail at VPE, 28F010 needs 20H 20H at VPPH");
-    QuickPulse28F chip(P28F010);
-    memset(chip.mem.data(), 0x5A, chip.mem.size());
-    firestarter_handle_t h = command(chip, P28F010, HOST_P28F010, CMD_ERASE);
-    uint8_t rc = run(&h, 0, nullptr, 0);
-    DS_ASSERT_NO_VIOLATIONS(chip);
-    DS_ASSERT_OK(rc);
-    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xFF, chip.mem[0], "28F010.pdf p.12 Figure 6: the part must be erased");
-    TEST_ASSERT_EQUAL_HEX8(0xFF, chip.mem[0x1FFFF]);
-}
-
-void test_28f010_erase_breaks_only_tracked_rules(void) {
-    QuickPulse28F chip(P28F010);
-    memset(chip.mem.data(), 0x5A, chip.mem.size());
-    firestarter_handle_t h = command(chip, P28F010, HOST_P28F010, CMD_ERASE);
-    run(&h, 0, nullptr, 0);
-    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_28F010 " " I_VPE, K_28F010_ERASE " " K_VPE);
-    /* With the rail at VPE (I_VPE) the part ignores each command write
-     * (vpp_level). At VPPH, 20H D0H reaches the part (erase_setup). */
-    TEST_ASSERT_TRUE_MESSAGE(chip.has("vpp_level") || chip.has("erase_setup"),
-                             "non-vacuity: 20H D0H reached the part");
-    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x5A, chip.mem[0], "the part is not erased");
+/* The command of the database row `row` as the host sends it, with the
+ * database VPP of 12 V, and the part wired as its datasheet shows. */
+template <class Spec>
+static Target row_of(const Spec& spec, const HostRow& row) {
+    return row_target(PROTO_FLASH_INTEL, row, DB_FLAGS_ERASABLE).vpp(12000).wired(wiring(spec, row));
 }
 
 /* ------------------------------------------------------------------------
  * The part table: the write, erase, boot block write, chip ID, read and pin
  * map tests of each part, with its own spec, its own row (pin map) and its
- * own rules (intel28f_parts.h).
+ * own rules (intel28f_parts.h). Each test calls the base test of its
+ * operation (_shared/ds_base.h):
+ *   write          base_write at 0x100: 16 bytes, or 256 bytes on a
+ *                  28F001BX-kind part
+ *   erase          base_erase: the part holds 5AH in every byte (00H on a
+ *                  28F001BX-kind part)
+ *   check_chip_id  base_chip_id with the ID of the part table
+ *   read           base_read: the part holds address_pattern(), the host
+ *                  reads the whole row, and each byte must be the byte at
+ *                  its address (the Read row of the bus operations: /CE and
+ *                  /OE low, /WE high, VPP at VPPL)
+ *   pin_map_matches_the_datasheet
+ *                  the row puts each pin where the DIP drawing of the
+ *                  datasheet (the pinout of the spec) has it
+ *   boot_block_write
+ *                  base_write of 16 bytes in the boot block
  *
  * The 28F001BX-kind parts (Wsm28F) have the status register algorithm:
  * 28F001BX.pdf p. 19 Figure 8 for the write, p. 15 4.5 for the erase.
@@ -194,6 +102,10 @@ void test_28f010_erase_breaks_only_tracked_rules(void) {
  * The rows of the auto28f.h and sst28sf.h parts give protocol 0x10, but each
  * part has its own algorithm. The tests run the algorithm of the datasheet
  * against the firmware, with the pin map of the row.
+ *
+ * A part operation that the firmware does not do as the datasheet shows is
+ * in kKnown. That operation is a known failure, and it gets a guard
+ * (_breaks_only_tracked_rules) that runs in every run of the suites.
  * ---------------------------------------------------------------------- */
 
 /* Memory_Datasheets/37/M5M28F101A.pdf p.3: 50H is Auto Program on this part, not a reserved
@@ -210,6 +122,12 @@ void test_28f010_erase_breaks_only_tracked_rules(void) {
 enum IntelOp { OP_WRITE, OP_ERASE, OP_CHECK_CHIP_ID, OP_READ, OP_PIN_MAP, OP_BOOT_BLOCK_WRITE, OP_COUNT };
 static const char* const kIntelOpName[OP_COUNT] = {"write", "erase", "check_chip_id", "read",
                                                    "pin_map_matches_the_datasheet", "boot_block_write"};
+
+/* The Known::op of the scenario tests of the 28F001BX. */
+enum ScenarioOp {
+    SC_SLOW_ERASE = OP_COUNT, /* test_28f001bx_main_block_erase_that_takes_the_datasheet_maximum_succeeds */
+    SC_PROGRAM_ERROR,         /* test_28f001bx_program_error_fails_the_write */
+};
 
 /* The model class of a part. */
 enum IntelModel {
@@ -230,16 +148,14 @@ enum IntelModel {
 struct WsmChecks {
     /* The write: the part is in read array mode at the end. */
     const char* write_end;
-    /* The erase: a byte of each block, and the message if it is not FFH. */
-    struct {
-        uint32_t addr;
-        const char* msg;
-    } erase_blocks[4];
-    /* The boot block write: the first of the 16 bytes, and the checks of
-     * the test and of its guard after the violations. */
+    /* The erase: the source of the check that every block is blank. */
+    const char* erase_cite;
+    /* The boot block write: the first of the 16 bytes, the source of the
+     * failed write, and the check that the write reached the part (guard:
+     * true for the guard of the known failure). */
     uint32_t boot_addr;
-    void (*boot_checks)(const Wsm28F& chip, uint8_t rc);
-    void (*boot_guard_checks)(const Wsm28F& chip, uint8_t rc);
+    const char* boot_cite;
+    void (*boot_reached)(const Wsm28F& chip, bool guard);
 };
 
 /* 28F001BX.pdf p. 12 Table 2 note 8: "Program or erase the boot block by
@@ -248,9 +164,9 @@ struct WsmChecks {
  * VPP on the VPP pin and VHH (VPE) on /OE at the same time. The shield has
  * one rail and no route to RP#, so this is a HARDWARE warning. The firmware
  * must report the failed program (SR.4). */
-static void p28f001bx_boot_checks(const Wsm28F& chip, uint8_t rc) {
+static void p28f001bx_boot_reached(const Wsm28F& chip, bool guard) {
+    (void)guard;
     TEST_ASSERT_TRUE_MESSAGE(chip.programs >= 1, "non-vacuity: a program in the boot block");
-    TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, "28F001BX.pdf p.18: SR.4 must fail the write");
 }
 
 static const WsmChecks kWsm28F001BX = {
@@ -259,16 +175,14 @@ static const WsmChecks kWsm28F001BX = {
     "28F001BX.pdf p.19 Figure 8: end in read array mode",
     /* 28F001BX.pdf p. 15 4.5: "Erase is executed one block at a time", with
      * an address in the block (BA). p. 11 Figure 6: the -T part has four
-     * blocks; p. 12 note 8: the boot block needs RP# or /OE at VHH. An erase
-     * of the part must leave every block blank, or fail. */
-    {{0x00000, "main block (28F001BX.pdf p.11 Figure 6)"},
-     {0x1C000, "28F001BX.pdf p.15: one block per erase; parameter block 1C000 is not erased"},
-     {0x1D000, "28F001BX.pdf p.15: one block per erase; parameter block 1D000 is not erased"},
-     {0x1E000, "28F001BX.pdf p.15: one block per erase; boot block 1E000 is not erased"}},
+     * blocks (main 00000H, parameter 1C000H and 1D000H, boot 1E000H); p. 12
+     * note 8: the boot block needs RP# or /OE at VHH. An erase of the part
+     * must leave every block blank, or fail. */
+    "28F001BX.pdf p.15: one block per erase",
     /* p. 11 Figure 6: the boot block of the -T part is at 1E000H. */
     0x1E000,
-    p28f001bx_boot_checks,
-    p28f001bx_boot_checks,
+    "28F001BX.pdf p.18: SR.4 must fail the write",
+    p28f001bx_boot_reached,
 };
 
 /* Memory_Datasheets/37/CAT28F001P.pdf p.1: an Intel 28F001BX second source;
@@ -281,10 +195,7 @@ static const WsmChecks kWsmCat28F001PT = {
      * block at a time, with an address in the block. The block map is the
      * 28F001BX map (intel28f_parts.h). An erase of the part must leave every
      * block blank, or fail. */
-    {{0x00000, "main block"},
-     {0x1C000, "one block per erase; parameter block 1C000 is not erased"},
-     {0x1D000, "one block per erase; parameter block 1D000 is not erased"},
-     {0x1E000, "one block per erase; boot block 1E000 is not erased"}},
+    "Memory_Datasheets/37/CAT28F001P.pdf p.9: one block per erase",
     0,
     nullptr,
     nullptr,
@@ -293,24 +204,20 @@ static const WsmChecks kWsmCat28F001PT = {
 /* CAT28F001P-B: p.10: a boot block write needs RP# or OE# at VHH. As the
  * 28F001BX: a HARDWARE warning, and the firmware must report the failed
  * program. */
-static void cat28f001p_b_boot_checks(const Wsm28F& chip, uint8_t rc) {
-    (void)chip;
-    TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, "SR.4 must fail the write");
-}
-
-static void cat28f001p_b_boot_guard_checks(const Wsm28F& chip, uint8_t rc) {
-    /* The write starts with the erase of block 0, the boot block of the -B part. */
-    TEST_ASSERT_TRUE_MESSAGE(chip.programs + chip.erases >= 1, "non-vacuity: an operation in the boot block");
-    TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, "the write must fail");
+static void cat28f001p_b_boot_reached(const Wsm28F& chip, bool guard) {
+    if (guard) {
+        /* The write starts with the erase of block 0, the boot block of the -B part. */
+        TEST_ASSERT_TRUE_MESSAGE(chip.programs + chip.erases >= 1, "non-vacuity: an operation in the boot block");
+    }
 }
 
 static const WsmChecks kWsmCat28F001PB = {
     nullptr,
-    {},
+    nullptr,
     /* CAT28F001P-B: the boot block is at the bottom (p.1), so 0x100 is in it. */
     0x100,
-    cat28f001p_b_boot_checks,
-    cat28f001p_b_boot_guard_checks,
+    "SR.4 must fail the write",
+    cat28f001p_b_boot_reached,
 };
 
 struct IntelPart {
@@ -405,47 +312,50 @@ static const IntelPart kIntelParts[] = {
 #undef WSM_SPEC
 #undef SST_SPEC
 
-struct IntelKnown {
-    const char* name;
-    IntelOp op;
-    const char* issues;
-    const char* keys; /* the rule keys the issues track ("": the defect is not a rule of the model) */
-    const char* reason;
-};
-
 /* The known failures of a 28F010-kind part: the write, the erase and the
- * chip ID. */
+ * chip ID. The write and the chip ID must fail. The erase guard checks that
+ * the part is not erased. */
 #define QP_KNOWN(name, issues, k_write, k_erase)                                                       \
     {name, OP_WRITE, issues " " I_VPE, k_write " " K_VPE,                                              \
-     "28F001BX algorithm with the rail at VPE on a 28F010-kind part"},                                 \
+     "28F001BX algorithm with the rail at VPE on a 28F010-kind part", 0, GUARD_FAILS},                 \
     {name, OP_ERASE, issues " " I_VPE, k_erase " " K_VPE,                                              \
-     "20H D0H sent with the rail at VPE, the part needs 20H 20H"},                                     \
-    {name, OP_CHECK_CHIP_ID, I_28F010, K_28F010_ID, "90H sent with VPP low"}
+     "20H D0H sent with the rail at VPE, the part needs 20H 20H", 0, GUARD_TRACKED_ONLY},              \
+    {name, OP_CHECK_CHIP_ID, I_28F010, K_28F010_ID, "90H sent with VPP low", 0, GUARD_FAILS}
 
-/* The known failures of a part with its own algorithm (auto28f.h). */
+/* The known failures of a part with its own algorithm (auto28f.h). Each
+ * must fail. */
 #define AUTO_KNOWN(name, issues, k_write, k_erase, k_id)                                               \
     {name, OP_WRITE, issues " " I_VPE, k_write " " K_VPE,                                              \
-     "the 28F001BX algorithm with the rail at VPE on a part with its own algorithm"},                  \
+     "the 28F001BX algorithm with the rail at VPE on a part with its own algorithm", 0, GUARD_FAILS},  \
     {name, OP_ERASE, issues " " I_VPE, k_erase " " K_VPE,                                              \
-     "20H D0H and a status register poll, with the rail at VPE"},                                      \
-    {name, OP_CHECK_CHIP_ID, issues, k_id, "90H sent with VPP low"}
+     "20H D0H and a status register poll, with the rail at VPE", 0, GUARD_FAILS},                      \
+    {name, OP_CHECK_CHIP_ID, issues, k_id, "90H sent with VPP low", 0, GUARD_FAILS}
 
-/* The known failures of a 28F001BX-kind part: the write, the erase and the
- * boot block write. */
-#define WSM_WRITE_KNOWN(name) {name, OP_WRITE, I_VPE, K_VPE, "the write runs with the rail at VPE"}
+/* The known failures of a 28F001BX-kind part: the write (it passes), the
+ * erase (the guard checks the main block) and the boot block write (it must
+ * fail). */
+#define WSM_WRITE_KNOWN(name) {name, OP_WRITE, I_VPE, K_VPE, "the write runs with the rail at VPE", 0, GUARD_PASSES}
 #define WSM_ERASE_KNOWN(name)                                                                          \
     {name, OP_ERASE, I_BLOCK_ERASE " " I_VPE, K_BLOCK_ERASE " " K_VPE,                                 \
-     "only the block at address 0 is erased, with the rail at VPE"}
-#define WSM_BOOT_BLOCK_KNOWN(name) {name, OP_BOOT_BLOCK_WRITE, I_VPE, K_VPE, "the write runs with the rail at VPE"}
+     "only the block at address 0 is erased, with the rail at VPE", 0, GUARD_TRACKED_ONLY}
+#define WSM_BOOT_BLOCK_KNOWN(name)                                                                     \
+    {name, OP_BOOT_BLOCK_WRITE, I_VPE, K_VPE, "the write runs with the rail at VPE", 0, GUARD_FAILS}
 
-static const IntelKnown kIntelKnown[] = {
+static const Known kKnown[] = {
     WSM_WRITE_KNOWN("28f001bx"),
     WSM_ERASE_KNOWN("28f001bx"),
     WSM_BOOT_BLOCK_KNOWN("28f001bx"),
+    {"28f001bx", SC_SLOW_ERASE, I_ERASE_TIMEOUT " " I_VPE, K_ERASE_TIMEOUT " " K_VPE,
+     "erase timeout 15 s, max 20.9 s, with the rail at VPE", 0, GUARD_TRACKED_ONLY},
+    {"28f001bx", SC_PROGRAM_ERROR, I_VPE, K_VPE, "the write runs with the rail at VPE", 0, GUARD_FAILS},
     WSM_WRITE_KNOWN("cat28f001p_t"),
     WSM_ERASE_KNOWN("cat28f001p_t"),
     WSM_BOOT_BLOCK_KNOWN("cat28f001p_b"),
-    {"28f010", OP_CHECK_CHIP_ID, I_28F010, K_28F010_ID, "90H sent with VPP low"},
+    {"28f010", OP_WRITE, I_28F010 " " I_VPE, K_28F010_WRITE " " K_VPE,
+     "28F001BX algorithm used on a 28F010, with the rail at VPE", 0, GUARD_FAILS},
+    {"28f010", OP_ERASE, I_28F010 " " I_VPE, K_28F010_ERASE " " K_VPE,
+     "20H D0H sent with the rail at VPE, 28F010 needs 20H 20H at VPPH", 0, GUARD_TRACKED_ONLY},
+    {"28f010", OP_CHECK_CHIP_ID, I_28F010, K_28F010_ID, "90H sent with VPP low", 0, GUARD_FAILS},
     QP_KNOWN("p28f020", I_28F010, K_28F010_WRITE, K_QP_ERASE),
     QP_KNOWN("p28f256a", I_28F010, K_28F010_WRITE, K_QP_ERASE),
     QP_KNOWN("p28f512", I_28F010, K_28F010_WRITE, K_QP_ERASE),
@@ -465,8 +375,9 @@ static const IntelKnown kIntelKnown[] = {
     AUTO_KNOWN("mx28f1000p", I_MX_AUTO, K_MX_POLL, K_MX_POLL, ""),
     AUTO_KNOWN("mx28f2000p", I_MX_AUTO, K_MX_POLL, K_MX_POLL, ""),
     AUTO_KNOWN("mx28f2000t", I_MX_AUTO, K_MX_POLL, K_MX_POLL, ""),
-    {"sst28sf040a", OP_WRITE, I_SST28SF, "", "no SDP unprotect, 40H instead of 10H, and the write is refused without VPP"},
-    {"sst28sf040a", OP_ERASE, I_SST28SF, "", "no SDP unprotect, and the erase is refused without VPP"},
+    {"sst28sf040a", OP_WRITE, I_SST28SF, "", "no SDP unprotect, 40H instead of 10H, and the write is refused without VPP",
+     0, GUARD_FAILS},
+    {"sst28sf040a", OP_ERASE, I_SST28SF, "", "no SDP unprotect, and the erase is refused without VPP", 0, GUARD_FAILS},
 };
 
 #undef WSM_WRITE_KNOWN
@@ -474,19 +385,6 @@ static const IntelKnown kIntelKnown[] = {
 #undef WSM_BOOT_BLOCK_KNOWN
 #undef QP_KNOWN
 #undef AUTO_KNOWN
-
-static const IntelPart* g_part;
-static IntelOp g_op;
-static const IntelKnown* g_known;
-
-static const IntelKnown* known_failure(const char* name, IntelOp op) {
-    for (const IntelKnown& k : kIntelKnown) {
-        if (strcmp(k.name, name) == 0 && k.op == op) {
-            return &k;
-        }
-    }
-    return nullptr;
-}
 
 /* The model class of each spec. */
 template <class Spec>
@@ -573,10 +471,12 @@ static uint32_t chip_id_of(const IntelPart& p, const Spec& spec) {
     return p.chip_id ? p.chip_id : (uint32_t)spec.manufacturer_id << 8 | spec.device_id;
 }
 
+
 /* All that the operation test sends to the firmware or attaches, and the
- * known failure entry. */
-static std::string share_key(const IntelPart& p, IntelOp op) {
-    const IntelKnown* k = known_failure(p.name, op);
+ * known failure entry on the shield of the test. */
+static std::string share_key(const char* name, int op) {
+    const IntelPart& p = *find_part(name);
+    const Known* k = find_known(DS_KNOWN_LIST(kKnown), p.name, op);
     ds::ShareKey key;
     with_spec(p, [&](const auto& s) {
         key.row(*p.row).add(ds::wiring(s, *p.row)).add((uint64_t)op).add((uint64_t)p.model).add((uint64_t)s.size);
@@ -586,7 +486,7 @@ static std::string share_key(const IntelPart& p, IntelOp op) {
         if (op == OP_CHECK_CHIP_ID) key.add((uint64_t)chip_id_of(p, s));
         if (op == OP_BOOT_BLOCK_WRITE && p.wsm_checks) key.add((uint64_t)p.wsm_checks->boot_addr);
     });
-    key.add(k ? k->issues : "").add(k ? k->keys : "");
+    key.add(k ? k->issues : "").add(k ? k->keys : "").add((uint64_t)(k ? k->guard : 0));
     return key.bytes();
 }
 
@@ -598,13 +498,10 @@ static void test_shared_groups_name_part_operations(void) {
     });
 }
 
-/* Attaches the part as its datasheet shows and gives the command as the
- * host sends it for the part's row, with the VPP of the part table. */
-template <class Part, class Spec>
-static firestarter_handle_t part_command(Part& chip, const Spec& spec, const IntelPart& p, uint8_t cmd) {
-    firestarter_handle_t h = command(chip, spec, *p.row, cmd);
-    h.vpp_mv = p.vpp_mv;
-    return h;
+/* The command of the part's row, with the VPP of the part table. */
+template <class Spec>
+static Target part_target(const Spec& spec, const IntelPart& p) {
+    return row_of(spec, *p.row).vpp((uint16_t)p.vpp_mv);
 }
 
 /* The datasheet pages of the write and the erase. */
@@ -632,297 +529,216 @@ static const WsmChecks& wsm_checks(const IntelPart& p) {
     return *p.wsm_checks;
 }
 
+/* The guard check that a command reached a 28F010-kind part: with the rail
+ * at VPE (I_VPE) the part ignores each command write (vpp_level). At VPPH,
+ * the 28F001BX command (40H, or 20H D0H) reaches the part (erase_setup). A
+ * part with an algorithm of its own has no such check. */
+static void command_reached(const QuickPulse28F& chip) {
+    TEST_ASSERT_TRUE_MESSAGE(chip.has("vpp_level") || chip.has("erase_setup"),
+                             "non-vacuity: the 28F001BX command reached the part");
+}
+template <class Model>
+static void command_reached(const Model&) {}
+
+/* The guard check of the erase of a 28F010-kind part. */
+static void not_erased(const QuickPulse28F& chip) {
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x5A, chip.mem[0], "the part is not erased");
+}
+template <class Model>
+static void not_erased(const Model&) {}
+
 /* The write of 256 bytes at 0x100 with the status register algorithm: each
- * byte programs, and the part is in read array mode at the end. */
-static void part_write(const Wsm28FSpec& spec, const IntelPart& p) {
+ * byte programs, and the part is in read array mode at the end. The guard
+ * checks that a program reached the part. */
+static void part_write(const Wsm28FSpec& spec, const IntelPart& p, const Expect& e) {
     Wsm28F chip(spec);
-    firestarter_handle_t h = part_command(chip, spec, p, CMD_WRITE);
-    uint8_t rc = write_pattern(&h, 0x100, 256);
-    DS_ASSERT_OK(rc);
-    DS_ASSERT_NO_VIOLATIONS(chip);
-    assert_holds(chip.mem, 0x100, 256);
-    TEST_ASSERT_TRUE_MESSAGE(chip.in_read_array_mode(), wsm_checks(p).write_end);
-}
-
-static void part_write_guard(const Wsm28FSpec& spec, const IntelPart& p, const IntelKnown& k) {
-    Wsm28F chip(spec);
-    firestarter_handle_t h = part_command(chip, spec, p, CMD_WRITE);
-    uint8_t rc = write_pattern(&h, 0x100, 256);
-    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, k.issues, k.keys);
-    TEST_ASSERT_TRUE_MESSAGE(chip.programs >= 1, "non-vacuity: a program reached the part");
-    DS_ASSERT_OK(rc);
-}
-
-/* The erase of a part that holds 00H: the firmware reports an error, or each
- * block of the part is blank. */
-static void part_erase(const Wsm28FSpec& spec, const IntelPart& p) {
-    Wsm28F chip(spec);
-    memset(chip.mem.data(), 0x00, chip.mem.size());
-    firestarter_handle_t h = part_command(chip, spec, p, CMD_ERASE);
-    uint8_t rc = run(&h, 0, nullptr, 0);
-    DS_ASSERT_NO_VIOLATIONS(chip);
-    if (rc == RESPONSE_CODE_ERROR) {
-        return;
+    base_write(chip, part_target(spec, p), 0x100, 256, e);
+    if (e.tracked) {
+        TEST_ASSERT_TRUE_MESSAGE(chip.programs >= 1, "non-vacuity: a program reached the part");
+    } else {
+        TEST_ASSERT_TRUE_MESSAGE(chip.in_read_array_mode(), wsm_checks(p).write_end);
     }
-    for (const auto& b : wsm_checks(p).erase_blocks) {
-        TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xFF, chip.mem[b.addr], b.msg);
-    }
-}
-
-static void part_erase_guard(const Wsm28FSpec& spec, const IntelPart& p, const IntelKnown& k) {
-    Wsm28F chip(spec);
-    memset(chip.mem.data(), 0x00, chip.mem.size());
-    firestarter_handle_t h = part_command(chip, spec, p, CMD_ERASE);
-    run(&h, 0, nullptr, 0);
-    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, k.issues, k.keys);
-    TEST_ASSERT_TRUE_MESSAGE(chip.erases >= 1, "non-vacuity: an Erase Confirm reached the part");
-    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xFF, chip.mem[0], "the main block is erased");
-}
-
-/* The write of 16 bytes in the boot block. It needs VPP and VHH at the same
- * time: a HARDWARE warning (I_BOOT_BLOCK). */
-static void part_boot_block_write(const Wsm28FSpec& spec, const IntelPart& p) {
-    Wsm28F chip(spec);
-    firestarter_handle_t h = part_command(chip, spec, p, CMD_WRITE);
-    uint8_t rc = write_pattern(&h, wsm_checks(p).boot_addr, 16);
-    DS_WARN_HARDWARE_LIMITS(chip, I_BOOT_BLOCK);
-    DS_ASSERT_NO_VIOLATIONS(chip);
-    wsm_checks(p).boot_checks(chip, rc);
-}
-
-static void part_boot_block_write_guard(const Wsm28FSpec& spec, const IntelPart& p, const IntelKnown& k) {
-    Wsm28F chip(spec);
-    firestarter_handle_t h = part_command(chip, spec, p, CMD_WRITE);
-    uint8_t rc = write_pattern(&h, wsm_checks(p).boot_addr, 16);
-    DS_WARN_HARDWARE_LIMITS(chip, I_BOOT_BLOCK);
-    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, k.issues, k.keys);
-    wsm_checks(p).boot_guard_checks(chip, rc);
-}
-
-/* Only a 28F001BX-kind part has a boot block write. */
-template <class Spec>
-static void part_boot_block_write(const Spec&, const IntelPart&) {
-    TEST_FAIL_MESSAGE("the part table gives a boot block write only to a 28F001BX-kind part");
-}
-
-template <class Spec>
-static void part_boot_block_write_guard(const Spec&, const IntelPart&, const IntelKnown&) {
-    TEST_FAIL_MESSAGE("the part table gives a boot block write only to a 28F001BX-kind part");
 }
 
 /* The write of 16 bytes at 0x100 with the algorithm of the datasheet. */
 template <class Spec>
-static void part_write(const Spec& spec, const IntelPart& p) {
+static void part_write(const Spec& spec, const IntelPart& p, const Expect& e) {
     typename ChipOf<Spec>::type chip(spec);
-    firestarter_handle_t h = part_command(chip, spec, p, CMD_WRITE);
-    uint8_t rc = write_pattern(&h, 0x100, 16);
-    DS_ASSERT_NO_VIOLATIONS(chip);
-    DS_ASSERT_OK(rc);
-    assert_holds(chip.mem, 0x100, 16, write_cite(spec));
+    base_write(chip, part_target(spec, p), 0x100, 16, Expect(e).source(write_cite(spec)));
+    if (e.tracked) {
+        command_reached(chip);
+    }
 }
 
-template <class Spec>
-static void part_write_guard(const Spec& spec, const IntelPart& p, const IntelKnown& k) {
-    typename ChipOf<Spec>::type chip(spec);
-    firestarter_handle_t h = part_command(chip, spec, p, CMD_WRITE);
-    uint8_t rc = write_pattern(&h, 0x100, 16);
-    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, k.issues, k.keys);
-    TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, ids_text().c_str());
-}
-
-static void part_write_guard(const QuickPulse28FSpec& spec, const IntelPart& p, const IntelKnown& k) {
-    QuickPulse28F chip(spec);
-    firestarter_handle_t h = part_command(chip, spec, p, CMD_WRITE);
-    uint8_t rc = write_pattern(&h, 0x100, 16);
-    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, k.issues, k.keys);
-    /* With the rail at VPE (I_VPE) the part ignores each command write
-     * (vpp_level). At VPPH, the 28F001BX erase reaches the part (erase_setup). */
-    TEST_ASSERT_TRUE_MESSAGE(chip.has("vpp_level") || chip.has("erase_setup"),
-                             "non-vacuity: the 28F001BX erase reached the part");
-    TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, ids_text().c_str());
+/* The erase of a part that holds 00H: the firmware reports an error, or each
+ * block of the part is blank. The guard checks that an Erase Confirm reached
+ * the part and that the main block is erased. */
+static void part_erase(const Wsm28FSpec& spec, const IntelPart& p, const Expect& e) {
+    Wsm28F chip(spec);
+    Expect x = e;
+    if (!e.tracked) {
+        x.any();
+    }
+    base_erase(chip, part_target(spec, p), 0x00, x.source(wsm_checks(p).erase_cite));
+    if (e.tracked) {
+        TEST_ASSERT_TRUE_MESSAGE(chip.erases >= 1, "non-vacuity: an Erase Confirm reached the part");
+        TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xFF, chip.mem[0], "the main block is erased");
+    }
 }
 
 /* The erase of a part that holds 5AH: each byte must read FFH. */
 template <class Spec>
-static void part_erase(const Spec& spec, const IntelPart& p) {
+static void part_erase(const Spec& spec, const IntelPart& p, const Expect& e) {
     typename ChipOf<Spec>::type chip(spec);
-    memset(chip.mem.data(), 0x5A, chip.mem.size());
-    firestarter_handle_t h = part_command(chip, spec, p, CMD_ERASE);
-    uint8_t rc = run(&h, 0, nullptr, 0);
-    DS_ASSERT_NO_VIOLATIONS(chip);
-    DS_ASSERT_OK(rc);
-    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xFF, chip.mem[0], erase_cite(spec));
-    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xFF, chip.mem[spec.size - 1], erase_cite(spec));
+    base_erase(chip, part_target(spec, p), 0x5A, Expect(e).source(erase_cite(spec)));
+    if (e.tracked) {
+        command_reached(chip);
+        not_erased(chip);
+    }
 }
 
+/* The write of 16 bytes in the boot block. It needs VPP and VHH at the same
+ * time: a HARDWARE warning (I_BOOT_BLOCK). The write must fail. */
+static void part_boot_block_write(const Wsm28FSpec& spec, const IntelPart& p, const Expect& e) {
+    Wsm28F chip(spec);
+    const WsmChecks& c = wsm_checks(p);
+    base_write(chip, part_target(spec, p), c.boot_addr, 16, Expect(e).warn(I_BOOT_BLOCK).fails().source(c.boot_cite));
+    c.boot_reached(chip, e.tracked != nullptr);
+}
+
+/* Only a 28F001BX-kind part has a boot block write. */
 template <class Spec>
-static void part_erase_guard(const Spec& spec, const IntelPart& p, const IntelKnown& k) {
-    typename ChipOf<Spec>::type chip(spec);
-    memset(chip.mem.data(), 0x5A, chip.mem.size());
-    firestarter_handle_t h = part_command(chip, spec, p, CMD_ERASE);
-    uint8_t rc = run(&h, 0, nullptr, 0);
-    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, k.issues, k.keys);
-    TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, ids_text().c_str());
-}
-
-static void part_erase_guard(const QuickPulse28FSpec& spec, const IntelPart& p, const IntelKnown& k) {
-    QuickPulse28F chip(spec);
-    memset(chip.mem.data(), 0x5A, chip.mem.size());
-    firestarter_handle_t h = part_command(chip, spec, p, CMD_ERASE);
-    run(&h, 0, nullptr, 0);
-    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, k.issues, k.keys);
-    /* With the rail at VPE (I_VPE) the part ignores each command write
-     * (vpp_level). At VPPH, 20H D0H reaches the part (erase_setup). */
-    TEST_ASSERT_TRUE_MESSAGE(chip.has("vpp_level") || chip.has("erase_setup"),
-                             "non-vacuity: 20H D0H reached the part");
-    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x5A, chip.mem[0], "the part is not erased");
-}
-
-/* The chip ID command of a part whose identifier command needs VPP high.
- * The first two array bytes are 00H, so they do not match the ID. */
-template <class Spec>
-static uint8_t vpp_id_check_chip_id(typename ChipOf<Spec>::type& chip, const Spec& spec, const IntelPart& p) {
-    memset(chip.mem.data(), 0x00, 2);
-    firestarter_handle_t h = part_command(chip, spec, p, CMD_CHECK_CHIP_ID);
-    h.chip_id = chip_id_of(p, spec);
-    return run(&h, 0, nullptr, 0);
+static void part_boot_block_write(const Spec&, const IntelPart&, const Expect&) {
+    TEST_FAIL_MESSAGE("the part table gives a boot block write only to a 28F001BX-kind part");
 }
 
 /* The chip ID of a part that decodes 90H with VPP low. */
 template <class Spec>
-static void part_check_chip_id(const Spec& spec, const IntelPart& p) {
+static void part_check_chip_id(const Spec& spec, const IntelPart& p, const Expect& e) {
     typename ChipOf<Spec>::type chip(spec);
-    firestarter_handle_t h = part_command(chip, spec, p, CMD_CHECK_CHIP_ID);
-    h.chip_id = chip_id_of(p, spec);
-    uint8_t rc = run(&h, 0, nullptr, 0);
-    DS_ASSERT_OK(rc);
-    DS_ASSERT_NO_VIOLATIONS(chip);
+    base_chip_id(chip, part_target(spec, p), chip_id_of(p, spec), e);
 }
 
-static void part_check_chip_id(const QuickPulse28FSpec& spec, const IntelPart& p) {
-    QuickPulse28F chip(spec);
-    uint8_t rc = vpp_id_check_chip_id(chip, spec, p);
-    DS_ASSERT_NO_VIOLATIONS(chip);
-    std::string msg = std::string(spec.cite_id) + ": with VPP low the 90H command is not decoded. " + ids_text();
-    TEST_ASSERT_NOT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, msg.c_str());
-}
-
-static void part_check_chip_id(const Auto28FSpec& spec, const IntelPart& p) {
-    Auto28F chip(spec);
-    uint8_t rc = vpp_id_check_chip_id(chip, spec, p);
-    DS_ASSERT_NO_VIOLATIONS(chip);
-    std::string msg = std::string(spec.cite_cmd) + ": with VPP low the command register does not decode 90H. " + ids_text();
-    TEST_ASSERT_NOT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, msg.c_str());
-}
-
+/* The chip ID of a part whose identifier command needs VPP high. The first
+ * two array bytes are 00H, so they do not match the ID. */
 template <class Spec>
-static void part_check_chip_id_guard(const Spec& spec, const IntelPart& p, const IntelKnown& k) {
+static void vpp_id_check_chip_id(const Spec& spec, const IntelPart& p, const Expect& e, const std::string& cite) {
     typename ChipOf<Spec>::type chip(spec);
-    uint8_t rc = vpp_id_check_chip_id(chip, spec, p);
-    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, k.issues, k.keys);
-    TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, "non-vacuity: the array bytes do not match the ID");
+    memset(chip.mem.data(), 0x00, 2);
+    base_chip_id(chip, part_target(spec, p), chip_id_of(p, spec), Expect(e).source(cite.c_str()));
 }
 
-/* The read of the row, as the host sends it. The part holds
- * address_pattern(), the host reads the whole row, and each byte must be
- * the byte at its address (the Read row of the bus operations: /CE and /OE
- * low, /WE high, VPP at VPPL). */
-template <class Part, class Spec>
-static ReadResult read_row(Part& chip, const Spec& spec, const HostRow& row) {
-    attach(&chip, wiring(spec, row), row.pins);
-    firestarter_handle_t h = make_handle(PROTO_FLASH_INTEL, CMD_READ, row.pins, row.size, row.bus, DB_FLAGS_ERASABLE);
-    h.vpp_mv = 12000;
-    return read_seeded(chip.mem, &h);
+static void part_check_chip_id(const QuickPulse28FSpec& spec, const IntelPart& p, const Expect& e) {
+    vpp_id_check_chip_id(spec, p, e, std::string(spec.cite_id) + ": with VPP low the 90H command is not decoded");
 }
 
-template <class Part, class Spec>
-static void strict_read(const Spec& spec, const HostRow& row) {
-    Part chip(spec);
-    const ReadResult r = read_row(chip, spec, row);
-    DS_ASSERT_NO_VIOLATIONS(chip);
-    assert_read_matches(r, row.size, read_cite(spec));
+static void part_check_chip_id(const Auto28FSpec& spec, const IntelPart& p, const Expect& e) {
+    vpp_id_check_chip_id(spec, p, e,
+                         std::string(spec.cite_cmd) + ": with VPP low the command register does not decode 90H");
 }
 
-/* The test of one part operation: the datasheet result. */
-static void test_part_op(void) {
-    if (g_known && !(DS_KNOWN_FAILURES)) {
-        static char msg[320];
-        snprintf(msg, sizeof(msg), "known datasheet divergence (henols/firestarter %s): %s (run " DS_STRICT_RUN ")",
-                 g_known->issues, g_known->reason);
-        TEST_IGNORE_MESSAGE(msg);
-    }
-    if (const ds::SharedGroup* g = ds::shared_lead(kShared, g_part->name, kIntelOpName[g_op])) {
-        ds::assert_shared(*g, [](const char* n) { return share_key(*find_part(n), g_op); });
-    }
-    with_spec(*g_part, [](const auto& spec) {
-        using Spec = std::decay_t<decltype(spec)>;
-        const IntelPart& p = *g_part;
-        switch (g_op) {
-            case OP_WRITE: part_write(spec, p); break;
-            case OP_ERASE: part_erase(spec, p); break;
-            case OP_CHECK_CHIP_ID: part_check_chip_id(spec, p); break;
-            case OP_READ: strict_read<typename ChipOf<Spec>::type>(spec, *p.row); break;
+/* The read of the row, as the host sends it. */
+template <class Spec>
+static void part_read(const Spec& spec, const IntelPart& p, const Expect& e) {
+    typename ChipOf<Spec>::type chip(spec);
+    base_read(chip, row_of(spec, *p.row), read_cite(spec), e);
+}
+
+/* The test of one part operation. */
+static void part_test(const IntelPart& p, int op, const Known* k, bool guard) {
+    const Expect e = expect_for(k, guard);
+    with_spec(p, [&](const auto& spec) {
+        switch (op) {
+            case OP_WRITE: part_write(spec, p, e); break;
+            case OP_ERASE: part_erase(spec, p, e); break;
+            case OP_CHECK_CHIP_ID: part_check_chip_id(spec, p, e); break;
+            case OP_READ: part_read(spec, p, e); break;
             /* The pinout cite: the Pinout of the spec (intel28f_parts.h). */
             case OP_PIN_MAP: assert_pin_map(spec, *p.row); break;
-            case OP_BOOT_BLOCK_WRITE: part_boot_block_write(spec, p); break;
+            case OP_BOOT_BLOCK_WRITE: part_boot_block_write(spec, p, e); break;
             default: break;
         }
     });
 }
 
-/* The guard of a known failure: the same command, and every firmware
- * violation is one that the issues track. */
-static void test_part_op_guard(void) {
-    with_spec(*g_part, [](const auto& spec) {
-        const IntelPart& p = *g_part;
-        switch (g_op) {
-            case OP_WRITE: part_write_guard(spec, p, *g_known); break;
-            case OP_ERASE: part_erase_guard(spec, p, *g_known); break;
-            case OP_CHECK_CHIP_ID: part_check_chip_id_guard(spec, p, *g_known); break;
-            case OP_BOOT_BLOCK_WRITE: part_boot_block_write_guard(spec, p, *g_known); break;
-            default: TEST_FAIL_MESSAGE("no guard for this operation"); break;
-        }
-    });
+/* ---- The scenario tests ------------------------------------------------- */
+
+/* 28F001BX.pdf p. 32 10.7 "Erase and Programming Performance": main block
+ * erase 20.9 s max. A part that erases within the maximum is a good part.
+ * The guard checks that an Erase Confirm reached the part. */
+static void slow_erase(const Known* k, bool guard) {
+    Wsm28FSpec slow = P28F001BX_T;
+    slow.main_erase_us = 20900000ULL;
+    Wsm28F chip(slow);
+    base_erase(chip, row_of(slow, HOST_P28F001BX_T), 0x00,
+               expect_for(k, guard).no_data().source(
+                   "28F001BX.pdf p.32: main block erase max 20.9 s; the firmware gave up first"));
+    if (guard) {
+        TEST_ASSERT_TRUE_MESSAGE(chip.erases >= 1, "non-vacuity: an Erase Confirm reached the part");
+    } else {
+        TEST_ASSERT_EQUAL_HEX8(0xFF, chip.mem[0]);
+    }
+}
+
+/* 28F001BX.pdf p. 16 Table 4: SR.3 = 1, "VPP Low Detect; Operation Abort".
+ * The write must fail. */
+static void test_28f001bx_vpp_low_status_fails_the_write(void) {
+    Wsm28F chip(P28F001BX_T);
+    chip.vpp_pin_open = true;
+    base_write(chip, row_of(P28F001BX_T, HOST_P28F001BX_T), 0, 4,
+               Expect().fails().source("28F001BX.pdf p.16 Table 4: SR.3 = VPP low"));
+}
+
+/* 28F001BX.pdf p. 19 Figure 8: SR.4 = 1 is "Byte Program Error". The write
+ * must fail. The guard checks that a program reached the part. */
+static void program_error(const Known* k, bool guard) {
+    Wsm28F chip(P28F001BX_T);
+    chip.failing_addresses.insert(2);
+    base_write(chip, row_of(P28F001BX_T, HOST_P28F001BX_T), 0, 8,
+               expect_for(k, guard).fails().source("28F001BX.pdf p.19 Figure 8: SR.4 = byte program error"));
+    if (guard) {
+        TEST_ASSERT_TRUE_MESSAGE(chip.programs >= 1, "non-vacuity: a program reached the part");
+    }
+}
+
+/* 28F010.pdf p. 11 Figure 5 "Quick Pulse Programming Algorithm": 40H, PA/PD,
+ * wait tWHWH1 (10 us), C0H (Program Verify), wait tWHGL, read and compare,
+ * up to 25 pulses; then 00H (read). The part has no status register.
+ * 28F010.pdf p. 12 Figure 6 "Quick Erase Algorithm": program every byte to
+ * 00H, then 20H 20H, wait tWHWH2 (9.5 ms), A0H at the address to verify,
+ * wait tWHGL, read FFH, up to 1000 pulses. p. 8 Table 3: the erase command is
+ * 20H then 20H. The part table gives the 28F010 no write and no erase: these
+ * scenarios are its write and erase tests. */
+static void p28f010_test(int op, const Known* k, bool guard) {
+    part_test(*find_part("28f010"), op, k, guard);
+}
+
+static void run_scenarios(void) {
+    run_known("test_28f001bx_main_block_erase_that_takes_the_datasheet_maximum_succeeds",
+              "test_28f001bx_slow_erase_breaks_only_tracked_rules", DS_KNOWN_LIST(kKnown), "28f001bx", SC_SLOW_ERASE,
+              slow_erase, __LINE__);
+    RUN_TEST(test_28f001bx_vpp_low_status_fails_the_write);
+    run_known("test_28f001bx_program_error_fails_the_write", "test_28f001bx_program_error_breaks_only_tracked_rules",
+              DS_KNOWN_LIST(kKnown), "28f001bx", SC_PROGRAM_ERROR, program_error, __LINE__);
+    run_known("test_28f010_write_with_quick_pulse_programming", "test_28f010_write_breaks_only_tracked_rules",
+              DS_KNOWN_LIST(kKnown), "28f010", OP_WRITE,
+              [](const Known* k, bool guard) { p28f010_test(OP_WRITE, k, guard); }, __LINE__);
+    run_known("test_28f010_erase_with_quick_erase", "test_28f010_erase_breaks_only_tracked_rules",
+              DS_KNOWN_LIST(kKnown), "28f010", OP_ERASE,
+              [](const Known* k, bool guard) { p28f010_test(OP_ERASE, k, guard); }, __LINE__);
 }
 
 static void run_part_tests(void) {
-    static std::deque<std::string> names; /* Unity keeps the name pointers: a deque does not move them */
+    static const Sharing sharing{&kShared, share_key};
     RUN_TEST(test_shared_groups_name_part_operations);
-    for (const IntelPart& p : kIntelParts) {
-        for (int op = 0; op < OP_COUNT; op++) {
-            if (!has_op(p, op)) {
-                continue;
-            }
-            /* A member of a shared group has no test of its own. The trace
-             * run (DS_TRACE) runs every part, to find the groups. */
-            if (!DS_TRACE && ds::shared_member(kShared, p.name, kIntelOpName[op])) {
-                continue;
-            }
-            g_part = &p;
-            g_op = (IntelOp)op;
-            g_known = known_failure(p.name, g_op);
-            names.push_back(std::string("test_") + p.name + "_" + kIntelOpName[op]);
-            if (DS_TRACE) ds::trace_part_op(p.name, kIntelOpName[op], share_key(p, g_op));
-            ds::run_test(test_part_op, names.back().c_str(), __LINE__);
-            if (g_known) {
-                names.push_back(std::string("test_") + p.name + "_" + kIntelOpName[op] + "_breaks_only_tracked_rules");
-                ds::run_test(test_part_op_guard, names.back().c_str(), __LINE__);
-            }
-        }
-    }
+    run_part_table(kIntelParts, kIntelOpName, OP_COUNT, DS_KNOWN_LIST(kKnown), has_op, part_test, __LINE__,
+                   &sharing);
 }
 
 int main(int argc, char** argv) {
     if (const int r = ds::select_tests(argc, argv)) return r;
     UNITY_BEGIN();
-    RUN_TEST(test_28f001bx_main_block_erase_that_takes_the_datasheet_maximum_succeeds);
-    RUN_TEST(test_28f001bx_slow_erase_breaks_only_tracked_rules);
-    RUN_TEST(test_28f001bx_vpp_low_status_fails_the_write);
-    RUN_TEST(test_28f001bx_program_error_fails_the_write);
-    RUN_TEST(test_28f010_write_with_quick_pulse_programming);
-    RUN_TEST(test_28f010_write_breaks_only_tracked_rules);
-    RUN_TEST(test_28f010_erase_with_quick_erase);
-    RUN_TEST(test_28f010_erase_breaks_only_tracked_rules);
+    run_scenarios();
     run_part_tests();
     return UNITY_END();
 }
