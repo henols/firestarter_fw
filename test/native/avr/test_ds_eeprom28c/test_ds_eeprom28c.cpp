@@ -602,6 +602,12 @@ static const Ee28Known* known_failure(const char* name, Ee28Op op) {
 /* The shared operation tests (_shared/ds_shared.h): the groups that
  * scripts/ds_shared_groups.py found in the trace run. */
 static const std::vector<ds::SharedGroup> kShared = {
+    {"read", "at28c256", {"cat28c256"}},
+    {"read", "at28c64b", {"cat28c64b", "x2864a", "at28c64"}},
+    {"read", "28c16a", {"at28c16", "x2816a"}},
+    {"erase", "28c16a", {"x2816a"}},
+    {"sdp_lock", "cat28c256", {"x28c256"}},
+    {"sdp_unlock", "cat28c256", {"x28c256"}},
 };
 
 static const Ee28FwPart* find_part(const char* name) {

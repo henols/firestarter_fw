@@ -449,6 +449,10 @@ static bool known_on_this_shield(const PageKnown& k) {
 /* The shared operation tests (_shared/ds_shared.h): the groups that
  * scripts/ds_shared_groups.py found in the trace run. */
 static const std::vector<ds::SharedGroup> kShared = {
+    {"chip_erase", "at29c010a", {"sst29ee010", "w29ee011"}},
+    {"chip_erase", "at29c040a", {"w29c040"}},
+    {"read", "at29c010a", {"sst29ee010", "w29ee011"}},
+    {"read", "at29c040a", {"w29c040"}},
 };
 
 static const PagePart* find_part(const char* name) {

@@ -390,6 +390,50 @@ pin-map test, and the model uses the row bus:
 A spec field that names a line of the part (for example `reset_line` or
 `rp_line`) must agree with the pinout. A self-test checks each one.
 
+### Shared operation tests
+
+Many parts make the same bus cycles for one operation. For example, a read
+depends only on the size and the address lines of the row. A trace run finds
+these parts, and the part tables run one test for each group.
+
+- The trace: a build with `-DDS_TRACE=1` (`_shared/ds_trace.h`) hashes each
+  change of the socket pins with its time, each byte that the shield reads,
+  and each frame to the host. `ds::run_test()` writes one line for each test
+  to the file that `DS_TRACE_OUT` names. A trace build runs every part
+  operation, also the members of the groups.
+- The share key (`_shared/ds_shared.h`): all that a part operation sends to
+  the firmware or attaches to the socket. That is the row, the datasheet
+  wiring, the values of the part table and the known failure entry.
+- A group: the parts of one suite and operation with the same trace and the
+  same share key. `scripts/ds_shared_groups.py` finds the groups and prints
+  them as the `kShared` list of each suite.
+- In a group, only the lead (the first part in the table) runs the test, and
+  its guard. The members have no test for that operation. So the datasheet
+  limits of a member for that operation are not checked.
+- The lead's test first checks that each member still has the lead's share
+  key. A member with another key (for example after a change of its row)
+  fails the lead's test. `test_shared_groups_name_part_operations` checks
+  that each part of the lists has the operation in the part table.
+- Pin-map tests, chip ID tests and the tests that are not in a part table
+  are not shared.
+
+The lists have 115 groups. Their 253 members have no test of their own:
+105 reads, 41 writes, 39 lock status reads, 28 chip erases, 18 slow chip
+erases, 11 erases, 7 NV SRAM write and read tests, 2 sector erases, 1 SDP
+lock and 1 SDP unlock. The NOR suite has 166 of them.
+
+To make the groups again, run the trace build of the suites in strict mode
+(so the known failures run too), and compare the lists with the trace:
+
+```bash
+rm -f /tmp/trace.txt
+PLATFORMIO_BUILD_FLAGS=-DDS_TRACE=1 DS_TRACE_OUT=/tmp/trace.txt pio test -e native_ds_strict \
+    -f '*test_ds_eprom' -f '*test_ds_eprom_24pin' -f '*test_ds_eeprom28c' -f '*test_ds_flash_5v_page' \
+    -f '*test_ds_flash_intel' -f '*test_ds_flash_nor_unlock' -f '*test_ds_sram'
+python3 scripts/ds_shared_groups.py /tmp/trace.txt --check   # each difference
+python3 scripts/ds_shared_groups.py /tmp/trace.txt           # the new kShared lists
+```
+
 ### Shield revisions
 
 The socket models two shield revisions. The source is the KiCad files of

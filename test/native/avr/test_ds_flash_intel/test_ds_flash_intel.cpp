@@ -569,6 +569,23 @@ static auto with_spec(const IntelPart& p, F f) -> decltype(f(p.qp())) {
 /* The shared operation tests (_shared/ds_shared.h): the groups that
  * scripts/ds_shared_groups.py found in the trace run. */
 static const std::vector<ds::SharedGroup> kShared = {
+    {"read", "28f010", {"am28f010", "is28f010", "tms28f010a", "mbm28f010", "m28f101", "hn28f101", "m5m28f101a"}},
+    {"read", "28f020", {"am28f020", "m28f201"}},
+    {"read", "28f256a", {"am28f256"}},
+    {"read", "28f512", {"am28f512"}},
+    {"read", "am28f010a", {"mx28f1000p"}},
+    {"read", "am28f020a", {"mx28f2000p", "mx28f2000t"}},
+    {"read", "28f001bx_t", {"cat28f001p_t", "cat28f001p_b"}},
+    {"write", "p28f020", {"am28f020", "m28f201"}},
+    {"write", "p28f256a", {"am28f256"}},
+    {"write", "p28f512", {"am28f512"}},
+    {"write", "am28f010", {"is28f010", "tms28f010a", "mbm28f010", "m28f101"}},
+    {"write", "mx28f2000p", {"mx28f2000t"}},
+    {"erase", "p28f020", {"am28f020", "m28f201"}},
+    {"erase", "p28f256a", {"am28f256"}},
+    {"erase", "p28f512", {"am28f512"}},
+    {"erase", "am28f010", {"is28f010", "tms28f010a", "mbm28f010", "m28f101", "m5m28f101a"}},
+    {"erase", "mx28f2000p", {"mx28f2000t"}},
 };
 
 static const IntelPart* find_part(const char* name) {

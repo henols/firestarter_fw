@@ -251,6 +251,19 @@ static const SramKnown* known_failure(const char* name, SramOp op) {
 /* The shared operation tests (_shared/ds_shared.h): the groups that
  * scripts/ds_shared_groups.py found in the trace run. */
 static const std::vector<ds::SharedGroup> kShared = {
+    {"write_read", "m48t02", {"m48t12"}},
+    {"write_read", "ds1225ab", {"bq4010y"}},
+    {"write_read", "m48t08", {"m48t18"}},
+    {"write_read", "m48t59", {"m48t59y"}},
+    {"write_read", "ds1230ab", {"ds1230y"}},
+    {"write_read", "ds1245ab", {"ds1245y", "bq4013y"}},
+    {"read", "m48t02", {"m48t12"}},
+    {"read", "ds1225ab", {"bq4010y"}},
+    {"read", "m48t08", {"m48t18"}},
+    {"read", "m48t59", {"m48t59y"}},
+    {"read", "ds1230ab", {"ds1230y"}},
+    {"read", "fm1808", {"hm62256b"}},
+    {"read", "ds1245ab", {"ds1245y", "m48t128y", "bq4013y"}},
 };
 
 static const SramFwPart* find_part(const char* name) {

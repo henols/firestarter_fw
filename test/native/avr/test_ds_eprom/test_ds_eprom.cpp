@@ -715,6 +715,10 @@ static const EpromKnown* known_failure(const char* name, EpromOp op) {
 /* The shared operation tests (_shared/ds_shared.h): the groups that
  * scripts/ds_shared_groups.py found in the trace run. */
 static const std::vector<ds::SharedGroup> kShared = {
+    {"read", "am27c256", {"m27c256b"}},
+    {"read", "2764", {"upd2764"}},
+    {"read", "27011", {"at27c011"}},
+    {"write", "2764", {"upd2764"}},
 };
 
 static const EpromPart* find_part(const char* name) {

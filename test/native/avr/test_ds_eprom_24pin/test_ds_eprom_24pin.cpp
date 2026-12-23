@@ -359,6 +359,11 @@ static bool skips_on_this_shield(const Eprom24Known& k) {
 /* The shared operation tests (_shared/ds_shared.h): the groups that
  * scripts/ds_shared_groups.py found in the trace run. */
 static const std::vector<ds::SharedGroup> kShared = {
+    {"read", "2716", {"tms2516", "am2716", "mbm2716", "nmc27c16", "nmc27c16b", "am2716b"}},
+    {"read", "2732a", {"2732", "etc2732", "m2732a", "mbm2732", "tms2732a", "nmc27c32b_nsc", "nmc27c32b", "am2732b"}},
+    {"write", "am2716", {"nmc27c16"}},
+    {"write", "nmc27c16b", {"am2716b"}},
+    {"write", "etc2732", {"tms2732a"}},
 };
 
 static const Eprom24Part* find_part(const char* name) {
