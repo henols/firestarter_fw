@@ -26515,16 +26515,9 @@
       "protocol": 14,
       "operation": "pin_map_matches_the_datasheet",
       "key": {"bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 22, 16], "rw-pin": 14, "static-high": [20]}, "memory-size": 131072, "model": "DS1245AB", "pin-count": 32, "pinout": "DIP32_SRAM_CS2"},
+      "same_spec": [{"host": "DS1245Y", "cite": "Memory_Datasheets/02/DS1245Y-AB.pdf p.2, p.3, p.8: one datasheet for both parts, with one pin assignment, one mode table and one table of AC timings"}],
       "members": [
-        {"chip": "DS1245AB(RW)", "hosts": ["DS1245AB"]}
-      ]
-    },
-    {
-      "id": "pin_map_matches_the_datasheet:DS1245Y(RW)",
-      "protocol": 14,
-      "operation": "pin_map_matches_the_datasheet",
-      "key": {"bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 22, 16], "rw-pin": 14, "static-high": [20]}, "memory-size": 131072, "model": "DS1245Y", "pin-count": 32, "pinout": "DIP32_SRAM_CS2"},
-      "members": [
+        {"chip": "DS1245AB(RW)", "hosts": ["DS1245AB"]},
         {"chip": "DS1245Y(RW)", "hosts": ["DS1245Y"]}
       ]
     },
@@ -26616,16 +26609,9 @@
       "protocol": 14,
       "operation": "read",
       "key": {"algorithm": 14, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 22, 16], "rw-pin": 14, "static-high": [20]}, "memory-size": 131072, "model": "DS1245AB", "pin-count": 32, "pinout": "DIP32_SRAM_CS2"},
+      "same_spec": [{"host": "DS1245Y", "cite": "Memory_Datasheets/02/DS1245Y-AB.pdf p.2, p.3, p.8: one datasheet for both parts, with one pin assignment, one mode table and one table of AC timings"}],
       "members": [
-        {"chip": "DS1245AB(RW)", "hosts": ["DS1245AB"]}
-      ]
-    },
-    {
-      "id": "read:DS1245Y(RW)",
-      "protocol": 14,
-      "operation": "read",
-      "key": {"algorithm": 14, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 22, 16], "rw-pin": 14, "static-high": [20]}, "memory-size": 131072, "model": "DS1245Y", "pin-count": 32, "pinout": "DIP32_SRAM_CS2"},
-      "members": [
+        {"chip": "DS1245AB(RW)", "hosts": ["DS1245AB"]},
         {"chip": "DS1245Y(RW)", "hosts": ["DS1245Y"]}
       ]
     },
@@ -26720,16 +26706,9 @@
       "protocol": 14,
       "operation": "write",
       "key": {"algorithm": 14, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 22, 16], "rw-pin": 14, "static-high": [20]}, "flags": 0, "memory-size": 131072, "model": "DS1245AB", "needs-force": false, "non-volatile": true, "pin-count": 32, "pinout": "DIP32_SRAM_CS2", "pulse-delay": 0, "vpp_mv": 0},
+      "same_spec": [{"host": "DS1245Y", "cite": "Memory_Datasheets/02/DS1245Y-AB.pdf p.2, p.3, p.8: one datasheet for both parts, with one pin assignment, one mode table and one table of AC timings"}],
       "members": [
-        {"chip": "DS1245AB(RW)", "hosts": ["DS1245AB"]}
-      ]
-    },
-    {
-      "id": "write:DS1245Y(RW)",
-      "protocol": 14,
-      "operation": "write",
-      "key": {"algorithm": 14, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 22, 16], "rw-pin": 14, "static-high": [20]}, "flags": 0, "memory-size": 131072, "model": "DS1245Y", "needs-force": false, "non-volatile": true, "pin-count": 32, "pinout": "DIP32_SRAM_CS2", "pulse-delay": 0, "vpp_mv": 0},
-      "members": [
+        {"chip": "DS1245AB(RW)", "hosts": ["DS1245AB"]},
         {"chip": "DS1245Y(RW)", "hosts": ["DS1245Y"]}
       ]
     },
@@ -26845,16 +26824,9 @@
       "protocol": 14,
       "operation": "write_read",
       "key": {"algorithm": 14, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 22, 16], "rw-pin": 14, "static-high": [20]}, "flags": 0, "memory-size": 131072, "model": "DS1245AB", "needs-force": false, "non-volatile": true, "pin-count": 32, "pinout": "DIP32_SRAM_CS2", "pulse-delay": 0, "vpp_mv": 0},
+      "same_spec": [{"host": "DS1245Y", "cite": "Memory_Datasheets/02/DS1245Y-AB.pdf p.2, p.3, p.8: one datasheet for both parts, with one pin assignment, one mode table and one table of AC timings"}],
       "members": [
-        {"chip": "DS1245AB(RW)", "hosts": ["DS1245AB"]}
-      ]
-    },
-    {
-      "id": "write_read:DS1245Y(RW)",
-      "protocol": 14,
-      "operation": "write_read",
-      "key": {"algorithm": 14, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 22, 16], "rw-pin": 14, "static-high": [20]}, "flags": 0, "memory-size": 131072, "model": "DS1245Y", "needs-force": false, "non-volatile": true, "pin-count": 32, "pinout": "DIP32_SRAM_CS2", "pulse-delay": 0, "vpp_mv": 0},
-      "members": [
+        {"chip": "DS1245AB(RW)", "hosts": ["DS1245AB"]},
         {"chip": "DS1245Y(RW)", "hosts": ["DS1245Y"]}
       ]
     },
@@ -29146,8 +29118,10 @@
       "protocol": 40,
       "operation": "pin_map_matches_the_datasheet",
       "key": {"bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], "rw-pin": 11, "static-high": [13]}, "memory-size": 2048, "model": "M48T02", "pin-count": 24, "pinout": "DIP24_6116"},
+      "same_spec": [{"host": "M48T12", "cite": "Memory_Datasheets/39/M48T02.pdf p.6, p.8, p.11-13: one datasheet for both parts, with one pin assignment, one mode table, one table of AC timings and one clock register map"}],
       "members": [
-        {"chip": "M48T02", "hosts": ["M48T02"]}
+        {"chip": "M48T02", "hosts": ["M48T02"]},
+        {"chip": "M48T12", "hosts": ["M48T12"]}
       ]
     },
     {
@@ -29155,25 +29129,9 @@
       "protocol": 40,
       "operation": "pin_map_matches_the_datasheet",
       "key": {"bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14, "static-high": [13]}, "memory-size": 8192, "model": "M48T08", "pin-count": 28, "pinout": "DIP28_6264"},
+      "same_spec": [{"host": "M48T18", "cite": "Memory_Datasheets/39/M48T08.pdf p.4, p.8, p.11, p.14-17: one datasheet for both parts, with one pin assignment, one mode table, one table of AC timings and one clock register map"}],
       "members": [
-        {"chip": "M48T08", "hosts": ["M48T08"]}
-      ]
-    },
-    {
-      "id": "pin_map_matches_the_datasheet:M48T12",
-      "protocol": 40,
-      "operation": "pin_map_matches_the_datasheet",
-      "key": {"bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], "rw-pin": 11, "static-high": [13]}, "memory-size": 2048, "model": "M48T12", "pin-count": 24, "pinout": "DIP24_6116"},
-      "members": [
-        {"chip": "M48T12", "hosts": ["M48T12"]}
-      ]
-    },
-    {
-      "id": "pin_map_matches_the_datasheet:M48T18",
-      "protocol": 40,
-      "operation": "pin_map_matches_the_datasheet",
-      "key": {"bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14, "static-high": [13]}, "memory-size": 8192, "model": "M48T18", "pin-count": 28, "pinout": "DIP28_6264"},
-      "members": [
+        {"chip": "M48T08", "hosts": ["M48T08"]},
         {"chip": "M48T18", "hosts": ["M48T18"]}
       ]
     },
@@ -29182,16 +29140,9 @@
       "protocol": 40,
       "operation": "pin_map_matches_the_datasheet",
       "key": {"bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14}, "memory-size": 8192, "model": "M48T59", "pin-count": 28, "pinout": "DIP28_NVRAM_8K"},
+      "same_spec": [{"host": "M48T59Y", "cite": "Memory_Datasheets/39/M48T59.pdf p.2, p.4-5, p.9, p.12-13: one datasheet for both parts, with one pin assignment, one mode table, one table of AC timings and one clock register map"}],
       "members": [
-        {"chip": "M48T59", "hosts": ["M48T59"]}
-      ]
-    },
-    {
-      "id": "pin_map_matches_the_datasheet:M48T59Y",
-      "protocol": 40,
-      "operation": "pin_map_matches_the_datasheet",
-      "key": {"bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14}, "memory-size": 8192, "model": "M48T59Y", "pin-count": 28, "pinout": "DIP28_NVRAM_8K"},
-      "members": [
+        {"chip": "M48T59", "hosts": ["M48T59"]},
         {"chip": "M48T59Y", "hosts": ["M48T59Y"]}
       ]
     },
@@ -29368,8 +29319,10 @@
       "protocol": 40,
       "operation": "read",
       "key": {"algorithm": 40, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], "rw-pin": 11, "static-high": [13]}, "memory-size": 2048, "model": "M48T02", "pin-count": 24, "pinout": "DIP24_6116"},
+      "same_spec": [{"host": "M48T12", "cite": "Memory_Datasheets/39/M48T02.pdf p.6, p.8, p.11-13: one datasheet for both parts, with one pin assignment, one mode table, one table of AC timings and one clock register map"}],
       "members": [
-        {"chip": "M48T02", "hosts": ["M48T02"]}
+        {"chip": "M48T02", "hosts": ["M48T02"]},
+        {"chip": "M48T12", "hosts": ["M48T12"]}
       ]
     },
     {
@@ -29377,25 +29330,9 @@
       "protocol": 40,
       "operation": "read",
       "key": {"algorithm": 40, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14, "static-high": [13]}, "memory-size": 8192, "model": "M48T08", "pin-count": 28, "pinout": "DIP28_6264"},
+      "same_spec": [{"host": "M48T18", "cite": "Memory_Datasheets/39/M48T08.pdf p.4, p.8, p.11, p.14-17: one datasheet for both parts, with one pin assignment, one mode table, one table of AC timings and one clock register map"}],
       "members": [
-        {"chip": "M48T08", "hosts": ["M48T08"]}
-      ]
-    },
-    {
-      "id": "read:M48T12",
-      "protocol": 40,
-      "operation": "read",
-      "key": {"algorithm": 40, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], "rw-pin": 11, "static-high": [13]}, "memory-size": 2048, "model": "M48T12", "pin-count": 24, "pinout": "DIP24_6116"},
-      "members": [
-        {"chip": "M48T12", "hosts": ["M48T12"]}
-      ]
-    },
-    {
-      "id": "read:M48T18",
-      "protocol": 40,
-      "operation": "read",
-      "key": {"algorithm": 40, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14, "static-high": [13]}, "memory-size": 8192, "model": "M48T18", "pin-count": 28, "pinout": "DIP28_6264"},
-      "members": [
+        {"chip": "M48T08", "hosts": ["M48T08"]},
         {"chip": "M48T18", "hosts": ["M48T18"]}
       ]
     },
@@ -29404,16 +29341,9 @@
       "protocol": 40,
       "operation": "read",
       "key": {"algorithm": 40, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14}, "memory-size": 8192, "model": "M48T59", "pin-count": 28, "pinout": "DIP28_NVRAM_8K"},
+      "same_spec": [{"host": "M48T59Y", "cite": "Memory_Datasheets/39/M48T59.pdf p.2, p.4-5, p.9, p.12-13: one datasheet for both parts, with one pin assignment, one mode table, one table of AC timings and one clock register map"}],
       "members": [
-        {"chip": "M48T59", "hosts": ["M48T59"]}
-      ]
-    },
-    {
-      "id": "read:M48T59Y",
-      "protocol": 40,
-      "operation": "read",
-      "key": {"algorithm": 40, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14}, "memory-size": 8192, "model": "M48T59Y", "pin-count": 28, "pinout": "DIP28_NVRAM_8K"},
-      "members": [
+        {"chip": "M48T59", "hosts": ["M48T59"]},
         {"chip": "M48T59Y", "hosts": ["M48T59Y"]}
       ]
     },
@@ -29612,8 +29542,10 @@
       "protocol": 40,
       "operation": "write",
       "key": {"algorithm": 40, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], "rw-pin": 11, "static-high": [13]}, "flags": 0, "memory-size": 2048, "model": "M48T02", "needs-force": false, "non-volatile": true, "pin-count": 24, "pinout": "DIP24_6116", "pulse-delay": 0, "vpp_mv": 0},
+      "same_spec": [{"host": "M48T12", "cite": "Memory_Datasheets/39/M48T02.pdf p.6, p.8, p.11-13: one datasheet for both parts, with one pin assignment, one mode table, one table of AC timings and one clock register map"}],
       "members": [
-        {"chip": "M48T02", "hosts": ["M48T02"]}
+        {"chip": "M48T02", "hosts": ["M48T02"]},
+        {"chip": "M48T12", "hosts": ["M48T12"]}
       ]
     },
     {
@@ -29621,25 +29553,9 @@
       "protocol": 40,
       "operation": "write",
       "key": {"algorithm": 40, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14, "static-high": [13]}, "flags": 0, "memory-size": 8192, "model": "M48T08", "needs-force": false, "non-volatile": true, "pin-count": 28, "pinout": "DIP28_6264", "pulse-delay": 0, "vpp_mv": 0},
+      "same_spec": [{"host": "M48T18", "cite": "Memory_Datasheets/39/M48T08.pdf p.4, p.8, p.11, p.14-17: one datasheet for both parts, with one pin assignment, one mode table, one table of AC timings and one clock register map"}],
       "members": [
-        {"chip": "M48T08", "hosts": ["M48T08"]}
-      ]
-    },
-    {
-      "id": "write:M48T12",
-      "protocol": 40,
-      "operation": "write",
-      "key": {"algorithm": 40, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], "rw-pin": 11, "static-high": [13]}, "flags": 0, "memory-size": 2048, "model": "M48T12", "needs-force": false, "non-volatile": true, "pin-count": 24, "pinout": "DIP24_6116", "pulse-delay": 0, "vpp_mv": 0},
-      "members": [
-        {"chip": "M48T12", "hosts": ["M48T12"]}
-      ]
-    },
-    {
-      "id": "write:M48T18",
-      "protocol": 40,
-      "operation": "write",
-      "key": {"algorithm": 40, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14, "static-high": [13]}, "flags": 0, "memory-size": 8192, "model": "M48T18", "needs-force": false, "non-volatile": true, "pin-count": 28, "pinout": "DIP28_6264", "pulse-delay": 0, "vpp_mv": 0},
-      "members": [
+        {"chip": "M48T08", "hosts": ["M48T08"]},
         {"chip": "M48T18", "hosts": ["M48T18"]}
       ]
     },
@@ -29648,8 +29564,10 @@
       "protocol": 40,
       "operation": "write",
       "key": {"algorithm": 40, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14}, "flags": 0, "memory-size": 8192, "model": "M48T59", "needs-force": false, "non-volatile": true, "pin-count": 28, "pinout": "DIP28_NVRAM_8K", "pulse-delay": 0, "vpp_mv": 0},
+      "same_spec": [{"host": "M48T59Y", "cite": "Memory_Datasheets/39/M48T59.pdf p.2, p.4-5, p.9, p.12-13: one datasheet for both parts, with one pin assignment, one mode table, one table of AC timings and one clock register map"}],
       "members": [
-        {"chip": "M48T59", "hosts": ["M48T59"]}
+        {"chip": "M48T59", "hosts": ["M48T59"]},
+        {"chip": "M48T59Y", "hosts": ["M48T59Y"]}
       ]
     },
     {
@@ -29660,15 +29578,6 @@
       "members": [
         {"chip": "M48T59V"},
         {"chip": "M48Z59V"}
-      ]
-    },
-    {
-      "id": "write:M48T59Y",
-      "protocol": 40,
-      "operation": "write",
-      "key": {"algorithm": 40, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14}, "flags": 0, "memory-size": 8192, "model": "M48T59Y", "needs-force": false, "non-volatile": true, "pin-count": 28, "pinout": "DIP28_NVRAM_8K", "pulse-delay": 0, "vpp_mv": 0},
-      "members": [
-        {"chip": "M48T59Y", "hosts": ["M48T59Y"]}
       ]
     },
     {
@@ -29866,8 +29775,10 @@
       "protocol": 40,
       "operation": "write_read",
       "key": {"algorithm": 40, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], "rw-pin": 11, "static-high": [13]}, "flags": 0, "memory-size": 2048, "model": "M48T02", "needs-force": false, "non-volatile": true, "pin-count": 24, "pinout": "DIP24_6116", "pulse-delay": 0, "vpp_mv": 0},
+      "same_spec": [{"host": "M48T12", "cite": "Memory_Datasheets/39/M48T02.pdf p.6, p.8, p.11-13: one datasheet for both parts, with one pin assignment, one mode table, one table of AC timings and one clock register map"}],
       "members": [
-        {"chip": "M48T02", "hosts": ["M48T02"]}
+        {"chip": "M48T02", "hosts": ["M48T02"]},
+        {"chip": "M48T12", "hosts": ["M48T12"]}
       ]
     },
     {
@@ -29875,25 +29786,9 @@
       "protocol": 40,
       "operation": "write_read",
       "key": {"algorithm": 40, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14, "static-high": [13]}, "flags": 0, "memory-size": 8192, "model": "M48T08", "needs-force": false, "non-volatile": true, "pin-count": 28, "pinout": "DIP28_6264", "pulse-delay": 0, "vpp_mv": 0},
+      "same_spec": [{"host": "M48T18", "cite": "Memory_Datasheets/39/M48T08.pdf p.4, p.8, p.11, p.14-17: one datasheet for both parts, with one pin assignment, one mode table, one table of AC timings and one clock register map"}],
       "members": [
-        {"chip": "M48T08", "hosts": ["M48T08"]}
-      ]
-    },
-    {
-      "id": "write_read:M48T12",
-      "protocol": 40,
-      "operation": "write_read",
-      "key": {"algorithm": 40, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], "rw-pin": 11, "static-high": [13]}, "flags": 0, "memory-size": 2048, "model": "M48T12", "needs-force": false, "non-volatile": true, "pin-count": 24, "pinout": "DIP24_6116", "pulse-delay": 0, "vpp_mv": 0},
-      "members": [
-        {"chip": "M48T12", "hosts": ["M48T12"]}
-      ]
-    },
-    {
-      "id": "write_read:M48T18",
-      "protocol": 40,
-      "operation": "write_read",
-      "key": {"algorithm": 40, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14, "static-high": [13]}, "flags": 0, "memory-size": 8192, "model": "M48T18", "needs-force": false, "non-volatile": true, "pin-count": 28, "pinout": "DIP28_6264", "pulse-delay": 0, "vpp_mv": 0},
-      "members": [
+        {"chip": "M48T08", "hosts": ["M48T08"]},
         {"chip": "M48T18", "hosts": ["M48T18"]}
       ]
     },
@@ -29902,8 +29797,10 @@
       "protocol": 40,
       "operation": "write_read",
       "key": {"algorithm": 40, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14}, "flags": 0, "memory-size": 8192, "model": "M48T59", "needs-force": false, "non-volatile": true, "pin-count": 28, "pinout": "DIP28_NVRAM_8K", "pulse-delay": 0, "vpp_mv": 0},
+      "same_spec": [{"host": "M48T59Y", "cite": "Memory_Datasheets/39/M48T59.pdf p.2, p.4-5, p.9, p.12-13: one datasheet for both parts, with one pin assignment, one mode table, one table of AC timings and one clock register map"}],
       "members": [
-        {"chip": "M48T59", "hosts": ["M48T59"]}
+        {"chip": "M48T59", "hosts": ["M48T59"]},
+        {"chip": "M48T59Y", "hosts": ["M48T59Y"]}
       ]
     },
     {
@@ -29914,15 +29811,6 @@
       "members": [
         {"chip": "M48T59V"},
         {"chip": "M48Z59V"}
-      ]
-    },
-    {
-      "id": "write_read:M48T59Y",
-      "protocol": 40,
-      "operation": "write_read",
-      "key": {"algorithm": 40, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14}, "flags": 0, "memory-size": 8192, "model": "M48T59Y", "needs-force": false, "non-volatile": true, "pin-count": 28, "pinout": "DIP28_NVRAM_8K", "pulse-delay": 0, "vpp_mv": 0},
-      "members": [
-        {"chip": "M48T59Y", "hosts": ["M48T59Y"]}
       ]
     },
     {

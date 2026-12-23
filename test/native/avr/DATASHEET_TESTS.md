@@ -371,6 +371,16 @@ group. To test one chip, run the tests of each group that has the chip
   row facts and different datasheets (X2816A and 28C16A) are in different
   groups. A group has at most one model, and a model has one group for each
   operation (self-test `test_each_group_of_the_suites_has_at_most_one_model`).
+- A `[[same_spec]]` entry of `ds_rows.toml` puts a part into the group of
+  another model `as`, for the operations that it names (`ops`). Each entry
+  cites the datasheet pages that give the two parts the same rules
+  (`cite`). The part is a model (its `chip` is a row id) or a name with no
+  model (its `chip` is a database name). A model keeps its `hosts`, and the
+  group names it in `same_spec`, with the cite. The key holds the model `as`.
+  The generator stops when the row facts of the part and of `as` differ, or
+  when an entry is not correct. Give an entry only when a datasheet in
+  `firestarter_app/datasheets/` gives the same rules: never to make two
+  different models share a group.
 - A member with no model has unknown specs: an alias that no `ds_rows.toml`
   chip names (AT28HC256 on the AT28C256 row), or a name that selects two
   models (DS1220(RW): DS1220AB and DS1220Y have different tREC). It is only
@@ -387,7 +397,10 @@ group. To test one chip, run the tests of each group that has the chip
   have more than one test of its operation (a part table test and scenario
   tests), and they all run against that model. A test of another host row in
   a group that already has a test fails (`a group has one model`): one model
-  cannot stand for another.
+  cannot stand for another. A host row in the `same_spec` of the group is
+  the exception: its tests run in the group against its own model, with the
+  tests of the group model. A model in `same_spec` is not counted as a
+  second model of the group by the self-test.
 - A test with no group does not run: no chip name of the database has its
   model (DS1220AB and DS1220Y, which share the name DS1220(RW)). At the end,
   the suite prints `WARNING: <test> has no chip group: no chip name of the
