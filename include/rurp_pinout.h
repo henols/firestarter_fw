@@ -4,8 +4,8 @@
  *
  * Permission is hereby granted under MIT license.
  *
- * rurp_pinout.h — canonical CTRL_* / PIN_* / ADC_BAND_* / RURP_VPP_* definitions
- * for the RURP shield.
+ * rurp_pinout.h — canonical CTRL_* / PIN_* / ADC_BAND_* definitions for the RURP
+ * shield. The RURP_VPP_* limits come from proto_constants.h.
  *
  * The #ifndef HARDWARE_REVISION / #else / #endif structure below selects the
  * control-register layout:
@@ -118,38 +118,11 @@ extern "C" {
 #define EPROM_HV_ROUTE_MASK    (CTRL_VPP_REGULATOR_ENABLE | CTRL_VPP_VPE_DROP_ENABLE)
 #define EPROM_HV_ALL_OFF_MASK  (CTRL_VPP_REGULATOR_ENABLE | CTRL_VPP_VPE_DROP_ENABLE | CTRL_VPP_A9_ENABLE | CTRL_VPE_ENABLE)
 
-#define RURP_VPP_DROP_PATH_MAX_DELIVERABLE_MV 17380
-
-/*
- * The VPP acceptance window, as a fraction of the row's target.
- *
- * Both bounds are sized against the measured post-calibration uncertainty of
- * this instrument (three boards, three shield revisions):
- *
- *   divider assumed nominal, measured 7.1974 vs 7.1364   0.85 %
- *   divider spread across boards (rails-off 136..138)    0.73 %
- *   calibration quantisation, one bandgap count          0.48 %
- *   operator meter accuracy, 3.5-digit DMM               0.50 %
- *   bandgap read jitter, +/-1 count                      0.45 %
- *   divider read quantisation, 1 count of ~341 at 12 V   0.29 %
- *   ------------------------------------------------------------
- *   RSS (typical) 1.42 %        linear sum (worst case) 3.30 %
- *
- * HIGH is a relative headroom with an absolute floor. A flat 500 mV is only
- * +2.0 % at a 25000 mV target -- tighter than the instrument can resolve, so
- * it can reject a correctly set rail. The absolute floor protects
- * lower-voltage parts.
- *
- * LOW is 5 %, comfortably outside the worst case, so it raises no false
- * warning and still sees a real shortfall.
- *
- * Neither figure is used for ROUTING. RURP_VPP_DROP_PATH_MAX_DELIVERABLE_MV
- * above decides the route from path capability, never from a reading.
- * These two values affect verification only.
- */
-#define RURP_VPP_HIGH_HEADROOM_PCT 3
-#define RURP_VPP_HIGH_HEADROOM_FLOOR_MV 500
-#define RURP_VPP_LOW_TOLERANCE_PCT 5
+// RURP_VPP_DROP_PATH_MAX_DELIVERABLE_MV and the VPP acceptance window
+// (RURP_VPP_HIGH_HEADROOM_PCT, RURP_VPP_HIGH_HEADROOM_FLOOR_MV,
+// RURP_VPP_LOW_TOLERANCE_PCT) come from proto_constants.h. The host uses the
+// same values.
+#include "proto_constants.h"
 
 // ---- Section 3: Per-rev variants (CTRL_*_REV1 / CTRL_*_REV2) -----------
 

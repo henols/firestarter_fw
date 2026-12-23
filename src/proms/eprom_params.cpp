@@ -29,12 +29,13 @@ static const uint8_t EPROM_PARAM_KEYS[] PROGMEM = { 0x07, 0x08, 0x0B };
  * and a second 0x07 row, which the table's no-second-dispatch-key
  * rule forbids.
  */
-/* energy_cap_us and max_pulses come from eprom_rows.h, generated from the
- * meta repo's eprom_rows.toml. The host's write timeout uses the same values. */
+/* energy_cap_us, max_pulses and vpp_path come from eprom_rows.h, generated from
+ * the meta repo's eprom_rows.toml. The host's write timeout and rail choice use
+ * the same values. */
 static const eprom_params_t EPROM_PARAMS[] PROGMEM = {
-    /* 0x07 PROTO_EPROM_28PIN */ { EPROM_ROW_07_ENERGY_CAP_US, EPROM_ROW_07_MAX_PULSES, VERIFY_PER_PULSE_PLUS_FINAL, VPP_PATH_DROP_RESISTOR, 0 },
-    /* 0x08 PROTO_EPROM_32PIN */ { EPROM_ROW_08_ENERGY_CAP_US, EPROM_ROW_08_MAX_PULSES, VERIFY_PER_PULSE_PLUS_FINAL, VPP_PATH_DROP_RESISTOR, 0 },
-    /* 0x0B PROTO_EPROM_24PIN */ { EPROM_ROW_0B_ENERGY_CAP_US, EPROM_ROW_0B_MAX_PULSES, VERIFY_PER_PULSE,            VPP_PATH_DIRECT_VPE,    0 },
+    /* 0x07 PROTO_EPROM_28PIN */ { EPROM_ROW_07_ENERGY_CAP_US, EPROM_ROW_07_MAX_PULSES, VERIFY_PER_PULSE_PLUS_FINAL, EPROM_ROW_07_VPP_PATH, 0 },
+    /* 0x08 PROTO_EPROM_32PIN */ { EPROM_ROW_08_ENERGY_CAP_US, EPROM_ROW_08_MAX_PULSES, VERIFY_PER_PULSE_PLUS_FINAL, EPROM_ROW_08_VPP_PATH, 0 },
+    /* 0x0B PROTO_EPROM_24PIN */ { EPROM_ROW_0B_ENERGY_CAP_US, EPROM_ROW_0B_MAX_PULSES, VERIFY_PER_PULSE,            EPROM_ROW_0B_VPP_PATH,    0 },
 };
 
 /* noinline: it has several callers in eprom.cpp, and LTO inlining it into

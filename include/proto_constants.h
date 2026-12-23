@@ -4,6 +4,8 @@
  * One PROTO_* constant for each protocol the firmware dispatches on.
  * PROTO_TABLE(X) lists every row as X(name, protocol, family) for the
  * preprocessor only: it adds no code and no data.
+ * The RURP_VPP_* values are the programming voltage limits: the route
+ * ceiling of the drop resistor and the acceptance window of a reading.
  */
 
 #ifndef __PROTO_CONSTANTS_H__
@@ -37,5 +39,10 @@
     X(PROTO_SRAM_32PIN_NVRAM, 0x29, sram) \
     X(PROTO_PHANTOM_0x35, 0x35, flash_5v_page) \
     X(PROTO_PHANTOM_0x39, 0x39, flash_5v_page)
+
+#define RURP_VPP_DROP_PATH_MAX_DELIVERABLE_MV 17380
+#define RURP_VPP_HIGH_HEADROOM_PCT 3
+#define RURP_VPP_HIGH_HEADROOM_FLOOR_MV 500
+#define RURP_VPP_LOW_TOLERANCE_PCT 5
 
 #endif  // __PROTO_CONSTANTS_H__
