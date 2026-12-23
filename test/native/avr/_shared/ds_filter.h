@@ -1,29 +1,52 @@
 /*
- * Test selection by name for the datasheet-cited suites (test_ds_*).
+ * Test selection and the warning switch of the datasheet-cited suites
+ * (test_ds_*).
  *
  * Each suite gives its program arguments to ds::select_tests(), and RUN_TEST
  * runs a test only when its name matches:
  *
  *   pio test -e native_ds -f native/avr/test_ds_eprom -a "-f m27c512"
- *   pio test -e native_ds_strict -a "-f m27c1001,2764a"
+ *   pio test -e native_ds -a "-f m27c1001,2764a"
  *   pio test -e native_ds -a "-f test_*_check_chip_id"
  *   pio test -e native_ds -f native/avr/test_ds_eprom -a "-n test_m27c512_check_chip_id"
- *   pio test -e native_ds -a "-x breaks_only_tracked_rules"
+ *   pio test -e native_ds -a "-c 27C512"
+ *   pio test -v -e native_ds -a "-W"
  *   pio test -v -e native_ds -f native/avr/test_ds_eprom -a "-l -f m27c512"
  *
- * The options match the name of the test only, not the file of the suite.
- * A firmware suite runs each test on each shield, and the name ends in the
- * shield: _rev22 or _rev01 (_shared/ds_shields.h). So "-f rev01" selects
- * the Rev 0/1 runs.
+ * The options -f, -x and -n match the name of the test only, not the file of
+ * the suite. A firmware suite runs each test on Rev 2.2, and on Rev 0/1 when
+ * the routes of the test differ between the two (_shared/ds_shields.h). The
+ * name ends in the shield: _rev22 or _rev01. So "-f rev01" selects the Rev
+ * 0/1 runs.
  *
  * -f LIST   run only the tests whose name includes a pattern of LIST
  * -x LIST   do not run the tests whose name includes a pattern of LIST
  * -n NAME   run only the test named NAME, on each shield
+ * -c NAME   run only the tests of the chip NAME: each operation of each chip
+ *           group (ds_groups.h) that has the chip, and the pin map test of
+ *           its row. NAME is a name that the CLI takes, with or without
+ *           @MANUFACTURER. The case does not matter.
+ * -W        warning mode: a failed test of a firmware suite prints a
+ *           WARNING line and passes
  * -l        list the names of the tests that match, and run none
  *
  * LIST is a comma list of patterns. In a pattern, * is any run of
  * characters. "-f NAME", "-f=NAME" and two -a arguments are the same.
- * -l can be in any position. pio shows the list only with -v.
+ * -l and -W can be in any position. pio shows the list and the warnings
+ * only with -v.
+ *
+ * Without -W (error mode), a test fails when the firmware breaks a rule of
+ * the datasheet. With -W, the test prints
+ *
+ *   WARNING: <group or test>: <the failure message>
+ *
+ * and passes. A rule that the shield cannot meet (a HARDWARE rule) is a
+ * warning in both modes. -W applies only to a firmware suite
+ * (FIRMWARE_SUITE). A self-test of the test bench (test_ds_models) fails in
+ * both modes.
+ *
+ * Before a test runs, the suite prints "RUN: <test name>". The output of the
+ * test comes when the test ends, so after a crash that line names the test.
  *
  * The suite filter of pio (-f native/avr/<suite>) selects the suites. The
  * program argument (-a) selects the tests in them. Without -a, every test
@@ -31,17 +54,15 @@
  */
 #pragma once
 
+#include <stdio.h>
+#include <stdlib.h>
 #include <unity.h>
 
 #include <sstream>
 #include <string>
 #include <vector>
 
-#include "ds_trace.h"
-#if DS_TRACE
-#include <stdio.h>
-#include <stdlib.h>
-#endif
+#include "ds_groups.h"
 
 namespace ds {
 
@@ -49,12 +70,30 @@ struct TestFilter {
     std::vector<std::string> include; /* -f: one pattern must occur in the name */
     std::vector<std::string> exclude; /* -x: no pattern may occur in the name */
     std::string exact;                /* -n: the name ("": any name) */
-    bool list_only = false;
+    std::string chip;                 /* -c: the chip ("": any chip) */
+    bool warn = false;                /* -W */
+    bool list_only = false;           /* -l */
 };
 
 inline TestFilter& test_filter() {
     static TestFilter f;
     return f;
+}
+
+/* The chips of the test that runs now. The part tables set it
+ * (ds_part_table.h). A test that does not set it names no chip: -c does not
+ * select it. */
+struct TestChips {
+    bool set = false;
+    const ChipGroup* group = nullptr; /* the group that the test runs for (nullptr: the part only) */
+    std::string part;                 /* the part of the suite's part table */
+    std::string host;                 /* the HOST_<id> id of the part's row ("": none) */
+    std::string row_chip;             /* the chip name of that row */
+};
+
+inline TestChips& test_chips() {
+    static TestChips c;
+    return c;
 }
 
 /* The pattern p, with * as any run of characters, matches the start of s. */
@@ -98,11 +137,21 @@ inline std::string without_shield(const std::string& name) {
     return name;
 }
 
+/* -c: the test that runs now has the chip. */
+inline bool chip_selected() {
+    const std::string& chip = test_filter().chip;
+    if (chip.empty()) return true;
+    const TestChips& t = test_chips();
+    if (!t.set) return false;
+    if (t.group) return group_has_chip(*t.group, chip);
+    return same_text(t.part, chip) || chip_matches(t.row_chip, chip) || (!t.host.empty() && chip_on_host(chip, t.host));
+}
+
 inline bool selected(const char* name) {
     const TestFilter& f = test_filter();
     if (!f.exact.empty() && f.exact != name && f.exact != without_shield(name)) return false;
     if (!f.include.empty() && !any_in(name, f.include)) return false;
-    return !any_in(name, f.exclude);
+    return !any_in(name, f.exclude) && chip_selected();
 }
 
 inline void split_list(const std::string& list, std::vector<std::string>* out) {
@@ -116,14 +165,21 @@ inline void split_list(const std::string& list, std::vector<std::string>* out) {
 inline int filter_usage(const std::string& error) {
     UnityPrint(("ERROR: " + error).c_str());
     UNITY_PRINT_EOL();
-    UnityPrint("Options: -f LIST, -x LIST, -n NAME, -l (LIST: comma list, * is any run of characters)");
+    UnityPrint(
+        "Options: -f LIST, -x LIST, -n NAME, -c NAME, -W, -l (LIST: comma list, * is any run of characters)");
     UNITY_PRINT_EOL();
     return 1;
 }
 
+/* The kind of a suite. A firmware suite tests the firmware against the
+ * datasheets: -W changes its failures to warnings. A self-test suite tests
+ * the test bench (the socket, the models, the groups reader, the filter and
+ * the shield rule): it takes -W and ignores it, so each failure fails. */
+enum SuiteKind { SELF_TEST_SUITE, FIRMWARE_SUITE };
+
 /* Call first in main(). Returns nonzero when the arguments are not valid:
  * main() then returns it. */
-inline int select_tests(int argc, char** argv) {
+inline int select_tests(int argc, char** argv, SuiteKind kind = SELF_TEST_SUITE) {
     /* pio test -a "-f m27c512" gives one argument with a space in it. Split
      * each argument at its spaces, as a shell does. argv[0] is the program. */
     std::vector<std::string> words;
@@ -139,7 +195,11 @@ inline int select_tests(int argc, char** argv) {
             f.list_only = true;
             continue;
         }
-        if (w.size() < 2 || w[0] != '-' || (w[1] != 'f' && w[1] != 'x' && w[1] != 'n') ||
+        if (w == "-W") {
+            f.warn = kind == FIRMWARE_SUITE;
+            continue;
+        }
+        if (w.size() < 2 || w[0] != '-' || (w[1] != 'f' && w[1] != 'x' && w[1] != 'n' && w[1] != 'c') ||
             (w.size() > 2 && w[2] != '=')) {
             return filter_usage("unknown option " + w);
         }
@@ -152,59 +212,128 @@ inline int select_tests(int argc, char** argv) {
         if (value.empty()) return filter_usage("no value for " + w.substr(0, 2));
         if (w[1] == 'n') {
             f.exact = value;
+        } else if (w[1] == 'c') {
+            f.chip = value;
         } else {
             split_list(value, w[1] == 'f' ? &f.include : &f.exclude);
         }
+    }
+    if (!f.chip.empty() && !chip_known(f.chip)) {
+        return filter_usage("no chip group has " + f.chip);
     }
     test_filter() = f;
     return 0;
 }
 
-#if DS_TRACE
-/* The suite folder of a source file path: ".../test_ds_eprom/x.cpp" gives
- * "test_ds_eprom". */
-inline std::string suite_of(const char* file) {
-    std::string f(file);
-    const size_t end = f.find_last_of('/');
-    if (end == std::string::npos) return "?";
-    const size_t start = f.find_last_of('/', end - 1);
-    return f.substr(start == std::string::npos ? 0 : start + 1, end - (start == std::string::npos ? 0 : start + 1));
+/* Collects what the program writes to stdout (Unity writes there with
+ * putchar) until release(). */
+class OutputCapture {
+   public:
+    OutputCapture() {
+        fflush(stdout);
+        saved_ = stdout;
+        stream_ = open_memstream(&buffer_, &size_);
+        if (stream_) stdout = stream_;
+    }
+    ~OutputCapture() { release(); }
+
+    std::string release() {
+        std::string text;
+        if (stream_) {
+            fflush(stream_);
+            stdout = saved_;
+            fclose(stream_);
+            text.assign(buffer_, size_);
+            free(buffer_);
+            stream_ = nullptr;
+            buffer_ = nullptr;
+        }
+        return text;
+    }
+
+   private:
+    FILE* saved_ = nullptr;
+    FILE* stream_ = nullptr;
+    char* buffer_ = nullptr;
+    size_t size_ = 0;
+};
+
+/* Prints the name of the test that starts. The test output is captured
+ * until the test ends, so this line is the name in the log of a crash. */
+inline void print_test_start(const char* name) {
+    printf("RUN: %s\n", name);
+    fflush(stdout);
 }
 
-/* Runs the test and appends its trace line (ds_trace.h). */
-inline void run_traced(UnityTestFunction func, const char* name, int line, const char* file) {
-    trace_hash() = 0xCBF29CE484222325ULL;
-    const UNITY_COUNTER_TYPE failures = Unity.TestFailures;
-    const UNITY_COUNTER_TYPE ignores = Unity.TestIgnores;
-    UnityDefaultTestRun(func, name, line);
-    const char* out = getenv("DS_TRACE_OUT");
-    if (out == nullptr) return;
-    FILE* f = fopen(out, "a");
-    if (f == nullptr) return;
-    const TracePart& t = trace_part();
-    fprintf(f, "%s|%s|%s|%s|%016llx|%016llx|%d|%d\n", suite_of(file).c_str(), name, t.part.c_str(), t.op.c_str(),
-            (unsigned long long)t.key, (unsigned long long)trace_hash(), Unity.TestFailures != failures,
-            Unity.TestIgnores != ignores);
-    fclose(f);
-    trace_part() = TracePart();
+/* The output of a failed test: each Unity FAIL line names the chip group
+ * `group` before its message. In warning mode the line becomes
+ * "WARNING: <label>: <message>". The other lines stay. */
+inline std::string failure_lines(const std::string& out, const std::string& group, const std::string& label,
+                                 bool warn) {
+    std::string result;
+    std::istringstream in(out);
+    std::string line;
+    while (std::getline(in, line)) {
+        const size_t fail = line.find(":FAIL");
+        if (fail == std::string::npos) {
+            result += line + "\n";
+            continue;
+        }
+        std::string message = line.substr(fail + 5);
+        if (!message.empty() && message[0] == ':') message.erase(0, 1);
+        if (!message.empty() && message[0] == ' ') message.erase(0, 1);
+        if (message.empty()) message = "the test failed";
+        if (warn) {
+            result += "WARNING: " + label + ": " + message + "\n";
+        } else {
+            /* Unity ends the line after the test: the FAIL line has no EOL. */
+            result += line.substr(0, fail) + ":FAIL: " + (group.empty() ? "" : group + ": ") + message;
+        }
+    }
+    return result;
 }
-#endif
+
+/* UnityDefaultTestRun() with the output of the test captured. A failure
+ * names the chip group of the test. In warning mode a failure becomes a
+ * WARNING line, and the test passes. */
+inline void run_captured(UnityTestFunction func, const char* name, int line, bool warn) {
+    Unity.CurrentTestName = name;
+    Unity.CurrentTestLineNumber = (UNITY_LINE_TYPE)line;
+    Unity.NumberOfTests++;
+    UNITY_CLR_DETAILS();
+    print_test_start(name);
+    OutputCapture capture;
+    UNITY_EXEC_TIME_START();
+    if (TEST_PROTECT()) {
+        setUp();
+        func();
+    }
+    if (TEST_PROTECT()) {
+        tearDown();
+    }
+    UNITY_EXEC_TIME_STOP();
+    std::string out = capture.release();
+    if (Unity.CurrentTestFailed) {
+        const TestChips& t = test_chips();
+        const std::string group = t.group ? t.group->id : std::string();
+        const std::string label = t.group ? group + " (" + name + ")" : std::string(name);
+        out = failure_lines(out, group, label, warn);
+        if (warn) Unity.CurrentTestFailed = 0;
+    }
+    fputs(out.c_str(), stdout);
+    UnityConcludeTest();
+}
 
 /* RUN_TEST of the datasheet suites. A test with a generated name (the part
  * tables) calls it directly. */
-inline void run_test(UnityTestFunction func, const char* name, int line, const char* file = __builtin_FILE()) {
+inline void run_test(UnityTestFunction func, const char* name, int line) {
     if (!selected(name)) return;
     if (test_filter().list_only) {
         UnityPrint(name);
         UNITY_PRINT_EOL();
         return;
     }
-#if DS_TRACE
-    run_traced(func, name, line, file);
-#else
-    (void)file;
-    UnityDefaultTestRun(func, name, line);
-#endif
+    run_captured(func, name, line, test_filter().warn);
 }
 
 }  // namespace ds

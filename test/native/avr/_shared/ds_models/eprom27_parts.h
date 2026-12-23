@@ -110,7 +110,6 @@
  *   Erase (OE/VPP and A9 at VPE, A0 L, data H)
  *                              p.2, p.3, p.4, p.7 tPWE erase_pins tAHC tVPH
  *                                                            w27c512_erase           w27c512_erase
- *                                                                                    w27c512_erase_breaks_only_tracked_rules
  *   Smart Erase, erase verify  p.12, p.4         max_erase erase_verify_between erase_verify
  *                                                            w27c512_erase           w27c512_erase
  *     (The verify at VCC 3.75 V and the compare at 5 V read the same

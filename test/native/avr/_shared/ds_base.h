@@ -12,14 +12,15 @@
  *     command (for example SDP on, a byte that needs three pulses),
  *   - the bus configuration (Target): the protocol, the pin map that the host
  *     sends for the row, the wiring of the part and the row fields,
- *   - what the run must show (Expect): strict, or the guard of a known
- *     failure.
+ *   - what the run must show (Expect): the result, the data and the issue
+ *     of the HARDWARE rules that the test prints as a warning.
  *
  * The base test runs the command through the virtual socket and makes the
  * checks that every test of that operation makes, in one order (check()).
  * A test then adds only the checks that are its own.
  *
- * The shield layer (ds_shields.h) runs each test on each shield.
+ * The shield layer (ds_shields.h) runs each test on Rev 2.2, and on Rev 0/1
+ * when the run uses a socket route that differs between them.
  */
 
 #pragma once
@@ -151,23 +152,13 @@ enum Result {
     RESULT_ANY,   /* either: the test checks the data only after a pass */
 };
 
-/* A strict test (the default) asserts that the model saw no FIRMWARE rule
- * break. The guard of a known failure (guard()) asserts that each FIRMWARE
- * rule break has a key that the issues track. */
+/* Each run asserts that the model saw no FIRMWARE rule break. */
 struct Expect {
-    const char* issues = nullptr;   /* the guard: the issues of the known failure */
-    const char* tracked = nullptr;  /* the guard: the rule keys that the issues track (nullptr: strict) */
     const char* hardware = nullptr; /* the issue of the HARDWARE rules that the test prints as a warning */
     Result result = RESULT_OK;
     bool data = true;               /* check the data after a pass */
     const char* cite = nullptr;     /* the source of the result and data checks */
 
-    static Expect guard(const char* issues, const char* tracked) {
-        Expect e;
-        e.issues = issues;
-        e.tracked = tracked;
-        return e;
-    }
     Expect& warn(const char* issue) {
         hardware = issue;
         return *this;
@@ -188,13 +179,6 @@ struct Expect {
         cite = c;
         return *this;
     }
-    /* A guard that checks only the rule keys: the strict test checks the
-     * result. */
-    Expect& tracked_only() {
-        result = RESULT_ANY;
-        data = false;
-        return *this;
-    }
 };
 
 /* The checks of every run, in this order: the HARDWARE warning, the rule
@@ -203,11 +187,7 @@ inline void check(Chip& chip, uint8_t rc, const Expect& e) {
     if (e.hardware) {
         DS_WARN_HARDWARE_LIMITS(chip, e.hardware);
     }
-    if (e.tracked) {
-        DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, e.issues, e.tracked);
-    } else {
-        DS_ASSERT_NO_VIOLATIONS(chip);
-    }
+    DS_ASSERT_NO_VIOLATIONS(chip);
     const bool failed = rc == RESPONSE_CODE_ERROR;
     if ((e.result == RESULT_OK && failed) || (e.result == RESULT_FAILS && !failed)) {
         /* The message lists each frame that the firmware sent: build it only
@@ -317,10 +297,9 @@ inline std::vector<uint8_t> base_lock_status(Chip& chip, const Target& t, const 
 
 /* ---- The power-up times of a part ---------------------------------------- */
 
-/* The spec without its power-up times (tPUR, tPUW). A guard of a known
- * failure of the power-up time runs on it: then the guard makes the
- * assertions of the strict test for each other step. The spec must have
- * t_pur_us and t_puw_us. */
+/* The spec without its power-up times (tPUR, tPUW). A scenario that tests
+ * one other rule runs on it, so the switched VCC of a Rev 2.x shield cannot
+ * fail the scenario. The spec must have t_pur_us and t_puw_us. */
 template <class Spec>
 Spec no_power_up(const Spec& spec) {
     Spec s = spec;

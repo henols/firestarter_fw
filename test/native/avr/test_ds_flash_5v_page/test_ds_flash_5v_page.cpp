@@ -30,7 +30,6 @@
  */
 
 #include <initializer_list>
-#include <string>
 #include <vector>
 
 #include "../_shared/ds_part_table.h"
@@ -47,20 +46,6 @@ using namespace ds;
 
 static const PageFlashSpec& AT29C010A = at29c010a();
 static const PageFlashSpec& W29C020C = w29c020c();
-
-/* Known failures (DATASHEET_TESTS.md). */
-#define I_LOCK_DECODE "#259 #260"
-#define K_LOCK_DECODE "id_pause" /* the decode byte, and no pause after the ID entry */
-#define R_LOCK_DECODE "boot block lock decode is inverted; no t_IDA wait"
-#define I_ID_PAUSE "#260"
-#define K_ID_PAUSE "id_pause"
-#define I_SHORT_ID "#278"
-#define K_SHORT_ID "id_entry_short page_leave"
-/* Rev 2.x only: VCC rises with the first address of the command (I_PWR). The
- * guard of such a failure runs on the part without its power-up times
- * (no_power_up). */
-#define I_PWR "#303"
-#define R_PWR "VCC rises with the first address of the command, and the first write comes before tPUW"
 
 void setUp(void) {
     install_fakes();
@@ -167,9 +152,7 @@ void test_w29c020c_write_cycle_that_never_ends_fails_the_write(void) {
  *
  * AT29LV256, W29C010M and W29C512A have no row.
  *
- * A part operation that the firmware does not do as the datasheet shows is
- * in kKnown, with its guard (_breaks_only_tracked_rules). The guard runs
- * in every run of the suites.
+ * Each operation runs once for each chip group (_shared/ds_groups.json).
  * ---------------------------------------------------------------------- */
 
 enum PageOp { OP_WRITE, OP_CHIP_ERASE, OP_CHECK_CHIP_ID, OP_READ, OP_PIN_MAP, OP_LOCK_STATUS, OP_COUNT };
@@ -195,7 +178,6 @@ struct PagePart {
     uint16_t chip_id;            /* manufacturer << 8 | device */
     const char* lock_cite;       /* the message of the decode check of lock_status */
     const char* lock_raw_cite;   /* the message of the raw byte check of lock_status (nullptr: not checked) */
-    const char* lock_guard_cite; /* the message of the raw byte check of the lock_status guard */
 };
 
 static const PagePart kPageParts[] = {
@@ -206,7 +188,7 @@ static const PagePart kPageParts[] = {
      * PAUSE 10 mS. Codes 1F/D5 (note 5).
      * AT29C010A.pdf p.1 Pin Configurations (DIP Top View). */
     {"at29c010a", at29c010a, &HOST_AT29C010A, OPS(OP_CHIP_ERASE, OP_CHECK_CHIP_ID, OP_READ, OP_PIN_MAP), 0, 0,
-     nullptr, nullptr, nullptr, 0x1FD5, nullptr, nullptr, nullptr},
+     nullptr, nullptr, nullptr, 0x1FD5, nullptr, nullptr},
     /* W29C020C.pdf p. 7: the six-byte chip erase, then "Pause 50 mS".
      * W29C020C.pdf p. 8: Pause 10 uS after product ID entry, before the read
      * of DA/45 at 00000/00001, and after the exit.
@@ -217,7 +199,7 @@ static const PagePart kPageParts[] = {
      * W29C020C.pdf p.2 Pin Configurations (32-pin DIP). */
     {"w29c020c", w29c020c, &HOST_W29C020C, OPS(OP_CHIP_ERASE, OP_CHECK_CHIP_ID, OP_READ, OP_PIN_MAP, OP_LOCK_STATUS),
      0, 0, nullptr, nullptr, "W29C020C.pdf p.7: the erase must be over when the command ends", 0xDA45,
-     "W29C020C.pdf p.8 note (4): FF = lockout on; the decode must say locked", "the raw byte the part returned",
+     "W29C020C.pdf p.8 note (4): FF = lockout on; the decode must say locked",
      "W29C020C.pdf p.8 note (4): the raw byte of a locked block"},
     /* SST29EE010.pdf p. 2 "Write" and p. 6 Table 4: AA/55/A0 and up to 128
      * bytes of one page (A7-A16), then T_WC.
@@ -226,11 +208,11 @@ static const PagePart kPageParts[] = {
      * SST29EE010.pdf p.5 Figure 2 (32-pin PDIP). */
     {"sst29ee010", sst29ee010, &HOST_SST29EE010, OPS(OP_WRITE, OP_CHIP_ERASE, OP_READ, OP_PIN_MAP), 0x1F000, 384,
      "SST29EE010.pdf p.2: the SDP write command leaves SDP on", "SST29EE010.pdf p.6 Table 4", nullptr, 0, nullptr,
-     nullptr, nullptr},
+     nullptr},
 
     /* The parts of Memory_Datasheets/ folders 08-10 that have a row: two
      * pages at the top of the part (the highest address line), the chip
-     * erase, and the chip ID with its guard. */
+     * erase, and the chip ID. */
 
     /* Memory_Datasheets/09/AT29C020.pdf p. 10: PAUSE 10 mS after the entry
      * and the exit.
@@ -239,7 +221,7 @@ static const PagePart kPageParts[] = {
      * Memory_Datasheets/09/AT29C020.pdf p.1 Pin Configurations (DIP Top View). */
     {"at29c020", at29c020, &HOST_AT29C020,
      OPS(OP_WRITE, OP_CHIP_ERASE, OP_CHECK_CHIP_ID, OP_READ, OP_PIN_MAP, OP_LOCK_STATUS), 0x40000 - 2 * 256, 2 * 256,
-     nullptr, nullptr, nullptr, 0x1FDA, "Memory_Datasheets/09/AT29C020.pdf p.4: FF = lockout on", nullptr, nullptr},
+     nullptr, nullptr, nullptr, 0x1FDA, "Memory_Datasheets/09/AT29C020.pdf p.4: FF = lockout on", nullptr},
     /* Memory_Datasheets/09/AT29C040A.pdf p. 12: PAUSE 10 mS after the entry
      * and the exit.
      * Memory_Datasheets/09/AT29C040A.pdf p. 4: FF at 00002 means that the
@@ -247,25 +229,25 @@ static const PagePart kPageParts[] = {
      * Memory_Datasheets/09/AT29C040A.pdf p.1 Pin Configurations (DIP Top View). */
     {"at29c040a", at29c040a, &HOST_AT29C040A,
      OPS(OP_WRITE, OP_CHIP_ERASE, OP_CHECK_CHIP_ID, OP_READ, OP_PIN_MAP, OP_LOCK_STATUS), 0x80000 - 2 * 256, 2 * 256,
-     nullptr, nullptr, nullptr, 0x1FA4, "Memory_Datasheets/09/AT29C040A.pdf p.4: FF = lockout on", nullptr, nullptr},
+     nullptr, nullptr, nullptr, 0x1FA4, "Memory_Datasheets/09/AT29C040A.pdf p.4: FF = lockout on", nullptr},
     /* Memory_Datasheets/09/AT29C512.pdf p. 10: PAUSE 10 mS after the entry
      * and the exit.
      * Memory_Datasheets/09/AT29C512.pdf p.1 Pin Configurations (DIP Top View). */
     {"at29c512", at29c512, &HOST_AT29C512,
      OPS(OP_WRITE, OP_CHIP_ERASE, OP_CHECK_CHIP_ID, OP_READ, OP_PIN_MAP), 0x10000 - 2 * 128, 2 * 128, nullptr,
-     nullptr, nullptr, 0x1F5D, nullptr, nullptr, nullptr},
+     nullptr, nullptr, 0x1F5D, nullptr, nullptr},
     /* Memory_Datasheets/10/W29C040.pdf p. 8: Pause 10 uS.
      * Memory_Datasheets/10/W29C040.pdf p. 4 and p. 8 notes 4, 5: FF at 00002
      * means that the lower boot block is locked. */
     {"w29c040", w29c040, &HOST_W29C040, OPS(OP_WRITE, OP_CHIP_ERASE, OP_CHECK_CHIP_ID, OP_READ, OP_LOCK_STATUS),
      0x80000 - 2 * 256, 2 * 256, nullptr, nullptr, nullptr, 0xDA46,
-     "Memory_Datasheets/10/W29C040.pdf p.8 note 4: FF = lockout on", nullptr, nullptr},
+     "Memory_Datasheets/10/W29C040.pdf p.8 note 4: FF = lockout on", nullptr},
     /* Memory_Datasheets/10/W29EE011.pdf p. 4, p. 8: the product ID entry is
      * AA/55/80/AA/55/60 only.
      * Memory_Datasheets/10/W29EE011.pdf p.2 Pin Configurations (32-pin DIP). */
     {"w29ee011", w29ee011, &HOST_W29EE011,
      OPS(OP_WRITE, OP_CHIP_ERASE, OP_CHECK_CHIP_ID, OP_READ, OP_PIN_MAP), 0x20000 - 2 * 128, 2 * 128, nullptr,
-     nullptr, nullptr, 0xDAC1, nullptr, nullptr, nullptr},
+     nullptr, nullptr, 0xDAC1, nullptr, nullptr},
     /* Memory_Datasheets/08/AT29C256.pdf p. 1: /WE is pin 1 and A14 is pin 27.
      * Two pages at the top (A14 high).
      * Memory_Datasheets/08/AT29C256.pdf p. 3 and note 0550B p. 1: the chip
@@ -274,104 +256,25 @@ static const PagePart kPageParts[] = {
      * Memory_Datasheets/08/AT29C256.pdf p.1 Pin Configurations (DIP Top View). */
     {"at29c256", at29c256, &HOST_AT29C256,
      OPS(OP_WRITE, OP_CHIP_ERASE, OP_CHECK_CHIP_ID, OP_READ, OP_PIN_MAP), 0x8000 - 128, 128, nullptr, nullptr,
-     nullptr, 0x1FDC, nullptr, nullptr, nullptr},
+     nullptr, 0x1FDC, nullptr, nullptr},
 };
-
-/* The chip ID guards check that the firmware reports no error (GUARD_PASSES).
- * The lock status guards check the raw byte of a locked block
- * (GUARD_DATA_IF_PASS). On a Rev 0/1 shield VCC is on from the start, so the
- * I_PWR entries are on Rev 2.x only (DS_REV2): on Rev 0/1 the strict test of
- * the AT29C256 write and chip erase runs. The AT29C256 guards run on the part
- * without its power-up times (`repaired`). */
-static const Known kKnown[] = {
-    {"at29c010a", OP_CHECK_CHIP_ID, I_ID_PAUSE, K_ID_PAUSE, "no 10 ms t_IDA wait", 0, GUARD_PASSES, false},
-    {"w29c020c", OP_CHECK_CHIP_ID, I_ID_PAUSE, K_ID_PAUSE, "no 10 us t_IDA wait", 0, GUARD_PASSES, false},
-    {"w29c020c", OP_LOCK_STATUS, I_LOCK_DECODE, K_LOCK_DECODE, R_LOCK_DECODE, 0, GUARD_DATA_IF_PASS, false},
-    {"at29c020", OP_LOCK_STATUS, I_LOCK_DECODE, K_LOCK_DECODE, R_LOCK_DECODE, 0, GUARD_DATA_IF_PASS, false},
-    {"at29c040a", OP_LOCK_STATUS, I_LOCK_DECODE, K_LOCK_DECODE, R_LOCK_DECODE, 0, GUARD_DATA_IF_PASS, false},
-    {"w29c040", OP_LOCK_STATUS, I_LOCK_DECODE, K_LOCK_DECODE, R_LOCK_DECODE, 0, GUARD_DATA_IF_PASS, false},
-    {"at29c020", OP_CHECK_CHIP_ID, I_ID_PAUSE, K_ID_PAUSE, "no 10 ms t_IDA wait", 0, GUARD_PASSES, false},
-    {"at29c040a", OP_CHECK_CHIP_ID, I_ID_PAUSE, K_ID_PAUSE, "no 10 ms t_IDA wait", 0, GUARD_PASSES, false},
-    {"at29c512", OP_CHECK_CHIP_ID, I_ID_PAUSE, K_ID_PAUSE, "no 10 ms t_IDA wait", 0, GUARD_PASSES, false},
-    {"w29c040", OP_CHECK_CHIP_ID, I_ID_PAUSE, K_ID_PAUSE, "no 10 us t_IDA wait", 0, GUARD_PASSES, false},
-    {"w29ee011", OP_CHECK_CHIP_ID, I_SHORT_ID, K_SHORT_ID, "AA/55/90 is not an entry of the part", 0,
-     GUARD_TRACKED_ONLY, false},
-    {"at29c256", OP_WRITE, I_PWR, "", R_PWR, DS_REV2, GUARD_PASSES, true},
-    {"at29c256", OP_CHIP_ERASE, I_PWR, "", R_PWR, DS_REV2, GUARD_PASSES, true},
-    {"at29c256", OP_CHECK_CHIP_ID, I_ID_PAUSE, K_ID_PAUSE, "no 10 ms t_IDA wait after the ID entry", 0,
-     GUARD_PASSES, true},
-    {"at29c256", OP_CHECK_CHIP_ID, I_PWR, "", R_PWR, DS_REV2, GUARD_PASSES, true},
-};
-
-/* The shared operation tests (_shared/ds_shared.h): the groups that
- * scripts/ds_shared_groups.py found in the trace run. */
-static const std::vector<ds::SharedGroup> kShared = {
-    {"chip_erase", "at29c010a", {"sst29ee010", "w29ee011"}},
-    {"chip_erase", "at29c040a", {"w29c040"}},
-    {"read", "at29c010a", {"sst29ee010", "w29ee011"}},
-    {"read", "at29c040a", {"w29c040"}},
-    {"lock_status", "at29c040a", {"w29c040"}},
-};
-
-static const PagePart* find_part(const char* name) {
-    for (const PagePart& p : kPageParts) {
-        if (strcmp(p.name, name) == 0) return &p;
-    }
-    return nullptr;
-}
 
 /* The part table gives the part the operation. */
 static bool has_op(const PagePart& p, int op) {
     return op >= 0 && op < OP_COUNT && ((p.ops >> op) & 1u) != 0;
 }
 
-static int op_of(const char* name) {
-    for (int op = 0; op < OP_COUNT; op++) {
-        if (strcmp(kPageOpName[op], name) == 0) return op;
-    }
-    return -1;
-}
-
-/* All that part_test() sends to the firmware or attaches for the operation,
- * the checks of the row, and the known failure entry on the shield of the
- * test. */
-static std::string share_key(const char* name, int op) {
-    const PagePart& p = *find_part(name);
-    const PageFlashSpec& s = p.spec();
-    const Known* k = find_known(DS_KNOWN_LIST(kKnown), p.name, op);
-    ds::ShareKey key;
-    key.row(*p.row).add(ds::wiring(s, *p.row)).add((uint64_t)op).add((uint64_t)s.size).add((uint64_t)s.page_size);
-    if (op == OP_WRITE) {
-        key.add((uint64_t)p.write_start).add((uint64_t)p.write_len).add((uint64_t)(p.write_sdp_cite != nullptr));
-    }
-    if (op == OP_CHIP_ERASE) key.add((uint64_t)(p.erase_idle_cite != nullptr));
-    if (op == OP_CHECK_CHIP_ID) key.add((uint64_t)p.chip_id);
-    if (op == OP_LOCK_STATUS) key.add((uint64_t)(p.lock_raw_cite != nullptr));
-    key.add(k ? k->issues : "").add(k ? k->keys : "");
-    key.add((uint64_t)(k ? k->guard : 0)).add((uint64_t)(k ? k->repaired : 0));
-    return key.bytes();
-}
-
-/* Each part of the groups has the operation in the part table. */
-static void test_shared_groups_name_part_operations(void) {
-    ds::assert_groups_name_parts(kShared, [](const char* name, const char* op) {
-        const PagePart* p = find_part(name);
-        return p && has_op(*p, op_of(op));
-    });
-}
-
-/* The test of one part operation. The lock status guard also asserts that
- * the firmware sends the raw byte of a locked block (FFh). */
-static void part_test(const PagePart& p, int op, const Known* k, bool guard) {
+/* The test of one part operation. */
+static void part_test(const PagePart& p, int op) {
     if (op == OP_PIN_MAP) {
         /* The pinout cite: PageFlashSpec::pinout of the part (page_flash_parts.h). */
         assert_pin_map(p.spec(), *p.row);
         return;
     }
-    const PageFlashSpec spec = repaired(k, guard) ? no_power_up(p.spec()) : p.spec();
+    const PageFlashSpec& spec = p.spec();
     PageFlash chip(spec);
     const Target t = row_of(spec, *p.row);
-    const Expect e = expect_for(k, guard);
+    const Expect e;
     switch (op) {
         case OP_WRITE: {
             const uint8_t rc = base_write(chip, t, p.write_start, p.write_len, e);
@@ -392,10 +295,6 @@ static void part_test(const PagePart& p, int op, const Known* k, bool guard) {
         case OP_LOCK_STATUS: {
             chip.lower_boot_block_locked = true;
             const std::vector<uint8_t> status = base_lock_status(chip, Target(t).then_read(), e);
-            if (guard) {
-                TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xFF, status[0], p.lock_guard_cite);
-                break;
-            }
             if (p.lock_raw_cite) {
                 TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xFF, status[0], p.lock_raw_cite);
             }
@@ -407,13 +306,11 @@ static void part_test(const PagePart& p, int op, const Known* k, bool guard) {
 }
 
 static void run_part_tests(void) {
-    static const Sharing sharing{&kShared, share_key};
-    RUN_TEST(test_shared_groups_name_part_operations);
-    run_part_table(kPageParts, kPageOpName, OP_COUNT, DS_KNOWN_LIST(kKnown), has_op, part_test, __LINE__, &sharing);
+    run_part_table(kPageParts, kPageOpName, OP_COUNT, has_op, part_test, __LINE__);
 }
 
 int main(int argc, char** argv) {
-    if (const int r = ds::select_tests(argc, argv)) return r;
+    if (const int r = ds::select_tests(argc, argv, ds::FIRMWARE_SUITE)) return r;
     UNITY_BEGIN();
     RUN_TEST(test_at29c010a_write_of_four_sectors);
     RUN_TEST(test_at29c010a_partial_sector_write);
@@ -421,5 +318,6 @@ int main(int argc, char** argv) {
     RUN_TEST(test_w29c020c_chip_erase_with_a_locked_boot_block_fails);
     RUN_TEST(test_w29c020c_write_cycle_that_never_ends_fails_the_write);
     run_part_tests();
+    report_untested_groups();
     return UNITY_END();
 }

@@ -57,8 +57,8 @@
  *     25 (JP4 has no pole to it). The socket does not model them.
  *
  * The shield is a Rev 2.2 board (kShieldRev22) or a Rev 0/1 board
- * (kShieldRev1). A firmware suite runs each test on both
- * (_shared/ds_shields.h). Rev 0 and Rev 1 differ only in the voltage ladder
+ * (kShieldRev1). A firmware suite runs each test on Rev 2.2, and on Rev 0/1
+ * when the test used a route that differs (_shared/ds_shields.h). Rev 0 and Rev 1 differ only in the voltage ladder
  * of the VPP measurement, which the socket does not model. attach() takes the
  * shield (default current_shield()).
  * The socket models:
@@ -494,6 +494,42 @@ inline uint8_t vpp_route(const ShieldMap& map, uint8_t socket) {
 inline Shield& current_shield() {
     static Shield s = SHIELD_REV_2_2;
     return s;
+}
+
+/* True when the test that runs now used a route that is not the same on
+ * Rev 2.2 and Rev 0/1, so the result on the two shields can differ.
+ * attach() and the control latch set it. ds::run_on_shields() clears it. */
+inline bool& shield_route_used() {
+    static bool used = false;
+    return used;
+}
+
+/* True when the bus line has another latch bit on Rev 0/1 than on Rev 2.2.
+ * Lines 0 to 15 come from the address latches on both shields. */
+inline bool line_differs(uint8_t line) {
+    switch (line) {
+        case 16: return kShieldRev22.line16 != kShieldRev1.line16;
+        case 20: return kShieldRev22.line20 != kShieldRev1.line20;
+        case 21: return kShieldRev22.line21 != kShieldRev1.line21;
+        case 22: return kShieldRev22.line22 != kShieldRev1.line22;
+        default: return false;
+    }
+}
+
+/* True when a route of the part differs between the shields: the VCC pin of
+ * a 24-pin or 28-pin part (ShieldMap::switched_vcc), a bus line of the pin
+ * map (an address line, the /WE or VPP line, a line held high), or the route
+ * of the VPP pin (`vpp_socket`, 0: none). */
+inline bool routes_differ(const bus_config_t& bus, uint8_t pins, uint8_t vpp_socket) {
+    if (pins < 32 && kShieldRev22.switched_vcc != kShieldRev1.switched_vcc) return true;
+    for (int i = 0; i < ADDRESS_LINES_SIZE && bus.address_lines[i] != 0xFF; i++) {
+        if (line_differs(bus.address_lines[i])) return true;
+    }
+    if (line_differs(bus.rw_line) || line_differs(bus.vpp_line)) return true;
+    for (uint8_t line = 16; line < 32; line++) {
+        if (((bus.static_high_mask >> line) & 1u) && line_differs(line)) return true;
+    }
+    return vpp_route(kShieldRev22, vpp_socket) != vpp_route(kShieldRev1, vpp_socket);
 }
 
 /* Rev 2.x: the bus line that switches VCC onto socket pin 28 (P28: Q11 and

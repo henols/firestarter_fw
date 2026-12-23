@@ -5,248 +5,146 @@
  * Permission is hereby granted under MIT license.
  *
  * The part tables of the firmware suites (test_ds_*). A suite gives each part
- * that has a database row the same operations: test_<part>_<op>. A part
- * operation that the system fails is an entry of the suite's Known list,
- * with its issues, the rule keys that they track and the reason. Then:
+ * that has a database row the same operations: test_<part>_<op>.
  *
- *   - test_<part>_<op> is a known failure (DS_KNOWN_FAILURE): IGNORED in
- *     native_ds, run in native_ds_strict.
- *   - test_<part>_<op>_breaks_only_tracked_rules is its guard. It runs the
- *     same operation in every run, and checks it as Known::guard says.
+ * Each operation runs once for each chip group (ds_groups.h): the first part
+ * of the table whose host row is in the group of the operation runs the test,
+ * and its name names the test. The other parts of the group run nothing for
+ * the operation. A part operation that is in no group (the pin map test, or a
+ * row that is in no group) runs for the part only.
  *
- * An entry can apply to some shields only (Known::shields). When more than
- * one entry matches the part, the operation and the shield, the test has the
- * issues, the rule keys and the reasons of each of them. So an entry for some
- * shields gives only what those shields add.
+ * A failed test names its group. -W makes the failure a warning
+ * (ds_filter.h). report_untested_groups() lists the groups of the suite's
+ * protocols that no part of the suite tests: they have no datasheet model.
  *
- * A table can have shared operation groups (ds_shared.h, Sharing): the lead
- * of a group runs the test of the operation for each member of the group.
- *
- * A named scenario test with a known failure uses run_known() with its own
- * names.
+ * A named scenario test with generated arguments uses run_named().
  */
 
 #pragma once
 
 #include <string.h>
 
-#include <deque>
 #include <functional>
+#include <map>
+#include <set>
 #include <string>
 #include <vector>
 
 #include "ds_base.h"
-#include "ds_shared.h"
+#include "ds_groups.h"
 
 namespace ds {
 
-/* How the guard of a known failure checks the run. */
-enum Guard {
-    GUARD_TRACKED_ONLY, /* the rule keys only: the strict test checks the result */
-    GUARD_PASSES,       /* the flow passes: the result and the data */
-    GUARD_FAILS,        /* the flow ends at FAIL */
-    GUARD_DATA_IF_PASS, /* either; after a pass, the data */
-};
+/* One generated test. */
+using PartTest = std::function<void()>;
 
-/* Known::op for an entry that applies to each operation of the part. */
-static const int ANY_OP = -1;
-
-struct Known {
-    const char* part;
-    int op;
-    const char* issues;
-    const char* keys; /* the rule keys that the issues track ("": the defect is not a rule of the model) */
-    const char* reason;
-    unsigned shields; /* DS_REV2, DS_REV01 (0: every shield) */
-    Guard guard;
-    bool repaired;    /* the guard runs on the part without its power-up times (no_power_up) */
-};
-
-/* The known failure of the part and the operation on the shield of the test,
- * or nullptr. The first entry that matches gives the guard. Each other entry
- * that matches adds its issues, rule keys and reason, and sets `repaired`
- * when it has it. The result stays valid: each merge has its own storage. */
-inline const Known* find_known(const Known* list, size_t count, const char* part, int op) {
-    struct Merged {
-        const Known* list;
-        std::string part;
-        int op;
-        Shield shield;
-        Known known;
-        std::string issues, keys, reason;
-    };
-    static std::deque<Merged> cache; /* a deque does not move its elements */
-    for (const Merged& m : cache) {
-        if (m.list == list && m.op == op && m.shield == current_shield() && m.part == part) {
-            return &m.known;
-        }
-    }
-    const Known* first = nullptr;
-    Merged m{list, part, op, current_shield(), Known(), "", "", ""};
-    for (size_t i = 0; i < count; i++) {
-        const Known& k = list[i];
-        if (strcmp(k.part, part) != 0 || (k.op != ANY_OP && k.op != op) || !on_shields(k.shields)) {
-            continue;
-        }
-        const std::string issues = k.issues ? k.issues : "";
-        const std::string keys = k.keys ? k.keys : "";
-        const std::string reason = k.reason ? k.reason : "";
-        if (!first) {
-            first = &k;
-            m.known = k;
-            m.issues = issues;
-            m.keys = keys;
-            m.reason = reason;
-            continue;
-        }
-        m.issues += " " + issues;
-        if (!keys.empty()) {
-            m.keys += (m.keys.empty() ? "" : " ") + keys;
-        }
-        if (!reason.empty()) {
-            m.reason += (m.reason.empty() ? "" : "; ") + reason;
-        }
-        m.known.repaired = m.known.repaired || k.repaired;
-    }
-    if (!first) {
-        return nullptr;
-    }
-    cache.push_back(std::move(m));
-    Merged& c = cache.back();
-    c.known.issues = c.issues.c_str();
-    c.known.keys = c.keys.c_str();
-    c.known.reason = c.reason.c_str();
-    return &c.known;
-}
-
-/* What a test of the table must show: the strict test (guard false), or the
- * guard of the known failure `k`. */
-inline Expect expect_for(const Known* k, bool guard) {
-    if (!guard) {
-        return Expect();
-    }
-    Expect e = Expect::guard(k->issues, k->keys);
-    switch (k->guard) {
-        case GUARD_TRACKED_ONLY: e.tracked_only(); break;
-        case GUARD_PASSES: break;
-        case GUARD_FAILS: e.fails(); break;
-        case GUARD_DATA_IF_PASS: e.any(); break;
-    }
-    return e;
-}
-
-/* True when the test runs on the part without its power-up times. */
-inline bool repaired(const Known* k, bool guard) {
-    return guard && k && k->repaired;
-}
-
-/* One test of a table: known is the entry (nullptr: none), guard is true for
- * the guard. */
-using PartTest = std::function<void(const Known* known, bool guard)>;
-
-/* The shared operation groups of a part table (ds_shared.h). key(part, op)
- * gives the share key of the part operation on the shield of the test. */
-struct Sharing {
-    const std::vector<SharedGroup>* groups = nullptr;
-    std::function<std::string(const char* part, int op)> key;
-};
-
-/* The generated test that runs now. */
-struct TableTest {
-    const Known* known;
-    bool guard;
-    const PartTest* test;
-    const SharedGroup* lead; /* the group that the part leads for the operation (nullptr: none) */
-    const Sharing* sharing;
-    int op;
-};
-
-inline TableTest& table_test() {
-    static TableTest t;
+inline PartTest& current_part_test() {
+    static PartTest t;
     return t;
 }
 
 inline void table_trampoline(void) {
-    const TableTest t = table_test();
-    if (t.known && !t.guard) {
-        skip_known_failure(t.known->issues, t.known->reason);
-    }
-    if (t.lead && !t.guard) {
-        assert_shared(*t.lead, [&t](const char* member) { return t.sharing->key(member, t.op); });
-    }
-    (*t.test)(t.known, t.guard);
+    const PartTest t = current_part_test();
+    t();
 }
 
-static const char* const kGuardSuffix = "_breaks_only_tracked_rules";
-
-/* The part operation of a table test: its operation name and the groups of
- * the table. A test with no PartOp (a scenario test) is not in a group and
- * has no part in the trace. */
-struct PartOp {
-    const char* op_name = nullptr;
-    const Sharing* sharing = nullptr;
+/* The groups that a part of a suite tests, and the protocols of them. */
+struct TestedGroups {
+    std::set<const ChipGroup*> groups;
+    std::set<int> protocols;
 };
 
-/* Registers the test `name` on each shield. On each shield where an entry of
- * the list applies to the part and the operation, the test is a known
- * failure, and `guard_name` is its guard. The strict test of the lead of a
- * shared group first checks that each member still shares the operation
- * (assert_shared). */
-inline void run_known(const std::string& name, const std::string& guard_name, const Known* list, size_t count,
-                      const char* part, int op, const PartTest& test, int line, const PartOp& part_op = PartOp(),
-                      const char* file = __builtin_FILE()) {
-    for (const Shield shield : kShields) {
-        current_shield() = shield;
-        const Known* k = find_known(list, count, part, op);
-        const SharedGroup* lead = nullptr;
-        if (part_op.sharing && part_op.sharing->groups) {
-            lead = shared_lead(*part_op.sharing->groups, part, part_op.op_name);
-        }
-        if (part_op.op_name) {
-            trace_part_op(part, part_op.op_name, part_op.sharing ? part_op.sharing->key(part, op) : std::string());
-        }
-        table_test() = {k, false, &test, lead, part_op.sharing, op};
-        run_on_current_shield(table_trampoline, name, line, file);
-#if DS_TRACE
-        trace_part() = TracePart();
-#endif
-        if (k) {
-            table_test() = {k, true, &test, nullptr, nullptr, op};
-            run_on_current_shield(table_trampoline, guard_name, line, file);
-        }
-    }
-    current_shield() = SHIELD_REV_2_2;
+inline TestedGroups& tested_groups() {
+    static TestedGroups t;
+    return t;
 }
 
-/* Registers test_<part>_<op> (`name`) and its guard. */
-inline void run_part_op(const std::string& name, const Known* list, size_t count, const char* part, int op,
-                        const PartTest& test, int line, const PartOp& part_op = PartOp(),
-                        const char* file = __builtin_FILE()) {
-    run_known(name, name + kGuardSuffix, list, count, part, op, test, line, part_op, file);
+/* The id of the HOST_<id> row (host_pin_maps.h), or "". */
+inline std::string host_id(const HostRow* row) {
+    for (const HostRowId& h : kHostRows) {
+        if (h.row == row) return h.id;
+    }
+    return std::string();
+}
+
+/* The pin map tests compare the host pin map with the datasheet pinout. The
+ * shield does not change them, so they run on Rev 2.2 only. */
+inline bool shield_free_op(const char* op_name) {
+    return strncmp(op_name, "pin_map", 7) == 0;
+}
+
+/* Registers the scenario test `name`, which runs `test`. -c does not select
+ * it. */
+inline void run_named(const std::string& name, const PartTest& test, int line) {
+    test_chips() = TestChips();
+    current_part_test() = test;
+    run_on_shields(table_trampoline, name, line);
+    current_part_test() = PartTest();
 }
 
 /* Registers test_<part>_<op> for each part of the table and each of its
- * operations (has_op), with the op names `op_name`. test(part, op, known,
- * guard) runs one test. With `sharing`, a member of a shared group has no
- * test for the operation (the lead's test stands for it), except in the
- * trace run (DS_TRACE), which runs every part operation to find the groups. */
+ * operations (has_op), with the op names `op_name`, once for each chip group.
+ * test(part, op) runs one test. */
 template <class Part, size_t N, class HasOp, class Test>
-void run_part_table(const Part (&parts)[N], const char* const* op_name, int op_count, const Known* list,
-                    size_t count, HasOp has_op, Test test, int line, const Sharing* sharing = nullptr,
-                    const char* file = __builtin_FILE()) {
+void run_part_table(const Part (&parts)[N], const char* const* op_name, int op_count, HasOp has_op, Test test,
+                    int line) {
+    TestedGroups& tested = tested_groups();
     for (const Part& p : parts) {
+        const std::string host = host_id(p.row);
         for (int op = 0; op < op_count; op++) {
             if (!has_op(p, op)) {
                 continue;
             }
-            if (!DS_TRACE && sharing && sharing->groups && shared_member(*sharing->groups, p.name, op_name[op])) {
-                continue;
+            const ChipGroup* group = host.empty() ? nullptr : group_of(host, op_name[op]);
+            if (group) {
+                if (tested.groups.count(group)) {
+                    continue; /* the lead of the group tests it */
+                }
+                tested.groups.insert(group);
+                tested.protocols.insert(group->protocol);
             }
-            PartOp part_op;
-            part_op.op_name = op_name[op];
-            part_op.sharing = sharing;
-            run_part_op(std::string("test_") + p.name + "_" + op_name[op], list, count, p.name, op,
-                        [&p, op, &test](const Known* k, bool guard) { test(p, op, k, guard); }, line, part_op, file);
+            TestChips chips;
+            chips.set = true;
+            chips.group = group;
+            chips.part = p.name;
+            chips.host = host;
+            chips.row_chip = p.row ? p.row->chip : "";
+            test_chips() = chips;
+            current_part_test() = [&p, op, &test]() { test(p, op); };
+            run_on_shields(table_trampoline, std::string("test_") + p.name + "_" + op_name[op], line,
+                           shield_free_op(op_name[op]));
+            current_part_test() = PartTest();
+            test_chips() = TestChips();
+        }
+    }
+}
+
+/* Call before UNITY_END(). Prints the groups of the suite's protocols that no
+ * part of the suite tests: without -c the count for each protocol, with -c
+ * each group of the chip. */
+inline void report_untested_groups() {
+    const TestFilter& f = test_filter();
+    if (f.list_only) return;
+    const TestedGroups& tested = tested_groups();
+    std::map<int, std::vector<const ChipGroup*>> untested;
+    for (const ChipGroup& g : chip_groups()) {
+        if (tested.protocols.count(g.protocol) && !tested.groups.count(&g)) {
+            untested[g.protocol].push_back(&g);
+        }
+    }
+    char line[160];
+    for (const auto& u : untested) {
+        if (f.chip.empty()) {
+            snprintf(line, sizeof(line), "WARNING: %u chip groups of protocol 0x%02X have no datasheet model",
+                     (unsigned)u.second.size(), (unsigned)u.first);
+            UnityPrint(line);
+            UNITY_PRINT_EOL();
+            continue;
+        }
+        for (const ChipGroup* g : u.second) {
+            if (!group_has_chip(*g, f.chip)) continue;
+            UnityPrint(("WARNING: " + g->id + " " + g->operation + ": no datasheet model").c_str());
+            UNITY_PRINT_EOL();
         }
     }
 }
@@ -258,8 +156,5 @@ struct ByOpsMask {
         return (p.ops >> op) & 1u;
     }
 };
-
-/* The Known list of a suite, for run_known() and run_part_op(). */
-#define DS_KNOWN_LIST(list) (list), sizeof(list) / sizeof((list)[0])
 
 }  // namespace ds

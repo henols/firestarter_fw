@@ -24,7 +24,6 @@
 #include <unity.h>
 
 #include "ds_socket.h"
-#include "ds_trace.h"
 #include "host_stubs_common.inc"
 #include "real_register_utils.inc"
 /* The real command entry points (eprom_read, eprom_erase,
@@ -231,12 +230,6 @@ static void update() {
     if (!g_have_last_pins || p != g_last_pins) {
         g_last_pins = p;
         g_have_last_pins = true;
-        DS_TRACE_MIX(g_now_us);
-        DS_TRACE_MIX(p.address);
-        DS_TRACE_MIX(p.lines);
-        DS_TRACE_MIX((uint64_t)p.data | (uint64_t)p.data_driven << 8 | (uint64_t)p.ce_low << 9 |
-                     (uint64_t)p.oe_low << 10 | (uint64_t)p.we_low << 11 | (uint64_t)p.vcc << 16 |
-                     (uint64_t)p.vpp << 24 | (uint64_t)p.a9 << 32 | (uint64_t)p.oe << 40);
         if (g_chip) {
             g_chip->pins(p, g_now_us);
         }
@@ -268,6 +261,11 @@ static void follow_bus() {
     }
     if (g_latch_enable & CONTROL_REGISTER) {
         g_phys = g_data_bus;
+        /* Q0 is the drop divider on Rev 2.2, and the drop divider and A16 on
+         * Rev 0/1. */
+        if (g_phys & kQ0VpeToVpp) {
+            shield_route_used() = true;
+        }
     }
 }
 
@@ -283,6 +281,9 @@ void attach(Chip* chip, const bus_config_t& bus, uint8_t pins, Shield board) {
     const uint8_t vpp = chip ? chip->vpp_pin(pins) : 0;
     g_vpp_socket = vpp ? socket_pin(vpp, pins) : 0;
     g_route_phys = vpp_route(*g_map, g_vpp_socket);
+    if (routes_differ(bus, pins, g_vpp_socket)) {
+        shield_route_used() = true;
+    }
     if (g_vpp_socket && !g_route_phys) {
         /* Rev 0/1: no route reaches socket pin 25 (the host jumper rules say
          * "Not supported on this revision."). */
@@ -380,7 +381,6 @@ static uint8_t read_data_bus() {
 
 extern "C" uint8_t rurp_read_data_buffer() {
     const uint8_t v = read_data_bus();
-    DS_TRACE_MIX(v);
     return v;
 }
 
