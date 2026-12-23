@@ -1,4 +1,5 @@
 #include "boards/py32f071_rurp_shield.h"
+#include "boards/py32f071_go_start.h"
 #include "boards/py32f071_usb.h"
 #include "rurp_rom_touch.h"
 
@@ -71,9 +72,21 @@ extern "C" int main(void)
     /* The ROM loader starts the application with GO and leaves system memory
      * mapped at address 0 (SYSCFG MEM_MODE). A system reset keeps that
      * mapping, so a later reset (a ROM touch, the IWDG) would boot the ROM
-     * loader and not this application. Map main flash at 0 first. */
+     * loader and not this application. Map main flash at 0 first.
+     * A start through GO also keeps the loader's clocks, USB controller,
+     * interrupt state and stack. With BOOT0 low, reset once so that the
+     * application starts from the reset state; the next start reads
+     * MEM_MODE 0. With BOOT0 high a reset boots the loader, so start now. */
     __HAL_RCC_SYSCFG_CLK_ENABLE();
+    const uint32_t mem_mode = READ_BIT(SYSCFG->CFGR1, SYSCFG_CFGR1_MEM_MODE);
     MODIFY_REG(SYSCFG->CFGR1, SYSCFG_CFGR1_MEM_MODE, 0U);
+    __HAL_RCC_GPIOF_CLK_ENABLE();
+    const bool boot0_high = HAL_GPIO_ReadPin(GPIOF, GPIO_PIN_8) != GPIO_PIN_RESET;
+    if (py32_go_start_needs_reset(mem_mode, boot0_high))
+    {
+        __DSB();
+        NVIC_SystemReset();
+    }
 
     HAL_Init();
     // Establish shield idle before clock/ADC/USB paths can fail or wait.
