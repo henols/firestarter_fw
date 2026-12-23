@@ -9,8 +9,8 @@
  * (_shared/ds_models/eeprom28c.h names every source page). The parts of
  * Memory_Datasheets folders 05, 06 and 31-33 (CAT28C256, X28C256, AT28C010,
  * AT28C040, 28C16A, AT28C16, X2816A, AT28C17, AT28C64) run the write, erase
- * and SDP operations through one part table. All parts run the read and the
- * pin map test through it.
+ * and SDP operations through one part table. The X2864A runs its erase
+ * through it. All parts run the read and the pin map test through it.
  *
  * Each test runs the real handler through the virtual socket and asserts what
  * the datasheet requires: the part holds the data, the part saw no break of a
@@ -158,43 +158,6 @@ void test_x2864a_write_with_16_byte_pages(void) {
     assert_write(X2864A, HOST_X2864A, 0x0000, 96, FLAG_SKIP_SDP_UNLOCK, chip);
 }
 
-/* X2864A.pdf p. 7: the part has no software command decoder and no software
- * chip erase ("Mass chip program and erase modes ... Additional information
- * is available from Xicor"). An erase command must either leave the part
- * blank or fail. It must not report success and leave the old data, or write
- * the command bytes into the array. */
-void test_x2864a_erase_leaves_the_part_blank_or_fails(void) {
-    DS_KNOWN_FAILURE(I_X2864A_ERASE, "X2864A has no software erase");
-    Eeprom28 chip(X2864A);
-    memset(chip.mem.data(), 0x00, chip.mem.size());
-    firestarter_handle_t h = command(chip, X2864A, HOST_X2864A, CMD_ERASE);
-    uint8_t rc = run(&h, 0, nullptr, 0);
-    TEST_ASSERT_FALSE_MESSAGE(chip.has("stray_hv"), chip.text_of("stray_hv").c_str());
-    if (rc == RESPONSE_CODE_ERROR) {
-        return;
-    }
-    char msg[200];
-    snprintf(msg, sizeof(msg),
-             "X2864A.pdf p.7: no software chip erase. The firmware reported success; 0x0000=0x%02X 0x1555=0x%02X "
-             "0x0AAA=0x%02X",
-             chip.mem[0], chip.mem[0x1555], chip.mem[0x0AAA]);
-    for (uint32_t a = 0; a < chip.mem.size(); a++) {
-        if (chip.mem[a] != 0xFF) {
-            TEST_FAIL_MESSAGE(msg);
-        }
-    }
-}
-
-/* Guard of I_X2864A_ERASE: the erase of the X2864A breaks no datasheet rule other than
- * the result (the part has no command decoder, so the code bytes are data). */
-void test_x2864a_erase_breaks_only_tracked_rules(void) {
-    Eeprom28 chip(X2864A);
-    memset(chip.mem.data(), 0x00, chip.mem.size());
-    firestarter_handle_t h = command(chip, X2864A, HOST_X2864A, CMD_ERASE);
-    run(&h, 0, nullptr, 0);
-    DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, I_X2864A_ERASE, K_X2864A_ERASE);
-}
-
 /* AT28C_Software_Chip_Erase.pdf p. 1: the six-byte code AA/55/80/AA/55/10 at
  * 5555/2AAA erases every byte to FFH in t_EC (20 ms max), and note 2: no byte
  * load is allowed until the erase cycle ends. AT28C256.pdf p. 11 "Optional
@@ -308,6 +271,7 @@ struct Fx28 {
     const HostRow& row;
     uint16_t page;   /* the row page size */
     uint16_t flags;  /* FLAG_SKIP_SDP_UNLOCK for a row with no SDP */
+    const char* blank_or_fails; /* not null: erase_blank_or_fails() with this cite */
 };
 
 /* The fixture of a guard: the part has no power-up time (I_PWR). On a Rev 0/1
@@ -315,7 +279,8 @@ struct Fx28 {
 struct Repaired {
     Eeprom28Spec spec;
     Fx28 fx;
-    explicit Repaired(const Fx28& f) : spec(no_power_up(f.spec)), fx{f.name, spec, f.row, f.page, f.flags} {}
+    explicit Repaired(const Fx28& f)
+        : spec(no_power_up(f.spec)), fx{f.name, spec, f.row, f.page, f.flags, f.blank_or_fails} {}
 };
 
 static firestarter_handle_t command(Eeprom28& chip, const Fx28& fx, uint8_t cmd) {
@@ -375,9 +340,36 @@ static uint8_t erase_part(Eeprom28& chip, const Fx28& fx) {
     return run(&h, 0, nullptr, 0);
 }
 
+/* A part with no software command decoder and no software chip erase: an
+ * erase command must either leave the part blank or fail. It must not report
+ * success and leave the old data, or write the command bytes into the array.
+ * The test checks the socket rule stray_hv. The other rules are for the
+ * guard (I_X2864A_ERASE). */
+static void erase_blank_or_fails(const Fx28& fx) {
+    Eeprom28 chip(fx.spec);
+    uint8_t rc = erase_part(chip, fx);
+    TEST_ASSERT_FALSE_MESSAGE(chip.has("stray_hv"), chip.text_of("stray_hv").c_str());
+    if (rc == RESPONSE_CODE_ERROR) {
+        return;
+    }
+    char msg[200];
+    snprintf(msg, sizeof(msg), "%s. The firmware reported success; 0x0000=0x%02X 0x1555=0x%02X 0x0AAA=0x%02X",
+             fx.blank_or_fails, chip.mem[0], chip.mem[0x1555], chip.mem[0x0AAA]);
+    for (uint32_t a = 0; a < chip.mem.size(); a++) {
+        if (chip.mem[a] != 0xFF) {
+            TEST_FAIL_MESSAGE(msg);
+        }
+    }
+}
+
 /* A part with no software erase (I_X2864A_ERASE) can answer with a reported failure.
- * A part with the software erase must succeed. */
+ * A part with the software erase must succeed. A row with a blank_or_fails
+ * cite gets erase_blank_or_fails(). */
 static void strict_erase(const Fx28& fx) {
+    if (fx.blank_or_fails) {
+        erase_blank_or_fails(fx);
+        return;
+    }
     Eeprom28 chip(fx.spec);
     uint8_t rc = erase_part(chip, fx);
     DS_ASSERT_NO_VIOLATIONS(chip);
@@ -477,8 +469,8 @@ static void guard_read(const Eeprom28Spec& spec, const HostRow& row, const char*
  *                  datasheet (Eeprom28Spec::pinout) has it
  *
  * Only a part with a fixture (page size and flags of its row) has the write
- * and erase operations. Only a fixture part with SDP has sdp_lock and
- * sdp_unlock.
+ * and erase operations. A part with an erase fixture has only the erase.
+ * Only a fixture part with SDP has sdp_lock and sdp_unlock.
  *
  * A part operation that the firmware does not do as the datasheet shows is
  * in kEe28Known. That operation is a known failure, and it gets a guard
@@ -495,10 +487,17 @@ struct Ee28FwPart {
     const HostRow* row; /* the part's database row (_shared/host_pin_maps.h) */
     uint16_t page;      /* the row page size (0: no fixture, only read and pin map) */
     uint16_t flags;     /* FLAG_SKIP_SDP_UNLOCK for a row with no SDP */
+    bool erase_only;    /* the fixture gives the part only the erase */
+    /* Not null: the part has no software command decoder, and its erase must
+     * leave the part blank or fail (erase_blank_or_fails). The datasheet cite
+     * of the failure message. */
+    const char* blank_or_fails;
 };
 
-#define FIXTURE(page, flags) page, flags
-#define NO_FIXTURE 0, 0
+#define FIXTURE(page, flags) page, flags, false, nullptr
+#define NO_FIXTURE 0, 0, false, nullptr
+/* The erase command of a part with no software command decoder. */
+#define ERASE_BLANK_OR_FAILS(page, flags, cite) page, flags, true, cite
 
 static const Ee28FwPart kEe28Parts[] = {
     /* AT28C256.pdf p.4 Package Types, 28-Lead PDIP. */
@@ -507,8 +506,11 @@ static const Ee28FwPart kEe28Parts[] = {
     {"at28c64b", at28c64b, &HOST_AT28C64B, NO_FIXTURE},
     /* CAT28C64B.pdf p.2 Pin Configuration, DIP Package. */
     {"cat28c64b", cat28c64b, &HOST_CAT28C64B, NO_FIXTURE},
-    /* X2864A.pdf p.1 Pin Configurations, DIP. */
-    {"x2864a", x2864a, &HOST_X2864A, NO_FIXTURE},
+    /* X2864A.pdf p.1 Pin Configurations, DIP. p.7: no SDP, no software
+     * command decoder and no software chip erase ("Mass chip program and
+     * erase modes ... Additional information is available from Xicor"). The
+     * erase command: the 16-byte page (p.7) and no flags. */
+    {"x2864a", x2864a, &HOST_X2864A, ERASE_BLANK_OR_FAILS(16, 0, "X2864A.pdf p.7: no software chip erase")},
     /* CAT28C256.pdf p.2 Pin Configuration, DIP Package. */
     {"cat28c256", cat28c256, &HOST_CAT28C256, FIXTURE(64, 0)},
     /* X28C256.pdf p.1 Pin Configuration, Plastic DIP. */
@@ -532,6 +534,7 @@ static const Ee28FwPart kEe28Parts[] = {
 
 #undef FIXTURE
 #undef NO_FIXTURE
+#undef ERASE_BLANK_OR_FAILS
 
 /* The guard of a known failure. */
 enum Ee28Guard {
@@ -570,6 +573,8 @@ static const Ee28Known kEe28Known[] = {
     {"at28c64", OP_WRITE, DS_REV2, I_PWR, R_PWR, GUARD_NO_POWER_UP, "", ""},
     /* The erase: AT28C_Software_Chip_Erase.pdf p.1 on the AT28C010 and AT28C040.
      * The other parts have no software erase (I_X2864A_ERASE). */
+    {"x2864a", OP_ERASE, ALL_SHIELDS, I_X2864A_ERASE, "X2864A has no software erase", GUARD_ERASE, I_X2864A_ERASE,
+     K_X2864A_ERASE},
     {"cat28c256", OP_ERASE, ALL_SHIELDS, I_SWERASE DS_ON_REV2(I_PWR), R_SWERASE, GUARD_ERASE, I_SWERASE, ""},
     {"x28c256", OP_ERASE, ALL_SHIELDS, I_SWERASE DS_ON_REV2(I_PWR), R_SWERASE, GUARD_ERASE, I_SWERASE, "page_leave"},
     {"28c16a", OP_ERASE, ALL_SHIELDS, I_SWERASE, R_SWERASE, GUARD_ERASE, I_SWERASE, "t_wc_write"},
@@ -620,10 +625,11 @@ static const Ee28FwPart* find_part(const char* name) {
 /* The part table gives the part the operation. */
 static bool has_op(const Ee28FwPart& p, int op) {
     switch (op) {
-        case OP_WRITE:
+        case OP_WRITE: return p.page != 0 && !p.erase_only;
         case OP_ERASE: return p.page != 0;
         case OP_SDP_LOCK:
-        case OP_SDP_UNLOCK: return p.page != 0 && p.spec().has_sdp; /* SDP lock and unlock of the SDP parts */
+        case OP_SDP_UNLOCK:
+            return p.page != 0 && !p.erase_only && p.spec().has_sdp; /* SDP lock and unlock of the SDP parts */
         default: return true;
     }
 }
@@ -637,7 +643,7 @@ static int op_of(const char* name) {
 
 /* The fixture of a part of the table. */
 static Fx28 fx_of(const Ee28FwPart& p) {
-    return Fx28{p.spec().part, p.spec(), *p.row, p.page, p.flags};
+    return Fx28{p.spec().part, p.spec(), *p.row, p.page, p.flags, p.blank_or_fails};
 }
 
 /* All that the operation test sends to the firmware or attaches, and the
@@ -651,6 +657,7 @@ static std::string share_key(const Ee28FwPart& p, Ee28Op op) {
         key.add((uint64_t)s.size).add((uint64_t)p.page).add((uint64_t)p.flags);
     }
     if (op == OP_WRITE) key.add((uint64_t)s.has_sdp); /* the SDP state at the start of the write */
+    if (op == OP_ERASE) key.add(p.blank_or_fails);    /* the erase rule of the part */
     key.add(k ? k->issues : "").add(k ? k->guard_issues : "").add(k ? k->keys : "");
     key.add((uint64_t)(k ? k->guard : 0)).add((uint64_t)(k ? k->shields : 0));
     return key.bytes();
@@ -751,8 +758,6 @@ int main(int argc, char** argv) {
     RUN_TEST(test_cat28c64b_write_with_32_byte_pages);
     RUN_TEST(test_cat28c64b_write_with_32_byte_pages_breaks_only_tracked_rules);
     RUN_TEST(test_x2864a_write_with_16_byte_pages);
-    RUN_TEST(test_x2864a_erase_leaves_the_part_blank_or_fails);
-    RUN_TEST(test_x2864a_erase_breaks_only_tracked_rules);
     RUN_TEST(test_at28c256_software_chip_erase);
     RUN_TEST(test_at28c256_software_chip_erase_breaks_only_tracked_rules);
     RUN_TEST(test_at28c256_sdp_lock_enables_protection);
