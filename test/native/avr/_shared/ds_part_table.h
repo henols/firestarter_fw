@@ -16,6 +16,10 @@
  * its one model. A test of another host row in a group that already has a
  * test fails: one model cannot stand for another.
  *
+ * A model that the group lists in same_spec has the datasheet rules of the
+ * group model for the operation. Its tests run in the group against its own
+ * model, as well as the tests of the group model.
+ *
  * A test that has no group does not run: no chip name of the database has
  * its model. report_untested_groups() lists these tests, and the groups of
  * the suite's protocols that no test of the suite has.
@@ -85,7 +89,8 @@ inline bool shield_free_op(const char* op_name) {
 /* Registers the test `name`, which runs `test`, in the group of the host row
  * `row` and the operation `op_name`. With no group, the test does not run.
  * When the group already has a test of another host row, the test fails: a
- * group has one model. `part` is the part of the suite. */
+ * group has one model. A host row in the same_spec of the group runs its test
+ * in the group. `part` is the part of the suite. */
 inline void run_in_group(const std::string& name, const char* part, const HostRow* row, const char* op_name,
                          const PartTest& test, int line) {
     TestedGroups& tested = tested_groups();
@@ -102,14 +107,15 @@ inline void run_in_group(const std::string& name, const char* part, const HostRo
     chips.host = host;
     chips.row_chip = row->chip;
     test_chips() = chips;
+    const bool same_spec = same_spec_of(*group, host) != nullptr;
     const auto first = tested.groups.find(group);
-    if (first != tested.groups.end() && first->second != host) {
+    if (!same_spec && first != tested.groups.end() && first->second != host) {
         const std::string message = group->id + ": the group has a test of HOST_" + first->second +
                                     " and the model of HOST_" + host + "; a group has one model (ds_groups.json)";
         current_part_test() = [message]() { TEST_FAIL_MESSAGE(message.c_str()); };
         run_on_shields(table_trampoline, name, line, true);
     } else {
-        tested.groups.emplace(group, host);
+        tested.groups.emplace(group, same_spec ? group->model : host);
         tested.protocols.insert(group->protocol);
         current_part_test() = test;
         run_on_shields(table_trampoline, name, line, shield_free_op(op_name));
