@@ -39,6 +39,7 @@
 #include <vector>
 
 #include "../ds_socket.h"
+#include "pinout.h"
 #include "truth_table.h"
 
 namespace ds {
@@ -68,6 +69,8 @@ struct Sst28SFSpec {
     const char* cite_pu;
     /* The truth table of the datasheet (truth_table.h). */
     TruthTable truth;
+    /* The DIP pinout of the datasheet (pinout.h); cite nullptr: no DIP drawing. */
+    Pinout pinout;
 };
 
 class Sst28SF : public Chip {

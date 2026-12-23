@@ -109,6 +109,8 @@ struct Auto28FSpec {
     bool read_we_x_at_vppl;
     /* The truth table of the datasheet (truth_table.h). */
     TruthTable truth;
+    /* The DIP pinout of the datasheet (pinout.h); cite nullptr: no DIP drawing. */
+    Pinout pinout;
 };
 
 class Auto28F : public Chip {

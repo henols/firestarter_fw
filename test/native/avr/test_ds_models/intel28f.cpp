@@ -28,7 +28,12 @@ using namespace ds;
 namespace {
 
 struct Wsm : IntelBench<Wsm28F, Wsm28FSpec> {
-    explicit Wsm(const Wsm28FSpec& spec = p28f001bx_t()) : IntelBench(spec) {}
+    /* RP# (if the part has it) is held high. */
+    explicit Wsm(const Wsm28FSpec& spec = p28f001bx_t()) : IntelBench(spec) {
+        if (s.rp_line >= 0) {
+            d.lines(1u << s.rp_line);
+        }
+    }
     void program(uint32_t a, uint8_t v) {
         w(a, 0x40);
         w(a, v);
@@ -302,20 +307,15 @@ void test_wsm_identifier_with_a9_at_vid(void) {
 /* 28F001BX.pdf p.13: RP# low aborts the program and turns off the outputs;
  * after RP# goes high the part is in read array mode with status 80H. */
 void test_wsm_deep_power_down(void) {
-    static Wsm28FSpec spec = [] {
-        Wsm28FSpec e = p28f001bx_t();
-        e.rp_line = 20;
-        return e;
-    }();
-    Wsm b(spec);
-    b.d.lines(1u << 20);
+    Wsm b;
+    const uint32_t rp_high = 1u << b.s.rp_line;
     b.d.vpp(VPP);
     b.program(0x10, 0x00);
     b.d.lines(0);
     TEST_ASSERT_TRUE(b.c.deep_power_down());
     TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xFF, b.read(0x10), "the outputs are off");
     b.w(0x20, 0x40);
-    b.d.lines(1u << 20);
+    b.d.lines(rp_high);
     TEST_ASSERT_TRUE(b.c.in_read_array_mode());
     TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x10]);
     TEST_ASSERT_EQUAL_HEX8(0x80, b.status());
@@ -1032,46 +1032,32 @@ void test_qp_mx26c2000b_identifier_with_a9_at_vid(void) {
 
 /* ------------------------------------------------------- truth tables */
 
-/* The bus line of RP# (pin 30) in the truth-table tests, as in
- * test_wsm_deep_power_down. AUX is RP#. */
-const int kRpLine = 20;
-
-/* A copy of a 28F001BX-kind spec with RP# on kRpLine. */
-const Wsm28FSpec& with_rp(const Wsm28FSpec& base, Wsm28FSpec* keep) {
-    *keep = base;
-    keep->rp_line = kRpLine;
-    return *keep;
-}
-
+/* AUX is RP# (the bus line of the RP pin of the pinout). */
 void wsm_truth_table(const Wsm28FSpec& spec, uint8_t mfr, uint8_t dev) {
     TruthAdapter a = flash_truth<Wsm28F>(spec, mfr, dev);
-    a.aux_line = kRpLine;
+    a.aux_line = spec.rp_line;
     a.idle.aux = T::H; /* RP# at VIH */
     check_truth_table(spec.truth, a);
 }
 
 /* 28F001BX.pdf p.12 Table 2: 89H, 94H (-T). */
 void test_28f001bx_t_truth_table(void) {
-    static Wsm28FSpec keep;
-    wsm_truth_table(with_rp(p28f001bx_t(), &keep), 0x89, 0x94);
+    wsm_truth_table(p28f001bx_t(), 0x89, 0x94);
 }
 
 /* 28F001BX.pdf p.12 Table 2: 89H, 95H (-B). */
 void test_28f001bx_b_truth_table(void) {
-    static Wsm28FSpec keep;
-    wsm_truth_table(with_rp(p28f001bx_b(), &keep), 0x89, 0x95);
+    wsm_truth_table(p28f001bx_b(), 0x89, 0x95);
 }
 
 /* CAT28F001P.pdf p.7 Function Table: 31H, 94H (28F001T). */
 void test_cat28f001p_t_truth_table(void) {
-    static Wsm28FSpec keep;
-    wsm_truth_table(with_rp(cat28f001p_t(), &keep), 0x31, 0x94);
+    wsm_truth_table(cat28f001p_t(), 0x31, 0x94);
 }
 
 /* CAT28F001P.pdf p.7 Function Table: 31H, 95H (28F001B). */
 void test_cat28f001p_b_truth_table(void) {
-    static Wsm28FSpec keep;
-    wsm_truth_table(with_rp(cat28f001p_b(), &keep), 0x31, 0x95);
+    wsm_truth_table(cat28f001p_b(), 0x31, 0x95);
 }
 
 void qp_truth_table(const QuickPulse28FSpec& spec, uint8_t mfr, uint8_t dev) {
@@ -1210,6 +1196,38 @@ void test_qp_read_needs_we_high(void) {
     ASSERT_CLEAN(b.c);
 }
 
+/* ------------------------------------------------------- DIP pinouts */
+
+/* The pinout of each 28F001BX-kind spec: VPP on the VPP pin of the model,
+ * and rp_line on the bus line of its RP pin (28F001BX.pdf p.8 Figure 2 and
+ * CAT28F001P.pdf p.2: RP# on pin 30). */
+void test_wsm_pinouts_agree_with_the_specs(void) {
+    const Wsm28FSpec* specs[] = {&p28f001bx_t(), &p28f001bx_b(), &cat28f001p_t(), &cat28f001p_b()};
+    for (const Wsm28FSpec* s : specs) {
+        assert_pinout_agrees<Wsm28F>(*s);
+        TEST_ASSERT_EQUAL_UINT8_MESSAGE(30, pin_with(s->pinout, "RP"), s->part);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(line_of(s->pinout, "RP"), s->rp_line, s->part);
+    }
+}
+
+/* The pinout of each 28F010-kind spec: VPP on the VPP pin of the model, and
+ * no RP# pin. M28F201.pdf and M5M28F101AFP.pdf have no DIP drawing. */
+void test_qp_pinouts_agree_with_the_specs(void) {
+    const QuickPulse28FSpec* specs[] = {&p28f010(),  &p28f020(),    &p28f256a(),  &p28f512(),   &am28f010(),
+                                        &am28f020(), &am28f256(),   &am28f512(),  &is28f010(),  &tms28f010a(),
+                                        &mbm28f010(), &m28f101(),   &hn28f101(),  &mx26c2000b()};
+    for (const QuickPulse28FSpec* s : specs) {
+        assert_pinout_agrees<QuickPulse28F>(*s);
+        TEST_ASSERT_EQUAL_UINT8_MESSAGE(0, pin_with(s->pinout, "RP"), s->part);
+    }
+    const QuickPulse28FSpec* no_dip[] = {&m28f201(), &m5m28f101a()};
+    for (const QuickPulse28FSpec* s : no_dip) {
+        TEST_ASSERT_NULL_MESSAGE(s->pinout.cite, s->part);
+        TEST_ASSERT_EQUAL_UINT8_MESSAGE(0, s->pinout.pins, s->part);
+        TEST_ASSERT_TRUE_MESSAGE(s->pinout.pin.empty(), s->part);
+    }
+}
+
 void run_intel28f_tests(void) {
     RUN_TEST(test_wsm_read_array);
     RUN_TEST(test_wsm_program);
@@ -1321,4 +1339,6 @@ void run_intel28f_tests(void) {
     RUN_TEST(test_qp_am28f010_read_with_we_low_at_vppl);
     RUN_TEST(test_qp_read_needs_we_high);
     RUN_TEST(test_qp_mbm28f010_identifier_with_a1_high);
+    RUN_TEST(test_wsm_pinouts_agree_with_the_specs);
+    RUN_TEST(test_qp_pinouts_agree_with_the_specs);
 }

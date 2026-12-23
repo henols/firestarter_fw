@@ -69,6 +69,7 @@
 #include <vector>
 
 #include "../ds_socket.h"
+#include "pinout.h"
 #include "truth_table.h"
 
 namespace ds {
@@ -89,8 +90,8 @@ struct Wsm28FSpec {
      * so an algorithm that does not poll SR.7 and SR.6 (p.21 Figure 10)
      * fails. */
     uint64_t suspend_us;
-    /* The bus line of pin 30 (RP#), or -1: RP# is at VIH. The line depends
-     * on the pin map, so the suite sets it. */
+    /* The bus line of RP# (the RP pin of the pinout), or -1: the part has
+     * no RP# pin. RP# low is deep power-down. */
     int rp_line;
     uint8_t manufacturer_id;
     bool program_10h;          /* 10H is also Program Setup */
@@ -104,6 +105,8 @@ struct Wsm28FSpec {
     const char* cite_id;       /* the identifier addresses */
     /* The truth table of the datasheet (truth_table.h). */
     TruthTable truth;
+    /* The DIP pinout of the datasheet (pinout.h); cite nullptr: no DIP drawing. */
+    Pinout pinout;
 };
 
 class Wsm28F : public Chip {
@@ -567,6 +570,8 @@ struct QuickPulse28FSpec {
     bool id_others_x;
     /* The truth table of the datasheet (truth_table.h). */
     TruthTable truth;
+    /* The DIP pinout of the datasheet (pinout.h); cite nullptr: no DIP drawing. */
+    Pinout pinout;
 };
 
 enum { VPP_SWITCH_CE = 1, VPP_SWITCH_OE = 2, VPP_SWITCH_WE = 4 };
