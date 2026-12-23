@@ -5,11 +5,12 @@
  * Permission is hereby granted under MIT license.
  *
  * Self-tests of the datasheet test bench: the virtual socket
- * (_shared/ds_socket.inc, socket.cpp) and the datasheet models
- * (_shared/ds_models/, one file per model). A firmware suite (test_ds_*) can
- * only be as correct as its socket and its model, so each model rule has a
- * reference test that a correct waveform passes and a negative test that
- * makes the rule fire. DATASHEET_TESTS.md describes the method.
+ * (_shared/ds_socket.inc, socket.cpp), the datasheet models
+ * (_shared/ds_models/, one file per model) and the suite runner
+ * (harness.cpp). A firmware suite (test_ds_*) can only be as correct as its
+ * socket and its model, so each model rule has a reference test that a
+ * correct waveform passes and a negative test that makes the rule fire.
+ * DATASHEET_TESTS.md describes the method.
  */
 
 #include <unity.h>
@@ -28,6 +29,7 @@ void run_intel28f_tests(void);
 void run_auto28f_tests(void);
 void run_sram_tests(void);
 void run_pinout_tests(void);
+void run_harness_tests(void);
 
 void setUp(void) {
     ds::install_fakes();
@@ -50,5 +52,6 @@ int main(int argc, char** argv) {
     run_auto28f_tests();
     run_sram_tests();
     run_pinout_tests();
+    run_harness_tests();
     return UNITY_END();
 }

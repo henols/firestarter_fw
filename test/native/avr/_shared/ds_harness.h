@@ -21,7 +21,6 @@
 
 #include "ds_filter.h"
 #include "ds_models/pinout.h"
-#include "ds_shared.h"
 #include "ds_socket.h"
 #include "firestarter.h"
 #include "frame_capture.h"
@@ -387,19 +386,6 @@ inline bool sent_params(uint8_t id, std::vector<uint8_t>* out) {
     return false;
 }
 
-/* The FIRMWARE violations of chip whose key is not in tracked (keys separated
- * by spaces). An empty string when there is none. */
-inline std::string untracked_violations(const Chip& chip, const char* tracked) {
-    const std::string list = std::string(" ") + tracked + " ";
-    std::string out;
-    for (const Violation& v : chip.violations) {
-        if (v.category == FIRMWARE && list.find(" " + v.key + " ") == std::string::npos) {
-            out += "[" + v.key + "] " + v.rule + "; ";
-        }
-    }
-    return out;
-}
-
 inline std::string ids_text() {
     std::string out = "messages sent:";
     for (uint8_t id : sent_ids()) {
@@ -411,79 +397,6 @@ inline std::string ids_text() {
 }
 
 }  // namespace ds
-
-/*
- * Known failures: a test that the current system fails because it does not do
- * what the datasheet requires. A datasheet rule is a hard rule: the test keeps
- * its strict assertion until the firmware (or the shield) is fixed. Each known
- * failure has a GitHub issue in henols/firestarter, and DATASHEET_TESTS.md
- * lists them.
- *
- * DS_KNOWN_FAILURES=0 (the default, used by [env:native_ds] and by the release
- * CI): the test is reported as IGNORED with its issue and reason, so a
- * release is possible.
- * DS_KNOWN_FAILURES=1 ([env:native_ds_strict]): the test runs and fails until
- * the fix.
- *
- * Put DS_KNOWN_FAILURE("#NNN", "reason") on the first line of the test body.
- * Name every issue whose rule the test breaks: "#NNN #MMM".
- * When a fix makes the test pass in native_ds_strict, remove the line and
- * close the issue.
- */
-#ifndef DS_KNOWN_FAILURES
-#define DS_KNOWN_FAILURES 0
-#endif
-
-/* The strict run. */
-#define DS_STRICT_RUN "pio test -e native_ds_strict"
-
-namespace ds {
-
-/* Ends the test as IGNORED when the build does not run the known failures. */
-inline void skip_known_failure(const char* issues, const char* reason) {
-    if (DS_KNOWN_FAILURES) {
-        return;
-    }
-    static char msg[400];
-    snprintf(msg, sizeof(msg), "known datasheet divergence (henols/firestarter %s): %s (run " DS_STRICT_RUN ")",
-             issues, reason);
-    TEST_IGNORE_MESSAGE(msg);
-}
-
-}  // namespace ds
-
-#define DS_KNOWN_FAILURE(issues, reason) ds::skip_known_failure((issues), (reason))
-
-/* A set of shields: a known failure that only some revisions have (for
- * example a VCC pin that a bus line switches on Rev 2.x). A limit that only a
- * shield change can remove is a warning, not a known failure. 0: every
- * shield. */
-#define DS_REV2 (1u << ds::SHIELD_REV_2_2)
-#define DS_REV01 (1u << ds::SHIELD_REV_1)
-
-namespace ds {
-
-/* True when the test runs on a shield of the set (0: every shield). */
-inline bool on_shields(unsigned shields) {
-    return shields == 0 || ((shields >> current_shield()) & 1u);
-}
-
-}  // namespace ds
-
-/* A guard test for a known failure. It runs in every CI. It asserts the
- * parts of the scenario that the firmware does correctly, and that each
- * FIRMWARE violation is one that the issue tracks. A new violation fails the
- * guard, so a known failure cannot hide a regression. The guard does not
- * replace the strict test: that test keeps DS_ASSERT_NO_VIOLATIONS.
- * issues: "#NNN #MMM". tracked: the rule keys of those issues, separated by
- * spaces. */
-#define DS_ASSERT_ONLY_TRACKED_VIOLATIONS(chip, issues, tracked)                                      \
-    do {                                                                                          \
-        DS_ASSERT_HARDWARE_WARNED(chip);                                                          \
-        const std::string _u = ds::untracked_violations((chip), (tracked));                       \
-        TEST_ASSERT_TRUE_MESSAGE(_u.empty(), (std::string("violations that ") + issues +           \
-                                              " do not track: " + _u).c_str());                   \
-    } while (0)
 
 /* The model saw no break of a datasheet rule that software can correct. */
 #define DS_ASSERT_NO_VIOLATIONS(chip)                                                                         \
@@ -504,7 +417,8 @@ inline bool on_shields(unsigned shields) {
  * example a VCC other than 5 V). The models keep them, and the tests run
  * them, but a HARDWARE rule is a WARNING, not a failure: the test prints each
  * one with its shield issue and passes. A limit of the hardware is not a
- * defect of the protocol, so it is never a DS_KNOWN_FAILURE. issues: "#NNN". */
+ * defect of the protocol: it is a warning with and without -W. issues:
+ * "#NNN". */
 #define DS_WARN_HARDWARE_LIMITS(chip, issues)                                                      \
     do {                                                                                           \
         (chip).hardware_warned = true;                                                             \

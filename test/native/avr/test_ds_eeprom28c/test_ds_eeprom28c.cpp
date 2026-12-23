@@ -43,23 +43,6 @@ using namespace ds;
  * <part>_pin_map_matches_the_datasheet test compares the row with the
  * drawing pin by pin. */
 
-/* Known failures (DATASHEET_TESTS.md). */
-#define I_X2864A_ERASE "#258"
-#define K_X2864A_ERASE "page_leave" /* the code bytes are data in two pages */
-/* Rev 2.x only: the latch switches the VCC pin of a 24-pin and a 28-pin part
- * (DATASHEET_TESTS.md "Shield revisions"). The guard of such a failure runs
- * on the part without its power-up times (no_power_up): then it makes every
- * assertion of the strict test. On a Rev 0/1 shield VCC is on from the
- * start, so the strict test runs and must pass. */
-#define I_PWR "#303"
-#define R_PWR "VCC rises with the first address of the command, and the first write comes before tPUW"
-#define R_PUR "VCC rises with the first address of the command, and the first read comes before tPUR"
-#define I_TDW "#298"        /* X28C256: the next page 5 us after the poll, tDW is 10 us */
-#define K_TDW "t_dw"
-#define I_NO_POLL "#299"    /* X2816A: no DATA polling, the poll reads the floating bus */
-#define I_SWERASE I_X2864A_ERASE /* the 6-byte software erase on a part that has none */
-#define R_SWERASE "the part has no AA/55/80/AA/55/10 software erase; the code bytes are data"
-
 void setUp(void) {
     install_fakes();
 }
@@ -88,12 +71,12 @@ static void after_the_write_cycle(Eeprom28& chip, const Eeprom28Spec& spec) {
 /* AT28C_Software_Chip_Erase.pdf p. 1: the six-byte code AA/55/80/AA/55/10 at
  * 5555/2AAA erases every byte to FFH in t_EC (20 ms max), and note 2: no byte
  * load is allowed until the erase cycle ends. AT28C256.pdf p. 11 "Optional
- * Chip Erase Mode" refers to this note. A part with no software erase
- * (I_X2864A_ERASE) can answer with a reported failure; a reported success
- * must leave every byte FFh. A part with the software erase must succeed.
+ * Chip Erase Mode" refers to this note. A part with no software erase can
+ * answer with a reported failure; a reported success must leave every byte
+ * FFh. A part with the software erase must succeed.
  * `cite`: the source of the data check (nullptr: the application note). */
 static void op_erase(Eeprom28& chip, const Eeprom28Spec& spec, const Target& t, Expect e, const char* cite = nullptr) {
-    if (!spec.has_software_erase && !e.tracked) {
+    if (!spec.has_software_erase) {
         e.any();
     }
     if (!e.cite) {
@@ -207,7 +190,7 @@ void test_x2864a_write_with_16_byte_pages(void) {
 /* AT28C256.pdf p. 10 "DATA Polling": when the write cycle ends, true data is
  * on all outputs. A byte that did not store reads back its old value, and the
  * write must fail. The part has no power-up time: only the scenario can fail
- * the test, not the VCC of a Rev 2.x shield (I_PWR). */
+ * the test, not the switched VCC of a Rev 2.x shield. */
 void test_at28c256_byte_that_does_not_store_fails_the_write(void) {
     const Eeprom28Spec spec = no_power_up(at28c256());
     Eeprom28 chip(spec);
@@ -219,7 +202,7 @@ void test_at28c256_byte_that_does_not_store_fails_the_write(void) {
 /* AT28C256.pdf p. 10 "DATA Polling" and p. 14 Table 6-4 (t_WC 10 ms max): a
  * part whose write cycle does not end shows the complement of DQ7 for ever.
  * The write must fail; it must not wait for ever or report success. The part
- * has no power-up time (I_PWR). */
+ * has no power-up time, for the same reason. */
 void test_at28c256_write_cycle_that_never_ends_fails_the_write(void) {
     const Eeprom28Spec spec = no_power_up(at28c256());
     Eeprom28 chip(spec);
@@ -250,18 +233,12 @@ void test_at28c256_write_cycle_that_never_ends_fails_the_write(void) {
  * and erase operations. A part with an erase fixture has only the erase.
  * Only a fixture part with SDP has sdp_lock and sdp_unlock.
  *
- * A part operation that the firmware does not do as the datasheet shows is
- * in kKnown. That operation is a known failure, and it gets a guard
- * (_breaks_only_tracked_rules) that runs in every run of the suites.
+ * Each operation runs once for each chip group (_shared/ds_groups.json).
  * ---------------------------------------------------------------------- */
 
 enum Ee28Op { OP_WRITE, OP_ERASE, OP_SDP_LOCK, OP_SDP_UNLOCK, OP_READ, OP_PIN_MAP, OP_COUNT };
 static const char* const kEe28OpName[OP_COUNT] = {"write", "erase", "sdp_lock", "sdp_unlock", "read",
                                                   "pin_map_matches_the_datasheet"};
-/* The Known op of the scenario tests of a part (not an operation of the
- * table). */
-static const int OP_SCENARIO = OP_COUNT;
-
 struct Ee28FwPart {
     const char* name; /* the part in the test name */
     const Eeprom28Spec& (*spec)();
@@ -318,77 +295,6 @@ static const Ee28FwPart kEe28Parts[] = {
 #undef NO_FIXTURE
 #undef ERASE_BLANK_OR_FAILS
 
-/* On Rev 2.x a test with I_PWR is a known failure (a write before tPUW). Its
- * guard runs the same test on the part with no power-up time, with every
- * assertion. So the guard shows that the firmware does everything else
- * correctly. */
-#define PWR_KNOWN(part, op) {part, op, I_PWR, "", R_PWR, DS_REV2, GUARD_PASSES, true}
-/* The erase of a part with no software erase: the guard checks the rule keys
- * on the part with no power-up time. The entry on every shield comes before
- * the I_PWR entry of the same operation: the first entry gives the guard
- * (find_known). */
-#define SWERASE_KNOWN(part, keys) {part, OP_ERASE, I_SWERASE, keys, R_SWERASE, 0, GUARD_TRACKED_ONLY, true}
-
-static const Known kKnown[] = {
-    PWR_KNOWN("at28c256", OP_SCENARIO),
-    PWR_KNOWN("at28c64b", OP_SCENARIO),
-    PWR_KNOWN("cat28c64b", OP_SCENARIO),
-    PWR_KNOWN("cat28c256", OP_WRITE),
-    {"x28c256", OP_WRITE, I_TDW, K_TDW,
-     "the next page load starts 5 us after the poll that found the end of the cycle", 0, GUARD_PASSES, true},
-    PWR_KNOWN("x28c256", OP_WRITE),
-    PWR_KNOWN("at28c16", OP_WRITE),
-    /* Guard of I_NO_POLL: no rule breaks. A write that passes must hold the
-     * data. */
-    {"x2816a", OP_WRITE, I_NO_POLL, "", "the DQ7 poll reads the floating bus (FFh) during the cycle", 0,
-     GUARD_DATA_IF_PASS, true},
-    PWR_KNOWN("at28c17", OP_WRITE),
-    PWR_KNOWN("at28c64", OP_WRITE),
-    /* The erase: AT28C_Software_Chip_Erase.pdf p.1 on the AT28C010 and AT28C040.
-     * The other parts have no software erase (I_X2864A_ERASE). */
-    {"x2864a", OP_ERASE, I_X2864A_ERASE, K_X2864A_ERASE, "X2864A has no software erase", 0, GUARD_TRACKED_ONLY,
-     true},
-    SWERASE_KNOWN("cat28c256", ""),
-    PWR_KNOWN("cat28c256", OP_ERASE),
-    SWERASE_KNOWN("x28c256", "page_leave"),
-    PWR_KNOWN("x28c256", OP_ERASE),
-    SWERASE_KNOWN("28c16a", "t_wc_write"),
-    SWERASE_KNOWN("at28c16", "t_wc_write"),
-    PWR_KNOWN("at28c16", OP_ERASE),
-    SWERASE_KNOWN("x2816a", "t_wc_write"),
-    SWERASE_KNOWN("at28c17", "t_wc_write"),
-    PWR_KNOWN("at28c17", OP_ERASE),
-    SWERASE_KNOWN("at28c64", "t_wc_write"),
-    PWR_KNOWN("at28c64", OP_ERASE),
-    PWR_KNOWN("cat28c256", OP_SDP_LOCK),
-    PWR_KNOWN("x28c256", OP_SDP_LOCK),
-    PWR_KNOWN("cat28c256", OP_SDP_UNLOCK),
-    PWR_KNOWN("x28c256", OP_SDP_UNLOCK),
-    /* Guard of the read: the read breaks only the tracked rules. The strict
-     * test checks the data. */
-    {"x28c256", OP_READ, I_PWR, "tPUR", R_PUR, DS_REV2, GUARD_TRACKED_ONLY, false},
-};
-
-#undef PWR_KNOWN
-#undef SWERASE_KNOWN
-
-/* The shared operation tests (_shared/ds_shared.h): the groups that
- * scripts/ds_shared_groups.py found in the trace run. */
-static const std::vector<ds::SharedGroup> kShared = {
-    {"read", "at28c256", {"cat28c256"}},
-    {"read", "at28c64b", {"cat28c64b", "x2864a", "at28c64"}},
-    {"read", "28c16a", {"at28c16", "x2816a"}},
-    {"erase", "28c16a", {"x2816a"}},
-    {"sdp_lock", "cat28c256", {"x28c256"}},
-};
-
-static const Ee28FwPart* find_part(const char* name) {
-    for (const Ee28FwPart& p : kEe28Parts) {
-        if (strcmp(p.name, name) == 0) return &p;
-    }
-    return nullptr;
-}
-
 /* The part table gives the part the operation. */
 static bool has_op(const Ee28FwPart& p, int op) {
     switch (op) {
@@ -401,50 +307,16 @@ static bool has_op(const Ee28FwPart& p, int op) {
     }
 }
 
-static int op_of(const char* name) {
-    for (int op = 0; op < OP_COUNT; op++) {
-        if (strcmp(kEe28OpName[op], name) == 0) return op;
-    }
-    return -1;
-}
-
-/* All that the operation test sends to the firmware or attaches, and the
- * known failure entry on the shield of the test. */
-static std::string share_key(const char* name, int op) {
-    const Ee28FwPart& p = *find_part(name);
-    const Eeprom28Spec& s = p.spec();
-    const Known* k = find_known(DS_KNOWN_LIST(kKnown), p.name, op);
-    ds::ShareKey key;
-    key.row(*p.row).add(ds::wiring(s, *p.row)).add((uint64_t)op);
-    if (op == OP_WRITE || op == OP_ERASE || op == OP_SDP_LOCK || op == OP_SDP_UNLOCK) {
-        key.add((uint64_t)s.size).add((uint64_t)p.page).add((uint64_t)p.flags);
-    }
-    if (op == OP_WRITE) key.add((uint64_t)s.has_sdp); /* the SDP state at the start of the write */
-    if (op == OP_ERASE) key.add(p.blank_or_fails);    /* the erase rule of the part */
-    key.add(k ? k->issues : "").add(k ? k->keys : "");
-    key.add((uint64_t)(k ? k->guard : 0)).add((uint64_t)(k ? k->repaired : 0));
-    return key.bytes();
-}
-
-/* Each part of the groups has the operation in the part table. */
-static void test_shared_groups_name_part_operations(void) {
-    ds::assert_groups_name_parts(kShared, [](const char* name, const char* op) {
-        const Ee28FwPart* p = find_part(name);
-        return p && op_of(op) >= 0 && has_op(*p, op_of(op));
-    });
-}
-
-/* The test of one part operation. The guard of a known failure with
- * `repaired` runs on the part without its power-up times. */
-static void part_test(const Ee28FwPart& p, int op, const Known* k, bool guard) {
+/* The test of one part operation. */
+static void part_test(const Ee28FwPart& p, int op) {
     if (op == OP_PIN_MAP) {
         assert_pin_map(p.spec(), *p.row);
         return;
     }
-    const Eeprom28Spec spec = repaired(k, guard) ? no_power_up(p.spec()) : p.spec();
+    const Eeprom28Spec& spec = p.spec();
     Eeprom28 chip(spec);
     const Target t = row(spec, *p.row, p.page, p.flags);
-    const Expect e = expect_for(k, guard);
+    const Expect e;
     switch (op) {
         case OP_WRITE:
             chip.sdp_enabled = spec.has_sdp;
@@ -459,39 +331,27 @@ static void part_test(const Ee28FwPart& p, int op, const Known* k, bool guard) {
 }
 
 static void run_part_tests(void) {
-    static const Sharing sharing{&kShared, share_key};
-    RUN_TEST(test_shared_groups_name_part_operations);
-    run_part_table(kEe28Parts, kEe28OpName, OP_COUNT, DS_KNOWN_LIST(kKnown), has_op, part_test, __LINE__,
-                   &sharing);
+    run_part_table(kEe28Parts, kEe28OpName, OP_COUNT, has_op, part_test, __LINE__);
 }
 
-/* A scenario on its part. On Rev 2.x a scenario of a part with I_PWR is a
- * known failure, and its guard runs the scenario on the part with no
- * power-up time (OP_SCENARIO entries of kKnown). */
-static void run_scenario(const char* name, const char* part, void (*scenario)(const Eeprom28Spec& spec),
-                         const Eeprom28Spec& (*spec)(), int line) {
-    const std::string test = std::string("test_") + name;
-    run_known(test, test + kGuardSuffix, DS_KNOWN_LIST(kKnown), part, OP_SCENARIO,
-              [scenario, spec](const Known* k, bool guard) {
-                  scenario(repaired(k, guard) ? no_power_up(spec()) : spec());
-              },
-              line);
+/* A scenario on its part. */
+static void run_scenario(const char* name, void (*scenario)(const Eeprom28Spec& spec), const Eeprom28Spec& (*spec)(),
+                         int line) {
+    run_named(std::string("test_") + name, [scenario, spec]() { scenario(spec()); }, line);
 }
 
 static void run_scenarios(void) {
-    run_scenario("at28c256_write_with_sdp_on_writes_two_pages", "at28c256", write_with_sdp_on_writes_two_pages,
+    run_scenario("at28c256_write_with_sdp_on_writes_two_pages", write_with_sdp_on_writes_two_pages,
                  at28c256, __LINE__);
-    run_scenario("at28c256_unaligned_write_keeps_each_load_in_one_page", "at28c256",
-                 unaligned_write_keeps_each_load_in_one_page, at28c256, __LINE__);
-    run_scenario("at28c256_write_of_two_host_blocks_at_the_top_of_the_part", "at28c256",
-                 write_of_two_host_blocks_at_the_top_of_the_part, at28c256, __LINE__);
-    run_scenario("at28c64b_write_with_sdp_on_and_13_address_bits", "at28c64b", write_with_sdp_on_and_13_address_bits,
+    run_scenario("at28c256_unaligned_write_keeps_each_load_in_one_page", unaligned_write_keeps_each_load_in_one_page, at28c256, __LINE__);
+    run_scenario("at28c256_write_of_two_host_blocks_at_the_top_of_the_part", write_of_two_host_blocks_at_the_top_of_the_part, at28c256, __LINE__);
+    run_scenario("at28c64b_write_with_sdp_on_and_13_address_bits", write_with_sdp_on_and_13_address_bits,
                  at28c64b, __LINE__);
-    run_scenario("cat28c64b_write_with_32_byte_pages", "cat28c64b", write_with_32_byte_pages, cat28c64b, __LINE__);
+    run_scenario("cat28c64b_write_with_32_byte_pages", write_with_32_byte_pages, cat28c64b, __LINE__);
     RUN_TEST(test_x2864a_write_with_16_byte_pages);
-    run_scenario("at28c256_software_chip_erase", "at28c256", software_chip_erase, at28c256, __LINE__);
-    run_scenario("at28c256_sdp_lock_enables_protection", "at28c256", sdp_lock_enables_protection, at28c256, __LINE__);
-    run_scenario("at28c256_sdp_unlock_disables_protection", "at28c256", sdp_unlock_disables_protection, at28c256,
+    run_scenario("at28c256_software_chip_erase", software_chip_erase, at28c256, __LINE__);
+    run_scenario("at28c256_sdp_lock_enables_protection", sdp_lock_enables_protection, at28c256, __LINE__);
+    run_scenario("at28c256_sdp_unlock_disables_protection", sdp_unlock_disables_protection, at28c256,
                  __LINE__);
     RUN_TEST(test_at28c256_byte_that_does_not_store_fails_the_write);
     RUN_TEST(test_at28c256_write_cycle_that_never_ends_fails_the_write);
@@ -502,5 +362,6 @@ int main(int argc, char** argv) {
     UNITY_BEGIN();
     run_scenarios();
     run_part_tests();
+    report_untested_groups();
     return UNITY_END();
 }

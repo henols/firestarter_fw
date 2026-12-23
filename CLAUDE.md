@@ -31,9 +31,11 @@ tag into `include/version.h` before it builds, because the CMake build of the PY
 3. `pytest tests/ -v` (host compile-and-run regression tests).
 4. `pio run` three times: plain, with `-D DEV_TOOLS=1`, and with `-D RAM_TEST=0`.
 
-`release.yml` runs the same tests, then builds the configuration that the tag asks for. For a beta tag
-(`3.3.1b1`) it also runs the datasheet-cited suites: `native_ds` must pass, and the strict run
-(`native_ds_strict`) is informational. Each datasheet test runs once on each shield revision.
+`release.yml` runs the same tests, then builds the configuration that the tag asks for. For a beta
+or a stable tag (`3.3.1b1`, `3.3.1`), not an rc, it also checks the chip groups of the datasheet
+suites (`ds_groups.py --check` of the meta repository, which stops the release on drift), and runs
+the suites in warning mode (`pio test -v -e native_ds -a "-W"`), so a broken rule does not stop the
+release.
 
 **The MicroPetal builds with PlatformIO too, but only when you name its env.** `pio run -e
 micropetal` uses the local platform in `platform/py32f071/pio/`, whose builder runs the CMake
@@ -528,20 +530,19 @@ gets the rail when the board has a route to it: the tests do not use the jumper 
 
 **A datasheet rule is a hard rule, and a model is complete.** Never change a model or a test to
 match the firmware. A model implements every function of its part, also the ones that the firmware
-does not use. A test that the system fails is a known failure: it keeps its strict assertions, it
-starts with `DS_KNOWN_FAILURE("#NNN", "reason")`, and issue #NNN in `henols/firestarter` tracks it.
-The suites run only on request (`pio test -e native_ds`) and in the release of a beta tag:
-`pio test -e native` and `build.yml` do not run them. Each test runs once on each shield revision
-in one build (names end in `_rev22` and `_rev01`). `native_ds` builds with `DS_KNOWN_FAILURES=0`,
-so these tests are reported as ignored and a release is possible.
-`pio test -e native_ds_strict` sets `DS_KNOWN_FAILURES=1` and runs them. `-a "-f NAME"` runs only the
-tests whose name includes NAME (`_shared/ds_filter.h`). A guard test
-(`..._breaks_only_tracked_rules`) runs the same scenario in every run of the suites and fails on a
-violation that the issue does not track. `test_ds_models` tests
-the socket and the models with a pin-level driver (`_shared/ds_pins.h`), without the firmware. When
-a fix makes a test pass in `native_ds_strict`, remove its `DS_KNOWN_FAILURE` line and close the
-issue. The known-failure table, the rule categories, the limit of the virtual clock and the steps
-to add a part are in `test/native/avr/DATASHEET_TESTS.md`. Each type of operation has one base
+does not use. A test that breaks a FIRMWARE rule fails. With `-a "-W"` it prints
+`WARNING: <group> (<test>): <message>` and passes. A HARDWARE rule is a warning in both modes. Do
+not add a list of known failures. The suites run only on request (`pio test -e native_ds`) and in the
+release of a beta or a stable tag: `pio test -e native` and `build.yml` do not run them.
+
+Each operation runs once for each chip group of `_shared/ds_groups.json`. **That file is
+generated. Do not edit it.** The meta repository writes it with `tools/dsgroups/sync_to_subrepos.sh`
+from the app chip database. A test runs on Rev 2.2 (`_rev22`), and on Rev 0/1 (`_rev01`) only when
+it uses a route that differs between the shields (`_shared/ds_shields.h`). `-a "-c NAME"` runs the
+groups and the pin map of one chip; `-a "-f NAME"` runs only the tests whose name includes NAME
+(`_shared/ds_filter.h`). `test_ds_models` tests the socket and the models with a pin-level driver
+(`_shared/ds_pins.h`), without the firmware. The options, the chip groups, the rule categories, the
+limit of the virtual clock and the steps to add a part are in `test/native/avr/DATASHEET_TESTS.md`. Each type of operation has one base
 test (`_shared/ds_base.h`), and each suite has a part table (`_shared/ds_part_table.h`): a suite
 does not write its own read, write, erase or chip ID check.
 

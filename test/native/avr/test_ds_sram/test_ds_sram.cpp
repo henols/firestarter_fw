@@ -91,10 +91,7 @@ void test_hm6264a_pin_map_matches_the_datasheet(void) {
  * The database rows (chip_database.json): DIP24_6116, DIP28_6264,
  * DIP28_NVRAM_8K, DIP28_28C256, DIP32_SRAM_CS2 and DIP32_SRAM, the size and
  * the protocol of each row.
- * A failing operation is an entry in kSramKnown with its issues and rule
- * keys: native skips it and runs its guard (..._breaks_only_tracked_rules),
- * which checks the rule keys only. A pin-map known failure has no guard: the
- * check has no rule keys.
+ * Each data operation runs once for each chip group (_shared/ds_groups.json).
  * ------------------------------------------------------------------------ */
 
 /* The firmware gets the pin map that the host sends for the part's row
@@ -149,87 +146,9 @@ static const SramFwPart kSramParts[] = {
 /* The operations. A non-volatile part: write_read and read. A volatile part
  * keeps its data only while VCC is on, and a write and a read are two
  * commands, so it gets a write and a read. Each part with a DIP pinout also
- * gets the pin-map check. The part table runs the data operations
- * (OP_COUNT); the pin-map tests run on their own (run_pin_map_tests). */
-enum SramOp { OP_WRITE_READ, OP_WRITE, OP_READ, OP_COUNT, OP_PIN_MAP = OP_COUNT };
+ * gets the pin-map check. */
+enum SramOp { OP_WRITE_READ, OP_WRITE, OP_READ, OP_PIN_MAP, OP_COUNT };
 static const char* const kSramOpName[] = {"write_read", "write", "read", "pin_map_matches_the_datasheet"};
-
-/* The issues of the known failures (henols/firestarter). */
-#define I_CLOCK "#285"
-#define I_FM1208 "#288"
-/* Rev 2.x only: the latch switches the VCC pin of a 24-pin and a 28-pin part
- * (DATASHEET_TESTS.md "Shield revisions"). */
-#define I_PWR "#303"
-#define R_CLOCK "the row size includes the TIMEKEEPER registers; the pattern sets bits that must be 0"
-#define R_CLOCK_READ "the row size includes the TIMEKEEPER registers; the flags register reads its flags"
-#define R_FM1208 "the row is 2048 bytes; the part is 512 x 8 and A9 drives D/NV"
-#define R_FM1208_PINS "the row maps A9 to D/NV (pin 22) and A10 to an NC pin (pin 19)"
-#define R_TREC "Rev 2.x: VCC rises with the first address, and /CE goes low in tREC"
-
-/* The entry of each data operation of a non-volatile part: write_read and
- * read. */
-#define NV_DATA_OPS(part, issues, keys, reason, shields) \
-    {part, OP_WRITE_READ, issues, keys, reason, shields}, {part, OP_READ, issues, keys, reason, shields}
-
-/* On Rev 2.x a part with tREC has the I_PWR entry too (find_known merges the
- * entries). Each guard checks the rule keys only (GUARD_TRACKED_ONLY). */
-static const Known kSramKnown[] = {
-    /* Every shield. */
-    {"m48t02", OP_WRITE_READ, I_CLOCK, "clock_reserved_bit", R_CLOCK},
-    {"m48t12", OP_WRITE_READ, I_CLOCK, "clock_reserved_bit", R_CLOCK},
-    {"m48t08", OP_WRITE_READ, I_CLOCK, "clock_reserved_bit", R_CLOCK},
-    {"m48t18", OP_WRITE_READ, I_CLOCK, "clock_reserved_bit", R_CLOCK},
-    {"m48t128y", OP_WRITE_READ, I_CLOCK, "clock_reserved_bit", R_CLOCK},
-    {"m48t512y", OP_WRITE_READ, I_CLOCK, "clock_reserved_bit", R_CLOCK},
-    {"m48t59", OP_WRITE_READ, I_CLOCK, "clock_reserved_bit", R_CLOCK},
-    {"m48t59", OP_READ, I_CLOCK, "", R_CLOCK_READ},
-    {"m48t59y", OP_WRITE_READ, I_CLOCK, "clock_reserved_bit", R_CLOCK},
-    {"m48t59y", OP_READ, I_CLOCK, "", R_CLOCK_READ},
-    NV_DATA_OPS("fm1208", I_FM1208, "dynamic_refresh", R_FM1208, 0),
-    {"fm1208", OP_PIN_MAP, I_FM1208, "", R_FM1208_PINS},
-    /* Rev 2.x only (I_PWR). */
-    NV_DATA_OPS("ds1220ab", I_PWR, "tREC", R_TREC, DS_REV2),
-    NV_DATA_OPS("ds1220y", I_PWR, "tREC", R_TREC, DS_REV2),
-    NV_DATA_OPS("m48t02", I_PWR, "tREC", R_TREC, DS_REV2),
-    NV_DATA_OPS("m48t12", I_PWR, "tREC", R_TREC, DS_REV2),
-    NV_DATA_OPS("ds1225ab", I_PWR, "tREC", R_TREC, DS_REV2),
-    NV_DATA_OPS("ds1225y", I_PWR, "tREC", R_TREC, DS_REV2),
-    NV_DATA_OPS("bq4010y", I_PWR, "tREC", R_TREC, DS_REV2),
-    NV_DATA_OPS("ds1230ab", I_PWR, "tREC", R_TREC, DS_REV2),
-    NV_DATA_OPS("ds1230y", I_PWR, "tREC", R_TREC, DS_REV2),
-    NV_DATA_OPS("bq4011y", I_PWR, "tREC", R_TREC, DS_REV2),
-    NV_DATA_OPS("m48t08", I_PWR, "tREC", R_TREC, DS_REV2),
-    NV_DATA_OPS("m48t18", I_PWR, "tREC", R_TREC, DS_REV2),
-    NV_DATA_OPS("m48t59", I_PWR, "tREC", R_TREC, DS_REV2),
-    NV_DATA_OPS("m48t59y", I_PWR, "tREC", R_TREC, DS_REV2),
-};
-
-#undef NV_DATA_OPS
-
-/* The shared operation tests (_shared/ds_shared.h): the groups that
- * scripts/ds_shared_groups.py found in the trace run. */
-static const std::vector<ds::SharedGroup> kShared = {
-    {"write_read", "m48t02", {"m48t12"}},
-    {"write_read", "ds1225ab", {"bq4010y"}},
-    {"write_read", "m48t08", {"m48t18"}},
-    {"write_read", "m48t59", {"m48t59y"}},
-    {"write_read", "ds1230ab", {"ds1230y"}},
-    {"write_read", "ds1245ab", {"ds1245y", "bq4013y"}},
-    {"read", "ds1220y", {"m48t02", "m48t12"}},
-    {"read", "ds1225ab", {"bq4010y"}},
-    {"read", "m48t08", {"m48t18"}},
-    {"read", "m48t59", {"m48t59y"}},
-    {"read", "ds1230ab", {"ds1230y"}},
-    {"read", "fm1808", {"hm62256b"}},
-    {"read", "ds1245ab", {"ds1245y", "m48t128y", "bq4013y"}},
-};
-
-static const SramFwPart* find_part(const char* name) {
-    for (const SramFwPart& p : kSramParts) {
-        if (strcmp(p.name, name) == 0) return &p;
-    }
-    return nullptr;
-}
 
 /* The part table gives the part the operation. A non-volatile part: write_read
  * and read. A volatile part: write and read. */
@@ -239,36 +158,10 @@ static bool has_op(const SramFwPart& p, int op) {
     return !((op == OP_WRITE_READ && volatile_part) || (op == OP_WRITE && !volatile_part));
 }
 
-static int op_of(const char* name) {
-    for (int op = 0; op <= OP_PIN_MAP; op++) {
-        if (strcmp(kSramOpName[op], name) == 0) return op;
-    }
-    return -1;
-}
-
 /* The command of the part's row, with the model wired as its DIP pinout
  * shows. */
 static Target row_of(const SramFwPart& p) {
     return row_target(p.proto, *p.row, DB_FLAGS_NONE).size(p.size).wired(wiring(p.spec(), *p.row));
-}
-
-/* All that part_test() sends to the firmware or attaches for the operation,
- * and the known failure entry on the shield of the test. */
-static std::string share_key(const char* name, int op) {
-    const SramFwPart& p = *find_part(name);
-    const Known* k = find_known(DS_KNOWN_LIST(kSramKnown), p.name, op);
-    ds::ShareKey key;
-    key.row(*p.row).add(wiring(p.spec(), *p.row)).add((uint64_t)op).add((uint64_t)p.size).add((uint64_t)p.proto);
-    key.add(k ? k->issues : "").add(k ? k->keys : "").add((uint64_t)(k ? k->guard : 0));
-    return key.bytes();
-}
-
-/* Each part of the groups has the operation in the part table. */
-static void test_shared_groups_name_part_operations(void) {
-    ds::assert_groups_name_parts(kShared, [](const char* name, const char* op) {
-        const SramFwPart* p = find_part(name);
-        return p && op_of(op) >= 0 && has_op(*p, op_of(op));
-    });
 }
 
 /* The CMD_WRITE of the row from 0, with address_pattern(): the bytes that the
@@ -285,11 +178,18 @@ static uint8_t write_row(Sram& chip, const Target& t, uint32_t size, std::vector
 /* The datasheet result: no error, no firmware violation, and the data. A
  * write: the part held each byte that the host sent, at its address, while
  * VCC was on. A read: the host got each byte that the part holds. */
-static void part_test(const SramFwPart& p, int op, const Known* k, bool guard) {
+static void part_test(const SramFwPart& p, int op) {
+    if (op == OP_PIN_MAP) {
+        /* The row puts each address line, /WE and each line that it holds
+         * high on the pin that the DIP pinout of the part's datasheet gives
+         * (the cite of the spec's pinout). */
+        assert_pin_map(p.spec(), *p.row);
+        return;
+    }
     const SramSpec spec = socket_lines(p.spec());
     Sram chip(spec);
     const Target t = row_of(p);
-    const Expect e = expect_for(k, guard);
+    const Expect e;
     const char* cite = spec.truth.cite ? spec.truth.cite : spec.cite_write;
     if (op == OP_READ) {
         /* The datasheet gives no data after power-up: any content is valid. */
@@ -329,50 +229,12 @@ static void part_test(const SramFwPart& p, int op, const Known* k, bool guard) {
     }
 }
 
-static const SramFwPart* g_pin_part = nullptr;
-static const Known* g_pin_known = nullptr;
-
-/* The row puts each address line, /WE and each line that it holds high on
- * the pin that the DIP pinout of the part's datasheet gives (the cite of
- * the spec's pinout). */
-static void test_part_pin_map(void) {
-    if (g_pin_known) {
-        skip_known_failure(g_pin_known->issues, g_pin_known->reason);
-    }
-    assert_pin_map(g_pin_part->spec(), *g_pin_part->row);
-}
-
-/* test_<part>_pin_map_matches_the_datasheet of each part with a DIP pinout,
- * on each shield. */
-static void run_pin_map_tests(void) {
-    for (const SramFwPart& p : kSramParts) {
-        if (!has_op(p, OP_PIN_MAP)) {
-            continue;
-        }
-        const std::string name = std::string("test_") + p.name + "_" + kSramOpName[OP_PIN_MAP];
-        for (const Shield shield : kShields) {
-            current_shield() = shield;
-            g_pin_part = &p;
-            g_pin_known = find_known(DS_KNOWN_LIST(kSramKnown), p.name, OP_PIN_MAP);
-            run_on_current_shield(test_part_pin_map, name, __LINE__);
-        }
-    }
-    current_shield() = SHIELD_REV_2_2;
-}
-
-static void run_part_tests(void) {
-    static const Sharing sharing{&kShared, share_key};
-    RUN_TEST(test_shared_groups_name_part_operations);
-    run_pin_map_tests();
-    run_part_table(kSramParts, kSramOpName, OP_COUNT, DS_KNOWN_LIST(kSramKnown), has_op, part_test, __LINE__,
-                   &sharing);
-}
-
 int main(int argc, char** argv) {
     if (const int r = ds::select_tests(argc, argv)) return r;
     UNITY_BEGIN();
     RUN_TEST(test_fm16w08_write_then_read);
     RUN_TEST(test_hm6264a_pin_map_matches_the_datasheet);
-    run_part_tests();
+    run_part_table(kSramParts, kSramOpName, OP_COUNT, has_op, part_test, __LINE__);
+    report_untested_groups();
     return UNITY_END();
 }
