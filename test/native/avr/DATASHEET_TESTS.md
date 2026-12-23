@@ -327,7 +327,7 @@ to pass, or a test can start to fail.
 
 A pin map that is not a database row stays in the suite. Its definition has
 the comment `not a host map:` and the reason. Examples are the socket
-self-test maps and the datasheet map of the AT29C256. `--verify` fails on a `pin_map(` call in a
+self-test maps. `--verify` fails on a `pin_map(` call in a
 suite without that comment.
 
 Some parts have no row of their own. The suites use the row that an
@@ -335,10 +335,36 @@ operator selects for them: X2864A (X2864AP), TMS2516 (2516), 28F001BX
 (P28F001BX-T), 28F010 (P28F010), HN28F101 (HN28F101P), 27011 (D27011),
 MX26C1000A (MX26C1000), MX26C4000B (MX26C4000).
 
-A suite connects the model to the bus lines of the row that it tests. So
-the model and the firmware always use the same address lines, and a read
-test cannot find a wrong address line in a row. Only the AT29C256 is
-connected as its datasheet shows (`BUS_AT29C256_PART`).
+### Pinouts and the socket
+
+A suite connects the model to the socket as the datasheet of the part
+shows. It gives the firmware the bus of the row. So a row that puts a line
+on a wrong pin gives wrong data in the read and write tests.
+
+The spec of each part has a `pinout` field: the DIP drawing of its
+datasheet, pin by pin, with the file, the page and the figure in `cite`.
+`_shared/ds_models/pinout.h` has the format, the pin names, the socket table
+and the check. The socket table gives the bus line of each socket pin. It
+comes from `RURP_Rev2.3.kicad_sch` (`firestarter_app`
+`datasheets/Memory_Datasheets/07`): the socket U5, the latches U2, U3 and
+U4, and the nets between them. A self-test makes sure that the table agrees
+with the socket model.
+
+- `part_bus()` gives the bus of the datasheet wiring. `ds::wiring(spec, row)`
+  gives that bus, or the row bus for a part whose datasheet has no DIP
+  drawing.
+- `check_pinout()` compares a row with the pinout. Each address line of the
+  row must go to the pin with that address. Each address pin of the part
+  must have a line. `rw_line` must go to /WE or /PGM, and `vpp_line` to VPP.
+  A line that the row holds high must go to a pin that is high in a read
+  (VCC, RESET#, RP#, CS2, /WE, /PGM, VPP or NC). RESET#, RP# and CS2 must be
+  held high. The socket pins of /CE, /OE, D0-D7, GND and VCC must have those
+  pins.
+- `test_<part>_pin_map_matches_the_datasheet` runs the check for each part
+  with a row. The message names each pin that differs.
+
+A spec field that names a line of the part (for example `reset_line` or
+`rp_line`) must agree with the pinout. A self-test checks each one.
 
 ### Shield revisions
 
@@ -958,12 +984,15 @@ pio test -e native_ds -v -f native/avr/test_ds_eprom | grep WARNING
    not a voltage range.
 4. Add self-tests to `test_ds_models`: one reference test per matrix row and
    one negative test per rule. Copy the truth table of the datasheet into
-   the spec, and add `test_<part>_truth_table`.
+   the spec, and add `test_<part>_truth_table`. Copy the DIP drawing of the
+   datasheet into the `pinout` of the spec.
 5. Add a spec for the part to the parts file. In the suite, use the database
    VPP and the database flags (`DB_FLAGS_*`). For the pin map, add the part to
    `tools/pinmap/ds_rows.toml` in the meta repository and run
-   `tools/pinmap/sync_to_subrepos.sh`. Then use `HOST_<id>.bus` and
-   `HOST_<id>.pins` (see "Pin maps").
+   `tools/pinmap/sync_to_subrepos.sh`. Give the firmware `HOST_<id>.bus`,
+   attach the model with `ds::wiring(spec, HOST_<id>)`, and add
+   `test_<part>_pin_map_matches_the_datasheet` (see "Pinouts and the
+   socket").
 6. Copy `host_stubs.cpp` from an existing `test_ds_*` suite.
 7. Add the suite to the `test_filter` of `[env:native_ds]` and to
    `shared_build_flags` (`-I`) in `[native_base]` in `platformio.ini`. When
