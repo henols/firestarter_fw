@@ -96,9 +96,9 @@
  *                         lockout command is over
  *   - Read: /CE and /OE low, /WE high. On a part with read_we_low (a note of
  *     its mode table) /WE can also be low: /OE high then starts the write.
- *   - /RESET (reset_line, the bus line of the /RESET pin): low halts the part
- *     and sets its outputs to high impedance.
- *     reset_low           a read or a write while /RESET is low
+ *   - /RESET (reset_line, the bus line of the /RESET pin): low halts the part,
+ *     sets its outputs to high impedance and makes it ignore all reads and
+ *     writes until /RESET is high again.
  *   The socket records stray_hv for a high voltage on a pin that has no
  *   high-voltage function.
  */
@@ -147,6 +147,15 @@ struct NorId {
 struct NorTruthAddress {
     const char* row; /* the TruthRow name */
     uint32_t address;
+};
+
+/* A truth-table row that the datasheet gives after a command sequence (the
+ * software ID, the verify after the protect without 12 V): the bus writes
+ * (address, data) before the row, then a wait in us. */
+struct NorTruthSetup {
+    const char* row; /* the TruthRow name */
+    std::vector<std::pair<uint32_t, uint8_t>> writes;
+    uint64_t wait_us;
 };
 
 /* hw_id_low_mask: no address bit must be low (only A1 and A0 select). */
@@ -237,6 +246,8 @@ struct NorSpec {
     /* The codes of the identifier rows of the truth table, as the datasheet
      * table prints them, at each address that the rows run at. */
     std::vector<NorId> truth_ids;
+    /* The rows of the truth table that come after a command sequence. */
+    std::vector<NorTruthSetup> truth_setup;
 };
 
 /* Uniform sectors of `unit` bytes in a part of `size` bytes. */
@@ -308,6 +319,8 @@ public:
     uint8_t high_voltage_pins() const override {
         return (uint8_t)((s.has_vid ? HV_A9 : 0) | (s.oe_vid ? HV_OE : 0));
     }
+
+    const std::vector<uint8_t>* memory() const override { return &mem; }
 
     /* Read: /CE and /OE low, /WE high (or low on a part with read_we_low)
      * and /RESET high. /OE at a high voltage is not low. */
@@ -431,8 +444,10 @@ public:
             return software_autoselect(address, t_us);
         }
         if (protect_verify && (raw & 0x202) == 0x202) {
-            /* The verify of the protect without 12 V: A1 and A9 high. */
-            return chip_protected ? 0x01 : 0x00;
+            /* The verify of the protect without 12 V: A1 and A9 high, 01H
+             * when the sector at the address is protected (MX29F002-002N.pdf
+             * p.38: "Read from Sector Addr=SA, A1=1", "Data=01H?"). */
+            return is_protected(sector_of(address)) ? 0x01 : 0x00;
         }
         uint8_t v = mem[address];
         if (t_us < done_us + s.outputs_settle_us && address == last_op_address) {
@@ -508,14 +523,11 @@ private:
         return s.reset_line && ((p.lines >> s.reset_line) & 1u) == 0;
     }
 
-    /* /RESET low: the part stops, the operation is lost and the outputs are
-     * off (the cite_reset page). */
+    /* /RESET low: the part stops, the operation is lost, the outputs are off
+     * and the part ignores all reads and writes (the cite_reset page). */
     void reset_pin(const Pins& p, uint64_t t) {
+        (void)t;
         const bool low = reset_is_low(p);
-        if (low && p.ce_low && (p.oe_low || p.we_low)) {
-            rule(t, FIRMWARE, "reset_low", "%s: access with /RESET (bus line %u) low; the part is held in reset [%s]",
-                 s.part, (unsigned)s.reset_line, s.cite_reset);
-        }
         if (low && !reset_held) {
             prog_active = false;
             failed = false;

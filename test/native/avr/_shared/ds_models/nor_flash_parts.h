@@ -63,8 +63,9 @@
  *                                                              am29f002bt_boot_sector_map
  *                                                                                      am29f002nbt_sector_erase_of_an_8k_boot_sector
  *                                                                                      am29f002nbt_write_in_the_boot_block
- *   RESET# on pin 1 (the Am29F002NBT has none, p.6): low stops the part
- *                              p.10                reset_low   (the part table)        am29f002bt_*
+ *   RESET# on pin 1 (the Am29F002NBT has none, p.6): low stops the part,
+ *   the outputs are off and the part ignores all reads and writes
+ *                              p.10                -           am29f002bt_truth_table  am29f002bt_*
  *   The temporary sector unprotect (RESET# at VID): the socket has no high
  *   voltage on pin 1, so it is not modelled.
  *
@@ -164,11 +165,17 @@
  *   EN29F)                     cite_id             vh_level hw_id_address
  *                                                              <p>_hardware_id -
  *   /RESET on pin 1 (reset_line 21): low stops the part, outputs high
- *   impedance                  cite_reset          reset_low   <p>_reset_pin           all
+ *   impedance, reads and writes ignored
+ *                              cite_reset          -           <p>_reset_pin <p>_truth_table
+ *                                                                                      all
  */
 
 #pragma once
 
+#include <string.h>
+
+#include <algorithm>
+#include <initializer_list>
 #include <vector>
 
 #include "nor_flash.h"
@@ -203,16 +210,15 @@ inline const std::vector<uint32_t>& nor_sectors_sst_4k() {
  * on a part without the pin. A row that sets A1, A6, A8 or other address
  * pins runs at the addresses of NorSpec::truth_address.
  *
+ * The Reset row (RESET# L, the other pins X) is STANDBY: the part ignores
+ * all reads and writes while RESET# is low and its outputs are off
+ * (AM29F002B.pdf p.10). Write Inhibit and Program Inhibit ("High-Z/DOUT")
+ * are WRITE_INHIBIT. A row that the datasheet gives after a command (the
+ * software ID, the verify after the protect without 12 V) has its bus
+ * writes in NorSpec::truth_setup.
+ *
  * Rows that the checker cannot run are left out, each with a comment:
- *   - Reset (RESET# L, the other pins X): the model records reset_low for a
- *     read or a write with RESET# low. The datasheets say the part ignores
- *     them (AM29F002B.pdf p.9).
  *   - RESET#, /CE or /WE at VID: the socket has no high voltage there.
- *   - Write Inhibit and Program Inhibit (High-Z or DOUT), and an Output
- *     Disable row with /CE X and /WE X: their X levels include the levels of
- *     the Read or the Write row.
- *   - A read that comes after a command (software ID, the verify after the
- *     protect without 12 V): a row is one bus cycle from read mode.
  * ---------------------------------------------------------------------- */
 
 /* One row of a NOR truth table: /CE, /OE, /WE, A9, A0 and RESET#. */
@@ -244,7 +250,7 @@ inline TruthTable nor_tt_am29f040b() {
 /* AM29F002B.pdf p.9 Table 1 and p.11 Table 4, top boot. rst: RESET# H, or X
  * on the Am29F002NB ("n/a Am29F002NB"). */
 inline TruthTable nor_tt_am29f002bt(T rst) {
-    return {"AM29F002B.pdf p.9 Table 1 Device Bus Operations, p.11 Table 4 Autoselect Codes",
+    TruthTable t = {"AM29F002B.pdf p.9 Table 1 Device Bus Operations, p.11 Table 4 Autoselect Codes",
             {
                 nor_row("Read", T::L, T::L, T::H, T::X, T::X, rst, Mode::READ),
                 nor_row("Write", T::L, T::H, T::L, T::X, T::X, rst, Mode::WRITE),
@@ -252,15 +258,19 @@ inline TruthTable nor_tt_am29f002bt(T rst) {
                 nor_row("CMOS Standby", T::H, T::X, T::X, T::X, T::X, rst, Mode::STANDBY),
                 nor_row("TTL Standby", T::H, T::X, T::X, T::X, T::X, rst, Mode::STANDBY),
                 nor_row("Output Disable", T::L, T::H, T::H, T::X, T::X, rst, Mode::OUTPUT_DISABLE),
-                /* Not here: "Reset (n/a on Am29F002NB)" X X X L (reset_low)
-                 * and "Temporary Sector Unprotect" (RESET# at VID). Table 4
-                 * has no RESET# column: rst as in the Read row. A6 L, A1 L. */
+                /* Not here: "Temporary Sector Unprotect" (RESET# at VID).
+                 * Table 4 has no RESET# column: rst as in the Read row. A6 L,
+                 * A1 L. */
                 nor_row("Manufacturer ID: AMD", T::L, T::L, T::H, T::VPE, T::L, rst, Mode::ID),
                 /* The Bottom Boot Block row (34h) is the Am29F002BB. */
                 nor_row("Device ID (Top Boot Block)", T::L, T::L, T::H, T::VPE, T::H, rst, Mode::ID),
                 /* SA, A6 L, A1 H */
                 nor_row("Sector Protection Verification", T::L, T::L, T::H, T::VPE, T::L, rst, Mode::ID),
             }};
+    if (rst != T::X) {
+        t.rows.push_back(nor_row("Reset (n/a on Am29F002NB)", T::X, T::X, T::X, T::X, T::X, T::L, Mode::STANDBY));
+    }
+    return t;
 }
 
 /* Memory_Datasheets/15/AM29F010B.pdf p.10 Table 1 and p.11 Table 3. */
@@ -310,7 +320,8 @@ inline TruthTable nor_tt_sst39sf() {
                 nor_row("Program", T::L, T::H, T::L, T::X, T::X, T::X, Mode::WRITE),
                 nor_row("Erase", T::L, T::H, T::L, T::X, T::X, T::X, Mode::WRITE),
                 nor_row("Standby", T::H, T::X, T::X, T::X, T::X, T::X, Mode::STANDBY),
-                /* Not here: "Write Inhibit" X VIL X and X X VIH (High-Z/DOUT). */
+                nor_row("Write Inhibit", T::X, T::L, T::X, T::X, T::X, T::X, Mode::WRITE_INHIBIT),
+                nor_row("Write Inhibit", T::X, T::X, T::H, T::X, T::X, T::X, Mode::WRITE_INHIBIT),
                 nor_row("Product Identification Software Mode", T::L, T::H, T::L, T::X, T::X, T::X, Mode::WRITE),
             }};
 }
@@ -324,30 +335,42 @@ inline TruthTable nor_tt_sst29sf() {
                 nor_row("Program", T::L, T::H, T::L, T::X, T::X, T::X, Mode::WRITE),
                 nor_row("Erase", T::L, T::H, T::L, T::X, T::X, T::X, Mode::WRITE),
                 nor_row("Standby", T::H, T::X, T::X, T::X, T::X, T::X, Mode::STANDBY),
-                /* Not here: "Write Inhibit" X VIL X and X X VIH (High Z/DOUT),
-                 * and "Product Identification Software Mode" VIL VIL VIH (a
-                 * read after the ID entry of Table 4). */
+                nor_row("Write Inhibit", T::X, T::L, T::X, T::X, T::X, T::X, Mode::WRITE_INHIBIT),
+                nor_row("Write Inhibit", T::X, T::X, T::H, T::X, T::X, T::X, Mode::WRITE_INHIBIT),
+                /* After the Software ID Entry of Table 4. Note 5: AMS-A1 =
+                 * 0, A0 selects the code. */
+                nor_row("Product Identification Software Mode", T::L, T::L, T::H, T::L, T::X, T::X, Mode::ID),
             }};
 }
 
 /* The Atmel "Operating Modes" table: Memory_Datasheets/12/AT49F002.pdf p.6,
  * AT49F002A.pdf p.8. rst: RESET VIH, or X on the AT49F002(A)N(T) (note 6). */
 inline TruthTable nor_tt_at49f002(const char* cite, T rst) {
-    return {cite,
+    TruthTable t = {cite,
             {
                 nor_row("Read", T::L, T::L, T::H, T::X, T::X, rst, Mode::READ),
                 nor_row("Program/Erase", T::L, T::H, T::L, T::X, T::X, rst, Mode::WRITE),
                 nor_row("Standby/Write Inhibit", T::H, T::X, T::X, T::X, T::X, rst, Mode::STANDBY),
-                /* Not here: "Program Inhibit" X X VIH and X VIL X, "Output
-                 * Disable" X VIH X, "Reset" X X X VIL (reset_low), and the
-                 * "Software" product ID (a read after the ID entry). The
-                 * hardware rows have no RESET entry: rst as in the Read row.
-                 * A1 - A17 = VIL, A9 = VH. */
+                nor_row("Program Inhibit", T::X, T::X, T::H, T::X, T::X, rst, Mode::WRITE_INHIBIT),
+                nor_row("Program Inhibit", T::X, T::L, T::X, T::X, T::X, rst, Mode::WRITE_INHIBIT),
+                nor_row("Output Disable", T::X, T::H, T::X, T::X, T::X, rst, Mode::OUTPUT_DISABLE),
+                /* The Product Identification rows have no RESET entry: rst
+                 * as in the Read row. A1 - A17 = VIL, A9 = VH. */
                 nor_row("Product Identification Hardware (Manufacturer Code)", T::L, T::L, T::H, T::VPE, T::L, rst,
                         Mode::ID),
                 nor_row("Product Identification Hardware (Device Code)", T::L, T::L, T::H, T::VPE, T::H, rst,
                         Mode::ID),
+                /* Note 5: after the Software Product Identification Entry.
+                 * The row prints no /CE, /OE, /WE levels: the read levels of
+                 * the Hardware rows. A1 - A17 = VIL. */
+                nor_row("Product Identification Software (Manufacturer Code)", T::L, T::L, T::H, T::L, T::L, rst,
+                        Mode::ID),
+                nor_row("Product Identification Software (Device Code)", T::L, T::L, T::H, T::L, T::H, rst, Mode::ID),
             }};
+    if (rst != T::X) {
+        t.rows.push_back(nor_row("Reset", T::X, T::X, T::X, T::X, T::X, T::L, Mode::STANDBY));
+    }
+    return t;
 }
 
 /* Memory_Datasheets/12/AT49F040.pdf p.4 Operating Modes (no RESET pin). */
@@ -357,13 +380,20 @@ inline TruthTable nor_tt_at49f040() {
                 nor_row("Read", T::L, T::L, T::H, T::X, T::X, T::X, Mode::READ),
                 nor_row("Program", T::L, T::H, T::L, T::X, T::X, T::X, Mode::WRITE),
                 nor_row("Standby/Write Inhibit", T::H, T::X, T::X, T::X, T::X, T::X, Mode::STANDBY),
-                /* Not here: "Program Inhibit" X X VIH and X VIL X, "Output
-                 * Disable" X VIH X and the "Software" product ID. A1 - A18 =
-                 * VIL, A9 = VH. */
+                nor_row("Program Inhibit", T::X, T::X, T::H, T::X, T::X, T::X, Mode::WRITE_INHIBIT),
+                nor_row("Program Inhibit", T::X, T::L, T::X, T::X, T::X, T::X, Mode::WRITE_INHIBIT),
+                nor_row("Output Disable", T::X, T::H, T::X, T::X, T::X, T::X, Mode::OUTPUT_DISABLE),
+                /* A1 - A18 = VIL, A9 = VH. */
                 nor_row("Product Identification Hardware (Manufacturer Code)", T::L, T::L, T::H, T::VPE, T::L, T::X,
                         Mode::ID),
                 nor_row("Product Identification Hardware (Device Code)", T::L, T::L, T::H, T::VPE, T::H, T::X,
                         Mode::ID),
+                /* Note 5: after the Software Product Identification Entry.
+                 * The row prints no /CE, /OE, /WE levels: the read levels of
+                 * the Hardware rows. A1 - A18 = VIL. */
+                nor_row("Product Identification Software (Manufacturer Code)", T::L, T::L, T::H, T::L, T::L, T::X,
+                        Mode::ID),
+                nor_row("Product Identification Software (Device Code)", T::L, T::L, T::H, T::L, T::H, T::X, Mode::ID),
             }};
 }
 
@@ -374,9 +404,12 @@ inline TruthTable nor_tt_w49f002u() {
                 nor_row("Read", T::L, T::L, T::H, T::X, T::X, T::H, Mode::READ),
                 nor_row("Write", T::L, T::H, T::L, T::X, T::X, T::H, Mode::WRITE),
                 nor_row("Standby", T::H, T::X, T::X, T::X, T::X, T::H, Mode::STANDBY),
-                /* Not here: "Write Inhibit" X VIL X and X X VIH (High
-                 * Z/DOUT), "Output Disable" X VIH X, and "Reset Mode" VIL X X X
-                 * (reset_low). A1-A17 = VIL, A9 = VHH. */
+                nor_row("Write Inhibit", T::X, T::L, T::X, T::X, T::X, T::H, Mode::WRITE_INHIBIT),
+                nor_row("Write Inhibit", T::X, T::X, T::H, T::X, T::X, T::H, Mode::WRITE_INHIBIT),
+                nor_row("Output Disable", T::X, T::H, T::X, T::X, T::X, T::H, Mode::OUTPUT_DISABLE),
+                /* RESET is the first column of the table. */
+                nor_row("Reset Mode", T::X, T::X, T::X, T::X, T::X, T::L, Mode::STANDBY),
+                /* A1-A17 = VIL, A9 = VHH. */
                 nor_row("Product ID (Manufacturer Code)", T::L, T::L, T::H, T::VPE, T::L, T::H, Mode::ID),
                 nor_row("Product ID (Device Code)", T::L, T::L, T::H, T::VPE, T::H, T::H, Mode::ID),
             }};
@@ -389,7 +422,8 @@ inline TruthTable nor_tt_w39f010() {
                 nor_row("Read", T::L, T::L, T::H, T::X, T::X, T::X, Mode::READ),
                 nor_row("Write", T::L, T::H, T::L, T::X, T::X, T::X, Mode::WRITE),
                 nor_row("Standby", T::H, T::X, T::X, T::X, T::X, T::X, Mode::STANDBY),
-                /* Not here: "Write Inhibit" X VIL X and X X VIH (High Z/Dout). */
+                nor_row("Write Inhibit", T::X, T::L, T::X, T::X, T::X, T::X, Mode::WRITE_INHIBIT),
+                nor_row("Write Inhibit", T::X, T::X, T::H, T::X, T::X, T::X, Mode::WRITE_INHIBIT),
                 nor_row("Output Disable", T::L, T::H, T::H, T::X, T::X, T::X, Mode::OUTPUT_DISABLE),
             }};
 }
@@ -400,7 +434,7 @@ inline TruthTable nor_tt_w39f010() {
  * Table 1, p.7 Table 3. rst: RESET H on the A29002, X on the parts without
  * the pin. */
 inline TruthTable nor_tt_amic(const char* cite, T rst) {
-    return {cite,
+    TruthTable t = {cite,
             {
                 nor_row("Read", T::L, T::L, T::H, T::X, T::X, rst, Mode::READ),
                 nor_row("Write", T::L, T::H, T::L, T::X, T::X, rst, Mode::WRITE),
@@ -408,8 +442,8 @@ inline TruthTable nor_tt_amic(const char* cite, T rst) {
                 nor_row("CMOS Standby", T::H, T::X, T::X, T::X, T::X, rst, Mode::STANDBY),
                 nor_row("TTL Standby", T::H, T::X, T::X, T::X, T::X, rst, Mode::STANDBY),
                 nor_row("Output Disable", T::L, T::H, T::H, T::X, T::X, rst, Mode::OUTPUT_DISABLE),
-                /* Not here (A29002): "Reset" X X X L (reset_low) and
-                 * "Temporary Sector Unprotect" (RESET at VID). The autoselect
+                /* Not here (A29002): "Temporary Sector Unprotect" (RESET at
+                 * VID). The autoselect
                  * table: CE = VIL, OE = VIL and WE = VIH (its note), RESET as
                  * in the Read row. A6 VIL, A1 VIL. */
                 nor_row("Manufacturer ID: AMIC", T::L, T::L, T::H, T::VPE, T::L, rst, Mode::ID),
@@ -418,6 +452,10 @@ inline TruthTable nor_tt_amic(const char* cite, T rst) {
                 nor_row("Sector Protection Verification", T::L, T::L, T::H, T::VPE, T::L, rst, Mode::ID),
                 nor_row("Continuation ID", T::L, T::L, T::H, T::VPE, T::H, rst, Mode::ID),
             }};
+    if (rst != T::X) {
+        t.rows.push_back(nor_row("Reset", T::X, T::X, T::X, T::X, T::X, T::L, Mode::STANDBY));
+    }
+    return t;
 }
 
 /* Memory_Datasheets/16/AS29F002.pdf p.3 Operating modes (RESET on pin 1). */
@@ -437,8 +475,8 @@ inline TruthTable nor_tt_as29f002() {
                 nor_row("Sector unprotect", T::L, T::VPE, T::L, T::VPE, T::L, T::H, Mode::PROGRAM, Pulse::WE),
                 /* A1 H, A6 L */
                 nor_row("Verify sector protect", T::L, T::L, T::H, T::VPE, T::L, T::H, Mode::ID),
-                /* Not here: "Temporary sector unprotect" (RESET at VID) and
-                 * "Hardware reset" X ... L (reset_low). */
+                nor_row("Hardware reset", T::X, T::X, T::X, T::X, T::X, T::L, Mode::STANDBY),
+                /* Not here: "Temporary sector unprotect" (RESET at VID). */
             }};
 }
 
@@ -474,8 +512,9 @@ inline TruthTable nor_tt_hy29f002t() {
                 nor_row("CE# TTL Standby", T::H, T::X, T::X, T::X, T::X, T::H, Mode::STANDBY),
                 /* CE# and RESET# at VCC +- 0.5V */
                 nor_row("CE# CMOS Standby", T::H, T::X, T::X, T::X, T::X, T::H, Mode::STANDBY),
-                /* Not here: "Hardware Reset (TTL Standby)" X X X L and
-                 * "Hardware Reset (CMOS Standby)" X X X VSS (reset_low). */
+                nor_row("Hardware Reset (TTL Standby)", T::X, T::X, T::X, T::X, T::X, T::L, Mode::STANDBY),
+                /* RESET# at VSS +- 0.5V */
+                nor_row("Hardware Reset (CMOS Standby)", T::X, T::X, T::X, T::X, T::X, T::L, Mode::STANDBY),
                 /* Table 3 prints WE# X with note 3 "See text": p.8 Figure 1
                  * gives WE# = VIL for tWPP1, then WE# = VIH (a pulse). */
                 nor_row("Sector Protect", T::L, T::VPE, T::L, T::VPE, T::X, T::H, Mode::PROGRAM, Pulse::WE),
@@ -492,13 +531,12 @@ inline TruthTable nor_tt_hy29f002t() {
  * Read Electronic Signature. rst: RPNC "VIH/NC", X on the M29F002NT (note
  * 6). device: the Table 5 row of the part. */
 inline TruthTable nor_tt_m29f002(T rst, const char* device) {
-    return {"Memory_Datasheets/16/M29F002B.pdf p.6 Table 4 User Bus Operations, Table 5 Read Electronic Signature",
+    TruthTable t = {"Memory_Datasheets/16/M29F002B.pdf p.6 Table 4 User Bus Operations, Table 5 Read Electronic Signature",
             {
                 nor_row("Read Byte", T::L, T::L, T::H, T::X, T::X, rst, Mode::READ),
                 nor_row("Write Byte", T::L, T::H, T::L, T::X, T::X, rst, Mode::WRITE),
                 nor_row("Output Disable", T::L, T::H, T::H, T::X, T::X, rst, Mode::OUTPUT_DISABLE),
                 nor_row("Standby", T::H, T::X, T::X, T::X, T::X, rst, Mode::STANDBY),
-                /* Not here: "Reset" X X X VIL (reset_low). */
                 nor_row("Block Protection", T::L, T::VPE, T::L, T::VPE, T::X, rst, Mode::PROGRAM, Pulse::WE),
                 /* Not here: "Blocks Unprotection" (E at VID) and "Block
                  * Temporary Unprotection" (RPNC at VID). A1 VIH, A6 VIL. */
@@ -510,6 +548,10 @@ inline TruthTable nor_tt_m29f002(T rst, const char* device) {
                 nor_row("Manufact. Code", T::L, T::L, T::H, T::VPE, T::L, rst, Mode::ID),
                 nor_row(device, T::L, T::L, T::H, T::VPE, T::H, rst, Mode::ID),
             }};
+    if (rst != T::X) {
+        t.rows.push_back(nor_row("Reset", T::X, T::X, T::X, T::X, T::X, T::L, Mode::STANDBY));
+    }
+    return t;
 }
 
 /* Memory_Datasheets/16/MBM29F002.pdf p.10 Table 2 User Bus Operations (RESET). */
@@ -528,8 +570,8 @@ inline TruthTable nor_tt_mbm29f002() {
                 nor_row("Enable Sector Protection", T::L, T::VPE, T::L, T::VPE, T::X, T::H, Mode::PROGRAM, Pulse::WE),
                 /* A1 H, A6 L, A10 L */
                 nor_row("Verify Sector Protection", T::L, T::L, T::H, T::VPE, T::L, T::H, Mode::ID),
-                /* Not here: "Temporary Sector Unprotection" (RESET at VID)
-                 * and "Reset (Hardware)/Standby" X ... L (reset_low). */
+                nor_row("Reset (Hardware)/Standby", T::X, T::X, T::X, T::X, T::X, T::L, Mode::STANDBY),
+                /* Not here: "Temporary Sector Unprotection" (RESET at VID). */
             }};
 }
 
@@ -538,7 +580,7 @@ inline TruthTable nor_tt_mbm29f002() {
  * RESET high on the parts with the pin, else X. sector: the MX29F002 names
  * ("Sector Protect"), else the chip names. */
 inline TruthTable nor_tt_mx(const char* cite, T rst, bool sector) {
-    return {cite,
+    TruthTable t = {cite,
             {
                 /* A1 L, A6 X */
                 nor_row("Read Silicon ID Manufacturer Code", T::L, T::L, T::H, T::VPE, T::L, rst, Mode::ID),
@@ -563,9 +605,19 @@ inline TruthTable nor_tt_mx(const char* cite, T rst, bool sector) {
                         T::L, T::H, T::X, rst, Mode::WRITE),
                 /* A6 H, A9 H */
                 nor_row("Chip Unprotect without 12V system", T::L, T::H, T::L, T::H, T::X, rst, Mode::WRITE),
-                /* Not here: the verify without 12V system (note 7: only after
-                 * the protect command) and "Reset" X X X (no RESET column). */
+                /* Note 7: after the protect without 12V system
+                 * (NorSpec::truth_setup). A1 H, A6 X, A9 H. Code 01H:
+                 * protected. */
+                nor_row(sector ? "Verify Sector Protect/Unprotect without 12V system"
+                               : "Verify Chip Protect/Unprotect without 12V system",
+                        T::L, T::L, T::H, T::H, T::X, rst, Mode::ID),
             }};
+    if (rst != T::X) {
+        /* "Reset" prints X in each column and has no RESET column. RESET
+         * is the "Hardware Reset Pin" (p.2): the row is RESET low. */
+        t.rows.push_back(nor_row("Reset", T::X, T::X, T::X, T::X, T::X, T::L, Mode::STANDBY));
+    }
+    return t;
 }
 
 /* Memory_Datasheets/17/NX29F010.pdf p.4 Table 2 Device Bus Operations and p.5
@@ -594,8 +646,8 @@ inline TruthTable nor_tt_pmc(const char* cite) {
                 nor_row("Read", T::L, T::L, T::H, T::X, T::X, T::X, Mode::READ),
                 nor_row("Write", T::L, T::H, T::L, T::X, T::X, T::X, Mode::WRITE),
                 nor_row("Standby", T::H, T::X, T::X, T::X, T::X, T::X, Mode::STANDBY),
-                /* Not here: "Output Disable" X VIH X. A2 - A17 (AMS) = X,
-                 * A9 = VH, A1 = VIL. */
+                nor_row("Output Disable", T::X, T::H, T::X, T::X, T::X, T::X, Mode::OUTPUT_DISABLE),
+                /* A2 - A17 (AMS) = X, A9 = VH, A1 = VIL. */
                 nor_row("Product Identification Hardware (Manufacturer Code)", T::L, T::L, T::H, T::VPE, T::L, T::X,
                         Mode::ID),
                 nor_row("Product Identification Hardware (Device Code)", T::L, T::L, T::H, T::VPE, T::H, T::X,
@@ -667,6 +719,55 @@ inline TruthTable nor_tt_m29f0x0b(const char* cite) {
                 nor_row("Read Manufacturer Code", T::L, T::L, T::H, T::VPE, T::L, T::X, Mode::ID),
                 nor_row("Read Device Code", T::L, T::L, T::H, T::VPE, T::H, T::X, Mode::ID),
             }};
+}
+
+/* Removes the setup of `row`, and each setup that names no row of e.truth
+ * (a spec that starts from a copy of another part). */
+inline void nor_truth_drop_setup(NorSpec& e, const char* row) {
+    auto stale = [&e, row](const NorTruthSetup& x) {
+        if (strcmp(x.row, row) == 0) {
+            return true;
+        }
+        for (const TruthRow& r : e.truth.rows) {
+            if (strcmp(r.name, x.row) == 0) {
+                return false;
+            }
+        }
+        return true;
+    };
+    e.truth_setup.erase(std::remove_if(e.truth_setup.begin(), e.truth_setup.end(), stale), e.truth_setup.end());
+}
+
+/* The Software ID Entry (AA, 55, 90 at the unlock addresses of the command
+ * table) before each named row, then the ID pause of the part. */
+inline void nor_truth_software_id(NorSpec& e, std::initializer_list<const char*> rows) {
+    for (const char* r : rows) {
+        nor_truth_drop_setup(e, r);
+        e.truth_setup.push_back({r, {{e.unlock1, 0xAA}, {e.unlock2, 0x55}, {e.unlock1, 0x90}}, e.id_pause_us});
+    }
+}
+
+/* The Macronix verify without 12V system: the "unlock for sector (chip)
+ * protect/unprotect" command (AA, 55, 80, AA, 55, 20), then the protect
+ * write with A9 H and A6 L in sector 0 ("Data don't care, except F0H"),
+ * then the protect pulse time. The verify reads 01H (Table 2 note 5:
+ * protected) with A1 H and A9 H, at A6 L and A6 H. */
+inline void nor_truth_mx_verify(NorSpec& e, const char* row) {
+    nor_truth_drop_setup(e, row);
+    e.truth_setup.push_back({row,
+                             {{e.unlock1, 0xAA},
+                              {e.unlock2, 0x55},
+                              {e.unlock1, 0x80},
+                              {e.unlock1, 0xAA},
+                              {e.unlock2, 0x55},
+                              {e.unlock1, 0x20},
+                              {0x200, 0x00}},
+                             e.protect_pulse_us});
+    e.truth_address.push_back({row, 0x2});
+    e.truth_address.push_back({row, 0x42});
+    for (uint32_t a : {0x202u, 0x203u, 0x242u, 0x243u}) {
+        e.truth_ids.push_back({a, 0x01});
+    }
 }
 
 /* AM29F040B.pdf: AMD 21445 Rev. B+2, April 1998. */
@@ -892,6 +993,8 @@ inline const NorSpec& at49f002() {
         e.reset_line = 21;             /* p.1: pin 1 /RESET; p.3 */
         e.has_vid = true;                /* p.6 note 3: 12.0 +- 0.5 V */
         e.hw_id_low_mask = 0x3FFFC;    /* p.6: A1-A17 = VIL */
+        nor_truth_software_id(e, {"Product Identification Software (Manufacturer Code)",
+                                  "Product Identification Software (Device Code)"});
         return e;
     }();
     return s;
@@ -906,6 +1009,8 @@ inline const NorSpec& at49f002n() {
         e.truth = nor_tt_at49f002("Memory_Datasheets/12/AT49F002.pdf p.6 Operating Modes", T::X);
         e.truth_address = {};
         e.reset_line = 0;
+        nor_truth_software_id(e, {"Product Identification Software (Manufacturer Code)",
+                                  "Product Identification Software (Device Code)"});
         return e;
     }();
     return s;
@@ -925,6 +1030,8 @@ inline const NorSpec& at49f002t() {
         e.device_id = 0x08;
         e.lock_address = 0x3C002;
         e.boot_start = 0x3C000;
+        nor_truth_software_id(e, {"Product Identification Software (Manufacturer Code)",
+                                  "Product Identification Software (Device Code)"});
         return e;
     }();
     return s;
@@ -938,6 +1045,8 @@ inline const NorSpec& at49f002nt() {
         e.truth = nor_tt_at49f002("Memory_Datasheets/12/AT49F002.pdf p.6 Operating Modes", T::X);
         e.truth_address = {};
         e.reset_line = 0;
+        nor_truth_software_id(e, {"Product Identification Software (Manufacturer Code)",
+                                  "Product Identification Software (Device Code)"});
         return e;
     }();
     return s;
@@ -975,6 +1084,8 @@ inline const NorSpec& at49f002a() {
         e.sector_erase_us = 8000000ULL;   /* p.12: tEC max 8 s */
         e.chip_erase_us = 4000000ULL;     /* p.12: tEC typ 4 s */
         e.has_vid = true;                /* p.8 note 3 */
+        nor_truth_software_id(e, {"Product Identification Software (Manufacturer Code)",
+                                  "Product Identification Software (Device Code)"});
         return e;
     }();
     return s;
@@ -988,6 +1099,8 @@ inline const NorSpec& at49f002an() {
         e.truth = nor_tt_at49f002("Memory_Datasheets/12/AT49F002A.pdf p.8 Operating Modes", T::X);
         e.truth_address = {};
         e.reset_line = 0;
+        nor_truth_software_id(e, {"Product Identification Software (Manufacturer Code)",
+                                  "Product Identification Software (Device Code)"});
         return e;
     }();
     return s;
@@ -1006,6 +1119,8 @@ inline const NorSpec& at49f002at() {
         e.device_id = 0x08;
         e.lock_address = 0x3C002;      /* p.5 4.6.1 */
         e.boot_start = 0x3C000;
+        nor_truth_software_id(e, {"Product Identification Software (Manufacturer Code)",
+                                  "Product Identification Software (Device Code)"});
         return e;
     }();
     return s;
@@ -1019,6 +1134,8 @@ inline const NorSpec& at49f002ant() {
         e.truth = nor_tt_at49f002("Memory_Datasheets/12/AT49F002A.pdf p.8 Operating Modes", T::X);
         e.truth_address = {};
         e.reset_line = 0;
+        nor_truth_software_id(e, {"Product Identification Software (Manufacturer Code)",
+                                  "Product Identification Software (Device Code)"});
         return e;
     }();
     return s;
@@ -1052,6 +1169,8 @@ inline const NorSpec& at49f040() {
         e.lock_address = 0x00002;      /* p.2 */
         e.reset_line = 0;              /* p.1: no /RESET pin */
         e.hw_id_low_mask = 0x7FFFC;    /* p.4: A1-A18 = VIL */
+        nor_truth_software_id(e, {"Product Identification Software (Manufacturer Code)",
+                                  "Product Identification Software (Device Code)"});
         return e;
     }();
     return s;
@@ -1067,6 +1186,7 @@ inline const NorSpec& w49f002u() {
         e.truth_ids = {{0x0, 0xDA}, {0x1, 0x0B}};
         e.truth = nor_tt_w49f002u();
         e.truth_address = {};
+        e.truth_setup = {}; /* the table has no software ID row */
         e.cite_cmd = "Memory_Datasheets/13/W49F002U.pdf p.6";
         e.cite_status = "Memory_Datasheets/13/W49F002U.pdf p.5";
         e.cite_erase = "Memory_Datasheets/13/W49F002U.pdf p.6";
@@ -1099,7 +1219,8 @@ inline const NorSpec& w49f002u() {
 inline NorSpec sst29sf_base(const char* part, uint32_t size, uint8_t device) {
     NorSpec e{};
     e.part = part;
-    e.truth_ids = {};  /* Table 3 has no hardware ID row */
+    /* p.7 Table 4 note 5: BFH with A0 = 0, the device ID with A0 = 1. */
+    e.truth_ids = {{0x0, 0xBF}, {0x1, device}};
     e.truth = nor_tt_sst29sf();
     e.truth_address = {};
     e.cite_cmd = "Memory_Datasheets/14/SST29SF512-010-020-040.pdf p.7";
@@ -1125,6 +1246,7 @@ inline NorSpec sst29sf_base(const char* part, uint32_t size, uint8_t device) {
     e.t_pur_us = 100;
     e.t_puw_us = 100;
     e.cite_pu = "Memory_Datasheets/14/SST29SF512-010-020-040.pdf p.9 TPU-READ, TPU-WRITE";
+    nor_truth_software_id(e, {"Product Identification Software Mode"});
     return e;
 }
 
@@ -1594,6 +1716,7 @@ inline const NorSpec& mx29f001t() {
         e.chip_erase_us = 3000000ULL;  /* p.37: typ 3 s (max 24 s) */
         e.lock_query = NOR_LQ_CHIP;    /* p.12 */
         e.protect_unit = NOR_PROTECT_CHIP;
+        nor_truth_mx_verify(e, "Verify Chip Protect/Unprotect without 12V system");
         return e;
     }();
     return s;
@@ -1612,6 +1735,7 @@ inline const NorSpec& mx29f001b() {
                           {"Chip Unprotect without 12V system", 0x40}};
         e.sector_starts = kNorSectorsMx001B;
         e.device_id = 0x19;
+        nor_truth_mx_verify(e, "Verify Chip Protect/Unprotect without 12V system");
         return e;
     }();
     return s;
@@ -1641,6 +1765,7 @@ inline const NorSpec& mx29f002t() {
         e.sector_count = 7;
         e.device_id = 0xB0;
         e.reset_line = 21;
+        nor_truth_mx_verify(e, "Verify Sector Protect/Unprotect without 12V system");
         return e;
     }();
     return s;
@@ -1659,6 +1784,7 @@ inline const NorSpec& mx29f002b() {
                           {"Chip Unprotect without 12V system", 0x40}};
         e.sector_starts = kNorSectors002B;
         e.device_id = 0x34;
+        nor_truth_mx_verify(e, "Verify Sector Protect/Unprotect without 12V system");
         return e;
     }();
     return s;
@@ -1676,6 +1802,7 @@ inline const NorSpec& mx29f002nt() {
                           {"Verify Sector Protect with 12V system", 0x2}, {"Verify Sector Protect with 12V system", 0x42},
                           {"Chip Unprotect without 12V system", 0x40}};
         e.reset_line = 0;
+        nor_truth_mx_verify(e, "Verify Sector Protect/Unprotect without 12V system");
         return e;
     }();
     return s;
@@ -1693,6 +1820,7 @@ inline const NorSpec& mx29f002nb() {
                           {"Verify Sector Protect with 12V system", 0x2}, {"Verify Sector Protect with 12V system", 0x42},
                           {"Chip Unprotect without 12V system", 0x40}};
         e.reset_line = 0;
+        nor_truth_mx_verify(e, "Verify Sector Protect/Unprotect without 12V system");
         return e;
     }();
     return s;
@@ -1721,6 +1849,10 @@ inline const NorSpec& mx29f004t() {
         e.device_id = 0x45;
         e.sector_erase_us = 10400000ULL;  /* p.34: max 10.4 s */
         e.chip_erase_us = 4000000ULL;     /* p.34: typ 4 s (max 32 s) */
+        /* p.13: chip protection, it disables program and erase of all
+         * sectors. */
+        e.protect_unit = NOR_PROTECT_CHIP;
+        nor_truth_mx_verify(e, "Verify Chip Protect/Unprotect without 12V system");
         return e;
     }();
     return s;
@@ -1739,6 +1871,7 @@ inline const NorSpec& mx29f004b() {
                           {"Chip Unprotect without 12V system", 0x40}};
         e.sector_starts = kNorSectors004B;
         e.device_id = 0x46;
+        nor_truth_mx_verify(e, "Verify Chip Protect/Unprotect without 12V system");
         return e;
     }();
     return s;
@@ -1764,6 +1897,10 @@ inline const NorSpec& mx29f022t() {
         e.cite_reset = "Memory_Datasheets/16/MX29F022.pdf p.6";
         e.device_id = 0x36;
         e.chip_erase_us = 3000000ULL;  /* p.41: typ 3 s (max 24 s) */
+        /* p.12: hardware chip protection, it disables program and erase of
+         * all sectors. */
+        e.protect_unit = NOR_PROTECT_CHIP;
+        nor_truth_mx_verify(e, "Verify Chip Protect/Unprotect without 12V system");
         return e;
     }();
     return s;
@@ -1782,6 +1919,7 @@ inline const NorSpec& mx29f022b() {
                           {"Chip Unprotect without 12V system", 0x40}};
         e.sector_starts = kNorSectors002B;
         e.device_id = 0x37;
+        nor_truth_mx_verify(e, "Verify Chip Protect/Unprotect without 12V system");
         return e;
     }();
     return s;
@@ -1799,6 +1937,7 @@ inline const NorSpec& mx29f022nt() {
                           {"Verify Chip Protect with 12V system", 0x2}, {"Verify Chip Protect with 12V system", 0x42},
                           {"Chip Unprotect without 12V system", 0x40}};
         e.reset_line = 0;
+        nor_truth_mx_verify(e, "Verify Chip Protect/Unprotect without 12V system");
         return e;
     }();
     return s;
@@ -1816,6 +1955,7 @@ inline const NorSpec& mx29f022nb() {
                           {"Verify Chip Protect with 12V system", 0x2}, {"Verify Chip Protect with 12V system", 0x42},
                           {"Chip Unprotect without 12V system", 0x40}};
         e.reset_line = 0;
+        nor_truth_mx_verify(e, "Verify Chip Protect/Unprotect without 12V system");
         return e;
     }();
     return s;

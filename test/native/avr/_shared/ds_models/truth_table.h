@@ -34,6 +34,8 @@
  * checked as that row, not as the general one.
  *
  * check_truth_table() runs each row (each X as L and as H) on a new model:
+ *   0. At the idle levels it calls TruthAdapter::before (if set), for a row
+ *      that the datasheet gives after a command sequence.
  *   1. From the idle levels (TruthAdapter::idle) it sets the address, the
  *      data (only for a row whose part does not drive D0..D7), A0, VPP, A9,
  *      the select lines, /OE, /CE and /WE, in that order, step_us apart.
@@ -137,6 +139,12 @@ struct TruthAdapter {
     std::function<bool(Chip&)> did;
     /* The ID code at an address of an ID row. Empty: the part has no ID row. */
     std::function<uint8_t(uint32_t)> id;
+    /* Called for each row at the idle levels, before the row: the bus cycles
+     * that the datasheet gives before the row (for example a command
+     * sequence). It ends at the idle levels and leaves the cell of the row
+     * as it is. `did` reports only what the row does after it. Empty: no
+     * cycles. */
+    std::function<void(Chip&, PinDriver&, const TruthRow&)> before;
 };
 
 namespace truth_detail {
@@ -327,6 +335,12 @@ inline void check_truth_table(const TruthTable& table, const TruthAdapter& a) {
         set_pin(d, a.vpp_on_oe, Pulse::OE, a.idle.oe);
         d.vpp(level_of(a.idle.vpp));
         d.wait(a.step_us);
+
+        /* 0. The cycles before the row. */
+        if (a.before) {
+            a.before(*chip, d, r);
+            d.wait(a.step_us);
+        }
 
         /* 1. Into the row. */
         d.address(addr);

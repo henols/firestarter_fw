@@ -22,6 +22,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <utility>
 
 #include "../_shared/ds_models/nor_flash_parts.h"
 #include "../_shared/ds_pins.h"
@@ -1096,12 +1097,24 @@ void test_a29010_unlock_decodes_a11(void) {
 
 /* ------------------------------------------- negative tests of more rules */
 
-/* reset_low: a read with /RESET low (Memory_Datasheets/12/AT49F002.pdf p.3). */
-void test_nor_rule_reset_low(void) {
-    Bench b(at49f002());
+/* AM29F002B.pdf p.10: with RESET# low the part "ignores all read/write
+ * attempts" and the outputs are off. The program command does not reach
+ * the part, a read gives no data, the model records no violation, and
+ * RESET# high gives read mode with the cell as it was. */
+void test_nor_reset_low_ignores_reads_and_writes(void) {
+    Bench b(am29f002bt());
+    const uint32_t a = 0x1234;
+    b.c.mem[a] = 0xA5;
     b.reset_pin(false);
-    b.read(0x100);
-    ASSERT_ONLY_RULE(b.c, "reset_low", "Memory_Datasheets/12/AT49F002.pdf p.3");
+    b.program(a, 0x00);
+    b.wait(b.s.program_us);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(0, b.c.bus_writes, "the writes do not reach the part");
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xA5, b.c.mem[a], "the cell is not programmed");
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xFF, b.read(a), "the outputs are off");
+    b.reset_pin(true);
+    TEST_ASSERT_TRUE(b.c.in_read_mode());
+    TEST_ASSERT_EQUAL_HEX8(0xA5, b.read(a));
+    ASSERT_CLEAN(b.c);
 }
 
 /* no_sector_erase: SA/30 on the AT49F040 (Memory_Datasheets/12/AT49F040.pdf p.3). */
@@ -1324,11 +1337,23 @@ static uint8_t nor_truth_id(const NorSpec& s, uint32_t at) {
     return 0;
 }
 
+/* The setup of a truth-table row (NorSpec::truth_setup), or nullptr. */
+static const NorTruthSetup* nor_truth_setup(const NorSpec& s, const char* row) {
+    for (const NorTruthSetup& x : s.truth_setup) {
+        if (strcmp(x.row, row) == 0) {
+            return &x;
+        }
+    }
+    return nullptr;
+}
+
 /* Drives every row of the truth table of the part (NorSpec::truth). A row
  * runs at address 0, or at each address of NorSpec::truth_address. RESET#
  * is the aux pin on bus line reset_line, high at rest. A Write row is a
  * write cycle that reaches the command interface (NorFlash::bus_writes); a
- * protect row is a protect or unprotect operation (NorFlash::protect_ops). */
+ * protect row is a protect or unprotect operation (NorFlash::protect_ops).
+ * A row of NorSpec::truth_setup comes after its bus writes, in a table of
+ * its own: the other rows start from read mode. */
 static void check_nor_truth(const NorSpec& s) {
     TruthAdapter a;
     a.make = [&s] { return std::unique_ptr<Chip>(new NorFlash(s)); };
@@ -1349,35 +1374,63 @@ static void check_nor_truth(const NorSpec& s) {
         NorFlash& n = static_cast<NorFlash&>(c);
         return n.mem[at % n.mem.size()];
     };
-    a.did = [](Chip& c) {
+    /* The writes and protect operations before the row. */
+    std::shared_ptr<uint32_t> before = std::make_shared<uint32_t>(0);
+    a.did = [before](Chip& c) {
         NorFlash& n = static_cast<NorFlash&>(c);
-        return n.bus_writes > 0 || n.protect_ops > 0;
+        return n.bus_writes + n.protect_ops > *before;
+    };
+    a.before = [&s, before](Chip& c, PinDriver& d, const TruthRow& r) {
+        NorFlash& n = static_cast<NorFlash&>(c);
+        const NorTruthSetup* x = nor_truth_setup(s, r.name);
+        if (x) {
+            /* The command writes come after the power-up write time. */
+            if (d.t < s.t_puw_us) {
+                d.wait(s.t_puw_us - d.t);
+            }
+            for (const auto& w : x->writes) {
+                d.write(w.first, w.second);
+                d.wait(1);
+            }
+            d.release();
+            d.wait(x->wait_us);
+            n.advance(d.t);
+        }
+        *before = n.bus_writes + n.protect_ops;
     };
     a.id = [&s](uint32_t at) { return nor_truth_id(s, at); };
 
-    for (const NorTruthAddress& x : s.truth_address) {
+    auto names_a_row = [&s](const char* row, const char* field) {
         bool found = false;
         for (const TruthRow& r : s.truth.rows) {
-            found = found || strcmp(r.name, x.row) == 0;
+            found = found || strcmp(r.name, row) == 0;
         }
-        TEST_ASSERT_TRUE_MESSAGE(found, (std::string(s.part) + ": truth_address names no row: " + x.row).c_str());
+        TEST_ASSERT_TRUE_MESSAGE(found, (std::string(s.part) + ": " + field + " names no row: " + row).c_str());
+    };
+    for (const NorTruthAddress& x : s.truth_address) {
+        names_a_row(x.row, "truth_address");
     }
-    std::map<uint32_t, TruthTable> by_address;
+    for (const NorTruthSetup& x : s.truth_setup) {
+        names_a_row(x.row, "truth_setup");
+    }
+    /* Key: the address, and the row name for a row with a setup. */
+    std::map<std::pair<uint32_t, std::string>, TruthTable> groups;
     for (const TruthRow& r : s.truth.rows) {
+        const std::string own = nor_truth_setup(s, r.name) ? r.name : "";
         bool listed = false;
         for (const NorTruthAddress& x : s.truth_address) {
             if (strcmp(r.name, x.row) == 0) {
                 listed = true;
-                by_address[x.address].rows.push_back(r);
+                groups[{x.address, own}].rows.push_back(r);
             }
         }
         if (!listed) {
-            by_address[0].rows.push_back(r);
+            groups[{0, own}].rows.push_back(r);
         }
     }
-    for (auto& g : by_address) {
+    for (auto& g : groups) {
         g.second.cite = s.truth.cite;
-        a.address = g.first;
+        a.address = g.first.first;
         check_truth_table(g.second, a);
     }
 }
@@ -1572,7 +1625,7 @@ void run_nor_flash_tests(void) {
     RUN_TEST(test_w39f010_top_boot_block_lockout);
     RUN_TEST(test_en29f040_configuration_code);
     RUN_TEST(test_a29010_unlock_decodes_a11);
-    RUN_TEST(test_nor_rule_reset_low);
+    RUN_TEST(test_nor_reset_low_ignores_reads_and_writes);
     RUN_TEST(test_nor_rule_no_sector_erase);
     RUN_TEST(test_nor_rule_id_pause);
     RUN_TEST(test_nor_rule_id_pause_after_exit);
