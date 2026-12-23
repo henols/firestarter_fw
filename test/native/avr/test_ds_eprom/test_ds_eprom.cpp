@@ -1021,7 +1021,7 @@ void test_mx26c4000_pin_map_matches_the_datasheet(void) {
  * read, at most 25 pulses; the erase 20H 20H, 100 ms, A0H, 6 us, a read, at
  * most 30. The row uses protocol 0x08 (27C pulses). */
 static firestarter_handle_t mx2000_command(QuickPulse28F& chip, uint8_t cmd) {
-    attach(&chip, HOST_MX26C2000.bus, HOST_MX26C2000.pins);
+    attach(&chip, wiring(mx26c2000b(), HOST_MX26C2000), HOST_MX26C2000.pins);
     firestarter_handle_t h =
         make_handle(PROTO_EPROM_32PIN, cmd, HOST_MX26C2000.pins, 0x40000, HOST_MX26C2000.bus, DB_FLAGS_ERASABLE);
     h.vpp_mv = 12000; /* the database VPP of the row */
@@ -1079,6 +1079,11 @@ void test_mx26c2000_read(void) {
     const ReadResult r = read_seeded(chip.mem, &h);
     DS_ASSERT_NO_VIOLATIONS(chip);
     assert_read_matches(r, HOST_MX26C2000.size, "Memory_Datasheets/25/MX26C2000B.pdf p.5 Table 1");
+}
+
+/* Memory_Datasheets/25/MX26C2000B.pdf p.1 Pin Configurations (32 PDIP/SOP). */
+void test_mx26c2000_pin_map_matches_the_datasheet(void) {
+    assert_pin_map(mx26c2000b(), HOST_MX26C2000);
 }
 void test_mx26c2000_erase(void) {
     DS_KNOWN_FAILURE(I_MXDB, R_MX2000);
@@ -1250,5 +1255,6 @@ int main(int argc, char** argv) {
     RUN_TEST(test_mx26c4000_read);
     RUN_TEST(test_mx26c4000_pin_map_matches_the_datasheet);
     RUN_TEST(test_mx26c2000_read);
+    RUN_TEST(test_mx26c2000_pin_map_matches_the_datasheet);
     return UNITY_END();
 }

@@ -28,6 +28,7 @@
  */
 
 #include <deque>
+#include <initializer_list>
 #include <string>
 
 #include "../_shared/ds_harness.h"
@@ -164,12 +165,27 @@ static const SramFwPart kSramParts[] = {
     {"m48t512y", m48t512y, &HOST_M48T512Y, 0x80000, PROTO_SRAM_32PIN},
 };
 
+/* The operations. A non-volatile part: write_read and read. A volatile part
+ * keeps its data only while VCC is on, and a write and a read are two
+ * commands, so it gets a write and a read. Each part with a DIP pinout also
+ * gets the pin-map check. */
+enum SramOp { OP_WRITE_READ, OP_WRITE, OP_READ, OP_PIN_MAP };
+static const char* const kSramOpName[] = {"write_read", "write", "read", "pin_map_matches_the_datasheet"};
+#define OPS(...) ops_mask({__VA_ARGS__})
+static constexpr unsigned ops_mask(std::initializer_list<SramOp> ops) {
+    unsigned m = 0;
+    for (SramOp op : ops) m |= 1u << op;
+    return m;
+}
+#define DATA_OPS OPS(OP_WRITE_READ, OP_WRITE, OP_READ)
+
 struct SramKnown {
     const char* name;
     const char* issues;
     const char* keys; /* the rule keys the issues track ("": the defect is not a rule of the model) */
     const char* reason;
     unsigned shields; /* DS_REV2, DS_REV01 (0: every shield) */
+    unsigned ops;     /* the operations (0: DATA_OPS) */
 };
 
 /* The issues of the known failures (henols/firestarter). */
@@ -179,7 +195,9 @@ struct SramKnown {
  * (DATASHEET_TESTS.md "Shield revisions"). */
 #define I_PWR "#303"
 #define R_CLOCK "the row size includes the TIMEKEEPER registers; the pattern sets bits that must be 0"
+#define R_CLOCK_READ "the row size includes the TIMEKEEPER registers; the flags register reads its flags"
 #define R_FM1208 "the row is 2048 bytes; the part is 512 x 8 and A9 drives D/NV"
+#define R_FM1208_PINS "the row maps A9 to D/NV (pin 22) and A10 to an NC pin (pin 19)"
 #define R_TREC "Rev 2.x: VCC rises with the first address, and /CE goes low in tREC"
 
 /* The first entry that matches the part and the shield wins.
@@ -201,25 +219,29 @@ static const SramKnown kSramKnown[] = {
     {"m48t59", I_CLOCK " " I_PWR, "clock_reserved_bit tREC", R_CLOCK "; " R_TREC, DS_REV2},
     {"m48t59y", I_CLOCK " " I_PWR, "clock_reserved_bit tREC", R_CLOCK "; " R_TREC, DS_REV2},
     /* Every shield. */
-    {"m48t02", I_CLOCK, "clock_reserved_bit", R_CLOCK},
-    {"m48t12", I_CLOCK, "clock_reserved_bit", R_CLOCK},
-    {"m48t08", I_CLOCK, "clock_reserved_bit", R_CLOCK},
-    {"m48t18", I_CLOCK, "clock_reserved_bit", R_CLOCK},
-    {"m48t128y", I_CLOCK, "clock_reserved_bit", R_CLOCK},
-    {"m48t512y", I_CLOCK, "clock_reserved_bit", R_CLOCK},
-    {"m48t59", I_CLOCK, "clock_reserved_bit", R_CLOCK},
-    {"m48t59y", I_CLOCK, "clock_reserved_bit", R_CLOCK},
+    {"m48t02", I_CLOCK, "clock_reserved_bit", R_CLOCK, 0, OPS(OP_WRITE_READ)},
+    {"m48t12", I_CLOCK, "clock_reserved_bit", R_CLOCK, 0, OPS(OP_WRITE_READ)},
+    {"m48t08", I_CLOCK, "clock_reserved_bit", R_CLOCK, 0, OPS(OP_WRITE_READ)},
+    {"m48t18", I_CLOCK, "clock_reserved_bit", R_CLOCK, 0, OPS(OP_WRITE_READ)},
+    {"m48t128y", I_CLOCK, "clock_reserved_bit", R_CLOCK, 0, OPS(OP_WRITE_READ)},
+    {"m48t512y", I_CLOCK, "clock_reserved_bit", R_CLOCK, 0, OPS(OP_WRITE_READ)},
+    {"m48t59", I_CLOCK, "clock_reserved_bit", R_CLOCK, 0, OPS(OP_WRITE_READ)},
+    {"m48t59", I_CLOCK, "", R_CLOCK_READ, 0, OPS(OP_READ)},
+    {"m48t59y", I_CLOCK, "clock_reserved_bit", R_CLOCK, 0, OPS(OP_WRITE_READ)},
+    {"m48t59y", I_CLOCK, "", R_CLOCK_READ, 0, OPS(OP_READ)},
     {"fm1208", I_FM1208, "dynamic_refresh", R_FM1208},
+    {"fm1208", I_FM1208, "", R_FM1208_PINS, 0, OPS(OP_PIN_MAP)},
 };
 
 static const SramFwPart* g_part = nullptr;
 static const SramKnown* g_known = nullptr;
 static SramSpec g_spec;
 
-static const SramKnown* known_failure(const char* name) {
+static const SramKnown* known_failure(const char* name, SramOp op) {
     for (const SramKnown& k : kSramKnown) {
         const bool on_this_shield = k.shields == 0 || ((k.shields >> ds::kBuildShield) & 1u);
-        if (k.name && strcmp(k.name, name) == 0 && on_this_shield) {
+        const bool this_op = (((k.ops ? k.ops : DATA_OPS) >> op) & 1u) != 0;
+        if (k.name && strcmp(k.name, name) == 0 && on_this_shield && this_op) {
             return &k;
         }
     }
@@ -232,11 +254,6 @@ static const SramSpec& spec_for(const SramFwPart& p) {
     return g_spec;
 }
 
-/* The operations. A non-volatile part: write_read. A volatile part keeps
- * its data only while VCC is on, and a write and a read are two commands,
- * so it gets a write and a read of its own. */
-enum SramOp { OP_WRITE_READ, OP_WRITE, OP_READ };
-static const char* const kSramOpName[] = {"write_read", "write", "read"};
 
 struct SramRun {
     uint8_t rc;
@@ -304,17 +321,22 @@ static SramOp g_op = OP_WRITE_READ;
 /* The row puts each address line, /WE and each line that it holds high on
  * the pin that the DIP pinout of the part's datasheet gives (the cite of
  * the spec's pinout). */
-static void test_part_pin_map(void) {
-    ds::assert_pin_map(g_part->spec(), *g_part->row);
-}
-
-static void test_part_op(void) {
+static void ignore_known_failure(void) {
     if (g_known && !(DS_KNOWN_FAILURES)) {
         static char msg[320];
         snprintf(msg, sizeof(msg), "known datasheet divergence (henols/firestarter %s): %s (run " DS_STRICT_RUN ")",
                  g_known->issues, g_known->reason);
         TEST_IGNORE_MESSAGE(msg);
     }
+}
+
+static void test_part_pin_map(void) {
+    ignore_known_failure();
+    ds::assert_pin_map(g_part->spec(), *g_part->row);
+}
+
+static void test_part_op(void) {
+    ignore_known_failure();
     Sram chip(spec_for(*g_part));
     const SramRun r = run_op(chip, *g_part, g_op);
     assert_datasheet_result(chip, *g_part, g_op, r);
@@ -332,17 +354,18 @@ static void run_part_tests(void) {
     static std::deque<std::string> names; /* Unity keeps the name pointers: a deque does not move them */
     for (const SramFwPart& p : kSramParts) {
         g_part = &p;
-        g_known = known_failure(p.name);
         const bool volatile_part = p.spec().retention;
         if (p.spec().pinout.cite) {
-            names.push_back(std::string("test_") + p.name + "_pin_map_matches_the_datasheet");
+            g_known = known_failure(p.name, OP_PIN_MAP);
+            names.push_back(std::string("test_") + p.name + "_" + kSramOpName[OP_PIN_MAP]);
             ds::run_test(test_part_pin_map, names.back().c_str(), __LINE__);
         }
-        for (int op = 0; op < 3; op++) {
-            if ((op == OP_WRITE_READ) == volatile_part) {
+        for (int op = 0; op < OP_PIN_MAP; op++) {
+            if ((op == OP_WRITE_READ && volatile_part) || (op == OP_WRITE && !volatile_part)) {
                 continue;
             }
             g_op = (SramOp)op;
+            g_known = known_failure(p.name, g_op);
             names.push_back(std::string("test_") + p.name + "_" + kSramOpName[op]);
             ds::run_test(test_part_op, names.back().c_str(), __LINE__);
             if (g_known) {

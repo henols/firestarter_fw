@@ -19,13 +19,18 @@
  *   A<n>   address input n          DQ<n>  data I/O n
  *   CE     the active-low chip enable (also /CS, /CS1, /E)
  *   OE     the active-low output enable (also /G)
+ *   PD     the TI power-down input (PD/PGM of the TMS2516): high powers the
+ *          part down, so it selects the part as /CE does (TMS2516.pdf p.2)
+ *   CS     the TI /CS of the TMS2516: VIH disables the outputs, as /OE
+ *          does (TMS2516.pdf p.2 mode table, "Output Disable")
  *   WE     the active-low write enable (also /W, /RW)
  *   PGM    the active-low program input of an EPROM (also /P)
  *   VPP    the program voltage input
  *   CS2    an active-high chip select (also CE2, E2)
  *   RESET  the active-low reset (RESET#, /RP of a NOR part)
  *   RP     the active-low power-down input of an Intel flash (RP#, PWD)
- *   VCC, GND, NC, DU (do not use)
+ *   VCC    the supply (also VDD when it is the only supply, as on the
+ *          SST and Winbond parts), GND (also VSS), NC, DU (do not use)
  *   Other tokens (RDY, BUSY, IRQ, FT, VBB, VDD, ...) as the datasheet names
  *   them. The check does not drive them.
  *
@@ -78,6 +83,9 @@ struct Pinout {
     const char* cite = nullptr;
     uint8_t pins = 0;
     std::vector<std::string> pin; /* pin[n - 1]: the name of DIP pin n */
+    /* The bytes that the address pins reach, when a page register selects
+     * the rest of the part (27011: 16 KB pages). 0: the size of the row. */
+    uint32_t window = 0;
 };
 
 static const uint8_t kNoLine = 0xFF;
@@ -137,6 +145,14 @@ inline int numbered_token(const std::string& name, const char* prefix) {
         start = end + 1;
     }
     return -1;
+}
+
+/* The tokens that a pin on a fixed net can have: the /CE net also takes
+ * the TI PD, and the /OE net the TI CS. */
+inline bool on_net(const std::string& name, const char* net) {
+    if (strcmp(net, "CE") == 0) return has_token(name, "CE") || has_token(name, "PD");
+    if (strcmp(net, "OE") == 0) return has_token(name, "OE") || has_token(name, "CS");
+    return has_token(name, net);
 }
 
 inline int address_bit(const std::string& name) {
@@ -226,8 +242,9 @@ inline std::vector<std::string> check_pinout(const Pinout& p, uint8_t pins, uint
         }
         mapped++;
     }
+    const uint32_t reach = p.window && p.window < size ? p.window : size;
     uint8_t bits = 0;
-    while (bits < 32 && ((uint64_t)1 << bits) < size) bits++;
+    while (bits < 32 && ((uint64_t)1 << bits) < reach) bits++;
     if (mapped < bits) {
         snprintf(b, sizeof(b), "row: %u address lines for %lu bytes", mapped, (unsigned long)size);
         out.push_back(b);
@@ -241,7 +258,7 @@ inline std::vector<std::string> check_pinout(const Pinout& p, uint8_t pins, uint
     /* The fixed nets of the socket and the VCC pin. */
     for (uint8_t n = 1; n <= pins; n++) {
         const char* net = kSocketNet[socket_pin(n, pins)];
-        if (net && !has_token(name(n), net)) bad(n, std::string("socket net ") + net);
+        if (net && !on_net(name(n), net)) bad(n, std::string("socket net ") + net);
     }
     const uint8_t vcc = (uint8_t)(vcc_socket(pins) - (32 - pins) / 2);
     if (!has_token(name(vcc), "VCC")) bad(vcc, "VCC (the socket VCC of a DIP" + std::to_string(pins) + " part)");

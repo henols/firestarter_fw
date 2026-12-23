@@ -862,11 +862,13 @@ inline const EpromSpec& tms2516() {
                        row("Program Verification (VPP +25 V)", L, L, X, VP, X, X, Mode::VERIFY),
                        row("Program Verification (VPP +5 V)", L, L, X, H, X, X, Mode::VERIFY),
                    }};
-        /* The outputs Q1-Q8 are DQ0-DQ7; /CS is CE. */
+        /* The outputs Q1-Q8 are DQ0-DQ7. /CS (pin 20) gates the outputs as /OE
+         * does, and PD/PGM (pin 18) selects the part as /CE does (p.2 mode
+         * table): the tokens CS and PD (pinout.h). */
         e.pinout = {"Memory_Datasheets/27/TMS2516.pdf p.1 24-pin dual-in-line package", 24,
                     {"A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", /* 1-8 */
                      "DQ0", "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", /* 9-16 */
-                     "DQ7", "PD/PGM", "A10", "CE", "VPP", "A9", "A8", "VCC"}}; /* 17-24 */
+                     "DQ7", "PD/PGM", "A10", "CS", "VPP", "A9", "A8", "VCC"}}; /* 17-24 */
         return e;
     }();
     return s;
@@ -2198,6 +2200,7 @@ inline const EpromSpec& i27011() {
                      "A1", "A0", "DQ0", "DQ1", "DQ2", "GND", "DQ3", "DQ4", /* 9-16 */
                      "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", /* 17-24 */
                      "A8", "A13", "PGM/WE", "VCC"}}; /* 25-28 */
+        e.pinout.window = 0x4000; /* A0-A13 reach one 16 KB page */
         return e;
     }();
     return s;
@@ -2250,6 +2253,7 @@ inline const EpromSpec& at27c011() {
                      "A1", "A0", "DQ0", "DQ1", "DQ2", "GND", "DQ3", "DQ4", /* 9-16 */
                      "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", /* 17-24 */
                      "A8", "A13", "PGM/WE", "VCC"}}; /* 25-28 */
+        e.pinout.window = 0x4000; /* A0-A13 reach one 16 KB page */
         return e;
     }();
     return s;
