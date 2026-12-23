@@ -61,8 +61,6 @@ void tearDown(void) {}
  * not run the test. So their known failures are on Rev 2.x only (DS_REV2). */
 #define I_2716 "#256"   /* 2716: 500 us /CE-low pulses, not one 50 ms CE high pulse */
 #define K_2716 "vpp_standby tOES tDH tAH tPW vpp_drop"
-#define I_2732A "#257" /* 2732A row: 500 us pulses */
-#define K_2732A "tPW"
 #define I_DB24 "#270"   /* the row pulse is not the datasheet value */
 #define I_FAST24 "#271" /* 0x0B: no datasheet pulse limit, overprogram or final check */
 #define I_TMS2716 "#272" /* HARDWARE: the shield has no -5 V (VBB) and no +12 V (VDD) */
@@ -198,7 +196,7 @@ static const Eprom24Part kEprom24Parts[] = {
 static const Known kKnown[] = {
     {"2716", OP_WRITE, I_VPE " " I_2716, K_VPE " " K_2716,
      R_VPE "500 us CE-low pulses, 2716 needs one 50 ms CE-high pulse", DS_REV2, GUARD_FAILS},
-    {"2732a", OP_WRITE, I_VPE " " I_2732A, K_VPE " " K_2732A, R_VPE "500 us pulses, 2732A needs one 50 ms pulse", 0,
+    {"2732a", OP_WRITE, I_VPE " " I_DB24, K_VPE " tPW", R_VPE "500 us pulses, 2732A needs one 50 ms pulse", 0,
      GUARD_FAILS},
     {"tms2516", OP_WRITE, I_VPE " " I_2716, K_VPE " " K_2716,
      R_VPE "500 us CE-low pulses, the TMS2516 needs one 50 ms PD/PGM-high pulse", DS_REV2, GUARD_FAILS},
@@ -216,7 +214,7 @@ static const Known kKnown[] = {
     {"2732", OP_WRITE, I_VPE, K_VPE, "program pulses with VPP at VPE", 0, GUARD_FAILS},
     {"etc2732", OP_WRITE, I_VPE " " I_DB24, K_VPE " tPW", R_VPE "1 ms pulses, the ETC2732 needs a 50 ms pulse", 0,
      GUARD_FAILS},
-    {"m2732a", OP_WRITE, I_VPE " " I_2732A " " I_TDH, K_VPE " tPW tDH",
+    {"m2732a", OP_WRITE, I_VPE " " I_DB24 " " I_TDH, K_VPE " tPW tDH",
      R_VPE "500 us pulses, the M2732A needs 45-55 ms; tDH 2 us", 0, GUARD_FAILS},
     {"mbm2732", OP_WRITE, I_VPE " " I_DB24, K_VPE " tPW", R_VPE "200 us pulses, the MBM2732 needs a 50 ms pulse", 0,
      GUARD_FAILS},
