@@ -22,6 +22,11 @@
  * use the function. Each rule key also has a negative self-test: switch off
  * its rule(...) call and a self-test fails (DATASHEET_TESTS.md).
  *
+ * TRUTH TABLES. Each part has the mode table of its datasheet, row by row, in
+ * EpromSpec::truth (truth_table.h). The self-test <part>_truth_table
+ * (test_ds_models/truth27.h) drives each row through the model. The TMS2716
+ * has no table in its file (tms2716.h).
+ *
  * M27C512 (ST, 28-pin, VPP on G)
  *   Read (E L, G L)            p.5 T3, p.13 T9   tACC        m27c512_read            all writes (verify)
  *   Output disable, standby    p.5 T3            socket      socket_read_gating      -
@@ -213,6 +218,8 @@
  *   Program (OE# X: 128, 64)   20/AM27C64 p.5, p.6 tPW tVCS mode
  *                                                            am27c64_pulse_on_ce_with_pgm_low
  *                                                            am27c64_pulse_with_oe_low
+ *     The outputs are DIN in the pulse, also with OE# low (p.6)
+ *                                                            am27c64_outputs_off_in_the_pulse_with_oe_low
  *                                                                                    am27c64_write am27c128_write
  *                                                                                    am27c020_write
  *   Verify (PGM# H, VPP)       p.5, p.6          verify_mode read_pgm
@@ -311,6 +318,9 @@
  *   Page reset (pin 1 VIL; VCC off, below VCLR)
  *                              27011 p.7 T1, p.11    -       <part>_page_reset_with_pin1_low
  *                                                            <part>_page_reset_with_vcc_off
+ *     27011 note 7: the outputs follow /CE and /OE, PGM/WE X (vpp_level read_pgm)
+ *                                                            27011_read_at_page_reset
+ *     AT27C011 p.2: the outputs High Z               at27c011_page_reset_outputs_off
  *   VCC with or before VPP     27011 p.11 note 1 vcc_seq     -                       -
  *   Identifier (89h 85h, 1Eh 85h)
  *                              27011 p.7, p.9    id_lines id_vpp a9_level
@@ -332,7 +342,8 @@
  *   VPP recovery (512)         p.11 TVR          tVR         sst27sf512_read_right_after_vpp
  *   VPP hold                   p.11 TVPH         tVPH        sst27sf512_vpp_down_with_ce
  *                                                            sst27sf256_vpp_down_with_ce
- *   Chip erase (100-500 ms, VPP and A9 at VPE, then every byte FFh)
+ *   Chip erase (100-500 ms, VPP at VPPH or VPE, A9 at VPE, then every byte FFh;
+ *   p.7 Tables 3-5 give VPP at VPPH: <part>_erase_with_vpp_at_vpph)
  *                              p.2, p.17-19, p.11 tPWE tA9S tA9H tVPH max_erase (1) erase_verify mode
  *                                                            <part>_erase <part>_erase_without_a_verify
  *                                                            <part>_erase_pulse_of_50ms
@@ -367,8 +378,9 @@
  *     The two algorithms differ only in VCC, which is always correct. So an
  *     overprogram pulse selects On-Board, and a byte that never verified may
  *     end at FAIL after 20 pulses (eprom27.h alt_max_pulses).
- *   Chip erase (PROGRAM ALL 0, 0.5 s /PGM pulses, A9 and VPP at VPE, the
- *   erase verify with VPP on tEVS after each, at most 200, one more pulse)
+ *   Chip erase (PROGRAM ALL 0, 0.5 s /PGM pulses, A9 and VPP at VPP (the p.4
+ *   Erase row) or VPE, the erase verify with VPP on tEVS after each, at most
+ *   200, one more pulse)
  *                              p.2, p.6, p.10    preprogram tPWE tA9S erase_verify erase_verify_mode
  *                                                erase_verify_between erase_final max_erase tEVS mode
  *                                                            mx26c1000a_erase mx26c1000a_erase_with_two_pulses
@@ -380,7 +392,7 @@
  *                                                            mx26c1000a_erase_pulse_of_100ms
  *                                                            mx26c1000a_201_erase_pulses
  *                                                            mx26c1000a_erase_with_a9_late
- *                                                            mx26c1000a_erase_pins_with_a9_at_vpp
+ *                                                            mx26c1000a_erase_with_a9_and_vpp_at_vpp
  *                                                            mx26c1000a_erase_on_ce_erases_nothing
  *                                                                                    mx26c1000_erase*
  *   Identifier (C2h D2h)       p.2, p.4          id_lines id_vpp a9_level
@@ -424,6 +436,23 @@
 
 namespace ds {
 
+/* The truth tables (EpromSpec::truth, truth_table.h). Each row has the pin
+ * levels of the datasheet table: /CE, /OE (or G/VPP, OE/VPP), /PGM, VPP, A9
+ * and A0. The parts have no CS2 and no aux pin. A pin that the table does not
+ * show, or that the part does not have, is X. For VPP on /OE the VPP level is
+ * in the /OE column and the VPP column is X. */
+namespace tt27 {
+constexpr T L = T::L;    /* VIL */
+constexpr T H = T::H;    /* VIH, VCC, +5 V */
+constexpr T X = T::X;    /* don't care */
+constexpr T VP = T::VPP; /* the program voltage (VPP, VPPH, +25 V, 21 V, 12.75 V) */
+constexpr T VE = T::VPE; /* the other high voltages (VID, VH, VHH, VPE) */
+
+inline TruthRow row(const char* name, T ce, T oe, T pgm, T vpp, T a9, T a0, Mode mode, Pulse pulse = Pulse::NONE) {
+    return TruthRow{name, ce, oe, pgm, X, vpp, a9, a0, X, mode, pulse};
+}
+}  // namespace tt27
+
 /* M27C512.pdf (ST, Rev 3, May 2007). */
 inline const EpromSpec& m27c512() {
     static EpromSpec s = [] {
@@ -466,6 +495,19 @@ inline const EpromSpec& m27c512() {
         e.id_other_lines_low = true;     /* 2.9: all other address lines at VIL */
         e.manufacturer_id = 0x20;        /* p.5 Table 4 */
         e.device_id = 0x3D;
+        using namespace tt27;
+        e.truth = {"M27C512.pdf p.5 Table 3, Table 4",
+                   {
+                       row("Read", L, L, X, X, X, X, Mode::READ),
+                       row("Output Disable", L, H, X, X, X, X, Mode::OUTPUT_DISABLE),
+                       row("Program", L, VP, X, X, X, X, Mode::PROGRAM, Pulse::CE),
+                       row("Program Inhibit", H, VP, X, X, X, X, Mode::PROGRAM_INHIBIT),
+                       row("Standby", H, X, X, X, X, X, Mode::STANDBY),
+                       /* Table 4: A0 VIL */
+                       row("Electronic Signature, Manufacturer's Code", L, L, X, X, VE, L, Mode::ID),
+                       /* Table 4: A0 VIH */
+                       row("Electronic Signature, Device Code", L, L, X, X, VE, H, Mode::ID),
+                   }};
         return e;
     }();
     return s;
@@ -505,6 +547,21 @@ inline const EpromSpec& m27c1001() {
         e.id_vpp_at_vcc = true;          /* 2.9: VPP = VCC = 5 V */
         e.manufacturer_id = 0x20;        /* p.11 Table 3 */
         e.device_id = 0x05;
+        using namespace tt27;
+        /* VPP "VCC or VSS" is X (VIH or VIL). */
+        e.truth = {"M27C1001.pdf p.8 Table 2, p.11 Table 3",
+                   {
+                       row("Read", L, L, X, X, X, X, Mode::READ),
+                       row("Output Disable", L, H, X, X, X, X, Mode::OUTPUT_DISABLE),
+                       row("Program", L, H, L, VP, X, X, Mode::PROGRAM, Pulse::WE),
+                       row("Verify", L, L, H, VP, X, X, Mode::VERIFY),
+                       row("Program Inhibit", H, X, X, VP, X, X, Mode::PROGRAM_INHIBIT),
+                       row("Standby", H, X, X, X, X, X, Mode::STANDBY),
+                       /* Table 3: A0 VIL */
+                       row("Electronic Signature, Manufacturer's Code", L, L, H, H, VE, L, Mode::ID),
+                       /* Table 3: A0 VIH */
+                       row("Electronic Signature, Device Code", L, L, H, H, VE, H, Mode::ID),
+                   }};
         return e;
     }();
     return s;
@@ -546,6 +603,20 @@ inline const EpromSpec& i2764a() {
         e.id_vpp_at_vcc = true;          /* Table 1: Vpp = Vcc */
         e.manufacturer_id = 0x89;        /* p.5 */
         e.device_id = 0x08;
+        using namespace tt27;
+        e.truth = {"2764A.pdf p.4 Table 1, p.5",
+                   {
+                       row("Read", L, L, H, H, X, X, Mode::READ),
+                       row("Output Disable", L, H, H, H, X, X, Mode::OUTPUT_DISABLE),
+                       row("Standby", H, X, X, H, X, X, Mode::STANDBY),
+                       row("Verify", L, L, H, VP, X, X, Mode::VERIFY),
+                       row("Program Inhibit", H, X, X, VP, X, X, Mode::PROGRAM_INHIBIT),
+                       /* p.5: A0 VIL */
+                       row("inteligent Identifier, manufacturer", L, L, H, H, VE, L, Mode::ID),
+                       /* p.5: A0 VIH */
+                       row("inteligent Identifier, device", L, L, H, H, VE, H, Mode::ID),
+                       row("inteligent Programming", L, H, L, VP, X, X, Mode::PROGRAM, Pulse::WE),
+                   }};
         return e;
     }();
     return s;
@@ -579,6 +650,18 @@ inline const EpromSpec& i2716() {
         e.t_acc_us = 1;                  /* p.3: tCE 650 ns max */
         e.max_pulses = 0;                /* p.2: one pulse per location, no algorithm */
         e.vpp_5v_outside_program = true; /* p.2: Vpp +5 V in the other three modes */
+        using namespace tt27;
+        /* No /PGM pin and no A9 column: X. */
+        e.truth = {"2716.pdf p.2 Table 1",
+                   {
+                       row("Read", L, L, X, H, X, X, Mode::READ),
+                       row("Output Disable", L, H, X, H, X, X, Mode::OUTPUT_DISABLE),
+                       row("Standby", H, X, X, H, X, X, Mode::STANDBY),
+                       /* pulsed VIL to VIH */
+                       row("Program", H, H, X, VP, X, X, Mode::PROGRAM, Pulse::CE),
+                       row("Verify", L, L, X, VP, X, X, Mode::VERIFY),
+                       row("Program Inhibit", L, H, X, VP, X, X, Mode::PROGRAM_INHIBIT),
+                   }};
         return e;
     }();
     return s;
@@ -615,6 +698,20 @@ inline const EpromSpec& i2732a() {
         e.id_other_lines_low = true;     /* p.5 */
         e.manufacturer_id = 0x89;        /* p.5 */
         e.device_id = 0x01;
+        using namespace tt27;
+        e.truth = {"2732A.pdf p.4 Table 1, p.5",
+                   {
+                       row("Read", L, L, X, X, X, X, Mode::READ),
+                       row("Output Disable", L, H, X, X, X, X, Mode::OUTPUT_DISABLE),
+                       row("Standby", H, X, X, X, X, X, Mode::STANDBY),
+                       /* p.4: a 50 ms active-low pulse on CE */
+                       row("Program", L, VP, X, X, X, X, Mode::PROGRAM, Pulse::CE),
+                       row("Program Inhibit", H, VP, X, X, X, X, Mode::PROGRAM_INHIBIT),
+                       /* p.5: A0 VIL */
+                       row("inteligent Identifier, manufacturer", L, L, X, X, VE, L, Mode::ID),
+                       /* p.5: A0 VIH */
+                       row("inteligent Identifier, device", L, L, X, X, VE, H, Mode::ID),
+                   }};
         return e;
     }();
     return s;
@@ -659,6 +756,26 @@ inline const EpromSpec& w27c512() {
         e.max_erase_pulses = 20;         /* p.12: Smart Erase, up to 20 pulses */
         e.t_ahc_us = 2;                  /* p.7: TAHC */
         e.cite_erase = "W27C512.pdf p.2 Erase Mode, p.12 Smart Erase";
+        using namespace tt27;
+        e.truth = {"W27C512.pdf p.3 Table of Operating Modes",
+                   {
+                       row("Read", L, L, X, X, X, X, Mode::READ),
+                       row("Output Disable", L, H, X, X, X, X, Mode::OUTPUT_DISABLE),
+                       row("Standby (TTL)", H, X, X, X, X, X, Mode::STANDBY),
+                       /* CE at VCC +- 0.3 V: a logic high */
+                       row("Standby (CMOS)", H, X, X, X, X, X, Mode::STANDBY),
+                       /* p.2: pulsing CE low starts the program */
+                       row("Program", L, VP, X, X, X, X, Mode::PROGRAM, Pulse::CE),
+                       row("Program Verify", L, L, X, X, X, X, Mode::VERIFY),
+                       row("Program Inhibit", H, VP, X, X, X, X, Mode::PROGRAM_INHIBIT),
+                       /* p.2: pulsing CE low starts the erase; data pins high */
+                       row("Erase", L, VE, X, X, VE, L, Mode::ERASE, Pulse::CE),
+                       /* VCC 3.75 V: VCC is always correct */
+                       row("Erase Verify", L, L, X, X, X, X, Mode::VERIFY),
+                       row("Erase Inhibit", H, VE, X, X, X, X, Mode::PROGRAM_INHIBIT),
+                       row("Product Identifier-manufacturer", L, L, X, X, VE, L, Mode::ID),
+                       row("Product Identifier-device", L, L, X, X, VE, H, Mode::ID),
+                   }};
         return e;
     }();
     return s;
@@ -697,6 +814,19 @@ inline const EpromSpec& tms2516() {
         e.t_acc_us = 1;                  /* p.5: ta(A) 450 ns max */
         e.max_pulses = 0;                /* p.2: one 50 ms pulse per location */
         e.vpp_5v_outside_program = true; /* p.2: VPP +5 V in output disable and power down */
+        using namespace tt27;
+        /* /CE is PD/PGM (pin 18), /OE is /CS (pin 20). */
+        e.truth = {"Memory_Datasheets/27/TMS2516.pdf p.2 operation",
+                   {
+                       row("Read", L, L, X, H, X, X, Mode::READ),
+                       row("Output Disable", X, H, X, H, X, X, Mode::OUTPUT_DISABLE),
+                       row("Power Down", H, X, X, H, X, X, Mode::STANDBY),
+                       /* pulsed VIL to VIH */
+                       row("Start Programming", H, H, X, VP, X, X, Mode::PROGRAM, Pulse::CE),
+                       row("Inhibit Programming", L, H, X, VP, X, X, Mode::PROGRAM_INHIBIT),
+                       row("Program Verification (VPP +25 V)", L, L, X, VP, X, X, Mode::VERIFY),
+                       row("Program Verification (VPP +5 V)", L, L, X, H, X, X, Mode::VERIFY),
+                   }};
         return e;
     }();
     return s;
@@ -730,6 +860,17 @@ inline const EpromSpec& tms2532() {
         e.t_dh_us = 2;
         e.t_acc_us = 1;                  /* p.5: 450 ns max */
         e.max_pulses = 0;                /* p.2: one 50 ms pulse per location */
+        using namespace tt27;
+        /* No chip select: pin 18 is A11 (/CE X). /OE is PD/PGM (pin 20). */
+        e.truth = {"Memory_Datasheets/27/TMS2532.pdf p.2 operation",
+                   {
+                       row("Read", X, L, X, H, X, X, Mode::READ),
+                       row("Output Disable", X, H, X, H, X, X, Mode::OUTPUT_DISABLE),
+                       row("Power Down", X, H, X, H, X, X, Mode::STANDBY),
+                       /* pulsed VIH to VIL */
+                       row("Start Programming", X, L, X, VP, X, X, Mode::PROGRAM, Pulse::OE),
+                       row("Inhibit Programming", X, H, X, VP, X, X, Mode::PROGRAM_INHIBIT),
+                   }};
         return e;
     }();
     return s;
@@ -771,6 +912,16 @@ inline const EpromSpec& am2716() {
         e.cite_verify = "Memory_Datasheets/29/AM2716.pdf p.5";
         e.vpp_switch = VPP_SWITCH_OE_CE_HIGH; /* p.4 note 2 */
         e.cite_vpp_switch = "Memory_Datasheets/29/AM2716.pdf p.4 note 2";
+        using namespace tt27;
+        e.truth = {"Memory_Datasheets/29/AM2716.pdf p.1 MODE SELECTION",
+                   {
+                       row("Read", L, L, X, H, X, X, Mode::READ),
+                       row("Standby", H, X, X, H, X, X, Mode::STANDBY),
+                       /* pulsed VIL to VIH */
+                       row("Program", H, H, X, VP, X, X, Mode::PROGRAM, Pulse::CE),
+                       row("Program Verify", L, L, X, VP, X, X, Mode::VERIFY),
+                       row("Program Inhibit", L, H, X, VP, X, X, Mode::PROGRAM_INHIBIT),
+                   }};
         return e;
     }();
     return s;
@@ -791,6 +942,17 @@ inline const EpromSpec& mbm2716() {
         e.vpp_switch = VPP_SWITCH_OE_CE_HIGH; /* p.5 note 2 */
         e.cite_vpp_switch = "Memory_Datasheets/29/MBM2716.pdf p.5 note 2";
         e.vpp_read_vss_ok = true;        /* the read rows: VPP 0 V to VCC + 0.6 V */
+        using namespace tt27;
+        e.truth = {"Memory_Datasheets/29/MBM2716.pdf p.2 FUNCTIONS AND PIN CONNECTIONS",
+                   {
+                       row("Read", L, L, X, H, X, X, Mode::READ),
+                       row("Output Disable", L, H, X, H, X, X, Mode::OUTPUT_DISABLE),
+                       row("Stand By", H, X, X, H, X, X, Mode::STANDBY),
+                       /* pulsed VIL to VIH */
+                       row("Program", H, H, X, VP, X, X, Mode::PROGRAM, Pulse::CE),
+                       row("Program Verify", L, L, X, VP, X, X, Mode::VERIFY),
+                       row("Program Inhibit", L, H, X, VP, X, X, Mode::PROGRAM_INHIBIT),
+                   }};
         return e;
     }();
     return s;
@@ -808,6 +970,17 @@ inline const EpromSpec& nmc27c16() {
         e.cite_vcc_seq = "Memory_Datasheets/29/NMC27C16.pdf p.6 note 2";
         e.cite_id = "Memory_Datasheets/29/NMC27C16.pdf p.7";
         e.cite_verify = "Memory_Datasheets/29/NMC27C16.pdf p.7";
+        using namespace tt27;
+        e.truth = {"Memory_Datasheets/29/NMC27C16.pdf p.7 Table I",
+                   {
+                       row("Read", L, L, X, H, X, X, Mode::READ),
+                       row("Standby", H, X, X, H, X, X, Mode::STANDBY),
+                       /* pulsed VIL to VIH */
+                       row("Program", H, H, X, VP, X, X, Mode::PROGRAM, Pulse::CE),
+                       row("Program Verify", L, L, X, VP, X, X, Mode::VERIFY),
+                       row("Program Inhibit", L, H, X, VP, X, X, Mode::PROGRAM_INHIBIT),
+                       row("Output Disable", X, H, X, H, X, X, Mode::OUTPUT_DISABLE),
+                   }};
         return e;
     }();
     return s;
@@ -847,6 +1020,20 @@ inline const EpromSpec& nmc27c16b() {
         e.id_other_lines_low = true;     /* p.8 */
         e.manufacturer_id = 0x8F;        /* p.8 Table III */
         e.device_id = 0x80;
+        using namespace tt27;
+        e.truth = {"Memory_Datasheets/29/NMC27C16B.pdf p.7 Table I, p.8 Table III",
+                   {
+                       row("Read", L, L, X, H, X, X, Mode::READ),
+                       row("Standby", H, X, X, H, X, X, Mode::STANDBY),
+                       row("Output Disable", X, H, X, H, X, X, Mode::OUTPUT_DISABLE),
+                       /* p.8: a TTL high-level pulse on CE/PGM */
+                       row("Program", H, H, X, VP, X, X, Mode::PROGRAM, Pulse::CE),
+                       row("Program Verify", L, L, X, VP, X, X, Mode::VERIFY),
+                       row("Program Inhibit", L, H, X, VP, X, X, Mode::PROGRAM_INHIBIT),
+                       /* p.8: A9 at 12 V, CE and OE at VIL, VPP at VCC (p.7) */
+                       row("Manufacturer Code", L, L, X, H, VE, L, Mode::ID),
+                       row("Device Code", L, L, X, H, VE, H, Mode::ID),
+                   }};
         return e;
     }();
     return s;
@@ -895,6 +1082,21 @@ inline const EpromSpec& am2716b() {
         e.id_other_lines_low = true;     /* p.5 */
         e.manufacturer_id = 0x01;        /* p.12 Table 4 */
         e.device_id = 0x86;
+        using namespace tt27;
+        e.truth = {"Memory_Datasheets/29/AM2716B-AM2732B.pdf p.6 Table 1, p.12 Table 4",
+                   {
+                       row("Read", L, L, X, H, X, X, Mode::READ),
+                       row("Output Disable", L, H, X, H, X, X, Mode::OUTPUT_DISABLE),
+                       row("Standby", H, X, X, H, X, X, Mode::STANDBY),
+                       /* as printed: the same levels as Program Inhibit (see the spec comment) */
+                       row("Program", L, H, X, VP, X, X, Mode::PROGRAM),
+                       row("Program Verify", L, L, X, VP, X, X, Mode::VERIFY),
+                       row("Program Inhibit", L, H, X, VP, X, X, Mode::PROGRAM_INHIBIT),
+                       /* Table 4: A0 VIL */
+                       row("Auto Select, Manufacturer Code", L, L, X, H, VE, L, Mode::ID),
+                       /* Table 4: A0 VIH */
+                       row("Auto Select, Am2716B Device Code", L, L, X, H, VE, H, Mode::ID),
+                   }};
         return e;
     }();
     return s;
@@ -912,6 +1114,21 @@ inline const EpromSpec& am2732b() {
         e.t_oes_us = 0;
         e.t_vps_us = 2;                  /* p.12: tOES, the OE/VPP setup */
         e.device_id = 0x07;              /* p.12 Table 4 */
+        using namespace tt27;
+        e.truth = {"Memory_Datasheets/29/AM2716B-AM2732B.pdf p.6 Table 2, p.12 Table 4",
+                   {
+                       row("Read", L, L, X, X, X, X, Mode::READ),
+                       row("Output Disable", L, H, X, X, X, X, Mode::OUTPUT_DISABLE),
+                       row("Standby", H, X, X, X, X, X, Mode::STANDBY),
+                       /* the program pulse on CE/PGM (the CE_LOW kind) */
+                       row("Program", L, VP, X, X, X, X, Mode::PROGRAM, Pulse::CE),
+                       row("Program Verify", L, L, X, X, X, X, Mode::VERIFY),
+                       row("Program Inhibit", H, VP, X, X, X, X, Mode::PROGRAM_INHIBIT),
+                       /* Table 4: A0 VIL */
+                       row("Auto Select, Manufacturer Code", L, L, X, X, VE, L, Mode::ID),
+                       /* Table 4: A0 VIH */
+                       row("Auto Select, Am2732B Device Code", L, L, X, X, VE, H, Mode::ID),
+                   }};
         return e;
     }();
     return s;
@@ -949,6 +1166,16 @@ inline const EpromSpec& i2732() {
         e.cite_vcc_seq = "Memory_Datasheets/30/2732.pdf p.6";
         e.cite_id = "Memory_Datasheets/30/2732.pdf p.3";
         e.cite_verify = "Memory_Datasheets/30/2732.pdf p.6";
+        using namespace tt27;
+        e.truth = {"Memory_Datasheets/30/2732.pdf p.6 Table 1",
+                   {
+                       row("Read", L, L, X, X, X, X, Mode::READ),
+                       row("Standby", H, X, X, X, X, X, Mode::STANDBY),
+                       /* p.6: a 50 ms active-low pulse on CE */
+                       row("Program", L, VP, X, X, X, X, Mode::PROGRAM, Pulse::CE),
+                       row("Program Verify", L, L, X, X, X, X, Mode::VERIFY),
+                       row("Program Inhibit", H, VP, X, X, X, X, Mode::PROGRAM_INHIBIT),
+                   }};
         return e;
     }();
     return s;
@@ -973,6 +1200,16 @@ inline const EpromSpec& etc2732() {
         e.t_vps_us = 2;                  /* tOES */
         e.t_vph_us = 2;                  /* tOEH */
         e.t_vr_us = 2;                   /* tVR */
+        using namespace tt27;
+        e.truth = {"Memory_Datasheets/30/ETC2732.pdf p.5 OPERATING MODES",
+                   {
+                       row("Read", L, L, X, X, X, X, Mode::READ),
+                       row("Standby", H, X, X, X, X, X, Mode::STANDBY),
+                       /* p.5: a 50 ms active-low pulse on CE */
+                       row("Program", L, VP, X, X, X, X, Mode::PROGRAM, Pulse::CE),
+                       row("Program Verify", L, L, X, X, X, X, Mode::VERIFY),
+                       row("Program Inhibit", H, VP, X, X, X, X, Mode::PROGRAM_INHIBIT),
+                   }};
         return e;
     }();
     return s;
@@ -997,6 +1234,15 @@ inline const EpromSpec& m2732a() {
         e.t_vps_us = 2;                  /* tVPHEL */
         e.t_vph_us = 2;                  /* tEHVPX */
         e.t_vr_us = 2;                   /* tVPLEL */
+        using namespace tt27;
+        e.truth = {"Memory_Datasheets/30/M2732A.pdf p.3 Table 3",
+                   {
+                       row("Read", L, L, X, X, X, X, Mode::READ),
+                       row("Program", L, VP, X, X, X, X, Mode::PROGRAM, Pulse::CE),
+                       row("Verify", L, L, X, X, X, X, Mode::VERIFY),
+                       row("Program Inhibit", H, VP, X, X, X, X, Mode::PROGRAM_INHIBIT),
+                       row("Standby", H, X, X, X, X, X, Mode::STANDBY),
+                   }};
         return e;
     }();
     return s;
@@ -1024,6 +1270,16 @@ inline const EpromSpec& mbm2732() {
         e.t_vr_us = 2;                   /* tVR */
         e.vpp_switch = VPP_SWITCH_CE_LOW; /* p.6 note 2 */
         e.cite_vpp_switch = "Memory_Datasheets/30/MBM2732.pdf p.6 note 2";
+        using namespace tt27;
+        e.truth = {"Memory_Datasheets/30/MBM2732.pdf p.3 FUNCTIONS AND PIN CONNECTIONS",
+                   {
+                       row("Read", L, L, X, X, X, X, Mode::READ),
+                       row("Stand By", H, X, X, X, X, X, Mode::STANDBY),
+                       /* the program pulse on CE (the CE_LOW kind) */
+                       row("Program", L, VP, X, X, X, X, Mode::PROGRAM, Pulse::CE),
+                       row("Program Verify", L, L, X, X, X, X, Mode::VERIFY),
+                       row("Program Inhibit", H, VP, X, X, X, X, Mode::PROGRAM_INHIBIT),
+                   }};
         return e;
     }();
     return s;
@@ -1049,6 +1305,17 @@ inline const EpromSpec& tms2732a() {
         e.t_vps_us = 2;                  /* tsu(VPP) */
         e.t_vph_us = 2;                  /* th(VPP) */
         e.t_vr_us = 2;                   /* trec(PG) */
+        using namespace tt27;
+        e.truth = {"Memory_Datasheets/30/TMS2732A.pdf p.2 operation",
+                   {
+                       row("Read", L, L, X, X, X, X, Mode::READ),
+                       row("Output Disable", X, H, X, X, X, X, Mode::OUTPUT_DISABLE),
+                       row("Power Down (Standby)", H, X, X, X, X, X, Mode::STANDBY),
+                       /* p.2: a 10 ms low-level pulse on E */
+                       row("Program", L, VP, X, X, X, X, Mode::PROGRAM, Pulse::CE),
+                       row("Program Verification", L, L, X, X, X, X, Mode::VERIFY),
+                       row("Inhibit Programming", H, VP, X, X, X, X, Mode::PROGRAM_INHIBIT),
+                   }};
         return e;
     }();
     return s;
@@ -1081,6 +1348,20 @@ inline const EpromSpec& nmc27c32b() {
         e.id_other_lines_low = true;     /* p.8 */
         e.manufacturer_id = 0x8F;        /* p.8 */
         e.device_id = 0x01;
+        using namespace tt27;
+        e.truth = {"Memory_Datasheets/30/NMC27C32B.pdf p.7 Table I, p.8 Table II",
+                   {
+                       row("Read", L, L, X, X, X, X, Mode::READ),
+                       row("Standby", H, X, X, X, X, X, Mode::STANDBY),
+                       /* p.7: an active-low pulse on CE */
+                       row("Program", L, VP, X, X, X, X, Mode::PROGRAM, Pulse::CE),
+                       row("Program Verify", L, L, X, X, X, X, Mode::VERIFY),
+                       row("Program Inhibit", H, VP, X, X, X, X, Mode::PROGRAM_INHIBIT),
+                       row("Output Disable", X, H, X, X, X, X, Mode::OUTPUT_DISABLE),
+                       /* p.8: A9 at 12 V, CE and OE at VIL */
+                       row("Manufacturer Code", L, L, X, X, VE, L, Mode::ID),
+                       row("Device Code", L, L, X, X, VE, H, Mode::ID),
+                   }};
         return e;
     }();
     return s;
@@ -1134,6 +1415,22 @@ inline const EpromSpec& am27c256() {
         e.cite_verify = "Memory_Datasheets/18/AM27C256.pdf p.5, p.6";
         e.verify_ce_high = true;         /* p.6: Program Verify CE# VIH, OE# VIL, VPP */
         e.device_id = 0x10;
+        using namespace tt27;
+        e.truth = {"Memory_Datasheets/18/AM27C256.pdf p.6 MODE SELECT TABLE",
+                   {
+                       row("Read", L, L, X, X, X, X, Mode::READ),
+                       row("Output Disable", X, H, X, X, X, X, Mode::OUTPUT_DISABLE),
+                       row("Standby (TTL)", H, X, X, X, X, X, Mode::STANDBY),
+                       /* CE# at VCC +- 0.3 V: a logic high */
+                       row("Standby (CMOS)", H, X, X, X, X, X, Mode::STANDBY),
+                       /* p.5: the program pulse on CE# */
+                       row("Program", L, H, X, VP, X, X, Mode::PROGRAM, Pulse::CE),
+                       row("Program Verify", H, L, X, VP, X, X, Mode::VERIFY),
+                       row("Program Inhibit", H, H, X, VP, X, X, Mode::PROGRAM_INHIBIT),
+                       /* note 3: the other address lines VIL */
+                       row("Autoselect, Manufacturer Code", L, L, X, X, VE, L, Mode::ID),
+                       row("Autoselect, Device Code", L, L, X, X, VE, H, Mode::ID),
+                   }};
         return e;
     }();
     return s;
@@ -1157,6 +1454,22 @@ inline const EpromSpec& am27c128() {
         e.pgm_oe_any = true;             /* p.6: Program OE# X */
         e.id_any_mask = 1u << 13;        /* p.6 note: A13 = X (p.5 text: all other lines VIL) */
         e.device_id = 0x16;
+        using namespace tt27;
+        e.truth = {"Memory_Datasheets/20/AM27C128.pdf p.6 MODE SELECT TABLE",
+                   {
+                       row("Read", L, L, X, X, X, X, Mode::READ),
+                       row("Output Disable", X, H, X, X, X, X, Mode::OUTPUT_DISABLE),
+                       row("Standby (TTL)", H, X, X, X, X, X, Mode::STANDBY),
+                       /* CE# at VCC +- 0.3 V: a logic high */
+                       row("Standby (CMOS)", H, X, X, X, X, X, Mode::STANDBY),
+                       /* CE# and PGM# at VIL: the pulse on PGM# */
+                       row("Program", L, X, L, VP, X, X, Mode::PROGRAM, Pulse::WE),
+                       row("Program Verify", L, L, H, VP, X, X, Mode::VERIFY),
+                       row("Program Inhibit", H, X, X, VP, X, X, Mode::PROGRAM_INHIBIT),
+                       /* note 3: A1-A8, A10-A12 VIL, A13 X (the address of the row is 0) */
+                       row("Autoselect, Manufacturer Code", L, L, X, X, VE, L, Mode::ID),
+                       row("Autoselect, Device Code", L, L, X, X, VE, H, Mode::ID),
+                   }};
         return e;
     }();
     return s;
@@ -1178,6 +1491,22 @@ inline const EpromSpec& am27c64() {
         e.pgm_overlap = true;
         e.pgm_oe_any = true;             /* p.6: Program OE# X */
         e.device_id = 0x15;
+        using namespace tt27;
+        e.truth = {"Memory_Datasheets/20/AM27C64.pdf p.6 MODE SELECT TABLE",
+                   {
+                       row("Read", L, L, X, X, X, X, Mode::READ),
+                       row("Output Disable", X, H, X, X, X, X, Mode::OUTPUT_DISABLE),
+                       row("Standby (TTL)", H, X, X, X, X, X, Mode::STANDBY),
+                       /* CE# at VCC +- 0.3 V: a logic high */
+                       row("Standby (CMOS)", H, X, X, X, X, X, Mode::STANDBY),
+                       /* CE# and PGM# at VIL: the pulse on PGM# */
+                       row("Program", L, X, L, VP, X, X, Mode::PROGRAM, Pulse::WE),
+                       row("Program Verify", L, L, H, VP, X, X, Mode::VERIFY),
+                       row("Program Inhibit", H, X, X, VP, X, X, Mode::PROGRAM_INHIBIT),
+                       /* note 3: the other address lines VIL */
+                       row("Autoselect, Manufacturer Code", L, L, X, X, VE, L, Mode::ID),
+                       row("Autoselect, Device Code", L, L, X, X, VE, H, Mode::ID),
+                   }};
         return e;
     }();
     return s;
@@ -1198,6 +1527,22 @@ inline const EpromSpec& am27c020() {
         e.cite_verify = "Memory_Datasheets/24/AM27C020.pdf p.5, p.6";
         e.pgm_overlap = true;
         e.device_id = 0x97;
+        using namespace tt27;
+        e.truth = {"Memory_Datasheets/24/AM27C020.pdf p.6 MODE SELECT TABLE",
+                   {
+                       row("Read", L, L, X, X, X, X, Mode::READ),
+                       row("Output Disable", X, H, X, X, X, X, Mode::OUTPUT_DISABLE),
+                       row("Standby (TTL)", H, X, X, X, X, X, Mode::STANDBY),
+                       /* CE# at VCC +- 0.3 V: a logic high */
+                       row("Standby (CMOS)", H, X, X, X, X, X, Mode::STANDBY),
+                       /* CE# and PGM# at VIL: the pulse on PGM# */
+                       row("Program", L, H, L, VP, X, X, Mode::PROGRAM, Pulse::WE),
+                       row("Program Verify", L, L, H, VP, X, X, Mode::VERIFY),
+                       row("Program Inhibit", H, X, X, VP, X, X, Mode::PROGRAM_INHIBIT),
+                       /* note 3: the other address lines VIL */
+                       row("Autoselect, Manufacturer Code", L, L, X, X, VE, L, Mode::ID),
+                       row("Autoselect, Device Code", L, L, X, X, VE, H, Mode::ID),
+                   }};
         return e;
     }();
     return s;
@@ -1220,6 +1565,22 @@ inline const EpromSpec& am27c080() {
         e.cite_verify = "Memory_Datasheets/23/AM27C080.pdf p.6, p.7";
         e.verify_with_vpp = false;       /* G/VPP: the verify is G at VIL */
         e.device_id = 0x1C;
+        using namespace tt27;
+        e.truth = {"Memory_Datasheets/23/AM27C080.pdf p.7 MODE SELECT TABLE",
+                   {
+                       row("Read", L, L, X, X, X, X, Mode::READ),
+                       row("Output Disable", X, H, X, X, X, X, Mode::OUTPUT_DISABLE),
+                       row("Standby (TTL)", H, X, X, X, X, X, Mode::STANDBY),
+                       /* CE/PGM at VCC + 0.3 V: a logic high */
+                       row("Standby (CMOS)", H, X, X, X, X, X, Mode::STANDBY),
+                       /* the program pulse on CE/PGM (the CE_LOW kind) */
+                       row("Program", L, VP, X, X, X, X, Mode::PROGRAM, Pulse::CE),
+                       row("Program Verify", L, L, X, X, X, X, Mode::VERIFY),
+                       row("Program Inhibit", H, VP, X, X, X, X, Mode::PROGRAM_INHIBIT),
+                       /* note 3: the other address lines VIL */
+                       row("Auto Select, Manufacturer Code", L, L, X, X, VE, L, Mode::ID),
+                       row("Auto Select, Device Code", L, L, X, X, VE, H, Mode::ID),
+                   }};
         return e;
     }();
     return s;
@@ -1264,6 +1625,20 @@ inline const EpromSpec& m27c256b() {
         e.id_vpp_at_vcc = true;          /* p.10: VCC = VPP = 5 V */
         e.manufacturer_id = 0x20;        /* p.11 Table 3 */
         e.device_id = 0x8D;
+        using namespace tt27;
+        e.truth = {"Memory_Datasheets/18/M27C256B.pdf p.11 Table 2, Table 3",
+                   {
+                       row("Read", L, L, X, H, X, X, Mode::READ),
+                       row("Output Disable", L, H, X, H, X, X, Mode::OUTPUT_DISABLE),
+                       row("Program", L, H, X, VP, X, X, Mode::PROGRAM, Pulse::CE),
+                       row("Verify", H, L, X, VP, X, X, Mode::VERIFY),
+                       row("Program Inhibit", H, H, X, VP, X, X, Mode::PROGRAM_INHIBIT),
+                       row("Standby", H, X, X, H, X, X, Mode::STANDBY),
+                       /* Table 3: A0 VIL */
+                       row("Electronic Signature, Manufacturer's Code", L, L, X, H, VE, L, Mode::ID),
+                       /* Table 3: A0 VIH */
+                       row("Electronic Signature, Device Code", L, L, X, H, VE, H, Mode::ID),
+                   }};
         return e;
     }();
     return s;
@@ -1314,6 +1689,19 @@ inline const EpromSpec& m27c801() {
         e.id_other_lines_low = true;     /* p.10 */
         e.manufacturer_id = 0x20;        /* p.3 Table 4 */
         e.device_id = 0x42;
+        using namespace tt27;
+        e.truth = {"Memory_Datasheets/23/M27C801.pdf p.3 Table 3, Table 4",
+                   {
+                       row("Read", L, L, X, X, X, X, Mode::READ),
+                       row("Output Disable", L, H, X, X, X, X, Mode::OUTPUT_DISABLE),
+                       row("Program", L, VP, X, X, X, X, Mode::PROGRAM, Pulse::CE),
+                       row("Program Inhibit", H, VP, X, X, X, X, Mode::PROGRAM_INHIBIT),
+                       row("Standby", H, X, X, X, X, X, Mode::STANDBY),
+                       /* Table 4: A0 VIL */
+                       row("Electronic Signature, Manufacturer's Code", L, L, X, X, VE, L, Mode::ID),
+                       /* Table 4: A0 VIH */
+                       row("Electronic Signature, Device Code", L, L, X, X, VE, H, Mode::ID),
+                   }};
         return e;
     }();
     return s;
@@ -1365,6 +1753,22 @@ inline const EpromSpec& mx27c1000a() {
         e.pgm_overlap = true;
         e.t_ces_us = 2;                  /* p.7 tCES */
         e.device_id = 0xCA;
+        using namespace tt27;
+        e.truth = {"Memory_Datasheets/26/MX27C1000A.pdf p.3 MODE SELECT TABLE",
+                   {
+                       row("Read", L, L, X, H, X, X, Mode::READ),
+                       row("Output Disable", L, H, X, H, X, X, Mode::OUTPUT_DISABLE),
+                       row("Standby (TTL)", H, X, X, H, X, X, Mode::STANDBY),
+                       /* CE at VCC +- 0.3 V: a logic high */
+                       row("Standby (CMOS)", H, X, X, H, X, X, Mode::STANDBY),
+                       /* p.7: tPW is the PGM program pulse width */
+                       row("Program", L, H, L, VP, X, X, Mode::PROGRAM, Pulse::WE),
+                       row("Program Verify", L, L, H, VP, X, X, Mode::VERIFY),
+                       row("Program Inhibit", H, X, X, VP, X, X, Mode::PROGRAM_INHIBIT),
+                       /* note 3: the other address lines VIL */
+                       row("Manufacturer Code", L, L, X, H, VE, L, Mode::ID),
+                       row("Device Code(27C1000)", L, L, X, H, VE, H, Mode::ID),
+                   }};
         return e;
     }();
     return s;
@@ -1388,6 +1792,23 @@ inline const EpromSpec& mx27c4000a() {
         e.cite_verify = "Memory_Datasheets/26/MX27C4000A.pdf p.2, p.3";
         e.verify_ce_high = true;
         e.device_id = 0xC0;              /* p.3 (41h before rev 1.5, p.14) */
+        using namespace tt27;
+        /* No /PGM pin: X. */
+        e.truth = {"Memory_Datasheets/26/MX27C4000A.pdf p.3 MODE SELECT TABLE",
+                   {
+                       row("Read", L, L, X, H, X, X, Mode::READ),
+                       row("Output Disable", L, H, X, H, X, X, Mode::OUTPUT_DISABLE),
+                       row("Standby (TTL)", H, X, X, H, X, X, Mode::STANDBY),
+                       /* CE at VCC +- 0.3 V: a logic high */
+                       row("Standby (CMOS)", H, X, X, H, X, X, Mode::STANDBY),
+                       /* p.2: a low-level pulse on CE */
+                       row("Program", L, H, X, VP, X, X, Mode::PROGRAM, Pulse::CE),
+                       row("Program Verify", H, L, X, VP, X, X, Mode::VERIFY),
+                       row("Program Inhibit", H, H, X, VP, X, X, Mode::PROGRAM_INHIBIT),
+                       /* note 3: the other address lines VIL */
+                       row("Manufacturer Code", L, L, X, H, VE, L, Mode::ID),
+                       row("Device Code", L, L, X, H, VE, H, Mode::ID),
+                   }};
         return e;
     }();
     return s;
@@ -1444,6 +1865,22 @@ inline const EpromSpec& i2764() {
         e.id_vpp_at_vcc = true;          /* p.6 Table 1 */
         e.manufacturer_id = 0x89;        /* p.10 Table 2 */
         e.device_id = 0x02;
+        using namespace tt27;
+        e.truth = {"Memory_Datasheets/21/2764.pdf p.6 Table 1, p.10",
+                   {
+                       row("Read", L, L, H, H, X, X, Mode::READ),
+                       row("Output Disable", L, H, H, H, X, X, Mode::OUTPUT_DISABLE),
+                       row("Standby", H, X, X, H, X, X, Mode::STANDBY),
+                       /* the standard 50 ms pulse on PGM */
+                       row("Program", L, H, L, VP, X, X, Mode::PROGRAM, Pulse::WE),
+                       row("Verify", L, L, H, VP, X, X, Mode::VERIFY),
+                       row("Program Inhibit", H, X, X, VP, X, X, Mode::PROGRAM_INHIBIT),
+                       /* p.10 Table 2: A0 VIL manufacturer, VIH device */
+                       row("inteligent Identifier, manufacturer", L, L, H, H, VE, L, Mode::ID),
+                       row("inteligent Identifier, device", L, L, H, H, VE, H, Mode::ID),
+                       /* the 1 ms pulse on PGM */
+                       row("inteligent Programming", L, H, L, VP, X, X, Mode::PROGRAM, Pulse::WE),
+                   }};
         return e;
     }();
     return s;
@@ -1467,6 +1904,22 @@ inline const EpromSpec& i27128() {
         e.t_vcs_us = 2;
         e.id_other_lines_low = true;
         e.id_vpp_at_vcc = true;          /* p.5 Table 1 */
+        using namespace tt27;
+        e.truth = {"Memory_Datasheets/21/27128.pdf p.5 Table 1",
+                   {
+                       row("Read", L, L, H, H, X, X, Mode::READ),
+                       row("Output Disable", L, H, H, H, X, X, Mode::OUTPUT_DISABLE),
+                       row("Standby", H, X, X, H, X, X, Mode::STANDBY),
+                       /* the standard 50 ms pulse on PGM */
+                       row("Program", L, H, L, VP, X, X, Mode::PROGRAM, Pulse::WE),
+                       row("Verify", L, L, H, VP, X, X, Mode::VERIFY),
+                       row("Program Inhibit", H, X, X, VP, X, X, Mode::PROGRAM_INHIBIT),
+                       /* the file gives no A0 levels and no codes (it ends at p.9) */
+                       row("inteligent Identifier, manufacturer", L, L, H, H, VE, L, Mode::ID),
+                       row("inteligent Identifier, device", L, L, H, H, VE, H, Mode::ID),
+                       /* the 1 ms pulse on PGM */
+                       row("inteligent Programming", L, H, L, VP, X, X, Mode::PROGRAM, Pulse::WE),
+                   }};
         return e;
     }();
     return s;
@@ -1493,6 +1946,16 @@ inline const EpromSpec& upd2764() {
         e.overprogram_factor = 0;
         e.topw_min_us = 0;               /* 4 ms per pulse, 60 ms: no tolerance given */
         e.topw_max_us = kNoMaxUs;
+        using namespace tt27;
+        e.truth = {"Memory_Datasheets/21/UPD2764.pdf p.1 Mode Selection",
+                   {
+                       row("Read", L, L, H, H, X, X, Mode::READ),
+                       row("Standby", H, X, X, H, X, X, Mode::STANDBY),
+                       /* the pulse on PGM */
+                       row("Program", L, H, L, VP, X, X, Mode::PROGRAM, Pulse::WE),
+                       row("Program Verify", L, L, H, VP, X, X, Mode::VERIFY),
+                       row("Program Inhibit", H, X, X, VP, X, X, Mode::PROGRAM_INHIBIT),
+                   }};
         return e;
     }();
     return s;
@@ -1549,8 +2012,28 @@ inline const EpromSpec& i27011() {
         e.cite_verify = "Memory_Datasheets/19/27011.pdf p.7, p.9";
         e.cite_page = "Memory_Datasheets/19/27011.pdf p.7 Table 1, p.8 Table 2";
         e.max_pulses = 25;               /* "Up to 25 100 us pulses per byte" */
+        e.page_reset_reads = true;       /* p.7 Table 1 Page-Reset, note 7 */
         e.manufacturer_id = 0x89;
         e.device_id = 0x85;
+        using namespace tt27;
+        e.truth = {"Memory_Datasheets/19/27011.pdf p.7 Table 1",
+                   {
+                       row("Read", L, L, H, H, X, X, Mode::READ),
+                       row("Output Disable", L, H, H, H, X, X, Mode::OUTPUT_DISABLE),
+                       row("Standby", H, X, X, H, X, X, Mode::STANDBY),
+                       /* the program pulse on PGM/WE */
+                       row("Programming", L, H, L, VP, X, X, Mode::PROGRAM, Pulse::WE),
+                       row("Verify", L, L, H, VP, X, X, Mode::VERIFY),
+                       row("Program Inhibit", H, X, H, VP, X, X, Mode::PROGRAM_INHIBIT),
+                       /* a write pulse on PGM/WE, the page on D2-D0 */
+                       row("Page-Select Write", L, H, L, H, X, X, Mode::WRITE, Pulse::WE),
+                       /* note 7: the outputs follow CE and OE */
+                       row("Page-Reset (note 7: as Read)", L, L, X, L, X, X, Mode::READ),
+                       row("Page-Reset (note 7: as Output Disable)", L, H, X, L, X, X, Mode::OUTPUT_DISABLE),
+                       row("Page-Reset (note 7: as Standby)", H, X, X, L, X, X, Mode::STANDBY),
+                       row("inteligent Identifier, Manufacturer", L, L, H, H, VE, L, Mode::ID),
+                       row("inteligent Identifier, Device", L, L, H, H, VE, H, Mode::ID),
+                   }};
         return e;
     }();
     return s;
@@ -1576,8 +2059,27 @@ inline const EpromSpec& at27c011() {
         e.cite_verify = "Memory_Datasheets/19/AT27C011.pdf p.2";
         e.cite_page = "Memory_Datasheets/19/AT27C011.pdf p.2";
         e.max_pulses = 11;
+        e.page_reset_hi_z = true;        /* p.2 Operating Modes: Page Reset, outputs High Z */
         e.manufacturer_id = 0x1E;
         e.device_id = 0x85;
+        using namespace tt27;
+        e.truth = {"Memory_Datasheets/19/AT27C011.pdf p.2 Operating Modes",
+                   {
+                       row("Read", L, L, H, H, X, X, Mode::READ),
+                       row("Output Disable", L, H, H, H, X, X, Mode::OUTPUT_DISABLE),
+                       row("Standby", H, X, X, X, X, X, Mode::STANDBY),
+                       /* the program pulse on PGM/WE */
+                       row("Rapid Program", L, H, L, VP, X, X, Mode::PROGRAM, Pulse::WE),
+                       row("PGM Verify", L, L, H, VP, X, X, Mode::VERIFY),
+                       row("PGM Inhibit", H, X, H, VP, X, X, Mode::PROGRAM_INHIBIT),
+                       /* a write pulse on PGM/WE, the page on I/O2-I/O0 */
+                       row("Page Select", L, H, L, H, X, X, Mode::WRITE, Pulse::WE),
+                       /* outputs High Z */
+                       row("Page Reset", X, X, X, L, X, X, Mode::OUTPUT_DISABLE),
+                       /* note 5: A1-A13 VIL */
+                       row("Product Identification, manufacturer", L, L, H, H, VE, L, Mode::ID),
+                       row("Product Identification, device", L, L, H, H, VE, H, Mode::ID),
+                   }};
         return e;
     }();
     return s;
@@ -1625,6 +2127,7 @@ inline EpromSpec sst27sf(const char* part, uint32_t size, PulseKind kind, bool v
     e.manufacturer_id = 0xBF;
     e.device_id = device_id;
     e.erase_vpe = true;              /* VPPH and VH */
+    e.erase_vpp_at_vpp = true;       /* p.7 Tables 3-5: Chip-Erase with VPP (OE#/VPP) at VPPH */
     e.tpwe_min_us = 100000;          /* TEW 100-500 ms */
     e.tpwe_max_us = 500000;
     e.max_erase_pulses = 1;
@@ -1647,6 +2150,22 @@ inline const EpromSpec& sst27sf256() {
         e.no_verify_row = true;
         /* TVR 1 us (p.11): each read of the bench is 1 us or more after a
          * pin change, so a rule for it can not fail. */
+        using namespace tt27;
+        /* VPP "VDD or VSS" and A9 AIN are X (VIH or VIL). */
+        e.truth = {"Memory_Datasheets/22/SST27SF256-512-010-020.pdf p.7 Table 3",
+                   {
+                       row("Read", L, L, X, X, X, X, Mode::READ),
+                       row("Output Disable", L, H, X, X, X, X, Mode::OUTPUT_DISABLE),
+                       /* p.11: the program pulse on CE# */
+                       row("Byte-Program", L, H, X, VP, X, X, Mode::PROGRAM, Pulse::CE),
+                       row("Standby", H, X, X, X, X, X, Mode::STANDBY),
+                       /* p.11: the erase pulse on CE# */
+                       row("Chip-Erase", L, H, X, VP, VE, X, Mode::ERASE, Pulse::CE),
+                       row("Program/Erase Inhibit", H, X, X, VP, X, X, Mode::PROGRAM_INHIBIT),
+                       /* A14-A1 VIL */
+                       row("Product Identification, Manufacturer's ID", L, L, X, X, VE, L, Mode::ID),
+                       row("Product Identification, Device ID", L, L, X, X, VE, H, Mode::ID),
+                   }};
         return e;
     }();
     return s;
@@ -1658,6 +2177,22 @@ inline const EpromSpec& sst27sf512() {
         EpromSpec e = sst27sf("SST27SF512", 0x10000, CE_LOW, true, "Memory_Datasheets/22/SST27SF256-512-010-020.pdf p.21",
                               "Memory_Datasheets/22/SST27SF256-512-010-020.pdf p.2, p.18", 0xA4);
         e.t_vr_us = 1;                   /* TVR: OE#/VPP and A9 recovery */
+        using namespace tt27;
+        /* A9 AIN is X (VIH or VIL). */
+        e.truth = {"Memory_Datasheets/22/SST27SF256-512-010-020.pdf p.7 Table 4",
+                   {
+                       row("Read", L, L, X, X, X, X, Mode::READ),
+                       row("Output Disable", L, H, X, X, X, X, Mode::OUTPUT_DISABLE),
+                       /* p.11: the program pulse on CE# */
+                       row("Program", L, VP, X, X, X, X, Mode::PROGRAM, Pulse::CE),
+                       row("Standby", H, X, X, X, X, X, Mode::STANDBY),
+                       /* p.11: the erase pulse on CE# */
+                       row("Chip-Erase", L, VP, X, X, VE, X, Mode::ERASE, Pulse::CE),
+                       row("Program/Erase Inhibit", H, VP, X, X, X, X, Mode::PROGRAM_INHIBIT),
+                       /* A15-A1 VIL */
+                       row("Product Identification, Manufacturer's ID", L, L, X, X, VE, L, Mode::ID),
+                       row("Product Identification, Device ID", L, L, X, X, VE, H, Mode::ID),
+                   }};
         return e;
     }();
     return s;
@@ -1671,6 +2206,22 @@ inline EpromSpec sst27sf0x0(const char* part, uint32_t size, uint8_t device_id) 
                           "Memory_Datasheets/22/SST27SF256-512-010-020.pdf p.2, p.19", device_id);
     e.t_ces_us = 1;
     e.t_ceh_us = 1;
+    using namespace tt27;
+    /* VPP "VDD or VSS" and A9 AIN are X (VIH or VIL). */
+    e.truth = {"Memory_Datasheets/22/SST27SF256-512-010-020.pdf p.7 Table 5",
+               {
+                   row("Read", L, L, X, X, X, X, Mode::READ),
+                   row("Output Disable", L, H, X, X, X, X, Mode::OUTPUT_DISABLE),
+                   /* p.11: the program pulse on PGM# */
+                   row("Program", L, H, L, VP, X, X, Mode::PROGRAM, Pulse::WE),
+                   row("Standby", H, X, X, X, X, X, Mode::STANDBY),
+                   /* p.11: the erase pulse on PGM# */
+                   row("Chip-Erase", L, H, L, VP, VE, X, Mode::ERASE, Pulse::WE),
+                   row("Program/Erase Inhibit", H, X, X, VP, X, X, Mode::PROGRAM_INHIBIT),
+                   /* AMS-A1 VIL */
+                   row("Product Identification, Manufacturer's ID", L, L, X, X, VE, L, Mode::ID),
+                   row("Product Identification, Device ID", L, L, X, X, VE, H, Mode::ID),
+               }};
     return e;
 }
 
@@ -1717,6 +2268,8 @@ inline const EpromSpec& mx26c1000a() {
         e.alt_topw_max_us = 105;
         e.cite_alt_flow = "Memory_Datasheets/25/MX26C1000A.pdf p.2, p.4";
         e.erase_vpe = true;              /* VPP2 "Programming & Erase Voltage" */
+        e.erase_vpp_at_vpp = true;       /* p.4 MODE SELECT TABLE: Erase with VPP at VPP */
+        e.erase_a9_at_vpp = true;        /* p.4: Erase with A9 at VPP; p.2: "A9 = VPP = 12.75V" */
         e.tpwe_min_us = 500000;          /* tEW 0.5 s min, no max */
         e.tpwe_max_us = kNoMaxUs;
         e.max_erase_pulses = 200;
@@ -1726,6 +2279,25 @@ inline const EpromSpec& mx26c1000a() {
         e.erase_verify_with_vpp = true;
         e.erase_preprogram = true;
         e.erase_final_pulse = true;
+        using namespace tt27;
+        e.truth = {"Memory_Datasheets/25/MX26C1000A.pdf p.4 MODE SELECT TABLE",
+                   {
+                       row("Read", L, L, X, H, X, X, Mode::READ),
+                       row("Output Disable", L, H, X, H, X, X, Mode::OUTPUT_DISABLE),
+                       row("Standby (TTL)", H, X, X, H, X, X, Mode::STANDBY),
+                       /* CE at VCC: a logic high */
+                       row("Standby (CMOS)", H, X, X, H, X, X, Mode::STANDBY),
+                       /* p.2: a low-level pulse on PGM */
+                       row("Program", L, H, L, VP, X, X, Mode::PROGRAM, Pulse::WE),
+                       row("Program Verify", L, L, H, VP, X, X, Mode::VERIFY),
+                       /* p.2: PGM at VIL; p.6 Figure 3: a 0.5 s CHIP ERASE pulse */
+                       row("Erase", L, H, L, VP, VP, X, Mode::ERASE, Pulse::WE),
+                       row("Erase Verify", L, L, H, VP, X, X, Mode::VERIFY),
+                       row("Program Inhibit", H, X, X, VP, X, X, Mode::PROGRAM_INHIBIT),
+                       /* note 3: the other address lines VIL */
+                       row("Manufacturer Code", L, L, X, H, VE, L, Mode::ID),
+                       row("Device Code(26C1000)", L, L, X, H, VE, H, Mode::ID),
+                   }};
         return e;
     }();
     return s;
@@ -1771,6 +2343,20 @@ inline const EpromSpec& mx26c4000b() {
         e.t_a9h_us = 2;                  /* tEHA9L */
         e.erase_verify_with_vpp = true;
         e.erase_verify_resume = true;    /* p.3: "verification may start at the stored address location" */
+        using namespace tt27;
+        /* VPPL is the read level: p.10 reads with VPP = VCC. No /PGM pin: X. */
+        e.truth = {"Memory_Datasheets/25/MX26C4000B.pdf p.5 Table 1",
+                   {
+                       row("Read", L, L, X, H, X, X, Mode::READ),
+                       row("Output Disable", L, H, X, H, X, X, Mode::OUTPUT_DISABLE),
+                       row("Standby", H, X, X, H, X, X, Mode::STANDBY),
+                       row("Manufacturer Identification", L, L, X, H, VE, L, Mode::ID),
+                       row("Device Identification", L, L, X, H, VE, H, Mode::ID),
+                       /* p.6: CE = 100 us pulse */
+                       row("Program", L, H, X, VP, X, X, Mode::PROGRAM, Pulse::CE),
+                       row("Verify", H, L, X, VP, X, X, Mode::VERIFY),
+                       row("Program Inhibit", H, H, X, VP, X, X, Mode::PROGRAM_INHIBIT),
+                   }};
         return e;
     }();
     return s;

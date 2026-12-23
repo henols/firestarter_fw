@@ -40,7 +40,7 @@
  *   Write with SDP on and the prefix
  *                              p.10, p.18          -           at28c256_protected_write_with_the_prefix -
  *   SDP disable + data         p.17 note 4         -           at28c256_sdp_disable_with_data
- *                                                                                      write_disables_sdp_and_writes_two_pages
+ *                                                                                      write_with_sdp_on_writes_two_pages
  *   SDP disable with no data   p.17 note 2         -           at28c256_sdp_disable_without_data
  *                                                                                      sdp_unlock_disables_protection
  *   Sequence addresses written as data (SDP off)
@@ -68,7 +68,7 @@
  *   DATA polling, toggle bit   p.4 4.4-4.5, p.11   -           at28c64b_page_write     all writes
  *   SDP enable, disable (1555H/0AAAH, + data)
  *                              p.4 4.6.2, p.10     -           at28c64b_sdp_on_13_address_bits
- *                                                                                      at28c64b_write_disables_sdp_on_13_address_bits
+ *                                                                                      at28c64b_write_with_sdp_on_and_13_address_bits
  *   Device identification (A9 at VH, 1FC0H-1FFFH)
  *                              p.4 4.7             id_address vh_level
  *                                                              at28c64b_identification_bytes -
@@ -249,6 +249,67 @@
 
 namespace ds {
 
+/* ------------------------------------------------------- truth tables */
+
+/* A row of the mode tables below. The parts have no VPP pin, no second
+ * select pin and no D/NV pin, and only the ID rows give A9 or A0: those
+ * columns are X. */
+inline TruthRow row28(const char* name, T ce, T oe, T we, T a9, Mode mode, Pulse pulse = Pulse::NONE) {
+    return TruthRow{name, ce, oe, we, T::X, T::X, a9, T::X, T::X, mode, pulse};
+}
+
+/* The Atmel "Operating Modes" table (CE, OE, WE, I/O). The AT28C256 (p.11
+ * Table 6-1), AT28C64B (p.5), AT28C16, AT28C17 and AT28C64 (p.4) print
+ * these seven rows. The AT28C010 and AT28C040 (p.4) print the first six
+ * (no Chip Erase row). The Write Inhibit rows print the I/O as a dash (not
+ * given). Where an X of a row covers the Read or the Write row, the checker
+ * uses that row (truth_table.h). */
+inline TruthTable atmel_modes(const char* cite, bool chip_erase) {
+    TruthTable t{cite,
+                 {
+                     row28("Read", T::L, T::L, T::H, T::X, Mode::READ),
+                     row28("Write", T::L, T::H, T::L, T::X, Mode::WRITE),
+                     row28("Standby/Write Inhibit", T::H, T::X, T::X, T::X, Mode::STANDBY),
+                     row28("Write Inhibit", T::X, T::X, T::H, T::X, Mode::WRITE_INHIBIT),
+                     row28("Write Inhibit", T::X, T::L, T::X, T::X, Mode::WRITE_INHIBIT),
+                     row28("Output Disable", T::X, T::H, T::X, T::X, Mode::OUTPUT_DISABLE),
+                 }};
+    if (chip_erase) {
+        /* VH = 12.0 V +- 0.5 V */
+        t.rows.push_back(row28("Chip Erase", T::L, T::VPE, T::L, T::X, Mode::ERASE));
+    }
+    return t;
+}
+
+/* The Xicor "Mode Selection" table (CE, OE, WE, Mode, I/O): X2864A.pdf p.2,
+ * X2816A.pdf p.2 and X28C256.pdf p.11 print these five rows. The Write
+ * Inhibit rows print the I/O as a dash (not given). */
+inline TruthTable xicor_modes(const char* cite) {
+    return TruthTable{cite,
+                      {
+                          row28("Read", T::L, T::L, T::H, T::X, Mode::READ),
+                          row28("Write", T::L, T::H, T::L, T::X, Mode::WRITE),
+                          row28("Standby and Write Inhibit", T::H, T::X, T::X, T::X, Mode::STANDBY),
+                          row28("Write Inhibit", T::X, T::L, T::X, T::X, Mode::WRITE_INHIBIT),
+                          row28("Write Inhibit", T::X, T::X, T::H, T::X, Mode::WRITE_INHIBIT),
+                      }};
+}
+
+/* The Catalyst "Mode Selection" table (CE, WE, OE, I/O, Power):
+ * CAT28C64B.pdf p.3 and CAT28C256.pdf p.4 print these five rows. The table
+ * draws the write pulses as a low pulse. */
+inline TruthTable catalyst_modes(const char* cite) {
+    return TruthTable{cite,
+                      {
+                          row28("Read", T::L, T::L, T::H, T::X, Mode::READ),
+                          row28("Byte Write (WE Controlled)", T::L, T::H, T::L, T::X, Mode::WRITE, Pulse::WE),
+                          row28("Byte Write (CE Controlled)", T::L, T::H, T::L, T::X, Mode::WRITE, Pulse::CE),
+                          row28("Standby, and Write Inhibit", T::H, T::X, T::X, T::X, Mode::STANDBY),
+                          /* High-Z, power ACTIVE */
+                          row28("Read and Write Inhibit", T::X, T::H, T::H, T::X, Mode::OUTPUT_DISABLE),
+                      }};
+}
+
 /* AT28C256.pdf: Microchip DS20006386B (2020-2022). */
 inline const Eeprom28Spec& at28c256() {
     static Eeprom28Spec s = [] {
@@ -274,6 +335,7 @@ inline const Eeprom28Spec& at28c256() {
         e.cite_hv_erase = "AT28C256.pdf p.15 6.10";
         e.t_puw_us = 5000;
         e.cite_pu = "AT28C256.pdf p.10 VCC power-on delay, 5 ms (typical)";
+        e.truth = atmel_modes("AT28C256.pdf p.11 Table 6-1 Operating Modes", true);
         return e;
     }();
     return s;
@@ -301,6 +363,7 @@ inline const Eeprom28Spec& at28c64b() {
         e.cite_hv_erase = "AT28C64B.pdf p.9 18";
         e.t_puw_us = 5000;
         e.cite_pu = "AT28C64B.pdf p.4 VCC power-on delay, 5 ms (typical)";
+        e.truth = atmel_modes("AT28C64B.pdf p.5 6. Operating Modes", true);
         return e;
     }();
     return s;
@@ -323,6 +386,7 @@ inline const Eeprom28Spec& cat28c64b() {
         e.has_sdp = true;              /* p.10-11: 1555/0AAA */
         e.t_puw_us = 10000;
         e.cite_pu = "CAT28C64B.pdf p.6 tINIT 5-10 ms, p.10";
+        e.truth = catalyst_modes("CAT28C64B.pdf p.3 Mode Selection");
         return e;
     }();
     return s;
@@ -344,6 +408,7 @@ inline const Eeprom28Spec& x2864a() {
         e.t_plw_us = 150;              /* p.6 tPLW */
         e.t_dv_ns = 300;               /* p.4 tDV */
         e.cite_wp = "X2864A.pdf p.4";
+        e.truth = xicor_modes("X2864A.pdf p.2 (3-42) Mode Selection");
         return e;
     }();
     return s;
@@ -367,6 +432,7 @@ inline const Eeprom28Spec& cat28c256() {
         e.has_sdp = true;              /* p.9-10 */
         e.t_puw_us = 10000;
         e.cite_pu = "Memory_Datasheets/06/CAT28C256.pdf p.5 tINIT 5-10 ms, p.9";
+        e.truth = catalyst_modes("Memory_Datasheets/06/CAT28C256.pdf p.4 Mode Selection");
         return e;
     }();
     return s;
@@ -398,6 +464,7 @@ inline const Eeprom28Spec& x28c256() {
         e.t_pur_us = 100;
         e.t_puw_us = 5000;
         e.cite_pu = "Memory_Datasheets/06/X28C256.pdf p.11 tPUR, tPUW";
+        e.truth = xicor_modes("Memory_Datasheets/06/X28C256.pdf p.11 Mode Selection");
         return e;
     }();
     return s;
@@ -442,6 +509,7 @@ inline const Eeprom28Spec& at28c010() {
         e.cite_hv_erase = "Memory_Datasheets/31/AT28C010.pdf p.7";
         e.t_puw_us = 5000;
         e.cite_pu = "Memory_Datasheets/31/AT28C010.pdf p.3 VCC power-on delay, 5 ms (typical)";
+        e.truth = atmel_modes("Memory_Datasheets/31/AT28C010.pdf p.4 Operating Modes", false);
         return e;
     }();
     return s;
@@ -457,6 +525,7 @@ inline const Eeprom28Spec& at28c040() {
                                          "Memory_Datasheets/31/AT28C040.pdf p.3 Device Identification", 0x80000, 256);
         e.t_puw_us = 5000;
         e.cite_pu = "Memory_Datasheets/31/AT28C040.pdf p.3 VCC power-on delay, 5 ms (typical)";
+        e.truth = atmel_modes("Memory_Datasheets/31/AT28C040.pdf p.4 Operating Modes", false);
         return e;
     }();
     return s;
@@ -484,6 +553,37 @@ inline Eeprom28Spec byte28(const char* part, const char* cite, const char* poll,
     return e;
 }
 
+/* The 28C16A tables: p.6 2.0 (CE, OE, WE, I/O) and p.5 Table 1-5
+ * Supplementary Control (CE, OE, WE, A9, VCC, I/O). VH = 12.0 V +- 0.5 V.
+ * The p.6 Write Inhibit rows X L X and X X H print High Z, also at the
+ * levels of the Read row (CE L, OE L, WE H), where the Read row prints DOUT.
+ * The table does not agree with itself there, so those levels stay out:
+ * these two rows are split at CE, and each part keeps the High Z of the
+ * row. */
+inline TruthTable mc28c16a_modes() {
+    return TruthTable{
+        "Memory_Datasheets/32/28C16A.pdf p.6 2.0 Operation Mode table, p.5 Table 1-5 Supplementary Control",
+        {
+            row28("Read", T::L, T::L, T::H, T::X, Mode::READ),
+            row28("Standby", T::H, T::X, T::X, T::X, Mode::STANDBY),
+            row28("Write Inhibit", T::H, T::X, T::X, T::X, Mode::STANDBY),
+            /* Write Inhibit: X L X, High Z */
+            row28("Write Inhibit X L X [CE H]", T::H, T::L, T::X, T::X, Mode::STANDBY),
+            row28("Write Inhibit X L X [CE L, WE L]", T::L, T::L, T::L, T::X, Mode::OUTPUT_DISABLE),
+            /* Write Inhibit: X X H, High Z */
+            row28("Write Inhibit X X H [CE H]", T::H, T::X, T::H, T::X, Mode::STANDBY),
+            row28("Write Inhibit X X H [CE L, OE H]", T::L, T::H, T::H, T::X, Mode::OUTPUT_DISABLE),
+            row28("Byte Write", T::L, T::H, T::L, T::X, Mode::WRITE),
+            /* Byte Clear: "Automatic Before Each Write", no pin levels. */
+            row28("Chip Clear", T::L, T::VPE, T::L, T::X, Mode::ERASE),
+            row28("Extra Row Read", T::L, T::L, T::H, T::VPE, Mode::ID),
+            /* CE and WE: "Pulsed per programming waveforms". p.4 Figure 1-2
+             * draws CE and WE as one low pulse, and p.4 note 1 starts the
+             * write at the later fall: the row takes CE low and a WE pulse. */
+            row28("Extra Row Write", T::L, T::H, T::L, T::VPE, Mode::WRITE, Pulse::WE),
+        }};
+}
+
 /* Memory_Datasheets/32/28C16A.pdf: Microchip DS11125G. tWC from the fall of
  * /WE (p.5 Figure 1-3). */
 inline const Eeprom28Spec& mc28c16a() {
@@ -495,6 +595,7 @@ inline const Eeprom28Spec& mc28c16a() {
         e.wc_from_fall = true;
         e.t_dv_ns = 1000;              /* p.4 note 2 */
         e.cite_wp = "Memory_Datasheets/32/28C16A.pdf p.4 note 2";
+        e.truth = mc28c16a_modes();
         return e;
     }();
     return s;
@@ -513,6 +614,7 @@ inline const Eeprom28Spec& at28c16() {
         e.cite_wp = "Memory_Datasheets/32/AT28C16.pdf p.6";
         e.t_puw_us = 5000;
         e.cite_pu = "Memory_Datasheets/32/AT28C16.pdf p.3 VCC power on delay, 5 ms (typical)";
+        e.truth = atmel_modes("Memory_Datasheets/32/AT28C16.pdf p.4 Operating Modes", true);
         return e;
     }();
     return s;
@@ -534,6 +636,7 @@ inline const Eeprom28Spec& x2816a() {
         e.no_status = true;            /* p.6 */
         e.t_dv_ns = 1000;              /* p.4 tDV */
         e.cite_wp = "Memory_Datasheets/32/X2816A.pdf p.4";
+        e.truth = xicor_modes("Memory_Datasheets/32/X2816A.pdf p.2 (3-14) Mode Selection");
         return e;
     }();
     return s;
@@ -562,6 +665,7 @@ inline const Eeprom28Spec& at28c17() {
                       "Memory_Datasheets/33/AT28C17.pdf p.3 RDY/BUSY");
         e.t_puw_us = 5000;
         e.cite_pu = "Memory_Datasheets/33/AT28C17.pdf p.3 VCC power on delay, 5 ms (typical)";
+        e.truth = atmel_modes("Memory_Datasheets/33/AT28C17.pdf p.4 Operating Modes", true);
         return e;
     }();
     return s;
@@ -576,6 +680,7 @@ inline const Eeprom28Spec& at28c64() {
                       "Memory_Datasheets/33/AT28C64.pdf p.3 RDY/BUSY");
         e.t_puw_us = 5000;
         e.cite_pu = "Memory_Datasheets/33/AT28C64.pdf p.3 VCC power on delay, 5 ms (typical)";
+        e.truth = atmel_modes("Memory_Datasheets/33/AT28C64.pdf p.4 Operating Modes", true);
         return e;
     }();
     return s;

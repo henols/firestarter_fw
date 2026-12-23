@@ -89,6 +89,7 @@
 #include <vector>
 
 #include "../ds_socket.h"
+#include "truth_table.h"
 
 namespace ds {
 
@@ -132,6 +133,8 @@ struct PageFlashSpec {
     uint64_t t_puw_us;
     const char* cite_pu;
     bool hv_erase;             /* /CE and /WE low with /OE at VH erase the part */
+    /* The operating modes table of the datasheet (truth_table.h). */
+    TruthTable truth;
 };
 
 class PageFlash : public Chip {
@@ -139,6 +142,7 @@ public:
     explicit PageFlash(const PageFlashSpec& spec) : mem(spec.size, 0xFF), sdp_enabled(spec.shipped_with_sdp), s(spec) {}
 
     std::vector<uint8_t> mem;
+    const std::vector<uint8_t>* memory() const override { return &mem; }
     bool sdp_enabled;
     bool lower_boot_block_locked = false;
     bool upper_boot_block_locked = false;
@@ -146,6 +150,7 @@ public:
     uint32_t pages_stored = 0;
     uint32_t chip_erases = 0;      /* software and /OE at VH */
     uint32_t hv_erases = 0;        /* chip erases with /OE at VH */
+    uint32_t bytes_loaded = 0;     /* bytes that a write cycle gave to a load (data and command bytes) */
     bool cycle_never_ends = false; /* fault: the internal write cycle does not end */
 
     bool idle(uint64_t t) {
@@ -203,6 +208,7 @@ public:
             commands = true;
         }
         last_strobe_end = end_us;
+        bytes_loaded++;
         last_loaded_address = address;
         last_loaded_data = data;
 

@@ -21,12 +21,14 @@
  *   Data retention (VDR 2.0 V)  p.9          -                        hm6264a_retention                     -
  *   Write with /OE low          p.3, p.8     -                        hm6264a_write_with_oe_low             -
  *   CS2 low: not selected       p.2-3        -                        hm6264a_cs2_low_deselects             (the suite holds CS2 high)
+ *   Truth table (every row)     p.3          -                        hm6264a_truth_table                   -
  *
  * FM16W08 (FM16W08.pdf)
  *   Function                    Pages        Keys                     Self-tests                            Firmware tests
  *   Read, address latch         p.3-5        -                        fm16w08_read_latches_the_address      test_fm16w08_write_then_read
  *   Write, /CE-controlled       p.4, p.11    -                        fm16w08_ce_controlled_write           test_fm16w08_write_then_read
  *   Write, /WE-controlled       p.4, p.12    -                        fm16w08_we_controlled_write           -
+ *   Truth table (every row)     p.13         -                        fm16w08_truth_table                   -
  *
  * THE PARTS OF Memory_Datasheets FOLDERS 01-03 AND 38-40. <p> is each
  * part's self-test prefix (sram.cpp SRAM_PART_SELFTESTS) and its row in the
@@ -34,6 +36,7 @@
  *   Function                    Keys                     Self-tests                              Firmware tests
  *   Read, write (/WE and /CE)   address_change_in_write  <p>_read_and_write, <p>_ce_write        <p>_write_read
  *   Every byte (March C-)       -                        -                                       <p>_ram_test
+ *   Truth table (every row)     oe_low_in_write (FM1208) <p>_truth_table                         -
  *   Data retention (VDR)        -                        <p>_retention                           -
  *   Power-fail protection       -                        <p>_power_fail                          -
  *   Recovery after power-up     -                        <p>_recovery                            -
@@ -99,6 +102,87 @@
 
 namespace ds {
 
+/* ------------------------------------------------------ truth tables */
+
+/* Row helpers. The arguments are in the TruthRow order (/CE, then CS2,
+ * then /OE, /WE), not in the column order of the datasheet. The pins that
+ * the part does not have (CS2, VPP, the high voltage on A9, D/NV) are X. */
+inline TruthRow sram_row(const char* name, T ce, T oe, T we, Mode mode, Pulse pulse = Pulse::NONE) {
+    return {name, ce, oe, we, T::X, T::X, T::X, T::X, T::X, mode, pulse};
+}
+
+/* A part with a second select pin (CS2, E2): cs2 is its level. */
+inline TruthRow sram_row2(const char* name, T ce, T cs2, T oe, T we, Mode mode) {
+    return {name, ce, oe, we, cs2, T::X, T::X, T::X, T::X, mode, Pulse::NONE};
+}
+
+/* A row with VCC off (TruthRow::vcc L) and every pin X. */
+inline TruthRow sram_row_vcc_off(const char* name, Mode mode) {
+    return {name, T::X, T::X, T::X, T::X, T::X, T::X, T::X, T::X, mode, Pulse::NONE, T::L};
+}
+
+/* FM16W08.pdf p.13 Functional Truth Table. The table has CE and WE only.
+ * Note 10: "The OE pin controls only the DQ output buffers", and p.3 OE:
+ * "When OE is LOW, the FM16W08 drives the data bus". So each row with a
+ * read has an OE L row (the part drives DQ) and an OE H row (High-Z).
+ * "Latch Address (and begin write if WE = LOW)" (CE falls, WE X) is the
+ * fall of CE as a pulse: with WE L it is a write (p.4: a CE-controlled
+ * write), with WE H the cycle is a read. */
+inline TruthTable fm16w08_truth() {
+    return {"FM16W08.pdf p.13 Functional Truth Table",
+            {
+                sram_row("Standby/Pre-charge", T::H, T::X, T::X, Mode::STANDBY),
+                sram_row("Latch Address (and begin write if WE = LOW)", T::L, T::X, T::L, Mode::WRITE, Pulse::CE),
+                sram_row("Latch Address (WE = HIGH, OE LOW)", T::L, T::L, T::H, Mode::READ, Pulse::CE),
+                sram_row("Latch Address (WE = HIGH, OE HIGH)", T::L, T::H, T::H, Mode::OUTPUT_DISABLE, Pulse::CE),
+                sram_row("Read (OE LOW)", T::L, T::L, T::H, Mode::READ),
+                sram_row("Read (OE HIGH)", T::L, T::H, T::H, Mode::OUTPUT_DISABLE),
+                sram_row("Write", T::L, T::X, T::L, Mode::WRITE, Pulse::WE),
+            }};
+}
+
+/* Memory_Datasheets/40/BQ4010.pdf p.2, BQ4011.pdf p.2, BQ4013.pdf p.3,
+ * BQ4014.pdf p.2: the Truth Table (Mode, CE, WE, OE). */
+inline TruthTable bq_truth(const char* cite) {
+    return {cite,
+            {
+                sram_row("Not selected", T::H, T::X, T::X, Mode::STANDBY),
+                sram_row("Output disable", T::L, T::H, T::H, Mode::OUTPUT_DISABLE),
+                sram_row("Read", T::L, T::L, T::H, Mode::READ),
+                sram_row("Write", T::L, T::X, T::L, Mode::WRITE),
+            }};
+}
+
+/* The Dallas DS12xx data sheets have no truth table. p.2 READ MODE: "a
+ * read cycle whenever WE is inactive (high) and CE and OE are active
+ * (low)". p.2 WRITE MODE: "a write cycle whenever the WE and CE signals
+ * are active (low)"; OE "should be kept inactive (high)", and with OE low
+ * "WE will disable the outputs": OE is X. */
+inline TruthTable ds12_truth(const char* cite) {
+    return {cite,
+            {
+                sram_row("READ MODE", T::L, T::L, T::H, Mode::READ),
+                sram_row("WRITE MODE", T::L, T::X, T::L, Mode::WRITE),
+            }};
+}
+
+/* The M48T Operating Modes table (Mode, VCC, E, G, W). The second READ row
+ * (G VIH) has DQ0-DQ7 High Z: the outputs are off. The two last "Deselect"
+ * rows have VCC from VSO to VPFD (min) and at or below VSO, all inputs X
+ * and High Z. The socket has only VCC off (0 V) below the operating level,
+ * so both rows are VCC off. */
+inline TruthTable m48t_truth(const char* cite) {
+    return {cite,
+            {
+                sram_row("Deselect", T::H, T::X, T::X, Mode::STANDBY),
+                sram_row("WRITE", T::L, T::X, T::L, Mode::WRITE),
+                sram_row("READ", T::L, T::L, T::H, Mode::READ),
+                sram_row("READ (DQ High Z)", T::L, T::H, T::H, Mode::OUTPUT_DISABLE),
+                sram_row_vcc_off("Deselect (VCC VSO to VPFD (min))", Mode::STANDBY),
+                sram_row_vcc_off("Deselect (VCC <= VSO)", Mode::STANDBY),
+            }};
+}
+
 inline const SramSpec& hm6264a() {
     static SramSpec s = [] {
         SramSpec e = sram_spec();
@@ -109,6 +193,17 @@ inline const SramSpec& hm6264a() {
         e.latch_address = false;      /* p.1: no clock or timing strobe */
         e.retention = true;   /* p.9: Low VCC Data Retention */
         e.cite_vdr = "HM6264A.pdf p.9";
+        /* p.3 Truth Table. */
+        e.truth = {"HM6264A.pdf p.3 Truth Table",
+                   {
+                       {"Not selected", T::H, T::X, T::X, T::X, T::H, T::X, T::X, T::X, Mode::STANDBY, Pulse::NONE},
+                       {"Not selected", T::X, T::X, T::X, T::L, T::H, T::X, T::X, T::X, Mode::STANDBY, Pulse::NONE},
+                       {"Output disabled", T::L, T::H, T::H, T::H, T::H, T::X, T::X, T::X, Mode::OUTPUT_DISABLE,
+                        Pulse::NONE},
+                       {"Read", T::L, T::L, T::H, T::H, T::H, T::X, T::X, T::X, Mode::READ, Pulse::NONE},
+                       {"Write (cycle 1)", T::L, T::H, T::L, T::H, T::H, T::X, T::X, T::X, Mode::WRITE, Pulse::NONE},
+                       {"Write (cycle 2)", T::L, T::L, T::L, T::H, T::H, T::X, T::X, T::X, Mode::WRITE, Pulse::NONE},
+                   }};
         return e;
     }();
     return s;
@@ -122,6 +217,7 @@ inline const SramSpec& fm16w08() {
         e.size = 0x2000;
         e.cs2_line = -1;              /* p.3: pin 26 is NC */
         e.latch_address = true;       /* p.3, p.4 */
+        e.truth = fm16w08_truth();
         return e;
     }();
     return s;
@@ -143,6 +239,14 @@ inline const SramSpec& hm6116() {
         e.size = 0x800;
         e.retention = true;
         e.cite_vdr = "Memory_Datasheets/01/HM6116.pdf p.5";
+        /* p.2 Truth Table (CS, OE, WE). */
+        e.truth = {"Memory_Datasheets/01/HM6116.pdf p.2 Truth Table",
+                   {
+                       sram_row("Not Selected", T::H, T::X, T::X, Mode::STANDBY),
+                       sram_row("Read", T::L, T::L, T::H, Mode::READ),
+                       sram_row("Write", T::L, T::H, T::L, Mode::WRITE),
+                       sram_row("Write", T::L, T::L, T::L, Mode::WRITE),
+                   }};
         return e;
     }();
     return s;
@@ -162,6 +266,15 @@ inline const SramSpec& hm62256b() {
         e.size = 0x8000;
         e.retention = true;
         e.cite_vdr = "Memory_Datasheets/38/HM62256B.pdf p.12";
+        /* p.5 Operation Table (WE, CS, OE). */
+        e.truth = {"Memory_Datasheets/38/HM62256B.pdf p.5 Operation Table",
+                   {
+                       sram_row("Standby", T::H, T::X, T::X, Mode::STANDBY),
+                       sram_row("Output disable", T::L, T::H, T::H, Mode::OUTPUT_DISABLE),
+                       sram_row("Read", T::L, T::L, T::H, Mode::READ),
+                       sram_row("Write", T::L, T::H, T::L, Mode::WRITE),
+                       sram_row("Write", T::L, T::L, T::L, Mode::WRITE),
+                   }};
         return e;
     }();
     return s;
@@ -179,6 +292,18 @@ inline const SramSpec& hm628128d() {
         e.size = 0x20000;
         e.retention = true;
         e.cite_vdr = "Memory_Datasheets/03/HM628128D.pdf p.12";
+        /* p.5 Operation Table (CS1, CS2, WE, OE), as printed: the second
+         * and the third Standby rows are both CS1 L, CS2 L. */
+        e.truth = {"Memory_Datasheets/03/HM628128D.pdf p.5 Operation Table",
+                   {
+                       sram_row2("Standby", T::H, T::H, T::X, T::X, Mode::STANDBY),
+                       sram_row2("Standby", T::L, T::L, T::X, T::X, Mode::STANDBY),
+                       sram_row2("Standby", T::L, T::L, T::X, T::X, Mode::STANDBY),
+                       sram_row2("Read", T::L, T::H, T::L, T::H, Mode::READ),
+                       sram_row2("Write", T::L, T::H, T::H, T::L, Mode::WRITE),
+                       sram_row2("Write", T::L, T::H, T::L, T::L, Mode::WRITE),
+                       sram_row2("Output disable", T::L, T::H, T::H, T::H, Mode::OUTPUT_DISABLE),
+                   }};
         return e;
     }();
     return s;
@@ -199,10 +324,14 @@ inline SramSpec nv_sram(const char* part, uint32_t size, uint32_t trec_us, const
     return e;
 }
 
-#define DS_NV(fn, part, size, trec, cw, cp)                    \
-    inline const SramSpec& fn() {                              \
-        static SramSpec s = nv_sram(part, size, trec, cw, cp); \
-        return s;                                              \
+#define DS_NV(fn, part, size, trec, cw, cp)                     \
+    inline const SramSpec& fn() {                               \
+        static SramSpec s = [] {                                \
+            SramSpec e = nv_sram(part, size, trec, cw, cp);     \
+            e.truth = ds12_truth(cw " READ MODE, WRITE MODE"); \
+            return e;                                           \
+        }();                                                    \
+        return s;                                               \
     }
 
 /* Memory_Datasheets/02/DS1245Y-AB.pdf (111899). p.2: 131,072 x 8; the
@@ -253,6 +382,7 @@ inline const SramSpec& ds1230w() {
     static SramSpec s = [] {
         SramSpec e = nv_sram("DS1230W", 0x8000, 125000, "Memory_Datasheets/40/DS1230W.pdf p.2",
                              "Memory_Datasheets/40/DS1230W.pdf p.2, p.3, p.7");
+        e.truth = ds12_truth("Memory_Datasheets/40/DS1230W.pdf p.2 READ MODE, WRITE MODE");
         return e;
     }();
     return s;
@@ -272,6 +402,7 @@ inline const SramSpec& ds1230w() {
         static SramSpec s = [] {                                                                     \
             SramSpec e = nv_sram(part, size, 120000, path " " pw ", " po, path " p.2, " pv ", " pt); \
             e.wpt_us = 150;                                                                          \
+            e.truth = bq_truth(path " " pw " Truth Table");                                          \
             return e;                                                                                \
         }();                                                                                         \
         return s;                                                                                    \
@@ -309,7 +440,7 @@ inline ClockSpec m48t_clock(ClockSpec::Ft ft, uint8_t day_reserved, bool clears_
 }
 
 inline SramSpec m48t(const char* part, uint32_t size, uint32_t trec_us, const char* cite_write, const char* cite_pf,
-                     const char* cite_clock, ClockSpec clock) {
+                     const char* cite_clock, ClockSpec clock, const TruthTable& truth) {
     SramSpec e = sram_spec();
     e.part = part;
     e.size = size;
@@ -319,6 +450,7 @@ inline SramSpec m48t(const char* part, uint32_t size, uint32_t trec_us, const ch
     e.cite_pf = cite_pf;
     e.clock = clock;
     e.cite_clock = cite_clock;
+    e.truth = truth;
     return e;
 }
 
@@ -336,13 +468,15 @@ inline SramSpec m48t(const char* part, uint32_t size, uint32_t trec_us, const ch
 inline const SramSpec& m48t02() {
     static SramSpec s = m48t("M48T02", 0x800, 2000, "Memory_Datasheets/39/M48T02.pdf p.8",
                              "Memory_Datasheets/39/M48T02.pdf p.6, p.11", "Memory_Datasheets/39/M48T02.pdf p.12-13",
-                             m48t_clock(ClockSpec::FT_DQ0, 0xB8, false, false, true, 8));
+                             m48t_clock(ClockSpec::FT_DQ0, 0xB8, false, false, true, 8),
+                             m48t_truth("Memory_Datasheets/39/M48T02.pdf p.6 Table 6. Operating Modes"));
     return s;
 }
 inline const SramSpec& m48t12() {
     static SramSpec s = m48t("M48T12", 0x800, 2000, "Memory_Datasheets/39/M48T02.pdf p.8",
                              "Memory_Datasheets/39/M48T02.pdf p.6, p.11", "Memory_Datasheets/39/M48T02.pdf p.12-13",
-                             m48t_clock(ClockSpec::FT_DQ0, 0xB8, false, false, true, 8));
+                             m48t_clock(ClockSpec::FT_DQ0, 0xB8, false, false, true, 8),
+                             m48t_truth("Memory_Datasheets/39/M48T02.pdf p.6 Table 6. Operating Modes"));
     return s;
 }
 
@@ -354,10 +488,26 @@ inline const SramSpec& m48t12() {
  * 10-40 us (INT low to auto deselect); tREC min 1 ms. p.16: Table 11 and
  * the "0" bits. p.17: ST, FT (DQ0 at 512 Hz). p.5: -0.3 to 7 V. The suite
  * sets the bus lines of E2 and /INT. */
+/* p.8 Table 6. Operating Modes (Mode, VCC, E1, E2, G, W). The second READ
+ * row (G VIH) has DQ0-DQ7 High Z. The two last "Deselect" rows (VCC from
+ * VSO to VPFD (min), and at or below VSO) are VCC off, as in m48t_truth. */
+inline TruthTable m48t08_truth() {
+    return {"Memory_Datasheets/39/M48T08.pdf p.8 Table 6. Operating Modes",
+            {
+                sram_row2("Deselect", T::H, T::X, T::X, T::X, Mode::STANDBY),
+                sram_row2("Deselect", T::X, T::L, T::X, T::X, Mode::STANDBY),
+                sram_row2("WRITE", T::L, T::H, T::X, T::L, Mode::WRITE),
+                sram_row2("READ", T::L, T::H, T::L, T::H, Mode::READ),
+                sram_row2("READ (DQ High Z)", T::L, T::H, T::H, T::H, Mode::OUTPUT_DISABLE),
+                sram_row_vcc_off("Deselect (VCC VSO to VPFD (min))", Mode::STANDBY),
+                sram_row_vcc_off("Deselect (VCC <= VSO)", Mode::STANDBY),
+            }};
+}
+
 inline SramSpec m48t08_spec(const char* part) {
     SramSpec e = m48t(part, 0x2000, 1000, "Memory_Datasheets/39/M48T08.pdf p.11",
                       "Memory_Datasheets/39/M48T08.pdf p.14, p.15", "Memory_Datasheets/39/M48T08.pdf p.16-17",
-                      m48t_clock(ClockSpec::FT_DQ0, 0xB8, false, false, false, 8));
+                      m48t_clock(ClockSpec::FT_DQ0, 0xB8, false, false, false, 8), m48t08_truth());
     e.wpt_us = 40;
     e.cite_od = "Memory_Datasheets/39/M48T08.pdf p.4, p.14";
     return e;
@@ -380,7 +530,8 @@ inline const SramSpec& m48t18() {
 inline SramSpec m48t35_spec(const char* part) {
     return m48t(part, 0x8000, 200000, "Memory_Datasheets/39/M48T35.pdf p.9",
                 "Memory_Datasheets/39/M48T35.pdf p.4, p.5", "Memory_Datasheets/39/M48T35.pdf p.9, p.11",
-                m48t_clock(ClockSpec::FT_DQ0, 0xB8, false, true, false, 8));
+                m48t_clock(ClockSpec::FT_DQ0, 0xB8, false, true, false, 8),
+                m48t_truth("Memory_Datasheets/39/M48T35.pdf p.2 Table 3. Operating Modes"));
 }
 inline const SramSpec& m48t35() {
     static SramSpec s = m48t35_spec("M48T35");
@@ -405,7 +556,8 @@ inline const SramSpec& m48t35y() {
 inline SramSpec m48t59_spec(const char* part) {
     SramSpec e = m48t(part, 0x2000, 200000, "Memory_Datasheets/39/M48T59.pdf p.9",
                       "Memory_Datasheets/39/M48T59.pdf p.4, p.5", "Memory_Datasheets/39/M48T59.pdf p.9, p.12-13",
-                      m48t_clock(ClockSpec::FT_PIN, 0xB8, true, true, false, 16));
+                      m48t_clock(ClockSpec::FT_PIN, 0xB8, true, true, false, 16),
+                      m48t_truth("Memory_Datasheets/39/M48T59.pdf p.2 Table 3. Operating Modes"));
     e.cite_od = "Memory_Datasheets/39/M48T59.pdf p.2, p.12";
     e.rst_pulse_us = 40000;
     return e;
@@ -429,7 +581,8 @@ inline SramSpec m48t128_spec(const char* part) {
     SramSpec e = m48t(part, 0x20000, 200000, "Memory_Datasheets/39/M48T128Y.pdf p.8",
                       "Memory_Datasheets/39/M48T128Y.pdf p.10, p.11",
                       "Memory_Datasheets/39/M48T128Y.pdf p.6, p.11-12",
-                      m48t_clock(ClockSpec::FT_NO_FUNCTION, 0xB8, false, false, false, 8));
+                      m48t_clock(ClockSpec::FT_NO_FUNCTION, 0xB8, false, false, false, 8),
+                      m48t_truth("Memory_Datasheets/39/M48T128Y.pdf p.6 Table 6. Operating Modes"));
     return e;
 }
 inline const SramSpec& m48t128y() {
@@ -451,7 +604,8 @@ inline SramSpec m48t512_spec(const char* part) {
     SramSpec e = m48t(part, 0x80000, 200000, "Memory_Datasheets/39/M48T512Y.pdf p.8",
                       "Memory_Datasheets/39/M48T512Y.pdf p.10, p.11",
                       "Memory_Datasheets/39/M48T512Y.pdf p.6, p.11-12",
-                      m48t_clock(ClockSpec::FT_NONE, 0xF8, true, false, false, 8));
+                      m48t_clock(ClockSpec::FT_NONE, 0xF8, true, false, false, 8),
+                      m48t_truth("Memory_Datasheets/39/M48T512Y.pdf p.6 Table 6. Operating Modes"));
     return e;
 }
 inline const SramSpec& m48t512y() {
@@ -488,6 +642,25 @@ inline const SramSpec& fm1208() {
         e.cite_oe_write = "Memory_Datasheets/40/FM1208.pdf p.3";
         e.refresh_us = 1000;
         e.cite_dnv = "Memory_Datasheets/40/FM1208.pdf p.3, p.7-8";
+        /* p.3 Mode Selection (CE, D/NV, WE, OE, Status). D/NV is the aux
+         * column. */
+        e.truth = {"Memory_Datasheets/40/FM1208.pdf p.3 Mode Selection",
+                   {
+                       {"Chip Not Selected", T::H, T::X, T::X, T::X, T::X, T::X, T::X, T::X, Mode::STANDBY,
+                        Pulse::NONE},
+                       {"Not Allowed", T::L, T::L, T::L, T::X, T::X, T::X, T::X, T::X, Mode::NOT_ALLOWED,
+                        Pulse::NONE},
+                       {"Nonvolatile Write", T::L, T::H, T::L, T::X, T::X, T::X, T::X, T::L, Mode::WRITE, Pulse::NONE},
+                       {"Nonvolatile Read/Conversion", T::L, T::L, T::H, T::X, T::X, T::X, T::X, T::L, Mode::READ,
+                        Pulse::NONE},
+                       {"Nonvolatile Conversion", T::L, T::H, T::H, T::X, T::X, T::X, T::X, T::L,
+                        Mode::OUTPUT_DISABLE, Pulse::NONE},
+                       {"Dynamic Write", T::L, T::H, T::L, T::X, T::X, T::X, T::X, T::H, Mode::WRITE, Pulse::NONE},
+                       {"Dynamic Read/Refresh", T::L, T::L, T::H, T::X, T::X, T::X, T::X, T::H, Mode::READ,
+                        Pulse::NONE},
+                       {"Dynamic Refresh", T::L, T::H, T::H, T::X, T::X, T::X, T::X, T::H, Mode::OUTPUT_DISABLE,
+                        Pulse::NONE},
+                   }};
         return e;
     }();
     return s;
@@ -501,6 +674,26 @@ inline const SramSpec& fm1208() {
  * VDD 4.5-5.5 V; FM1608 any pin -0.5 V to VDD+0.5 (no VDD rating); FM1808
  * VDD -1.0 to +7.0 V, VIN -1.0 V to VDD+1.0 V. p.8: tCA max 10,000 ns;
  * note 1: below 4.0 V, VDD must go to 0 V (+0.1 V) for 1.0 us. */
+/* FM1608.pdf p.2 and FM1808.pdf p.2 Functional Truth Table (/CE, /WE,
+ * /OE). "Latch Address" is the fall of /CE ("!") with /WE and /OE X. The
+ * cycle after the fall is the one that the other rows give: a write with
+ * /WE L (Write: L L X), a read with /WE H and /OE L (Read: L H L), and with
+ * /OE H the DQ pins are tri-stated (p.2 /OE pin description). The printed
+ * row (X on /WE and /OE) has no single mode. Also the Read and Write rows
+ * cover its levels and take precedence (truth_table.h), and they do not
+ * pulse /CE: the cycles that start at the fall of /CE would not run. */
+inline TruthTable fram_truth(const char* cite) {
+    return {cite,
+            {
+                sram_row("Standby/Precharge", T::H, T::X, T::X, Mode::STANDBY),
+                sram_row("Latch Address (/WE L)", T::L, T::X, T::L, Mode::WRITE, Pulse::CE),
+                sram_row("Latch Address (/WE H, /OE L)", T::L, T::L, T::H, Mode::READ, Pulse::CE),
+                sram_row("Latch Address (/WE H, /OE H)", T::L, T::H, T::H, Mode::OUTPUT_DISABLE, Pulse::CE),
+                sram_row("Read", T::L, T::L, T::H, Mode::READ),
+                sram_row("Write", T::L, T::X, T::L, Mode::WRITE),
+            }};
+}
+
 inline SramSpec fram(const char* part, uint32_t size) {
     SramSpec e = sram_spec();
     e.part = part;
@@ -516,6 +709,7 @@ inline const SramSpec& fm1608() {
         e.cite_write = "Memory_Datasheets/40/FM1608.pdf p.2-3";
         e.cite_ce_low = "Memory_Datasheets/40/FM1608.pdf p.4, p.8";
         e.cite_power_cycle = "Memory_Datasheets/40/FM1608.pdf p.8";
+        e.truth = fram_truth("Memory_Datasheets/40/FM1608.pdf p.2 Functional Truth Table");
         return e;
     }();
     return s;
@@ -526,6 +720,7 @@ inline const SramSpec& fm1808() {
         e.cite_write = "Memory_Datasheets/40/FM1808.pdf p.2-3";
         e.cite_ce_low = "Memory_Datasheets/40/FM1808.pdf p.4, p.8";
         e.cite_power_cycle = "Memory_Datasheets/40/FM1808.pdf p.8";
+        e.truth = fram_truth("Memory_Datasheets/40/FM1808.pdf p.2 Functional Truth Table");
         return e;
     }();
     return s;

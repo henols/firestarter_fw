@@ -76,6 +76,7 @@
 #include <vector>
 
 #include "../ds_socket.h"
+#include "truth_table.h"
 
 namespace ds {
 
@@ -123,6 +124,8 @@ struct Eeprom28Spec {
     uint64_t t_pur_us;
     uint64_t t_puw_us;
     const char* cite_pu;
+    /* The mode table of the datasheet (truth_table.h). */
+    TruthTable truth;
 };
 
 class Eeprom28 : public Chip {
@@ -131,6 +134,7 @@ public:
         : mem(spec.size, 0xFF), id_mem(spec.id_bytes ? spec.id_bytes : 64, 0xFF), s(spec) {}
 
     std::vector<uint8_t> mem;
+    const std::vector<uint8_t>* memory() const override { return &mem; }
     std::vector<uint8_t> id_mem;         /* the identification bytes (A9 at VH) */
     bool sdp_enabled = false;
     uint32_t write_cycles = 0;           /* internal write and erase cycles */

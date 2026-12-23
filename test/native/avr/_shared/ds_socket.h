@@ -265,6 +265,11 @@ public:
      * a high voltage on any other pin. */
     virtual uint8_t high_voltage_pins() const { return 0; }
 
+    /* The memory array of the part, or nullptr. ds::run() keeps a copy at the
+     * start of a write, so a test can check that the write changed no byte
+     * outside its range. */
+    virtual const std::vector<uint8_t>* memory() const { return nullptr; }
+
     /* The datasheet pin number of the VPP pin of the part in the package
      * with `pins` pins. 0: the part has no VPP pin. A part with VPP on /OE
      * gives the /OE pin. attach() finds the route on the shield for it. */
@@ -539,18 +544,5 @@ bool vpp_on();
 
 /* The regulated rail is on the /OE line (physical bit 2 and the regulator). */
 bool oe_high_voltage_on();
-
-/* Called by ds::run() just before command_done(): stores whether the
- * regulator or a high-voltage route was still on when the handler returned. */
-void record_end_state();
-
-/* The regulator was on when the handler returned, before command_done()
- * cleared the register. */
-bool hv_on_at_end();
-
-/* The route bits (kQ1A9Vpp, kQ2VpeOe, kQ3P1Vpp) that were on when the
- * handler returned. A route that stays on puts the rail (LOGIC_HIGH with
- * the regulator off) on its socket pin. */
-uint8_t routes_on_at_end();
 
 }  // namespace ds

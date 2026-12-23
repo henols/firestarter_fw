@@ -104,6 +104,11 @@ struct Auto28FSpec {
     const char* cite_id_vpp;
     const char* cite_vpp_switch;
     const char* cite_vpp_level; /* the bus operations table: a write needs VPP at VPPH */
+    /* The bus operations table gives WE# as X in the Read row with VPP at
+     * VPPL: the part drives D0..D7 with CE# and OE# low (AMD Table 1). */
+    bool read_we_x_at_vppl;
+    /* The truth table of the datasheet (truth_table.h). */
+    TruthTable truth;
 };
 
 class Auto28F : public Chip {
@@ -111,6 +116,7 @@ public:
     explicit Auto28F(const Auto28FSpec& spec) : s(spec), mem(spec.size, 0xFF) {}
 
     std::vector<uint8_t> mem;
+    const std::vector<uint8_t>* memory() const override { return &mem; }
 
     /* AMD self-test: the next program does not verify, so DQ5 goes to 1
      * after dq5_program_us. */
@@ -119,8 +125,15 @@ public:
     uint32_t chip_erases = 0;
     uint32_t block_erases = 0;
     uint32_t programs = 0;
+    uint32_t command_writes = 0; /* the bus writes that the command register took */
 
     uint8_t high_voltage_pins() const override { return HV_A9; }
+
+    /* The bus operations table: CE# and OE# low, WE# high. With
+     * read_we_x_at_vppl, WE# is X while VPP is at VPPL (a logic level). */
+    bool outputs_enabled(const Pins& p) const override {
+        return p.ce_low && p.oe_low && (!p.we_low || (s.read_we_x_at_vppl && !is_hv(p.vpp)));
+    }
 
     /* VPP is pin 1 of the 32-pin package. */
     uint8_t vpp_pin(uint8_t pins) const override {
@@ -163,6 +176,7 @@ public:
             }
             return; /* the command register is active only at VPPH */
         }
+        command_writes++;
         if (mode == LOADING) {
             select(address, end_us);
             return;

@@ -151,6 +151,17 @@ void test_hm6264a_cs2_low_deselects(void) {
     ASSERT_CLEAN(b.c);
 }
 
+/* HM6264A.pdf p.3 Truth Table: every row, CS2 on bus line 13. */
+void test_hm6264a_truth_table(void) {
+    TruthAdapter a;
+    a.make = [] { return std::unique_ptr<Chip>(new Sram(hm6264a_cs2())); };
+    a.cs2_line = kCs2Line;
+    a.seed = [](Chip& c, uint32_t at, uint8_t v) { static_cast<Sram&>(c).cells[at] = v; };
+    a.cell = [](Chip& c, uint32_t at) { return static_cast<Sram&>(c).cells[at]; };
+    a.did = [](Chip& c) { return static_cast<Sram&>(c).writes > 0; };
+    check_truth_table(hm6264a().truth, a);
+}
+
 /* ------------------------------------------------------------- FM16W08 */
 
 /* FM16W08.pdf p.3-4: the address is latched at the fall of /CE. A later
@@ -731,6 +742,109 @@ void test_sram_rule_open_drain_driven(void) {
     assert_only_rule(b.c, "open_drain_driven", "Memory_Datasheets/39/M48T59.pdf p.2, p.12");
 }
 
+/* ------------------------------------------------- the truth tables */
+
+/* The adapter of a part: the select lines of the spec (CS2, E2, D/NV), the
+ * cell store, and the count of the stored bytes as the result of a write. */
+static TruthAdapter sram_truth(const SramSpec& s, uint64_t step_us, uint64_t pulse_us) {
+    TruthAdapter a;
+    const SramSpec* sp = &s;
+    a.make = [sp] { return std::unique_ptr<Chip>(new Sram(*sp)); };
+    a.cs2_line = s.cs2_line;
+    a.aux_line = s.dnv_line;
+    a.step_us = step_us;
+    a.pulse_us = pulse_us;
+    /* A row with VCC off: the time to the write protection (BQ401x tWPT,
+     * M48T08 tPFX max; 0 for the other parts). */
+    a.vcc_off_us = s.wpt_us;
+    a.seed = [](Chip& c, uint32_t at, uint8_t v) {
+        Sram& r = static_cast<Sram&>(c);
+        r.cells[at % r.cells.size()] = v;
+    };
+    a.cell = [](Chip& c, uint32_t at) {
+        Sram& r = static_cast<Sram&>(c);
+        return r.cells[at % r.cells.size()];
+    };
+    a.did = [](Chip& c) { return static_cast<Sram&>(c).writes > 0; };
+    return a;
+}
+
+/* A static RAM or an NV SRAM: each setup, hold and pulse time is in ns, so
+ * 10 us between two pin changes and a 1 us pulse are longer than every
+ * minimum. The parts have no maximum. */
+#define SRAM_TRUTH_TEST(name, SPEC)                                                                    \
+    void test_##name##_truth_table(void) { check_truth_table((SPEC).truth, sram_truth(SPEC, 10, 1)); }
+
+/* An F-RAM: tCA max is 10,000 ns (FM1208 p.6, FM1608 p.8, FM1808 p.8), so
+ * 1 us steps keep /CE low for less than 10 us. tWP and tCA min are below
+ * 1 us. */
+#define FRAM_TRUTH_TEST(name, SPEC)                                                                   \
+    void test_##name##_truth_table(void) { check_truth_table((SPEC).truth, sram_truth(SPEC, 1, 1)); }
+
+/* HM628128D p.3: CS2 on pin 30, here on bus line 13. */
+static const SramSpec& hm628128d_cs2() {
+    static SramSpec s = [] {
+        SramSpec e = hm628128d();
+        e.cs2_line = kCs2Line;
+        return e;
+    }();
+    return s;
+}
+
+/* M48T08.pdf p.4: E2 on pin 26, here on bus line 13. */
+static const SramSpec& m48t08_e2() {
+    static const SramSpec s = m48t08_lines(-1);
+    return s;
+}
+static const SramSpec& m48t18_e2() {
+    static SramSpec s = [] {
+        SramSpec e = m48t18();
+        e.cs2_line = kCs2Line;
+        return e;
+    }();
+    return s;
+}
+
+FRAM_TRUTH_TEST(fm16w08, fm16w08())
+SRAM_TRUTH_TEST(hm6116, hm6116())
+SRAM_TRUTH_TEST(hm62256b, hm62256b())
+SRAM_TRUTH_TEST(hm628128d, hm628128d_cs2())
+SRAM_TRUTH_TEST(ds1245ab, ds1245ab())
+SRAM_TRUTH_TEST(ds1245y, ds1245y())
+SRAM_TRUTH_TEST(ds1220ab, ds1220ab())
+SRAM_TRUTH_TEST(ds1220y, ds1220y())
+SRAM_TRUTH_TEST(ds1225ab, ds1225ab())
+SRAM_TRUTH_TEST(ds1225y, ds1225y())
+SRAM_TRUTH_TEST(ds1230ab, ds1230ab())
+SRAM_TRUTH_TEST(ds1230y, ds1230y())
+SRAM_TRUTH_TEST(ds1230w, ds1230w())
+SRAM_TRUTH_TEST(bq4010, bq4010())
+SRAM_TRUTH_TEST(bq4010y, bq4010y())
+SRAM_TRUTH_TEST(bq4011, bq4011())
+SRAM_TRUTH_TEST(bq4011y, bq4011y())
+SRAM_TRUTH_TEST(bq4013, bq4013())
+SRAM_TRUTH_TEST(bq4013y, bq4013y())
+SRAM_TRUTH_TEST(bq4014, bq4014())
+SRAM_TRUTH_TEST(bq4014y, bq4014y())
+SRAM_TRUTH_TEST(m48t02, m48t02())
+SRAM_TRUTH_TEST(m48t12, m48t12())
+SRAM_TRUTH_TEST(m48t08, m48t08_e2())
+SRAM_TRUTH_TEST(m48t18, m48t18_e2())
+SRAM_TRUTH_TEST(m48t35, m48t35())
+SRAM_TRUTH_TEST(m48t35y, m48t35y())
+SRAM_TRUTH_TEST(m48t59, m48t59())
+SRAM_TRUTH_TEST(m48t59y, m48t59y())
+SRAM_TRUTH_TEST(m48t128y, m48t128y())
+SRAM_TRUTH_TEST(m48t128v, m48t128v())
+SRAM_TRUTH_TEST(m48t512y, m48t512y())
+SRAM_TRUTH_TEST(m48t512v, m48t512v())
+FRAM_TRUTH_TEST(fm1208, fm1208_dnv())
+FRAM_TRUTH_TEST(fm1608, fm1608())
+FRAM_TRUTH_TEST(fm1808, fm1808())
+
+#undef SRAM_TRUTH_TEST
+#undef FRAM_TRUTH_TEST
+
 void run_sram_tests(void) {
     RUN_TEST(test_hm6264a_read);
     RUN_TEST(test_hm6264a_read_follows_the_address);
@@ -739,6 +853,7 @@ void run_sram_tests(void) {
     RUN_TEST(test_hm6264a_retention);
     RUN_TEST(test_hm6264a_write_with_oe_low);
     RUN_TEST(test_hm6264a_cs2_low_deselects);
+    RUN_TEST(test_hm6264a_truth_table);
     RUN_TEST(test_fm16w08_read_latches_the_address);
     RUN_TEST(test_fm16w08_ce_controlled_write);
     RUN_TEST(test_fm16w08_we_controlled_write);
@@ -767,4 +882,40 @@ void run_sram_tests(void) {
     RUN_TEST(test_sram_rule_power_cycle);
     RUN_TEST(test_fm1608_first_power_up_is_not_a_power_cycle);
     RUN_TEST(test_sram_rule_open_drain_driven);
+    RUN_TEST(test_fm16w08_truth_table);
+    RUN_TEST(test_hm6116_truth_table);
+    RUN_TEST(test_hm62256b_truth_table);
+    RUN_TEST(test_hm628128d_truth_table);
+    RUN_TEST(test_ds1245ab_truth_table);
+    RUN_TEST(test_ds1245y_truth_table);
+    RUN_TEST(test_ds1220ab_truth_table);
+    RUN_TEST(test_ds1220y_truth_table);
+    RUN_TEST(test_ds1225ab_truth_table);
+    RUN_TEST(test_ds1225y_truth_table);
+    RUN_TEST(test_ds1230ab_truth_table);
+    RUN_TEST(test_ds1230y_truth_table);
+    RUN_TEST(test_ds1230w_truth_table);
+    RUN_TEST(test_bq4010_truth_table);
+    RUN_TEST(test_bq4010y_truth_table);
+    RUN_TEST(test_bq4011_truth_table);
+    RUN_TEST(test_bq4011y_truth_table);
+    RUN_TEST(test_bq4013_truth_table);
+    RUN_TEST(test_bq4013y_truth_table);
+    RUN_TEST(test_bq4014_truth_table);
+    RUN_TEST(test_bq4014y_truth_table);
+    RUN_TEST(test_m48t02_truth_table);
+    RUN_TEST(test_m48t12_truth_table);
+    RUN_TEST(test_m48t08_truth_table);
+    RUN_TEST(test_m48t18_truth_table);
+    RUN_TEST(test_m48t35_truth_table);
+    RUN_TEST(test_m48t35y_truth_table);
+    RUN_TEST(test_m48t59_truth_table);
+    RUN_TEST(test_m48t59y_truth_table);
+    RUN_TEST(test_m48t128y_truth_table);
+    RUN_TEST(test_m48t128v_truth_table);
+    RUN_TEST(test_m48t512y_truth_table);
+    RUN_TEST(test_m48t512v_truth_table);
+    RUN_TEST(test_fm1208_truth_table);
+    RUN_TEST(test_fm1608_truth_table);
+    RUN_TEST(test_fm1808_truth_table);
 }

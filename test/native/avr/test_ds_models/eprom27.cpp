@@ -24,6 +24,7 @@
 #include "../_shared/ds_models/eprom27_parts.h"
 #include "../_shared/ds_pins.h"
 #include "selftest.h"
+#include "truth27.h"
 
 using namespace ds;
 
@@ -317,6 +318,16 @@ void test_m27c512_presto_iib_fails_after_25_pulses(void) {
     TEST_ASSERT_FALSE(presto_iib(b.d, 0x1000, DATA, 2, NO_FINAL_CHECK));
     TEST_ASSERT_EQUAL_UINT32(25, b.c.pulses[0x1001]);
     /* The flow ends at FAIL: no final check is due. */
+    b.c.finish(b.d.t);
+    ASSERT_CLEAN(b.c);
+}
+
+/* M27C512.pdf p.7 Figure 4: the FAIL exit comes before RESET MARGIN MODE, so
+ * a flow that fails need not reset the margin mode. */
+void test_m27c512_failed_flow_needs_no_margin_reset(void) {
+    Bench b(m27c512());
+    b.c.pulses_needed[0x1001] = 1000;
+    TEST_ASSERT_FALSE(presto_iib(b.d, 0x1000, DATA, 2, NO_MARGIN_RESET));
     b.c.finish(b.d.t);
     ASSERT_CLEAN(b.c);
 }
@@ -1380,9 +1391,53 @@ void test_w27c512_vpe_off_during_the_erase_pulse(void) {
     TEST_ASSERT_EQUAL_HEX8(0x00, b.c.mem[0]);
 }
 
+/* M27C512.pdf p.5 Table 3, Table 4: every row. p.16 Table 13: tELEH 100 us. */
+void test_m27c512_truth_table(void) {
+    t27::Widths w;
+    w.program_us = 100;
+    t27::check(m27c512(), w);
+}
+
+/* M27C1001.pdf p.8 Table 2, p.11 Table 3: every row. p.17 Table 11: tPLPH 100 us. */
+void test_m27c1001_truth_table(void) {
+    t27::Widths w;
+    w.program_us = 100;
+    t27::check(m27c1001(), w);
+}
+
+/* 2764A.pdf p.4 Table 1: every row. p.8: tPW 1 ms. */
+void test_2764a_truth_table(void) {
+    t27::Widths w;
+    w.program_us = 1000;
+    t27::check(i2764a(), w);
+}
+
+/* 2716.pdf p.2 Table 1: every row. p.2: a 50 ms program pulse. */
+void test_2716_truth_table(void) {
+    t27::Widths w;
+    w.program_us = 50000;
+    t27::check(i2716(), w);
+}
+
+/* 2732A.pdf p.4 Table 1: every row. p.4: a 50 ms program pulse. */
+void test_2732a_truth_table(void) {
+    t27::Widths w;
+    w.program_us = 50000;
+    t27::check(i2732a(), w);
+}
+
+/* W27C512.pdf p.3 Table of Operating Modes: every row. p.7: TPWP 100 us, TPWE 100 ms. */
+void test_w27c512_truth_table(void) {
+    t27::Widths w;
+    w.program_us = 100;
+    w.erase_us = 100000;
+    t27::check(w27c512(), w);
+}
+
 void run_eprom27_tests(void) {
     RUN_TEST(test_m27c512_presto_iib);
     RUN_TEST(test_m27c512_presto_iib_fails_after_25_pulses);
+    RUN_TEST(test_m27c512_failed_flow_needs_no_margin_reset);
     RUN_TEST(test_m27c512_read);
     RUN_TEST(test_m27c512_read_before_the_access_time);
     RUN_TEST(test_m27c512_program_inhibit);
@@ -1477,4 +1532,10 @@ void run_eprom27_tests(void) {
     RUN_TEST(test_m27c1001_e_rises_before_p);
     RUN_TEST(test_2716_oe_low_during_the_pulse);
     RUN_TEST(test_w27c512_vpe_off_during_the_erase_pulse);
+    RUN_TEST(test_m27c512_truth_table);
+    RUN_TEST(test_m27c1001_truth_table);
+    RUN_TEST(test_2764a_truth_table);
+    RUN_TEST(test_2716_truth_table);
+    RUN_TEST(test_2732a_truth_table);
+    RUN_TEST(test_w27c512_truth_table);
 }

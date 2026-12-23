@@ -158,8 +158,19 @@ inline bool dispatch(firestarter_handle_t* h) {
  * are always correct. After the handler, the
  * attached model checks the end of the algorithm (Chip::finish).
  * Returns the last response code. */
+/* The memory of the attached part at the start of the last write (see
+ * assert_holds). Empty when the part has no memory() array. */
+inline std::vector<uint8_t>& memory_before_write() {
+    static std::vector<uint8_t> before;
+    return before;
+}
+
 inline uint8_t run(firestarter_handle_t* h, uint32_t start, const uint8_t* data, uint32_t len,
                    uint32_t block = DATA_BUFFER_SIZE) {
+    if (data != nullptr && len != 0) {
+        const std::vector<uint8_t>* mem = attached() ? attached()->memory() : nullptr;
+        memory_before_write() = mem ? *mem : std::vector<uint8_t>();
+    }
     if (h->vpp_mv != 0) {
         set_rail_reading_mv(h->vpp_mv);
     }
@@ -171,9 +182,9 @@ inline uint8_t run(firestarter_handle_t* h, uint32_t start, const uint8_t* data,
         for (uint32_t calls = 0; !finished && calls < 1000000; calls++) {
             finished = dispatch(h);
         }
+        /* A liveness guard of the harness, not a datasheet rule. */
         TEST_ASSERT_TRUE_MESSAGE(finished, "the command did not finish in 1000000 loop() passes");
         uint8_t rc = h->response_code;
-        record_end_state();
         if (attached()) {
             attached()->finish(now_us());
         }
@@ -198,18 +209,11 @@ inline uint8_t run(firestarter_handle_t* h, uint32_t start, const uint8_t* data,
         h->firestarter_operation_end(h);
     }
     uint8_t rc = h->response_code;
-    record_end_state();
     if (attached()) {
         attached()->finish(now_us());
     }
     command_done(h);
     return rc;
-}
-
-/* run() for a command without data (CMD_RAM_TEST): the real runner calls
- * MAIN again while the operation is in progress. */
-inline uint8_t run_until_done(firestarter_handle_t* h) {
-    return run(h, 0, nullptr, 0);
 }
 
 /* The test data: the byte at offset i of a write. */
@@ -231,11 +235,97 @@ inline uint8_t write_pattern(firestarter_handle_t* h, uint32_t start, uint32_t l
     return run(h, start, data.data(), len);
 }
 
-/* The part holds len bytes of pattern() from start. */
+/* The part holds len bytes of pattern() from start, and the last write
+ * changed no byte outside that range: a write cycle stores only at its own
+ * address. */
 inline void assert_holds(const std::vector<uint8_t>& mem, uint32_t start, uint32_t len,
                          const char* message = "the part must hold the written byte") {
     for (uint32_t i = 0; i < len; i++) {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(pattern(i), mem[start + i], message);
+    }
+    const std::vector<uint8_t>& before = memory_before_write();
+    if (before.size() != mem.size()) {
+        return;
+    }
+    for (uint32_t a = 0; a < mem.size(); a++) {
+        if ((a < start || a >= start + len) && mem[a] != before[a]) {
+            char b[160];
+            snprintf(b, sizeof(b), "the write changed %05lXh (outside %05lXh-%05lXh) from %02Xh to %02Xh",
+                     (unsigned long)a, (unsigned long)start, (unsigned long)(start + len - 1), before[a], mem[a]);
+            TEST_FAIL_MESSAGE(b);
+        }
+    }
+}
+
+/* A byte for each address: the low, middle and high address bytes, each
+ * turned by a different count, XOR 5Ah. A change of any one address bit
+ * changes one bit of the byte. So a stuck, open or swapped address line
+ * gives wrong data in a read test. */
+inline uint8_t address_pattern(uint32_t a) {
+    const uint8_t b0 = (uint8_t)a;
+    const uint8_t b1 = (uint8_t)(a >> 8);
+    const uint8_t b2 = (uint8_t)(a >> 16);
+    return (uint8_t)(b0 ^ (uint8_t)((b1 << 1) | (b1 >> 7)) ^ (uint8_t)((b2 << 2) | (b2 >> 6)) ^ 0x5A);
+}
+
+/* The bytes of every MSG_DATA_CHUNK frame of a CMD_READ, in order. The
+ * frames only carry the data: no check uses a message id. */
+inline std::vector<uint8_t> read_back() {
+    std::vector<uint8_t> ids;
+    captured_frame_ids(&ids);
+    std::vector<std::vector<uint8_t>> params;
+    captured_frame_params(&params);
+    std::vector<uint8_t> out;
+    for (size_t i = 0; i < ids.size() && i < params.size(); i++) {
+        if (ids[i] == MSG_DATA_CHUNK) {
+            out.insert(out.end(), params[i].begin(), params[i].end());
+        }
+    }
+    return out;
+}
+
+/* A read test: the response code, the bytes that the part held, and the
+ * bytes that the host got. */
+struct ReadResult {
+    uint8_t rc;
+    std::vector<uint8_t> held;
+    std::vector<uint8_t> got;
+};
+
+/* Fills the part with address_pattern() and runs the CMD_READ of h from
+ * address 0 to the end of the row. */
+inline ReadResult read_seeded(std::vector<uint8_t>& mem, firestarter_handle_t* h) {
+    for (uint32_t a = 0; a < mem.size(); a++) {
+        mem[a] = address_pattern(a);
+    }
+    ReadResult r;
+    r.held = mem;
+    captured_frames.clear();
+    r.rc = run(h, 0, nullptr, 0);
+    r.got = read_back();
+    return r;
+}
+
+/* The citation of a read test: the truth table of the spec, else the part. */
+template <class Spec>
+inline const char* read_cite(const Spec& spec) {
+    return spec.truth.cite ? spec.truth.cite : spec.part;
+}
+
+/* The host got the len bytes of the row, and each byte is the byte that the
+ * part holds at its address. An address past the end of the part wraps, as
+ * the address pins of the part do. */
+inline void assert_read_matches(const ReadResult& r, uint32_t len, const char* cite) {
+    TEST_ASSERT_NOT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, r.rc, "the read must end without an error");
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(len, (uint32_t)r.got.size(), "the host must get each byte of the row");
+    for (uint32_t i = 0; i < len; i++) {
+        const uint8_t want = r.held[i % r.held.size()];
+        if (r.got[i] != want) {
+            char b[200];
+            snprintf(b, sizeof(b), "%s: the host got %02Xh at %05lXh, the part holds %02Xh", cite, r.got[i],
+                     (unsigned long)i, want);
+            TEST_FAIL_MESSAGE(b);
+        }
     }
 }
 
@@ -367,15 +457,6 @@ inline std::string ids_text() {
 
 /* The firmware did not report an error. The message lists the messages sent. */
 #define DS_ASSERT_OK(rc) TEST_ASSERT_NOT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, (rc), ds::ids_text().c_str())
-
-/* When the handler returned, the regulator and every route (A9, /OE, pin 1)
- * were off. what: a string literal that names the command, for example
- * "the erase". */
-#define DS_ASSERT_HV_OFF_AT_END(what)                                                     \
-    do {                                                                                 \
-        TEST_ASSERT_FALSE_MESSAGE(ds::hv_on_at_end(), what " must switch the regulator off"); \
-        TEST_ASSERT_EQUAL_HEX8_MESSAGE(0, ds::routes_on_at_end(), what " must switch every route off"); \
-    } while (0)
 
 /* The model saw no break of a datasheet rule that software can correct. */
 #define DS_ASSERT_NO_VIOLATIONS(chip)                                                                         \

@@ -72,8 +72,6 @@ static uint64_t g_write_start_us = 0;
 static uint32_t g_write_address = 0;
 
 static bool g_vpp_on = false;
-static bool g_end_hv = false;
-static uint8_t g_end_routes = 0;
 
 static bool g_vcc_on = true;
 static Pins g_last_pins;
@@ -224,8 +222,9 @@ static void update() {
     if (g_chip && p.vcc == LOGIC_HIGH && p.data_driven && g_chip->outputs_enabled(p)) {
         g_chip->rule(g_now_us, FIRMWARE, "bus_contention",
                      "the shield drives D0-D7 (%02Xh) while /CE and /OE are low and the part drives them too; "
-                     "rurp_set_data_input() must come before the outputs are enabled [the read mode of the part's "
-                     "mode table; src/boards/uno_rurp_shield.cpp]",
+                     "in the read mode of the part's mode table the part drives the outputs, so no other driver "
+                     "may drive them (fix: rurp_set_data_input() before the outputs are enabled) [the read mode "
+                     "of the part's mode table]",
                      (unsigned)p.data);
     }
     if (!g_have_last_pins || p != g_last_pins) {
@@ -313,8 +312,6 @@ void attach(Chip* chip, const bus_config_t& bus, uint8_t pins, Shield board) {
     g_now_us = 0;
     g_regulator_on = false;
     g_vpp_on = false;
-    g_end_hv = false;
-    g_end_routes = 0;
     g_have_last_pins = false;
     /* VCC at attach(): with the latches at 0. */
     g_vcc_on = vcc_now(0) == LOGIC_HIGH;
@@ -337,14 +334,6 @@ bool vpp_on() { return g_vpp_on; }
 bool oe_high_voltage_on() {
     return (g_phys & kQ7RegOn) != 0 && (g_phys & kQ2VpeOe) != 0;
 }
-
-void record_end_state() {
-    g_end_hv = g_regulator_on;
-    g_end_routes = g_phys & (kQ1A9Vpp | kQ2VpeOe | kQ3P1Vpp);
-}
-
-bool hv_on_at_end() { return g_end_hv; }
-uint8_t routes_on_at_end() { return g_end_routes; }
 
 }  // namespace ds
 

@@ -32,6 +32,8 @@
  *   Deep power-down (RP# low)  p.7, p.13        -                   wsm_deep_power_down                     -
  *   Reserved codes             p.14 note 5      reserved_command    -                                       -
  *   -B memory map, 95H         p.11 Figure 7    -                   wsm_bottom_boot_map                     -
+ *   Truth table (Table 2)      p.12             -                   28f001bx_t_truth_table                  -
+ *                                                                   28f001bx_b_truth_table
  *
  * 28F010 (28F010.pdf)
  *   Function                   Pages            Keys                Self-tests                              Firmware tests
@@ -46,6 +48,8 @@
  *   Identifier, A9 at VID      p.7-8, p.15      vh_level            qp_identifier_with_a9_at_vid            -
  *                                               hw_id_address
  *   Reserved codes             p.8 Table 3      reserved_command    -                                       -
+ *   Truth table (Table 2)      p.7              -                   28f010_truth_table                      -
+ *                                                                   qp_read_needs_we_high
  *
  * The 28F010 kind in Memory_Datasheets/ folders 35 and 37 (28F020, 28F256A,
  * 28F512, Am28F010/020/256/512, IS28F010, TMS28F010A, MBM28F010, M28F101,
@@ -70,6 +74,10 @@
  *   M5M28F101A auto erase      erase_setup         qp_m5m28f101a_auto_erase                -
  *   M5M28F101A erase lockout   -                   qp_m5m28f101a_over_erase_protection     -
  *   M5M28F101A codes D0H, D9H  -                   qp_m5m28f101a_identifiers               test_m5m28f101a_check_chip_id
+ *   Truth table of each part   -                   <part>_truth_table                      -
+ *   AMD Read at VPPL, WE# X    -                   qp_am28f010_read_with_we_low_at_vppl    -
+ *   MBM28F010 identifier,      -                   qp_mbm28f010_identifier_with_a1_high    -
+ *     A1-A16 X (p.6)
  *
  * MX26C2000B (Memory_Datasheets/25/MX26C2000B.pdf, QuickPulse28F): an MTP
  * EPROM with the 28F010 command set at VPPH. Its database row MX26C2000 uses
@@ -85,6 +93,7 @@
  *                                                                   qp_mx26c2000b_ce_low_right_after_vcc
  *   Identifier, A9 at VID      p.4, p.5, p.11   vh_level id_vpp     qp_mx26c2000b_identifier_with_vpp_high  test_mx26c2000_check_chip_id
  *   Identifier command (90H)   p.3              -                   qp_mx26c2000b_algorithms                -
+ *   Truth table (Table 1)      p.5              -                   mx26c2000b_truth_table                  -
  *   Not modelled: tVPPR and tVPPF (VPP rise and fall 500 ns), and the ns
  *   write times (tWP, tAS, tDS): the clock counts microseconds. VCC1 6.0-6.5 V
  *   (p.10) has no use in the text, and the waveforms (p.15, p.16) give 5 V:
@@ -104,6 +113,8 @@
  *   Block erase                p.9              command_sequence    wsm_block_erase                         test_cat28f001p_t_erase_leaves_the_part_blank
  *   Boot block, OE# at VHH     p.10             vh_level boot_block_rail wsm_boot_block_with_oe_at_vhh           test_cat28f001p_b_write_in_the_boot_block
  *   Identifier command (90H)   p.7-8            -                   wsm_identifier_command                  test_cat28f001p_t_check_chip_id
+ *   Truth table (Function      p.7              -                   cat28f001p_t_truth_table                -
+ *     Table)                                                        cat28f001p_b_truth_table
  *
  * Am28F010A and Am28F020A (Memory_Datasheets/34, Auto28F in auto28f.h; the
  * pages are in amd28fa()). Self-tests in auto28f.cpp, test_auto_*.
@@ -119,6 +130,9 @@
  *   DQ5 time limit             p.17, p.31       -                   auto_amd_dq5_reports_a_failure          -
  *   Codes not in Table 3       p.11             -                   auto_amd_codes_not_in_the_table         test_am28f010a_write
  *   Am28F020A                  (its own file)   -                   auto_am28f020a_algorithms               test_am28f020a_*
+ *   Truth table, Read at VPPL  p.9 Table 1      -                   am28f010a_truth_table                   -
+ *     with WE# X                                                    am28f020a_truth_table
+ *                                                                   auto_amd_read_with_we_low_at_vppl
  *
  * MX28F1000P, MX28F2000P, MX28F2000T (Memory_Datasheets/37, Auto28F; the
  * pages are in mx28f()).
@@ -137,6 +151,8 @@
  *   Identifier command (90H)   p.7-8            -                   auto_mx_identifier_command              test_mx28f1000p_check_chip_id
  *   Identifier, A9 at VID      p.7              vh_level id_vpp     auto_mx_identifier_with_a9_at_vid       -
  *   VPP switch, /CE and /OE    p.13-14          vpp_switch          -                                       -
+ *   Truth table (Table 2)      p.7              -                   mx28f1000p_truth_table (and 2000p,      -
+ *                                                                   2000t), auto_mx_read_needs_we_high
  *
  * SST28SF040A (Memory_Datasheets/36/SST28SF040A.pdf, Sst28SF in sst28sf.h).
  *   Function                   Pages            Keys                Self-tests                              Firmware tests
@@ -150,6 +166,7 @@
  *   Read-ID (90H)              p.3-4, p.6       -                   sst_read_id_command                     test_sst28sf040a_check_chip_id
  *   Identifier, A9 at VH       p.6, p.8         vh_level            sst_identifier_with_a9_at_vh            -
  *                                               hw_id_address
+ *   Truth table (Table 3)      p.6              -                   sst28sf040a_truth_table                 -
  *
  * Each key has a negative self-test (intel28f.cpp, wsm_rule_* and qp_rule_*;
  * auto28f.cpp, auto_rule_* and sst_rule_*).
@@ -185,6 +202,120 @@
 
 namespace ds {
 
+/* ------------------------------------------------------------------------
+ * The truth tables (truth_table.h, TruthRow: CE, OE, WE, CS2, VPP, A9, A0,
+ * AUX). Each row is the bus operations table of the datasheet, in its
+ * order. VPPL is a logic level: every datasheet of a table below gives it
+ * as 0 V to 6.5 V or as at most VCC + 2 V, so VPPL is X (VIL and VIH),
+ * except where a part comment says other. "A0" and "A9" in a Read or Write
+ * row (any address) are X. A part with no CS2 or RP# pin has X there.
+ * ------------------------------------------------------------------------ */
+
+/* The Intel table of the 28F010 kind: VPP, A0, A9, CE#, OE#, WE#. Five
+ * read-only rows at VPPL, four read/write rows at VPPH. */
+inline TruthTable qp_intel_truth(const char* cite, const char* id_mfr, const char* id_dev, const char* write,
+                                 T vppl) {
+    return {cite,
+            {
+                {"Read", T::L, T::L, T::H, T::X, vppl, T::X, T::X, T::X, Mode::READ, Pulse::NONE},
+                {"Output Disable", T::L, T::H, T::H, T::X, vppl, T::X, T::X, T::X, Mode::OUTPUT_DISABLE, Pulse::NONE},
+                {"Standby", T::H, T::X, T::X, T::X, vppl, T::X, T::X, T::X, Mode::STANDBY, Pulse::NONE},
+                {id_mfr, T::L, T::L, T::H, T::X, vppl, T::VPE, T::L, T::X, Mode::ID, Pulse::NONE},
+                {id_dev, T::L, T::L, T::H, T::X, vppl, T::VPE, T::H, T::X, Mode::ID, Pulse::NONE},
+                {"Read", T::L, T::L, T::H, T::X, T::VPP, T::X, T::X, T::X, Mode::READ, Pulse::NONE},
+                {"Output Disable", T::L, T::H, T::H, T::X, T::VPP, T::X, T::X, T::X, Mode::OUTPUT_DISABLE, Pulse::NONE},
+                {"Standby", T::H, T::X, T::X, T::X, T::VPP, T::X, T::X, T::X, Mode::STANDBY, Pulse::NONE},
+                /* A command write (Table 3). */
+                {write, T::L, T::H, T::L, T::X, T::VPP, T::X, T::X, T::X, Mode::WRITE, Pulse::NONE},
+            }};
+}
+
+/* The AMD Table 1 (Device Bus Operations): CE#, OE#, WE#, VPP, A0, A9. The
+ * Read row at VPPL has WE# X. Note 7: in auto select all addresses except
+ * A9 and A0 at VIL. */
+inline TruthTable amd_truth(const char* cite, const char* id_mfr, const char* id_dev) {
+    return {cite,
+            {
+                {"Read", T::L, T::L, T::X, T::X, T::X, T::X, T::X, T::X, Mode::READ, Pulse::NONE},
+                {"Standby", T::H, T::X, T::X, T::X, T::X, T::X, T::X, T::X, Mode::STANDBY, Pulse::NONE},
+                {"Output Disable", T::L, T::H, T::H, T::X, T::X, T::X, T::X, T::X, Mode::OUTPUT_DISABLE, Pulse::NONE},
+                {id_mfr, T::L, T::L, T::H, T::X, T::X, T::VPE, T::L, T::X, Mode::ID, Pulse::NONE},
+                {id_dev, T::L, T::L, T::H, T::X, T::X, T::VPE, T::H, T::X, Mode::ID, Pulse::NONE},
+                {"Read", T::L, T::L, T::H, T::X, T::VPP, T::X, T::X, T::X, Mode::READ, Pulse::NONE},
+                {"Standby", T::H, T::X, T::X, T::X, T::VPP, T::X, T::X, T::X, Mode::STANDBY, Pulse::NONE},
+                {"Output Disable", T::L, T::H, T::H, T::X, T::VPP, T::X, T::X, T::X, Mode::OUTPUT_DISABLE, Pulse::NONE},
+                /* A command write (Table 3). */
+                {"Write", T::L, T::H, T::L, T::X, T::VPP, T::X, T::X, T::X, Mode::WRITE, Pulse::NONE},
+            }};
+}
+
+/* The SGS-THOMSON Table 3 (Operations): VPP, E, G, W, A9. The Electronic
+ * Signature row has no A0 column: Table 4 selects the code with A0, so A0
+ * is X. The Write row has W as a "VIL Pulse". */
+inline TruthTable m28f_truth(const char* cite) {
+    return {cite,
+            {
+                {"Read", T::L, T::L, T::H, T::X, T::X, T::X, T::X, T::X, Mode::READ, Pulse::NONE},
+                {"Output Disable", T::L, T::H, T::H, T::X, T::X, T::X, T::X, T::X, Mode::OUTPUT_DISABLE, Pulse::NONE},
+                {"Standby", T::H, T::X, T::X, T::X, T::X, T::X, T::X, T::X, Mode::STANDBY, Pulse::NONE},
+                {"Electronic Signature", T::L, T::L, T::H, T::X, T::X, T::VPE, T::X, T::X, Mode::ID, Pulse::NONE},
+                {"Read", T::L, T::L, T::H, T::X, T::VPP, T::X, T::X, T::X, Mode::READ, Pulse::NONE},
+                /* A command write (Table 5). */
+                {"Write", T::L, T::H, T::L, T::X, T::VPP, T::X, T::X, T::X, Mode::WRITE, Pulse::WE},
+                {"Output Disable", T::L, T::H, T::H, T::X, T::VPP, T::X, T::X, T::X, Mode::OUTPUT_DISABLE, Pulse::NONE},
+                {"Standby", T::H, T::X, T::X, T::X, T::VPP, T::X, T::X, T::X, Mode::STANDBY, Pulse::NONE},
+            }};
+}
+
+/* The Macronix Table 2 (Bus Operations): VPP, A0, A9, CE, OE, WE. No Output
+ * Disable row at VPPH. Note 2: the other addresses are don't care. */
+inline TruthTable mx28f_truth(const char* cite) {
+    return {cite,
+            {
+                {"Read", T::L, T::L, T::H, T::X, T::X, T::X, T::X, T::X, Mode::READ, Pulse::NONE},
+                {"Output Disable", T::L, T::H, T::H, T::X, T::X, T::X, T::X, T::X, Mode::OUTPUT_DISABLE, Pulse::NONE},
+                {"Standby", T::H, T::X, T::X, T::X, T::X, T::X, T::X, T::X, Mode::STANDBY, Pulse::NONE},
+                {"Read Silicon ID (Mfr)", T::L, T::L, T::H, T::X, T::X, T::VPE, T::L, T::X, Mode::ID, Pulse::NONE},
+                {"Read Silicon ID (Device)", T::L, T::L, T::H, T::X, T::X, T::VPE, T::H, T::X, Mode::ID, Pulse::NONE},
+                {"Read", T::L, T::L, T::H, T::X, T::VPP, T::X, T::X, T::X, Mode::READ, Pulse::NONE},
+                {"Standby", T::H, T::X, T::X, T::X, T::VPP, T::X, T::X, T::X, Mode::STANDBY, Pulse::NONE},
+                /* A command write (Table 1). */
+                {"Write", T::L, T::H, T::L, T::X, T::VPP, T::X, T::X, T::X, Mode::WRITE, Pulse::NONE},
+            }};
+}
+
+/* The table of the 28F001BX kind: RP# (AUX), CE#, OE#, WE#, A9, A0, VPP.
+ * The datasheet gives VPP X as "VPPL or VPPH" (28F001BX p.12 note 2,
+ * CAT28F001P p.7 note 1). X runs VIL and VIH only, so each row with VPP X
+ * comes again with VPP at VPPH. The Mode list has no deep power-down: it is
+ * STANDBY (High Z, no write). The names and the order are the 28F001BX
+ * ones, or the CAT28F001P ones with cat. */
+inline TruthTable wsm_truth(const char* cite, bool cat) {
+    std::vector<TruthRow> rows;
+    const T vpps[] = {T::X, T::VPP};
+    for (T v : vpps) {
+        const TruthRow read = {"Read", T::L, T::L, T::H, T::X, v, T::X, T::X, T::H, Mode::READ, Pulse::NONE};
+        const TruthRow od = {"Output Disable", T::L, T::H, T::H, T::X, v, T::X, T::X, T::H, Mode::OUTPUT_DISABLE,
+                             Pulse::NONE};
+        const TruthRow sb = {"Standby", T::H, T::X, T::X, T::X, v, T::X, T::X, T::H, Mode::STANDBY, Pulse::NONE};
+        const TruthRow dpd = {"Deep Power Down", T::X, T::X, T::X, T::X, v, T::X, T::X, T::L, Mode::STANDBY,
+                              Pulse::NONE};
+        const TruthRow mfr = {cat ? "Signature (MFG)" : "Intelligent Identifier (Mfr)", T::L, T::L, T::H, T::X, v,
+                              T::VPE, T::L, T::H, Mode::ID, Pulse::NONE};
+        const TruthRow dev = {cat ? "Signature (Device)" : "Intelligent Identifier (Device)", T::L, T::L, T::H, T::X,
+                              v, T::VPE, T::H, T::H, Mode::ID, Pulse::NONE};
+        /* A command write (Table 3; CAT28F001P p.7 Write Command Table). */
+        const TruthRow wr = {cat ? "Write Cycle" : "Write", T::L, T::H, T::L, T::X, v, T::X, T::X, T::H, Mode::WRITE,
+                             Pulse::NONE};
+        if (cat) {
+            rows.insert(rows.end(), {read, od, sb, mfr, dev, wr, dpd});
+        } else {
+            rows.insert(rows.end(), {read, od, sb, dpd, mfr, dev, wr});
+        }
+    }
+    return {cite, rows};
+}
+
 inline const Wsm28FSpec& p28f001bx_t() {
     static Wsm28FSpec s = [] {
         Wsm28FSpec e{};
@@ -210,6 +341,8 @@ inline const Wsm28FSpec& p28f001bx_t() {
         e.cite_boot = "28F001BX.pdf p.18, p.26";
         e.cite_dc = "28F001BX.pdf p.25";
         e.cite_id = "28F001BX.pdf p.12 Table 2 note 4, p.13";
+        /* p.12 Table 2. Note 4: A1-A8 and A10-A16 at VIL for the identifier. */
+        e.truth = wsm_truth("28F001BX.pdf p.12 Table 2 28F001BX Bus Operations", false);
         return e;
     }();
     return s;
@@ -246,6 +379,9 @@ inline const QuickPulse28FSpec& p28f010() {
         e.cite_ac = "28F010.pdf p.23";
         e.cite_id = "28F010.pdf p.7 Table 2 note 2, p.8";
         e.cite_vpp_level = "28F010.pdf p.7 Table 2"; /* Write: VPP at VPPH */
+        /* p.7 Table 2; p.15 VPPL 0.00-6.5 V. Note 2: all other addresses low. */
+        e.truth = qp_intel_truth("28F010.pdf p.7 Table 2 28F010 Bus Operations", "Intelligent Identifier (Mfr)",
+                                 "Intelligent Identifier (Device)", "Write", T::X);
         return e;
     }();
     return s;
@@ -288,6 +424,9 @@ inline const QuickPulse28FSpec& p28f020() {
         e.cite_ac = "Memory_Datasheets/35/28F020.pdf p.21";
         e.cite_id = "Memory_Datasheets/35/28F020.pdf p.6 Table 2, p.7";
         e.cite_vpp_level = "Memory_Datasheets/35/28F020.pdf p.6 Table 2"; /* Write: VPP at VPPH */
+        /* p.6 Table 2 (a scanned page); p.14 VPPL 0.00-6.5 V. */
+        e.truth = qp_intel_truth("Memory_Datasheets/35/28F020.pdf p.6 Table 2 28F020 Bus Operations",
+                                 "Intelligent Identifier (Mfr)", "Intelligent Identifier (Device)", "Write", T::X);
         return e;
     }();
     return s;
@@ -304,6 +443,9 @@ inline const QuickPulse28FSpec& p28f256a() {
         e.cite_ac = "Memory_Datasheets/35/28F256A.pdf p.18";
         e.cite_id = "Memory_Datasheets/35/28F256A.pdf p.6 Table 2, p.7";
         e.cite_vpp_level = "Memory_Datasheets/35/28F256A.pdf p.6 Table 2"; /* Write: VPP at VPPH */
+        /* p.6 Table 2 (a scanned page); p.14 VPPL 0.00-6.5 V. */
+        e.truth = qp_intel_truth("Memory_Datasheets/35/28F256A.pdf p.6 Table 2 28F256A Bus Operations",
+                                 "Intelligent ID Manufacturer", "Intelligent ID Device", "Write", T::X);
         return e;
     }();
     return s;
@@ -320,6 +462,9 @@ inline const QuickPulse28FSpec& p28f512() {
         e.cite_ac = "Memory_Datasheets/35/28F512.pdf p.21";
         e.cite_id = "Memory_Datasheets/35/28F512.pdf p.6 Table 2, p.7";
         e.cite_vpp_level = "Memory_Datasheets/35/28F512.pdf p.6 Table 2"; /* Write: VPP at VPPH */
+        /* p.6 Table 2 (a scanned page); p.14 VPPL 0.00-6.5 V. */
+        e.truth = qp_intel_truth("Memory_Datasheets/35/28F512.pdf p.6 Table 2 28F512 Bus Operations",
+                                 "Intelligent Identifier (Mfr)", "Intelligent Identifier (Device)", "Write", T::X);
         return e;
     }();
     return s;
@@ -334,6 +479,7 @@ inline QuickPulse28FSpec amd28f(const char* part, uint32_t size, uint8_t device_
     e.alt_id_command = 0x80;
     e.ff_resets = true;
     e.id_vpp = ID_VPP_LOGIC;
+    e.read_we_x_at_vppl = true; /* p.8 Table 1: Read at VPPL, WE# X */
     return e;
 }
 
@@ -349,6 +495,9 @@ inline const QuickPulse28FSpec& am28f010() {
         e.cite_id = "Memory_Datasheets/35/AM28F010.pdf p.9 Table 2";
         e.cite_id_vpp = "Memory_Datasheets/35/AM28F010.pdf p.9";
         e.cite_vpp_level = "Memory_Datasheets/35/AM28F010.pdf p.8 Table 1"; /* Write: VPP at VPPH */
+        /* p.8 Table 1; Legend: VPPL is at most VCC + 2 V. */
+        e.truth = amd_truth("Memory_Datasheets/35/AM28F010.pdf p.8 Table 1 Am28F010 Device Bus Operations",
+                            "Auto-Select Manufacturer Code", "Auto-Select Device Code");
         return e;
     }();
     return s;
@@ -367,6 +516,9 @@ inline const QuickPulse28FSpec& am28f020() {
         e.cite_id = "Memory_Datasheets/35/AM28F020.pdf p.9 Table 2";
         e.cite_id_vpp = "Memory_Datasheets/35/AM28F020.pdf p.9";
         e.cite_vpp_level = "Memory_Datasheets/35/AM28F020.pdf p.8 Table 1"; /* Write: VPP at VPPH */
+        /* p.8 Table 1; Legend: VPPL is at most VCC + 2 V. */
+        e.truth = amd_truth("Memory_Datasheets/35/AM28F020.pdf p.8 Table 1 Am28F020 Device Bus Operations",
+                            "Auto-Select Manufacturer Code", "Auto-Select Device Code");
         return e;
     }();
     return s;
@@ -385,6 +537,9 @@ inline const QuickPulse28FSpec& am28f256() {
         e.cite_id = "Memory_Datasheets/35/AM28F256.pdf p.9 Table 2";
         e.cite_id_vpp = "Memory_Datasheets/35/AM28F256.pdf p.9";
         e.cite_vpp_level = "Memory_Datasheets/35/AM28F256.pdf p.8 Table 1"; /* Write: VPP at VPPH */
+        /* p.8 Table 1; Legend: VPPL is at most VCC + 2 V. */
+        e.truth = amd_truth("Memory_Datasheets/35/AM28F256.pdf p.8 Table 1 Am28F256 Device Bus Operations",
+                            "Auto-select Manufacturer Code", "Auto-select Device Code");
         return e;
     }();
     return s;
@@ -403,6 +558,9 @@ inline const QuickPulse28FSpec& am28f512() {
         e.cite_id = "Memory_Datasheets/35/AM28F512.pdf p.9 Table 2";
         e.cite_id_vpp = "Memory_Datasheets/35/AM28F512.pdf p.9";
         e.cite_vpp_level = "Memory_Datasheets/35/AM28F512.pdf p.8 Table 1"; /* Write: VPP at VPPH */
+        /* p.8 Table 1; Legend: VPPL is at most VCC + 2 V. */
+        e.truth = amd_truth("Memory_Datasheets/35/AM28F512.pdf p.8 Table 1 Am28F512 User Bus Operations",
+                            "Auto-select Manufacturer Code", "Auto-select Device Code");
         return e;
     }();
     return s;
@@ -421,6 +579,9 @@ inline const QuickPulse28FSpec& is28f010() {
         e.cite_ac = "Memory_Datasheets/37/IS28F010.pdf p.13";
         e.cite_id = "Memory_Datasheets/37/IS28F010.pdf p.4";
         e.cite_vpp_level = "Memory_Datasheets/37/IS28F010.pdf p.4 Table 1"; /* Write: VPP at VPPH */
+        /* p.4 Table 1 (a scanned page); p.10 VPPL 0.0 V to VCC + 2.0 V. */
+        e.truth = qp_intel_truth("Memory_Datasheets/37/IS28F010.pdf p.4 Table 1 IS28F010 Bus Operations",
+                                 "ISSI Identifier Mfr", "ISSI Identifier Device", "Write", T::X);
         return e;
     }();
     return s;
@@ -445,6 +606,28 @@ inline const QuickPulse28FSpec& tms28f010a() {
         e.cite_vpp_switch = "Memory_Datasheets/37/TMS28F010A.pdf p.16";
         e.cite_id_vpp = "Memory_Datasheets/37/TMS28F010A.pdf p.6";
         e.cite_vpp_level = "Memory_Datasheets/37/TMS28F010A.pdf p.6 Table 1"; /* Write: VPP at VPPH */
+        /* p.6 Table 1: VPP, E, G, A0, A9, W. VPPL is at most VCC + 2 V. The
+         * Algorithm-Selection Mode row has A0 at VIL (89h) and at VIH (B4h);
+         * p.6: A1-A8 and A10-A16 at VIL. */
+        e.truth = {"Memory_Datasheets/37/TMS28F010A.pdf p.6 Table 1 Operation Modes",
+                   {
+                       {"Read", T::L, T::L, T::H, T::X, T::X, T::X, T::X, T::X, Mode::READ, Pulse::NONE},
+                       {"Output Disable", T::L, T::H, T::H, T::X, T::X, T::X, T::X, T::X, Mode::OUTPUT_DISABLE,
+                        Pulse::NONE},
+                       {"Standby and Write Inhibit", T::H, T::X, T::X, T::X, T::X, T::X, T::X, T::X, Mode::STANDBY,
+                        Pulse::NONE},
+                       {"Algorithm-Selection Mode", T::L, T::L, T::H, T::X, T::X, T::VPE, T::L, T::X, Mode::ID,
+                        Pulse::NONE},
+                       {"Algorithm-Selection Mode", T::L, T::L, T::H, T::X, T::X, T::VPE, T::H, T::X, Mode::ID,
+                        Pulse::NONE},
+                       {"Read", T::L, T::L, T::H, T::X, T::VPP, T::X, T::X, T::X, Mode::READ, Pulse::NONE},
+                       {"Output Disable", T::L, T::H, T::H, T::X, T::VPP, T::X, T::X, T::X, Mode::OUTPUT_DISABLE,
+                        Pulse::NONE},
+                       {"Standby and Write Inhibit", T::H, T::X, T::X, T::X, T::VPP, T::X, T::X, T::X, Mode::STANDBY,
+                        Pulse::NONE},
+                       /* A command write (p.7). */
+                       {"Write", T::L, T::H, T::L, T::X, T::VPP, T::X, T::X, T::X, Mode::WRITE, Pulse::NONE},
+                   }};
         return e;
     }();
     return s;
@@ -459,6 +642,7 @@ inline const QuickPulse28FSpec& mbm28f010() {
         QuickPulse28FSpec e = qp_base("MBM28F010", 0x20000, 0x04, 0x8F); /* p.6 */
         e.max_erase_pulses = 3000;
         e.id_vpp = ID_VPP_LOGIC;
+        e.id_others_x = true;          /* p.6 3. (1): A1 to A16 X, A9 at 12 V */
         e.cite_cmd = "Memory_Datasheets/37/MBM28F010.pdf p.5";
         e.cite_program = "Memory_Datasheets/37/MBM28F010.pdf p.18";
         e.cite_erase = "Memory_Datasheets/37/MBM28F010.pdf p.19";
@@ -467,6 +651,30 @@ inline const QuickPulse28FSpec& mbm28f010() {
         e.cite_id = "Memory_Datasheets/37/MBM28F010.pdf p.6";
         e.cite_id_vpp = "Memory_Datasheets/37/MBM28F010.pdf p.6, p.9";
         e.cite_vpp_level = "Memory_Datasheets/37/MBM28F010.pdf p.5"; /* Write: VPP at VPPH */
+        /* p.5 1. Read-Only Mode and 2. Read/Write Mode, p.6 3. Electronic
+         * Signature Mode (1) (scanned pages): VCC, VPP, input pins, OE, CE,
+         * WE. VPPL is 0-6.5 V (p.9). The Read/Write Output Disable row has
+         * WE X: with WE at VIL it is the Write row, which the checker uses
+         * for those levels. Not here: 3. (2), the signature by command with
+         * VPPH, a read after the 90H command and not a pin row. p.6 (1)
+         * gives A1-A16 as X (A9 at VID): the checker holds them low, and
+         * qp_mbm28f010_identifier_with_a1_high reads with A1 high. */
+        e.truth = {"Memory_Datasheets/37/MBM28F010.pdf p.5 Read-Only Mode, Read/Write Mode, p.6 Electronic "
+                   "Signature Mode (1)",
+                   {
+                       {"Read", T::L, T::L, T::H, T::X, T::X, T::X, T::X, T::X, Mode::READ, Pulse::NONE},
+                       {"Standby", T::H, T::X, T::X, T::X, T::X, T::X, T::X, T::X, Mode::STANDBY, Pulse::NONE},
+                       {"Output Disable", T::L, T::H, T::X, T::X, T::X, T::X, T::X, T::X, Mode::OUTPUT_DISABLE,
+                        Pulse::NONE},
+                       {"Read", T::L, T::L, T::H, T::X, T::VPP, T::X, T::X, T::X, Mode::READ, Pulse::NONE},
+                       {"Standby", T::H, T::X, T::X, T::X, T::VPP, T::X, T::X, T::X, Mode::STANDBY, Pulse::NONE},
+                       {"Output Disable", T::L, T::H, T::X, T::X, T::VPP, T::X, T::X, T::X, Mode::OUTPUT_DISABLE,
+                        Pulse::NONE},
+                       /* A command write (p.5 Command Definition Table). */
+                       {"Write", T::L, T::H, T::L, T::X, T::VPP, T::X, T::X, T::X, Mode::WRITE, Pulse::NONE},
+                       {"BYTE0", T::L, T::L, T::H, T::X, T::X, T::VPE, T::L, T::X, Mode::ID, Pulse::NONE},
+                       {"BYTE1", T::L, T::L, T::H, T::X, T::X, T::VPE, T::H, T::X, Mode::ID, Pulse::NONE},
+                   }};
         return e;
     }();
     return s;
@@ -487,6 +695,8 @@ inline const QuickPulse28FSpec& m28f101() {
         e.cite_ac = "Memory_Datasheets/37/M28F101.pdf p.11";
         e.cite_id = "Memory_Datasheets/37/M28F101.pdf p.4";
         e.cite_vpp_level = "Memory_Datasheets/37/M28F101.pdf p.4 Table 3"; /* Write: VPP at VPPH */
+        /* p.4 Table 3 and Table 4; p.6 VPPL 0-6.5 V. */
+        e.truth = m28f_truth("Memory_Datasheets/37/M28F101.pdf p.4 Table 3 Operations, Table 4 Electronic Signature");
         return e;
     }();
     return s;
@@ -505,6 +715,9 @@ inline const QuickPulse28FSpec& m28f201() {
         e.cite_ac = "Memory_Datasheets/37/M28F201.pdf p.10";
         e.cite_id = "Memory_Datasheets/37/M28F201.pdf p.4";
         e.cite_vpp_level = "Memory_Datasheets/37/M28F201.pdf p.3 Table 3"; /* Write: VPP at VPPH */
+        /* p.3 Table 3 and Table 4; p.6 VPPL 0-6.5 V. The rows are in the
+         * M28F101 order. */
+        e.truth = m28f_truth("Memory_Datasheets/37/M28F201.pdf p.3 Table 3 Operations, Table 4 Electronic Signature");
         return e;
     }();
     return s;
@@ -540,6 +753,24 @@ inline const QuickPulse28FSpec& hn28f101() {
         e.cite_vpp_switch = "Memory_Datasheets/37/HN28F101.pdf p.12";
         e.cite_id_vpp = "Memory_Datasheets/37/HN28F101.pdf p.18";
         e.cite_vpp_level = "Memory_Datasheets/37/HN28F101.pdf p.5"; /* Write: VPP at VPPH */
+        /* p.5 Mode Selection: VPP, CE, OE, WE, A9. VCC on VPP is VIH. Note 6
+         * on the Read row: VPP = 0 V to VCC, so X. The Identifier row has no
+         * A0 column: p.18 selects the code with A0, so A0 is X. p.18 note 2:
+         * A1-A8 and A10-A16 at VIL. */
+        e.truth = {"Memory_Datasheets/37/HN28F101.pdf p.5 Mode Selection, p.18 Identifier Code",
+                   {
+                       {"Read", T::L, T::L, T::H, T::X, T::X, T::X, T::X, T::X, Mode::READ, Pulse::NONE},
+                       {"Output disable", T::L, T::H, T::H, T::X, T::H, T::X, T::X, T::X, Mode::OUTPUT_DISABLE,
+                        Pulse::NONE},
+                       {"Standby", T::H, T::X, T::X, T::X, T::H, T::X, T::X, T::X, Mode::STANDBY, Pulse::NONE},
+                       {"Identifier", T::L, T::L, T::H, T::X, T::H, T::VPE, T::X, T::X, Mode::ID, Pulse::NONE},
+                       {"Read", T::L, T::L, T::H, T::X, T::VPP, T::X, T::X, T::X, Mode::READ, Pulse::NONE},
+                       {"Output disable", T::L, T::H, T::H, T::X, T::VPP, T::X, T::X, T::X, Mode::OUTPUT_DISABLE,
+                        Pulse::NONE},
+                       {"Standby", T::H, T::X, T::X, T::X, T::VPP, T::X, T::X, T::X, Mode::STANDBY, Pulse::NONE},
+                       /* A command write (p.6). */
+                       {"Write", T::L, T::H, T::L, T::X, T::VPP, T::X, T::X, T::X, Mode::WRITE, Pulse::NONE},
+                   }};
         return e;
     }();
     return s;
@@ -575,6 +806,26 @@ inline const QuickPulse28FSpec& m5m28f101a() {
         e.cite_auto = "Memory_Datasheets/37/M5M28F101AFP.pdf p.3, p.10";
         e.cite_id_vpp = "Memory_Datasheets/37/M5M28F101AFP.pdf p.4";
         e.cite_vpp_level = "Memory_Datasheets/37/M5M28F101AFP.pdf p.4"; /* Write: VPP at VPPH */
+        /* p.4 Mode Selection: CE, OE, WE, VPP; VPPL is 0-6.5 V (p.5). The
+         * Write row prints "Data out" for Data I/O. Then the two rows of the
+         * p.4 Common Device Identifier Code table, with its note 3: A9 at
+         * 11.5-13.0 V, A1-A8 and A10-A16, CE and OE at VIL, WE at VIH, VPP
+         * = 5 V (VIH). */
+        e.truth = {"Memory_Datasheets/37/M5M28F101AFP.pdf p.4 Mode Selection, Common Device Identifier Code",
+                   {
+                       {"Read", T::L, T::L, T::H, T::X, T::X, T::X, T::X, T::X, Mode::READ, Pulse::NONE},
+                       {"Output disable", T::L, T::H, T::H, T::X, T::X, T::X, T::X, T::X, Mode::OUTPUT_DISABLE,
+                        Pulse::NONE},
+                       {"Stand by", T::H, T::X, T::X, T::X, T::X, T::X, T::X, T::X, Mode::STANDBY, Pulse::NONE},
+                       {"Read", T::L, T::L, T::H, T::X, T::VPP, T::X, T::X, T::X, Mode::READ, Pulse::NONE},
+                       {"Output disable", T::L, T::H, T::H, T::X, T::VPP, T::X, T::X, T::X, Mode::OUTPUT_DISABLE,
+                        Pulse::NONE},
+                       {"Stand by", T::H, T::X, T::X, T::X, T::VPP, T::X, T::X, T::X, Mode::STANDBY, Pulse::NONE},
+                       /* A command write (p.4 Software Command Definition). */
+                       {"Write", T::L, T::H, T::L, T::X, T::VPP, T::X, T::X, T::X, Mode::WRITE, Pulse::NONE},
+                       {"Manufacturer Code", T::L, T::L, T::H, T::X, T::H, T::VPE, T::L, T::X, Mode::ID, Pulse::NONE},
+                       {"Device Code", T::L, T::L, T::H, T::X, T::H, T::VPE, T::H, T::X, Mode::ID, Pulse::NONE},
+                   }};
         return e;
     }();
     return s;
@@ -608,6 +859,9 @@ inline const Wsm28FSpec& cat28f001p_t() {
         e.cite_boot = "Memory_Datasheets/37/CAT28F001P.pdf p.5, p.6, p.10";
         e.cite_dc = "Memory_Datasheets/37/CAT28F001P.pdf p.4";
         e.cite_id = "Memory_Datasheets/37/CAT28F001P.pdf p.8";
+        /* p.7 Function Table: RP, CE, OE, WE, VPP. The Signature rows give
+         * A0 and A9 = 12V in the Notes column. */
+        e.truth = wsm_truth("Memory_Datasheets/37/CAT28F001P.pdf p.7 Function Table", true);
         return e;
     }();
     return s;
@@ -664,6 +918,10 @@ inline Auto28FSpec amd28fa(const char* part, uint32_t size, uint8_t dev, const c
     e.cite_id_vpp = c("p.10");
     e.cite_vpp_level = c("p.9 Table 1");
     e.cite_vpp_switch = "";
+    e.read_we_x_at_vppl = true;    /* p.9 Table 1: Read at VPPL, WE# X */
+    /* p.9 Table 1; Legend: VPPL is less than VCC + 2 V. */
+    e.truth = amd_truth(c("p.9 Table 1 Device Bus Operations"), "Auto-select Manufacturer Code",
+                        "Auto-select Device Code");
     return e;
 }
 
@@ -723,6 +981,8 @@ inline Auto28FSpec mx28f(const char* part, uint32_t size, uint8_t dev, const cha
     e.cite_id_vpp = c("p.7 Table 2 note 1");
     e.cite_vpp_level = c("p.7 Table 2");
     e.cite_vpp_switch = c("p.13 note 4, p.14 note 1");
+    /* p.7 Table 2; note 1: VPPL is less than VCC + 2.0 V. */
+    e.truth = mx28f_truth(c("p.7 Table 2 Bus Operations"));
     return e;
 }
 
@@ -798,6 +1058,34 @@ inline const Sst28SFSpec& sst28sf040a() {
         e.t_pur_us = 10000;
         e.t_puw_us = 10000;
         e.cite_pu = "Memory_Datasheets/36/SST28SF040A.pdf p.9 TPU-READ, TPU-WRITE";
+        /* p.6 Table 3: CE#, OE#, WE#, the address. The part has no VPP pin.
+         * The program, erase and reset rows are one bus write each (Table
+         * 4). Software Mode and SDP Enable & Disable Mode are read cycles of
+         * the Table 4 sequences: from power-up the part reads the array.
+         * The two Write Inhibit rows give DQ as "High Z/ DOUT": the outputs
+         * are not checked (WRITE_INHIBIT). */
+        e.truth = {"Memory_Datasheets/36/SST28SF040A.pdf p.6 Table 3 Operation Modes Selection",
+                   {
+                       {"Read", T::L, T::L, T::H, T::X, T::X, T::X, T::X, T::X, Mode::READ, Pulse::NONE},
+                       {"Byte-Program", T::L, T::H, T::L, T::X, T::X, T::X, T::X, T::X, Mode::WRITE, Pulse::NONE},
+                       {"Sector-Erase", T::L, T::H, T::L, T::X, T::X, T::X, T::X, T::X, Mode::WRITE, Pulse::NONE},
+                       {"Standby", T::H, T::X, T::X, T::X, T::X, T::X, T::X, T::X, Mode::STANDBY, Pulse::NONE},
+                       {"Write Inhibit", T::X, T::L, T::X, T::X, T::X, T::X, T::X, T::X, Mode::WRITE_INHIBIT,
+                        Pulse::NONE},
+                       {"Write Inhibit", T::X, T::X, T::H, T::X, T::X, T::X, T::X, T::X, Mode::WRITE_INHIBIT,
+                        Pulse::NONE},
+                       {"Software Chip-Erase", T::L, T::H, T::L, T::X, T::X, T::X, T::X, T::X, Mode::WRITE,
+                        Pulse::NONE},
+                       /* A18-A1 = VIL, A9 = VH. */
+                       {"Product Identification Hardware Mode", T::L, T::L, T::H, T::X, T::X, T::VPE, T::L, T::X,
+                        Mode::ID, Pulse::NONE},
+                       {"Product Identification Hardware Mode", T::L, T::L, T::H, T::X, T::X, T::VPE, T::H, T::X,
+                        Mode::ID, Pulse::NONE},
+                       {"Software Mode", T::L, T::L, T::H, T::X, T::X, T::X, T::X, T::X, Mode::READ, Pulse::NONE},
+                       {"SDP Enable & Disable Mode", T::L, T::L, T::H, T::X, T::X, T::X, T::X, T::X, Mode::READ,
+                        Pulse::NONE},
+                       {"Reset", T::L, T::H, T::L, T::X, T::X, T::X, T::X, T::X, Mode::WRITE, Pulse::NONE},
+                   }};
         return e;
     }();
     return s;
@@ -829,6 +1117,10 @@ inline const QuickPulse28FSpec& mx26c2000b() {
         e.cite_id = "Memory_Datasheets/25/MX26C2000B.pdf p.4, p.5";
         e.cite_id_vpp = "Memory_Datasheets/25/MX26C2000B.pdf p.5, p.11";
         e.cite_vpp_level = "Memory_Datasheets/25/MX26C2000B.pdf p.4, p.5";
+        /* p.5 Table 1. VPPL is not given: the read tables have VPP = VCC
+         * (p.11), so VPPL is VIH. */
+        e.truth = qp_intel_truth("Memory_Datasheets/25/MX26C2000B.pdf p.5 Table 1 Bus Operations",
+                                 "Manufacturer Identification", "Device Identification", "Program", T::H);
         return e;
     }();
     return s;

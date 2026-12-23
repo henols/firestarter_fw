@@ -88,10 +88,12 @@
  *                      no mode (the verify is /E high, /G low)
  *     vpp_level        a read with the VPP pin neither at its read level
  *                      (LOGIC_HIGH, or LOGIC_LOW where VSS is allowed) nor at
- *                      VPP
- *     read_pgm         (2764A) a read with /PGM low
+ *                      VPP (27011: LOGIC_LOW is the Page-Reset row)
+ *     read_pgm         (2764A) a read with /PGM low (27011: not in the
+ *                      Page-Reset row, PGM/WE X)
  *   Identifier (A9 at VID: VPE)
  *     a9_level         A9 at VPP: it must be a logic level or VID (VPE)
+ *                      (MX26C1000A: the Erase row has A9 at VPP)
  *     no_id            A9 at a high voltage on a part with no identifier
  *     id_lines         an address line other than A0 high in identifier mode
  *     id_vpp           the VPP pin not at VCC (LOGIC_HIGH) in identifier
@@ -147,6 +149,7 @@
 #include <vector>
 
 #include "../ds_socket.h"
+#include "truth_table.h"
 
 namespace ds {
 
@@ -306,6 +309,21 @@ struct EpromSpec {
      * that failed; the bytes before it read FFh after an earlier pulse. */
     bool erase_verify_resume;
     const char* cite_erase_ac;   /* the erase times; nullptr: cite_ac */
+    /* The erase row gives the program voltage on the VPP pin (SST27SF
+     * Chip-Erase: VPPH; MX26C1000A Erase: VPP). The model also takes VPE
+     * there. */
+    bool erase_vpp_at_vpp;
+    /* The erase row gives A9 at the program voltage (MX26C1000A Erase: A9 =
+     * VPP). A9 at VPP is then not an a9_level break. */
+    bool erase_a9_at_vpp;
+    /* 27011 Table 1 Page-Reset, note 7: with VPP/RST at VIL the outputs
+     * follow /CE and /OE as in Read, with PGM/WE X. */
+    bool page_reset_reads;
+    /* AT27C011 p.2 Page Reset: with RST/VPP at VIL the outputs are High Z. */
+    bool page_reset_hi_z;
+
+    /* The truth table of the datasheet (truth_table.h). */
+    TruthTable truth;
 };
 
 class Eprom27 : public Chip {
@@ -313,6 +331,7 @@ public:
     explicit Eprom27(const EpromSpec& spec) : s(spec), mem(spec.size, 0xFF) {}
 
     std::vector<uint8_t> mem;
+    const std::vector<uint8_t>* memory() const override { return &mem; }
     std::map<uint32_t, uint32_t> pulses_needed; /* fault: valid pulses this byte needs (default 1) */
     std::map<uint32_t, uint32_t> pulses;        /* initial program pulses per byte */
     uint32_t erase_pulses_needed = 1;           /* fault: valid erase pulses the part needs */
@@ -442,7 +461,9 @@ public:
         }
         before_power_up(t, s.t_pur_us, "tPUR", "a read", s.part, s.cite_pu);
 
-        if (s.kind == PGM_LOW && p.we_low && (s.read_needs_pgm_high || pending_verify(address))) {
+        /* 27011 Table 1: the Page-Reset row has PGM/WE X. */
+        const bool page_reset_read = s.page_reset_reads && p.vpp == LOGIC_LOW;
+        if (s.kind == PGM_LOW && p.we_low && !page_reset_read && (s.read_needs_pgm_high || pending_verify(address))) {
             rule(t, FIRMWARE, "read_pgm", "%s: read with /PGM low; %s needs /PGM at VIH [%s]", s.part,
                  pending_verify(address) ? "the verify" : "the read", s.cite_modes);
         }
@@ -487,7 +508,7 @@ public:
          * (VCC), or VPP (program verify). */
         const bool vpp_prog = p.vpp == VPP;
         if (!s.vpp_on_oe && !s.vpp_read_any && !vpp_prog && p.vpp != LOGIC_HIGH &&
-            !(s.vpp_read_vss_ok && p.vpp == LOGIC_LOW)) {
+            !(s.vpp_read_vss_ok && p.vpp == LOGIC_LOW) && !page_reset_read) {
             rule(t, FIRMWARE, "vpp_level", "%s: read with VPP at %s; VPP must be at VCC (LOGIC_HIGH)%s, or at VPP "
                  "for a verify [%s]", s.part, level_name(p.vpp), s.vpp_read_vss_ok ? " or VSS" : "", s.cite_modes);
         }
@@ -565,6 +586,15 @@ public:
         if (s.verify_ce_high && !p.ce_low && p.oe_low && p.vpp == VPP) {
             return true; /* the program verify row */
         }
+        if (s.page_reset_hi_z && p.vpp == LOGIC_LOW) {
+            return false; /* AT27C011 p.2: Page Reset, outputs High Z */
+        }
+        /* AM27C64, AM27C128 p.6: the Program row has OE# X and the outputs
+         * are DIN. CE# and PGM# at VIL with VPP on is a program pulse, also
+         * with OE# low. */
+        if (s.kind == PGM_LOW && s.pgm_oe_any && p.ce_low && p.we_low && p.vpp == VPP) {
+            return false;
+        }
         return p.ce_low && g_low(p);
     }
 
@@ -583,7 +613,9 @@ public:
 
     /* The rules that can be judged only at the end of the operation. */
     void finish(uint64_t t) override {
-        if (s.margin_mode && margin) {
+        /* The FAIL exit of the flowchart comes before RESET MARGIN MODE, so
+         * only a flow that did not fail must reset the margin mode. */
+        if (s.margin_mode && margin && !algorithm_failed()) {
             rule(t, FIRMWARE, "margin_reset", "%s: MARGIN MODE still set at the end; RESET MARGIN MODE comes before "
                  "CHECK ALL BYTES [%s]", s.part, s.cite_flow);
         }
@@ -739,6 +771,15 @@ private:
         return it != pulses.end() && it->second > 0 && read_since_pulse.count(address) == 0;
     }
 
+    /* The VPP pin and A9 at the levels of the erase row: VPE, or the program
+     * voltage where the erase row gives it (erase_vpp_at_vpp,
+     * erase_a9_at_vpp). */
+    bool erase_levels(const Pins& p) const {
+        const bool vpp_ok = p.vpp == VPE || (s.erase_vpp_at_vpp && p.vpp == VPP);
+        const bool a9_ok = p.a9 == VPE || (s.erase_a9_at_vpp && p.a9 == VPP);
+        return s.erase_vpe && vpp_ok && a9_ok;
+    }
+
     /* The VPP pin at the program level (VPP) or the erase level (VPE). */
     bool vpp_at_level(const Pins& p) const { return p.vpp == VPP || (s.erase_vpe && p.vpp == VPE); }
 
@@ -790,7 +831,7 @@ private:
             rule(t, FIRMWARE, "vcc_seq", "%s: VPP pin at %s with VCC off; VCC must be applied simultaneously with "
                  "or before VPP [%s]", s.part, level_name(p.vpp), s.cite_vcc_seq);
         }
-        if (s.has_vid && p.a9 == VPP) {
+        if (s.has_vid && p.a9 == VPP && !s.erase_a9_at_vpp) {
             rule(t, FIRMWARE, "a9_level", "%s: A9 at VPP; it must be a logic level or VID (VPE) [%s]", s.part,
                  s.cite_id);
         }
@@ -817,12 +858,12 @@ private:
              * with A9 at the erase level. With A9 at another high voltage the
              * pins select no mode (the program row has A9 at AIN or X). */
             if (s.kind == PGM_LOW && s.erase_vpe && pulse_pins && vpp_at_level(p) && !a9_logic) {
-                if (p.vpp == VPE && p.a9 == VPE) {
+                if (erase_levels(p)) {
                     return ERASE;
                 }
                 report_mode(t, "%s: the pulse pins with VPP at %s and A9 at %s select no mode; erase needs VPP and A9 "
-                            "at VPE, program A9 at a logic level [%s]", s.part, level_name(p.vpp), level_name(p.a9),
-                            s.cite_modes);
+                            "at the erase level, program A9 at a logic level [%s]", s.part, level_name(p.vpp),
+                            level_name(p.a9), s.cite_modes);
                 return NONE;
             }
             if (pulse_pins && p.vpp == VPP) {
@@ -855,7 +896,7 @@ private:
         if (s.margin_mode && p.vpp == VPP && p.a9 == VPE && a8_high) {
             return MARGIN;
         }
-        if (s.erase_vpe && p.vpp == VPE && p.a9 == VPE) {
+        if (erase_levels(p)) {
             return ERASE;
         }
         if (!mode_reported_for_ce) {

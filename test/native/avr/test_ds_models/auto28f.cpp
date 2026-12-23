@@ -693,6 +693,82 @@ void test_sst_power_up_times(void) {
     ASSERT_RULE(b.c, "tPUW", "SST28SF040A.pdf p.9");
 }
 
+/* ------------------------------------------------------- truth tables */
+
+void auto_truth_table(const Auto28FSpec& spec, uint8_t mfr, uint8_t dev) {
+    check_truth_table(spec.truth, flash_truth<Auto28F>(spec, mfr, dev));
+}
+
+/* AM28F010A.pdf p.9 Table 1: 01h, A2h. */
+void test_am28f010a_truth_table(void) {
+    auto_truth_table(am28f010a(), 0x01, 0xA2);
+}
+
+/* AM28F020A.pdf p.9 Table 1: 01h, 29h. */
+void test_am28f020a_truth_table(void) {
+    auto_truth_table(am28f020a(), 0x01, 0x29);
+}
+
+/* MX28F1000P.pdf p.7 Table 2: C2H, 1AH. */
+void test_mx28f1000p_truth_table(void) {
+    auto_truth_table(mx28f1000p(), 0xC2, 0x1A);
+}
+
+/* MX28F2000P.pdf p.7 Table 2: C2H, 2AH. */
+void test_mx28f2000p_truth_table(void) {
+    auto_truth_table(mx28f2000p(), 0xC2, 0x2A);
+}
+
+/* MX28F2000T.pdf p.7 Table 2: C2H, 3CH. */
+void test_mx28f2000t_truth_table(void) {
+    auto_truth_table(mx28f2000t(), 0xC2, 0x3C);
+}
+
+/* SST28SF040A.pdf p.6 Table 3: BFH, 04H. */
+void test_sst28sf040a_truth_table(void) {
+    check_truth_table(sst28sf040a().truth, flash_truth<Sst28SF>(sst28sf040a(), 0xBF, 0x04));
+}
+
+/* AM28F010A.pdf p.9 Table 1: the Read row at VPPL has WE# X. With WE# low
+ * the part drives the array byte. At VPPH the Read row has WE# at VIH: with
+ * WE# low the outputs are off. */
+void test_auto_amd_read_with_we_low_at_vppl(void) {
+    Auto b;
+    b.c.mem[0x123] = 0x3C;
+    b.d.address(0x123);
+    b.d.we(true);
+    b.d.oe(true);
+    b.d.ce(true);
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x3C, b.d.read(), "p.9 Table 1: Read at VPPL, WE# X");
+    b.d.ce(false);
+    b.d.oe(false);
+    b.d.vpp(VPP);
+    b.d.oe(true);
+    b.d.ce(true);
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xFF, b.d.read(), "p.9 Table 1: Read at VPPH needs WE# at VIH");
+    b.d.ce(false);
+    b.d.oe(false);
+    b.d.we(false);
+    TEST_ASSERT_EQUAL_UINT32(0, b.c.command_writes);
+    ASSERT_CLEAN(b.c);
+}
+
+/* MX28F1000P.pdf p.7 Table 2: the Read row has WE at VIH, also at VPPL.
+ * With WE low the outputs are off. */
+void test_auto_mx_read_needs_we_high(void) {
+    Auto b(mx28f1000p());
+    b.c.mem[0x123] = 0x3C;
+    b.d.address(0x123);
+    b.d.we(true);
+    b.d.oe(true);
+    b.d.ce(true);
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.d.read());
+    b.d.ce(false);
+    b.d.oe(false);
+    b.d.we(false);
+    ASSERT_CLEAN(b.c);
+}
+
 void run_auto28f_tests(void) {
     RUN_TEST(test_auto_amd_read_only_with_vpp_low);
     RUN_TEST(test_auto_amd_embedded_program);
@@ -741,4 +817,12 @@ void run_auto28f_tests(void) {
     RUN_TEST(test_sst_rule_vh_level);
     RUN_TEST(test_sst_rule_hw_id_address);
     RUN_TEST(test_sst_power_up_times);
+    RUN_TEST(test_am28f010a_truth_table);
+    RUN_TEST(test_am28f020a_truth_table);
+    RUN_TEST(test_mx28f1000p_truth_table);
+    RUN_TEST(test_mx28f2000p_truth_table);
+    RUN_TEST(test_mx28f2000t_truth_table);
+    RUN_TEST(test_sst28sf040a_truth_table);
+    RUN_TEST(test_auto_amd_read_with_we_low_at_vppl);
+    RUN_TEST(test_auto_mx_read_needs_we_high);
 }

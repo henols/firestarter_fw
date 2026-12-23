@@ -54,6 +54,7 @@ public:
     Tms2716() : mem(0x800, 0xFF) {}
 
     std::vector<uint8_t> mem;
+    const std::vector<uint8_t>* memory() const override { return &mem; }
     std::bitset<0x800> driven; /* the addresses that had data driven into the part */
 
     void pins(const Pins& p, uint64_t t) override {

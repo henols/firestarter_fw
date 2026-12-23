@@ -39,6 +39,7 @@
 #include <vector>
 
 #include "../ds_socket.h"
+#include "truth_table.h"
 
 namespace ds {
 
@@ -65,6 +66,8 @@ struct Sst28SFSpec {
     uint64_t t_pur_us;
     uint64_t t_puw_us;
     const char* cite_pu;
+    /* The truth table of the datasheet (truth_table.h). */
+    TruthTable truth;
 };
 
 class Sst28SF : public Chip {
@@ -72,10 +75,12 @@ public:
     explicit Sst28SF(const Sst28SFSpec& spec) : s(spec), mem(spec.size, 0xFF) {}
 
     std::vector<uint8_t> mem;
+    const std::vector<uint8_t>* memory() const override { return &mem; }
 
     uint32_t programs = 0;
     uint32_t sector_erases = 0;
     uint32_t chip_erases = 0;
+    uint32_t command_writes = 0; /* the bus writes that the command register took */
 
     uint8_t high_voltage_pins() const override { return HV_A9; }
 
@@ -96,6 +101,7 @@ public:
         if (before_power_up(start_us, s.t_puw_us, "tPUW", "a write", s.part, s.cite_pu)) {
             return; /* the write is inhibited */
         }
+        command_writes++;
         sdp_pos = 0;
         check_reset_recovery(start_us);
         if (busy) {
