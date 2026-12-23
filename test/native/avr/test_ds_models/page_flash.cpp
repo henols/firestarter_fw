@@ -21,6 +21,8 @@
 
 #include <string.h>
 
+#include <string>
+
 #include "../_shared/ds_models/page_flash_parts.h"
 #include "../_shared/ds_pins.h"
 #include "selftest.h"
@@ -1349,6 +1351,55 @@ void test_w29c512a_truth_table(void) {
     check_truth_table(w29c512a().truth, page_flash_truth_adapter(w29c512a()));
 }
 
+/* The DIP pinout of each spec agrees with the spec: one pin for each
+ * address input A0..An of the size, DQ0-DQ7, /CE, /OE, /WE, VCC and GND, and
+ * no VPP pin (the part has none). A part with the hardware product ID has A9
+ * on socket 26, the pin of the A9 VH route. A part with the high-voltage chip
+ * erase has /OE on socket 24 (the ~ROM_OE net). A spec with no DIP drawing
+ * has no pins. */
+void test_page_flash_pinouts_agree_with_the_specs(void) {
+    const PageFlashSpec* const parts[] = {&at29c010a(), &w29c020c(), &sst29ee010(), &at29c256(),
+                                          &at29lv256(), &at29c020(),  &at29c040a(),  &at29c512(),
+                                          &w29c010m(),  &w29ee011(),  &w29c040(),    &w29c512a()};
+    for (const PageFlashSpec* sp : parts) {
+        const Pinout& p = sp->pinout;
+        if (!p.cite) {
+            TEST_ASSERT_EQUAL_UINT8_MESSAGE(0, p.pins, sp->part);
+            TEST_ASSERT_TRUE_MESSAGE(p.pin.empty(), sp->part);
+            continue;
+        }
+        char m[200];
+        snprintf(m, sizeof(m), "%s [%s]", sp->part, p.cite);
+        TEST_ASSERT_EQUAL_UINT32_MESSAGE(p.pins, (uint32_t)p.pin.size(), m);
+        int bits = 0;
+        while (((uint32_t)1 << bits) < sp->size) bits++;
+        int address_pins = 0;
+        for (const std::string& name : p.pin) {
+            const int a = address_bit(name);
+            if (a < 0) continue;
+            address_pins++;
+            TEST_ASSERT_TRUE_MESSAGE(a < bits, m);
+        }
+        TEST_ASSERT_EQUAL_INT_MESSAGE(bits, address_pins, m);
+        for (int a = 0; a < bits; a++) {
+            TEST_ASSERT_NOT_EQUAL_MESSAGE(0, pin_with(p, ("A" + std::to_string(a)).c_str()), m);
+        }
+        for (int d = 0; d < 8; d++) {
+            TEST_ASSERT_NOT_EQUAL_MESSAGE(0, pin_with(p, ("DQ" + std::to_string(d)).c_str()), m);
+        }
+        for (const char* t : {"CE", "OE", "WE", "VCC", "GND"}) {
+            TEST_ASSERT_NOT_EQUAL_MESSAGE(0, pin_with(p, t), m);
+        }
+        TEST_ASSERT_EQUAL_UINT8_MESSAGE(0, pin_with(p, "VPP"), m);
+        if (sp->has_vh) {
+            TEST_ASSERT_EQUAL_UINT8_MESSAGE(26, socket_pin(pin_with(p, "A9"), p.pins), m);
+        }
+        if (sp->hv_erase) {
+            TEST_ASSERT_EQUAL_STRING_MESSAGE("OE", kSocketNet[socket_pin(pin_with(p, "OE"), p.pins)], m);
+        }
+    }
+}
+
 void run_page_flash_tests(void) {
     RUN_TEST(test_at29c010a_read);
     RUN_TEST(test_at29c010a_sector_write_we_controlled);
@@ -1470,4 +1521,5 @@ void run_page_flash_tests(void) {
     RUN_TEST(test_w29ee011_truth_table);
     RUN_TEST(test_w29c040_truth_table);
     RUN_TEST(test_w29c512a_truth_table);
+    RUN_TEST(test_page_flash_pinouts_agree_with_the_specs);
 }
