@@ -32,7 +32,8 @@
  *   VCC    the supply (also VDD when it is the only supply, as on the
  *          SST and Winbond parts), GND (also VSS), NC, DU (do not use)
  *   Other tokens (RDY, BUSY, IRQ, FT, VBB, VDD, ...) as the datasheet names
- *   them. The check does not drive them.
+ *   them. The check does not drive them. VBB and VDD (when the part has a
+ *   VCC too) are supplies that the shield does not have.
  *
  * The socket (RURP_Rev2.3.kicad_sch in firestarter_app
  * datasheets/Memory_Datasheets/07, the socket U5, the latches U2, U3 and U4,
@@ -155,6 +156,16 @@ inline bool on_net(const std::string& name, const char* net) {
     return has_token(name, net);
 }
 
+/* True when no row can serve DIP pin n as the datasheet names it: the pin
+ * sits on a fixed net of the socket that is not its function, or it is a
+ * supply that the shield does not have (VBB, or VDD next to VCC). A row
+ * difference at such a pin is a limit of the shield, not of the row. */
+inline bool shield_cannot_serve(const std::string& name, uint8_t socket) {
+    const char* net = kSocketNet[socket];
+    if (net && !on_net(name, net)) return true;
+    return has_token(name, "VBB") || (has_token(name, "VDD") && !has_token(name, "VCC"));
+}
+
 inline int address_bit(const std::string& name) {
     return numbered_token(name, "A");
 }
@@ -206,8 +217,10 @@ inline bus_config_t part_bus(const Pinout& p) {
 
 /* Each difference between a host row (package, size, bus) and the datasheet
  * pinout, as "pin N (socket S, line L): datasheet X, row Y". Empty: the row
- * agrees with the datasheet. */
-inline std::vector<std::string> check_pinout(const Pinout& p, uint8_t pins, uint32_t size, const bus_config_t& bus) {
+ * agrees with the datasheet. With `hardware`, a difference at a pin that no
+ * row can serve (shield_cannot_serve) goes there and not in the result. */
+inline std::vector<std::string> check_pinout(const Pinout& p, uint8_t pins, uint32_t size, const bus_config_t& bus,
+                                             std::vector<std::string>* hardware = nullptr) {
     std::vector<std::string> out;
     char b[200];
     if (pins != p.pins) {
@@ -224,7 +237,7 @@ inline std::vector<std::string> check_pinout(const Pinout& p, uint8_t pins, uint
         } else {
             snprintf(b, sizeof(b), "pin %u (socket %u): datasheet %s, row %s", n, s, name(n).c_str(), row.c_str());
         }
-        out.push_back(b);
+        (hardware && n && shield_cannot_serve(name(n), s) ? *hardware : out).push_back(b);
     };
     auto held_high = [&](uint8_t line) { return line != kNoLine && ((bus.static_high_mask >> line) & 1u); };
 
@@ -317,8 +330,9 @@ inline std::vector<std::string> check_pinout(const Pinout& p, uint8_t pins, uint
 
 /* check_pinout() for a host row (HostRow in host_pin_maps.h). */
 template <class Row>
-inline std::vector<std::string> check_row_pinout(const Pinout& p, const Row& row) {
-    return check_pinout(p, row.pins, row.size, row.bus);
+inline std::vector<std::string> check_row_pinout(const Pinout& p, const Row& row,
+                                                 std::vector<std::string>* hardware = nullptr) {
+    return check_pinout(p, row.pins, row.size, row.bus, hardware);
 }
 
 inline std::string joined(const std::vector<std::string>& v) {

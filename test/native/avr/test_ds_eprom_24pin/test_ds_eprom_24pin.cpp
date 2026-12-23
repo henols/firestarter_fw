@@ -248,9 +248,12 @@ void test_tms2716_write(void) {
     TEST_ASSERT_TRUE_MESSAGE(chip.driven.test(0x100), "non-vacuity: the firmware drove the first byte into the part");
     TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, rc, "the part is not programmed, so the write must fail");
 }
-/* Memory_Datasheets/28/TMS2716.pdf p.1 24-pin dual-in-line package. */
+/* Memory_Datasheets/28/TMS2716.pdf p.1 24-pin dual-in-line package. No row
+ * can serve pins 19-21: pin 20 (A10) sits on socket pin 24, the /OE net, and
+ * the shield has no VDD (pin 19) and no VBB (pin 21). The test prints them as
+ * a HARDWARE warning (I_TMS2716). */
 void test_tms2716_pin_map_matches_the_datasheet(void) {
-    assert_pin_map(tms2716_spec(), HOST_TMS2716);
+    assert_pin_map(tms2716_spec(), HOST_TMS2716, I_TMS2716);
 }
 
 /* INTEL 2732 row (shared with the 2732A: 25 V, 500 us).

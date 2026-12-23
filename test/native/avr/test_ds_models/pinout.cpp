@@ -124,6 +124,27 @@ void test_pinout_fixed_net_on_a_wrong_pin_fails(void) {
     ASSERT_NAMES(check_pinout(p, 32, 0x80000, kRow040), "pin 22 (socket 22): datasheet OE, row socket net CE");
 }
 
+/* TMS2716.pdf p.1: VDD on pin 19, A10 on pin 20 (socket 24, the /OE net),
+ * VBB on pin 21. The 2716 row puts A10 on pin 19 and VPP on pin 21. No row
+ * can serve these three pins, so each difference is HARDWARE. */
+void test_pinout_pins_that_no_row_can_serve_are_hardware(void) {
+    Pinout p = {"TMS2716.pdf p.1 24-pin dual-in-line package", 24,
+                {"A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
+                 "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE/PROGRAM", "VDD", "A10", "VBB", "A9", "A8", "VCC/PE"}};
+    const bus_config_t row = pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10}, kNoLine, 11);
+    std::vector<std::string> hw;
+    ASSERT_AGREES(check_pinout(p, 24, 0x800, row, &hw));
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(3, (uint32_t)hw.size(), joined(hw).c_str());
+    ASSERT_NAMES(hw, "pin 19 (socket 23, line 10): datasheet VDD, row A10");
+    ASSERT_NAMES(hw, "pin 20 (socket 24): datasheet A10, row socket net OE");
+    ASSERT_NAMES(hw, "pin 21 (socket 25, line 11): datasheet VBB, row vpp");
+    /* A difference at a pin that a row can serve stays a row difference. */
+    bus_config_t swapped = row;
+    std::swap(swapped.address_lines[0], swapped.address_lines[1]);
+    hw.clear();
+    ASSERT_NAMES(check_pinout(p, 24, 0x800, swapped, &hw), "pin 8 (socket 12, line 0): datasheet A0, row A1");
+}
+
 void test_pinout_part_bus_is_the_datasheet_wiring(void) {
     const bus_config_t b = part_bus(kAm29f040b);
     for (uint8_t i = 0; i < 19; i++) TEST_ASSERT_EQUAL_UINT8(kRow040.address_lines[i], b.address_lines[i]);
@@ -137,6 +158,7 @@ void test_pinout_part_bus_is_the_datasheet_wiring(void) {
 }
 
 void run_pinout_tests(void) {
+    RUN_TEST(test_pinout_pins_that_no_row_can_serve_are_hardware);
     RUN_TEST(test_pinout_socket_table_agrees_with_the_socket);
     RUN_TEST(test_pinout_tokens);
     RUN_TEST(test_pinout_row_that_agrees_passes);
