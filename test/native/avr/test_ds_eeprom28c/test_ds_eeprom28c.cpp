@@ -283,6 +283,10 @@ static const Ee28FwPart kEe28Parts[] = {
     {"at28c17", at28c17, &HOST_AT28C17, FIXTURE(1, FLAG_SKIP_SDP_UNLOCK)},
     /* AT28C64.pdf p.1 Pin Configurations, PDIP: RDY/BUSY on pin 1. */
     {"at28c64", at28c64, &HOST_AT28C64, FIXTURE(1, FLAG_SKIP_SDP_UNLOCK)},
+    /* 28C04A.pdf p.1 Pin Configurations, DIP. p.6 2.6: no software chip erase;
+     * the chip clear is OE at VH only, so the erase check takes this cite. */
+    {"28c04a", mc28c04a, &HOST_28C04A, 1, FLAG_SKIP_SDP_UNLOCK, false, "28C04A.pdf p.6 2.6: no software chip erase"},
+    {"28c04af", mc28c04af, &HOST_28C04AF, 1, FLAG_SKIP_SDP_UNLOCK, false, "28C04A.pdf p.6 2.6: no software chip erase"},
 };
 
 #undef FIXTURE

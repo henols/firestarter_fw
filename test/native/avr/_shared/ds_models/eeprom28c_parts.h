@@ -655,6 +655,66 @@ inline const Eeprom28Spec& x2816a() {
     return s;
 }
 
+/* Memory_Datasheets/44/28C04A.pdf (Microchip DS11126H): the 512 x 8 byte-write
+ * EEPROM. p.6 2.0 Operation Mode table, p.6 2.6 Chip Clear. The byte clear is
+ * automatic before each write, so the table has no pin levels for it. A chip
+ * clear raises /OE to VH with /WE and /CE low (p.5 Figure 1-4). The Write
+ * Inhibit rows with OE low are split at CE, as for the 28C16A: the Read row
+ * (CE L, OE L, WE H) keeps DOUT. */
+inline TruthTable mc28c04a_modes() {
+    return TruthTable{
+        "Memory_Datasheets/44/28C04A.pdf p.6 2.0 Operation Mode table, p.6 2.6 Chip Clear",
+        {
+            row28("Read", T::L, T::L, T::H, T::X, Mode::READ),
+            row28("Standby", T::H, T::X, T::X, T::X, Mode::STANDBY),
+            row28("Write Inhibit", T::H, T::X, T::X, T::X, Mode::STANDBY),
+            row28("Write Inhibit X L X [CE H]", T::H, T::L, T::X, T::X, Mode::STANDBY),
+            row28("Write Inhibit X L X [CE L, WE L]", T::L, T::L, T::L, T::X, Mode::OUTPUT_DISABLE),
+            row28("Write Inhibit X X H [CE H]", T::H, T::X, T::H, T::X, Mode::STANDBY),
+            row28("Write Inhibit X X H [CE L, OE H]", T::L, T::H, T::H, T::X, Mode::OUTPUT_DISABLE),
+            row28("Byte Write", T::L, T::H, T::L, T::X, Mode::WRITE),
+            row28("Chip Clear", T::L, T::VPE, T::L, T::X, Mode::ERASE),
+        }};
+}
+
+/* The 28C04A and 28C04AF share one spec. Only the write cycle differs: the
+ * blank suffix has tWC 1 ms and the F suffix 200 us (p.7 Product
+ * Identification System). tWC counts from the fall of /WE or /CE (p.4 note 1).
+ * Data polling on I/O7 (p.6 2.5). No page load, no SDP, no software chip
+ * erase, no product identification. */
+inline Eeprom28Spec mc28c04_spec(const char* part, uint64_t t_wc_us, const char* cite_wc) {
+    Eeprom28Spec e{};
+    e.part = part;
+    e.cite = cite_wc;
+    e.cite_poll = "Memory_Datasheets/44/28C04A.pdf p.6 2.5";
+    e.size = 0x200;
+    e.page_size = 1;
+    e.byte_write = true;
+    e.wc_from_fall = true;
+    e.t_wc_us = t_wc_us;
+    e.t_dv_ns = 1000;              /* p.4 note 2 */
+    e.cite_wp = "Memory_Datasheets/44/28C04A.pdf p.4 note 2";
+    e.hv_erase_ts_us = 1;          /* p.5 Figure 1-4: tS = tH = 1 us */
+    e.hv_erase_th_us = 1;
+    e.hv_erase_tw_us = 10000;      /* p.5 Figure 1-4: tW = 10 ms */
+    e.cite_hv_erase = "Memory_Datasheets/44/28C04A.pdf p.5 Figure 1-4, p.6 2.6";
+    e.truth = mc28c04a_modes();
+    e.pinout = PINOUT_MC28C04A();
+    return e;
+}
+
+inline const Eeprom28Spec& mc28c04a() {
+    static Eeprom28Spec s = mc28c04_spec("28C04A", 1000,
+                                         "Memory_Datasheets/44/28C04A.pdf p.4 note 1, p.7 (blank suffix: tWC 1 ms)");
+    return s;
+}
+
+inline const Eeprom28Spec& mc28c04af() {
+    static Eeprom28Spec s = mc28c04_spec("28C04AF", 200,
+                                         "Memory_Datasheets/44/28C04A.pdf p.4 note 1, p.7 (F suffix: tWC 200 us)");
+    return s;
+}
+
 /* The AT28C17 and AT28C64 (Atmel, Memory_Datasheets/33): byte write, the
  * open-drain RDY/BUSY output on pin 1 (bus line 15 of a 28-pin part), tWP
  * 100-1000 ns. The cycle starts at the end of the pulse (tDB, p.6). */

@@ -1170,6 +1170,17 @@ inline Pinout PINOUT_MBM28F010() {
             0};
 }
 
+/* Memory_Datasheets/44/28C04A.pdf p.1 Pin Configurations (DIP) */
+inline Pinout PINOUT_MC28C04A() {
+    return {"Memory_Datasheets/44/28C04A.pdf p.1 Pin Configurations (DIP)",
+            24,
+            {
+                "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND", "DQ3",
+                "DQ4", "DQ5", "DQ6", "DQ7", "CE", "NC", "OE", "WE", "NC", "A8", "VCC",
+            },
+            0};
+}
+
 /* Memory_Datasheets/32/28C16A.pdf p.1 Package Types (DIP) */
 inline Pinout PINOUT_MC28C16A() {
     return {"Memory_Datasheets/32/28C16A.pdf p.1 Package Types (DIP)",
