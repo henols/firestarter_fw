@@ -390,6 +390,30 @@ inline Pinout PINOUT_AT27C011() {
             16384};
 }
 
+/* Memory_Datasheets/47/AT27C020.pdf p.2 2.2 32-lead PDIP Top View */
+inline Pinout PINOUT_AT27C020() {
+    return {"Memory_Datasheets/47/AT27C020.pdf p.2 2.2 32-lead PDIP Top View",
+            32,
+            {
+                "VPP", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0",
+                "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11",
+                "A9", "A8", "A13", "A14", "A17", "PGM", "VCC",
+            },
+            0};
+}
+
+/* Memory_Datasheets/47/AT27C040.pdf p.2 32-lead PDIP */
+inline Pinout PINOUT_AT27C040() {
+    return {"Memory_Datasheets/47/AT27C040.pdf p.2 32-lead PDIP",
+            32,
+            {
+                "VPP", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0",
+                "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11",
+                "A9", "A8", "A13", "A14", "A17", "A18", "VCC",
+            },
+            0};
+}
+
 /* Memory_Datasheets/31/AT28C010.pdf p.1 Pin Configurations (PDIP) */
 inline Pinout PINOUT_AT28C010() {
     return {"Memory_Datasheets/31/AT28C010.pdf p.1 Pin Configurations (PDIP)",

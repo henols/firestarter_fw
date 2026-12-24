@@ -285,6 +285,16 @@ static const EpromPart kEpromParts[] = {
      * Memory_Datasheets/47/AT27C010.pdf p.1 Pin Configurations (PDIP) */
     {"at27c010", E27(at27c010), ROW(PROTO_EPROM_32PIN, &HOST_AT27C010, 13000, 100, 0x1FF00, DB_FLAGS_NONE),
      OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0x1E05},
+    /* Memory_Datasheets/47/AT27C020.pdf p.9 Rapid Programming Algorithm (one pulse, then at most 10 with a verify), p.4 Operating Modes, p.8 tPW.
+     * Chip ID: Memory_Datasheets/47/AT27C020.pdf p.4, p.8: A9 at VH, codes 1Eh 86h. Pin map:
+     * Memory_Datasheets/47/AT27C020.pdf p.2 2.2 32-lead PDIP Top View */
+    {"at27c020", E27(at27c020), ROW(PROTO_EPROM_32PIN, &HOST_AT27C020, 13000, 100, 0x3FF00, DB_FLAGS_NONE),
+     OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0x1E86},
+    /* Memory_Datasheets/47/AT27C040.pdf p.8 Figure 7-1 Rapid Programming Algorithm (one /CE pulse, then at most 10 with a verify), p.3 Table 6-1, p.7 Table 6-4 tPW.
+     * Chip ID: Memory_Datasheets/47/AT27C040.pdf p.3 note 4, p.7 Table 6-5: A9 at VH, codes 1Eh 0Bh. Pin map:
+     * Memory_Datasheets/47/AT27C040.pdf p.2 32-lead PDIP */
+    {"at27c040", E27(at27c040), ROW(PROTO_EPROM_32PIN, &HOST_AT27C040, 13000, 100, 0x7FF00, DB_FLAGS_NONE),
+     OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0x1E0B},
     /* Memory_Datasheets/47/MX27C2000.pdf p.5 Figure 2 (fast programming, 25 pulses), p.3 Mode Select Table, p.8 tPW.
      * Chip ID: Memory_Datasheets/47/MX27C2000.pdf p.2, p.3: A9 at VH, VPP = VCC, codes C2h 20h. Pin map:
      * Memory_Datasheets/47/MX27C2000.pdf p.1 PIN CONFIGURATIONS. */
