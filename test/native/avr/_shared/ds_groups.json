@@ -17604,22 +17604,18 @@
       "id": "check_chip_id:M27C2001",
       "protocol": 8,
       "operation": "check_chip_id",
-      "key": {"algorithm": 8, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22, "vpp-pin": 21}, "chip-id": 8289, "flags": 0, "memory-size": 262144, "needs-force": false, "pin-count": 32, "pinout": "DIP32_27C020", "pulse-delay": 100, "vpp_mv": 13000},
+      "key": {"algorithm": 8, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22, "vpp-pin": 21}, "chip-id": 8289, "flags": 0, "memory-size": 262144, "model": "M27C2001", "needs-force": false, "pin-count": 32, "pinout": "DIP32_27C020", "pulse-delay": 100, "vpp_mv": 13000},
       "members": [
-        {"chip": "M27C2001"},
-        {"chip": "M27V201"},
-        {"chip": "M27W201"}
+        {"chip": "M27C2001", "hosts": ["M27C2001"]}
       ]
     },
     {
       "id": "check_chip_id:M27C4001",
       "protocol": 8,
       "operation": "check_chip_id",
-      "key": {"algorithm": 8, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 22], "vpp-pin": 21}, "chip-id": 8257, "flags": 0, "memory-size": 524288, "needs-force": false, "pin-count": 32, "pinout": "DIP32_STD", "pulse-delay": 100, "vpp_mv": 13000},
+      "key": {"algorithm": 8, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 22], "vpp-pin": 21}, "chip-id": 8257, "flags": 0, "memory-size": 524288, "model": "M27C4001", "needs-force": false, "pin-count": 32, "pinout": "DIP32_STD", "pulse-delay": 100, "vpp_mv": 13000},
       "members": [
-        {"chip": "M27C4001"},
-        {"chip": "M27V401"},
-        {"chip": "M27W401"}
+        {"chip": "M27C4001", "hosts": ["M27C4001"]}
       ]
     },
     {
@@ -17639,6 +17635,26 @@
       "members": [
         {"chip": "M27V101"},
         {"chip": "M27W101"}
+      ]
+    },
+    {
+      "id": "check_chip_id:M27V201",
+      "protocol": 8,
+      "operation": "check_chip_id",
+      "key": {"algorithm": 8, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22, "vpp-pin": 21}, "chip-id": 8289, "flags": 0, "memory-size": 262144, "needs-force": false, "pin-count": 32, "pinout": "DIP32_27C020", "pulse-delay": 100, "vpp_mv": 13000},
+      "members": [
+        {"chip": "M27V201"},
+        {"chip": "M27W201"}
+      ]
+    },
+    {
+      "id": "check_chip_id:M27V401",
+      "protocol": 8,
+      "operation": "check_chip_id",
+      "key": {"algorithm": 8, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 22], "vpp-pin": 21}, "chip-id": 8257, "flags": 0, "memory-size": 524288, "needs-force": false, "pin-count": 32, "pinout": "DIP32_STD", "pulse-delay": 100, "vpp_mv": 13000},
+      "members": [
+        {"chip": "M27V401"},
+        {"chip": "M27W401"}
       ]
     },
     {
@@ -18539,22 +18555,18 @@
       "id": "erase:M27C2001",
       "protocol": 8,
       "operation": "erase",
-      "key": {"algorithm": 8, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22, "vpp-pin": 21}, "chip-id": 8289, "flags": 0, "memory-size": 262144, "needs-force": false, "pin-count": 32, "pinout": "DIP32_27C020", "pulse-delay": 100, "vpp_mv": 13000},
+      "key": {"algorithm": 8, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22, "vpp-pin": 21}, "chip-id": 8289, "flags": 0, "memory-size": 262144, "model": "M27C2001", "needs-force": false, "pin-count": 32, "pinout": "DIP32_27C020", "pulse-delay": 100, "vpp_mv": 13000},
       "members": [
-        {"chip": "M27C2001"},
-        {"chip": "M27V201"},
-        {"chip": "M27W201"}
+        {"chip": "M27C2001", "hosts": ["M27C2001"]}
       ]
     },
     {
       "id": "erase:M27C4001",
       "protocol": 8,
       "operation": "erase",
-      "key": {"algorithm": 8, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 22], "vpp-pin": 21}, "chip-id": 8257, "flags": 0, "memory-size": 524288, "needs-force": false, "pin-count": 32, "pinout": "DIP32_STD", "pulse-delay": 100, "vpp_mv": 13000},
+      "key": {"algorithm": 8, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 22], "vpp-pin": 21}, "chip-id": 8257, "flags": 0, "memory-size": 524288, "model": "M27C4001", "needs-force": false, "pin-count": 32, "pinout": "DIP32_STD", "pulse-delay": 100, "vpp_mv": 13000},
       "members": [
-        {"chip": "M27C4001"},
-        {"chip": "M27V401"},
-        {"chip": "M27W401"}
+        {"chip": "M27C4001", "hosts": ["M27C4001"]}
       ]
     },
     {
@@ -18574,6 +18586,26 @@
       "members": [
         {"chip": "M27V101"},
         {"chip": "M27W101"}
+      ]
+    },
+    {
+      "id": "erase:M27V201",
+      "protocol": 8,
+      "operation": "erase",
+      "key": {"algorithm": 8, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22, "vpp-pin": 21}, "chip-id": 8289, "flags": 0, "memory-size": 262144, "needs-force": false, "pin-count": 32, "pinout": "DIP32_27C020", "pulse-delay": 100, "vpp_mv": 13000},
+      "members": [
+        {"chip": "M27V201"},
+        {"chip": "M27W201"}
+      ]
+    },
+    {
+      "id": "erase:M27V401",
+      "protocol": 8,
+      "operation": "erase",
+      "key": {"algorithm": 8, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 22], "vpp-pin": 21}, "chip-id": 8257, "flags": 0, "memory-size": 524288, "needs-force": false, "pin-count": 32, "pinout": "DIP32_STD", "pulse-delay": 100, "vpp_mv": 13000},
+      "members": [
+        {"chip": "M27V401"},
+        {"chip": "M27W401"}
       ]
     },
     {
@@ -19119,7 +19151,6 @@
         {"chip": "IS27LV020"},
         {"chip": "LG28C020"},
         {"chip": "M23C2001"},
-        {"chip": "M27C2001"},
         {"chip": "M27V201"},
         {"chip": "M27W201"},
         {"chip": "M8720"},
@@ -19166,7 +19197,6 @@
         {"chip": "HT27LC040"},
         {"chip": "LG28C040"},
         {"chip": "M23C4001"},
-        {"chip": "M27C4001"},
         {"chip": "M27V401"},
         {"chip": "M27W401"},
         {"chip": "MBM27C4001"},
@@ -19240,6 +19270,24 @@
       "key": {"algorithm": 8, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22, "vpp-pin": 21}, "memory-size": 131072, "model": "M27C1001", "pin-count": 32, "pinout": "DIP32_27C020"},
       "members": [
         {"chip": "M27C1001", "hosts": ["M27C1001"]}
+      ]
+    },
+    {
+      "id": "read:M27C2001",
+      "protocol": 8,
+      "operation": "read",
+      "key": {"algorithm": 8, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22, "vpp-pin": 21}, "memory-size": 262144, "model": "M27C2001", "pin-count": 32, "pinout": "DIP32_27C020"},
+      "members": [
+        {"chip": "M27C2001", "hosts": ["M27C2001"]}
+      ]
+    },
+    {
+      "id": "read:M27C4001",
+      "protocol": 8,
+      "operation": "read",
+      "key": {"algorithm": 8, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 22], "vpp-pin": 21}, "memory-size": 524288, "model": "M27C4001", "pin-count": 32, "pinout": "DIP32_STD"},
+      "members": [
+        {"chip": "M27C4001", "hosts": ["M27C4001"]}
       ]
     },
     {
@@ -19782,22 +19830,18 @@
       "id": "write:M27C2001",
       "protocol": 8,
       "operation": "write",
-      "key": {"algorithm": 8, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22, "vpp-pin": 21}, "chip-id": 8289, "flags": 0, "memory-size": 262144, "needs-force": false, "pin-count": 32, "pinout": "DIP32_27C020", "pulse-delay": 100, "vpp_mv": 13000},
+      "key": {"algorithm": 8, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22, "vpp-pin": 21}, "chip-id": 8289, "flags": 0, "memory-size": 262144, "model": "M27C2001", "needs-force": false, "pin-count": 32, "pinout": "DIP32_27C020", "pulse-delay": 100, "vpp_mv": 13000},
       "members": [
-        {"chip": "M27C2001"},
-        {"chip": "M27V201"},
-        {"chip": "M27W201"}
+        {"chip": "M27C2001", "hosts": ["M27C2001"]}
       ]
     },
     {
       "id": "write:M27C4001",
       "protocol": 8,
       "operation": "write",
-      "key": {"algorithm": 8, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 22], "vpp-pin": 21}, "chip-id": 8257, "flags": 0, "memory-size": 524288, "needs-force": false, "pin-count": 32, "pinout": "DIP32_STD", "pulse-delay": 100, "vpp_mv": 13000},
+      "key": {"algorithm": 8, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 22], "vpp-pin": 21}, "chip-id": 8257, "flags": 0, "memory-size": 524288, "model": "M27C4001", "needs-force": false, "pin-count": 32, "pinout": "DIP32_STD", "pulse-delay": 100, "vpp_mv": 13000},
       "members": [
-        {"chip": "M27C4001"},
-        {"chip": "M27V401"},
-        {"chip": "M27W401"}
+        {"chip": "M27C4001", "hosts": ["M27C4001"]}
       ]
     },
     {
@@ -19817,6 +19861,26 @@
       "members": [
         {"chip": "M27V101"},
         {"chip": "M27W101"}
+      ]
+    },
+    {
+      "id": "write:M27V201",
+      "protocol": 8,
+      "operation": "write",
+      "key": {"algorithm": 8, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22, "vpp-pin": 21}, "chip-id": 8289, "flags": 0, "memory-size": 262144, "needs-force": false, "pin-count": 32, "pinout": "DIP32_27C020", "pulse-delay": 100, "vpp_mv": 13000},
+      "members": [
+        {"chip": "M27V201"},
+        {"chip": "M27W201"}
+      ]
+    },
+    {
+      "id": "write:M27V401",
+      "protocol": 8,
+      "operation": "write",
+      "key": {"algorithm": 8, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 22], "vpp-pin": 21}, "chip-id": 8257, "flags": 0, "memory-size": 524288, "needs-force": false, "pin-count": 32, "pinout": "DIP32_STD", "pulse-delay": 100, "vpp_mv": 13000},
+      "members": [
+        {"chip": "M27V401"},
+        {"chip": "M27W401"}
       ]
     },
     {
@@ -20717,22 +20781,18 @@
       "id": "write_at_25us:M27C2001",
       "protocol": 8,
       "operation": "write_at_25us",
-      "key": {"algorithm": 8, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22, "vpp-pin": 21}, "chip-id": 8289, "flags": 0, "memory-size": 262144, "needs-force": false, "pin-count": 32, "pinout": "DIP32_27C020", "pulse-delay": 100, "vpp_mv": 13000},
+      "key": {"algorithm": 8, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22, "vpp-pin": 21}, "chip-id": 8289, "flags": 0, "memory-size": 262144, "model": "M27C2001", "needs-force": false, "pin-count": 32, "pinout": "DIP32_27C020", "pulse-delay": 100, "vpp_mv": 13000},
       "members": [
-        {"chip": "M27C2001"},
-        {"chip": "M27V201"},
-        {"chip": "M27W201"}
+        {"chip": "M27C2001", "hosts": ["M27C2001"]}
       ]
     },
     {
       "id": "write_at_25us:M27C4001",
       "protocol": 8,
       "operation": "write_at_25us",
-      "key": {"algorithm": 8, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 22], "vpp-pin": 21}, "chip-id": 8257, "flags": 0, "memory-size": 524288, "needs-force": false, "pin-count": 32, "pinout": "DIP32_STD", "pulse-delay": 100, "vpp_mv": 13000},
+      "key": {"algorithm": 8, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 22], "vpp-pin": 21}, "chip-id": 8257, "flags": 0, "memory-size": 524288, "model": "M27C4001", "needs-force": false, "pin-count": 32, "pinout": "DIP32_STD", "pulse-delay": 100, "vpp_mv": 13000},
       "members": [
-        {"chip": "M27C4001"},
-        {"chip": "M27V401"},
-        {"chip": "M27W401"}
+        {"chip": "M27C4001", "hosts": ["M27C4001"]}
       ]
     },
     {
@@ -20752,6 +20812,26 @@
       "members": [
         {"chip": "M27V101"},
         {"chip": "M27W101"}
+      ]
+    },
+    {
+      "id": "write_at_25us:M27V201",
+      "protocol": 8,
+      "operation": "write_at_25us",
+      "key": {"algorithm": 8, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22, "vpp-pin": 21}, "chip-id": 8289, "flags": 0, "memory-size": 262144, "needs-force": false, "pin-count": 32, "pinout": "DIP32_27C020", "pulse-delay": 100, "vpp_mv": 13000},
+      "members": [
+        {"chip": "M27V201"},
+        {"chip": "M27W201"}
+      ]
+    },
+    {
+      "id": "write_at_25us:M27V401",
+      "protocol": 8,
+      "operation": "write_at_25us",
+      "key": {"algorithm": 8, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 22], "vpp-pin": 21}, "chip-id": 8257, "flags": 0, "memory-size": 524288, "needs-force": false, "pin-count": 32, "pinout": "DIP32_STD", "pulse-delay": 100, "vpp_mv": 13000},
+      "members": [
+        {"chip": "M27V401"},
+        {"chip": "M27W401"}
       ]
     },
     {
@@ -21652,22 +21732,18 @@
       "id": "write_in_page_7:M27C2001",
       "protocol": 8,
       "operation": "write_in_page_7",
-      "key": {"algorithm": 8, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22, "vpp-pin": 21}, "chip-id": 8289, "flags": 0, "memory-size": 262144, "needs-force": false, "pin-count": 32, "pinout": "DIP32_27C020", "pulse-delay": 100, "vpp_mv": 13000},
+      "key": {"algorithm": 8, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22, "vpp-pin": 21}, "chip-id": 8289, "flags": 0, "memory-size": 262144, "model": "M27C2001", "needs-force": false, "pin-count": 32, "pinout": "DIP32_27C020", "pulse-delay": 100, "vpp_mv": 13000},
       "members": [
-        {"chip": "M27C2001"},
-        {"chip": "M27V201"},
-        {"chip": "M27W201"}
+        {"chip": "M27C2001", "hosts": ["M27C2001"]}
       ]
     },
     {
       "id": "write_in_page_7:M27C4001",
       "protocol": 8,
       "operation": "write_in_page_7",
-      "key": {"algorithm": 8, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 22], "vpp-pin": 21}, "chip-id": 8257, "flags": 0, "memory-size": 524288, "needs-force": false, "pin-count": 32, "pinout": "DIP32_STD", "pulse-delay": 100, "vpp_mv": 13000},
+      "key": {"algorithm": 8, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 22], "vpp-pin": 21}, "chip-id": 8257, "flags": 0, "memory-size": 524288, "model": "M27C4001", "needs-force": false, "pin-count": 32, "pinout": "DIP32_STD", "pulse-delay": 100, "vpp_mv": 13000},
       "members": [
-        {"chip": "M27C4001"},
-        {"chip": "M27V401"},
-        {"chip": "M27W401"}
+        {"chip": "M27C4001", "hosts": ["M27C4001"]}
       ]
     },
     {
@@ -21687,6 +21763,26 @@
       "members": [
         {"chip": "M27V101"},
         {"chip": "M27W101"}
+      ]
+    },
+    {
+      "id": "write_in_page_7:M27V201",
+      "protocol": 8,
+      "operation": "write_in_page_7",
+      "key": {"algorithm": 8, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22, "vpp-pin": 21}, "chip-id": 8289, "flags": 0, "memory-size": 262144, "needs-force": false, "pin-count": 32, "pinout": "DIP32_27C020", "pulse-delay": 100, "vpp_mv": 13000},
+      "members": [
+        {"chip": "M27V201"},
+        {"chip": "M27W201"}
+      ]
+    },
+    {
+      "id": "write_in_page_7:M27V401",
+      "protocol": 8,
+      "operation": "write_in_page_7",
+      "key": {"algorithm": 8, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 22], "vpp-pin": 21}, "chip-id": 8257, "flags": 0, "memory-size": 524288, "needs-force": false, "pin-count": 32, "pinout": "DIP32_STD", "pulse-delay": 100, "vpp_mv": 13000},
+      "members": [
+        {"chip": "M27V401"},
+        {"chip": "M27W401"}
       ]
     },
     {

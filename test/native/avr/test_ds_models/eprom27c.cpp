@@ -35,6 +35,8 @@ using namespace ds::b27;
     X(am27c080, am27c080(), "Memory_Datasheets/23/AM27C080.pdf p.6")       \
     X(m27c256b, m27c256b(), "Memory_Datasheets/18/M27C256B.pdf p.10")      \
     X(m27c801, m27c801(), "Memory_Datasheets/23/M27C801.pdf p.9")          \
+    X(m27c2001, m27c2001(), "Memory_Datasheets/47/M27C2001.pdf p.9")       \
+    X(m27c4001, m27c4001(), "Memory_Datasheets/47/M27C4001.pdf p.8")       \
     X(mx27c1000a, mx27c1000a(), "Memory_Datasheets/26/MX27C1000A.pdf p.4") \
     X(mx27c4000a, mx27c4000a(), "Memory_Datasheets/26/MX27C4000A.pdf p.4") \
     X(i2764, i2764(), "Memory_Datasheets/21/2764.pdf p.7")                 \
@@ -109,6 +111,18 @@ void test_m27c801_identifier(void) {
     ASSERT_CLEAN(b.c);
 }
 
+void test_m27c2001_identifier(void) {
+    Bench b(m27c2001());
+    identifier(b);
+    ASSERT_CLEAN(b.c);
+}
+
+void test_m27c4001_identifier(void) {
+    Bench b(m27c4001());
+    identifier(b);
+    ASSERT_CLEAN(b.c);
+}
+
 void test_mx27c1000a_identifier(void) {
     Bench b(mx27c1000a());
     identifier(b);
@@ -140,6 +154,8 @@ void test_upd2764_has_no_identifier(void) {
 
 void test_m27c256b_pulse_limit(void) { part_pulse_limit(m27c256b(), "Memory_Datasheets/18/M27C256B.pdf p.10"); }
 void test_m27c801_pulse_limit(void) { part_pulse_limit(m27c801(), "Memory_Datasheets/23/M27C801.pdf p.9"); }
+void test_m27c2001_pulse_limit(void) { part_pulse_limit(m27c2001(), "Memory_Datasheets/47/M27C2001.pdf p.9"); }
+void test_m27c4001_pulse_limit(void) { part_pulse_limit(m27c4001(), "Memory_Datasheets/47/M27C4001.pdf p.8"); }
 void test_mx27c1000a_pulse_limit(void) { part_pulse_limit(mx27c1000a(), "Memory_Datasheets/26/MX27C1000A.pdf p.4"); }
 void test_mx27c4000a_pulse_limit(void) { part_pulse_limit(mx27c4000a(), "Memory_Datasheets/26/MX27C4000A.pdf p.4"); }
 
@@ -186,6 +202,30 @@ void test_m27c256b_verify_with_e_low(void) {
     b.d.wait(1);
     b.d.read();
     ASSERT_ONLY_RULE(b.c, "verify_ce", "Memory_Datasheets/18/M27C256B.pdf p.11");
+}
+
+/* Memory_Datasheets/47/M27C4001.pdf p.3 Table 3: the read row needs VPP at VCC or VSS, the
+ * verify row /E at VIH. A verify with /E low is no mode. */
+void test_m27c4001_verify_with_e_low(void) {
+    Bench b(m27c4001());
+    b.d.vpp(VPP);
+    b.d.wait(2);
+    pulse(b, 0x100, 0x00, 100);
+    b.d.release();
+    b.d.wait(2);
+    b.d.oe(true); /* /G first: /E low with /G high is a pulse */
+    b.d.ce(true);
+    b.d.wait(1);
+    b.d.read();
+    ASSERT_ONLY_RULE(b.c, "verify_ce", "Memory_Datasheets/47/M27C4001.pdf p.3");
+}
+
+/* Memory_Datasheets/47/M27C4001.pdf p.3 Table 3: the read row is VPP at VCC or VSS. */
+void test_m27c4001_read_with_vpp_at_vss(void) {
+    Bench b(m27c4001());
+    b.d.vpp(LOGIC_LOW);
+    read_at(b, 0x10);
+    ASSERT_CLEAN(b.c);
 }
 
 /* Memory_Datasheets/18/M27C256B.pdf p.11 Table 2: the read row is VPP = VCC. VSS is not in the
@@ -509,6 +549,20 @@ void test_m27c801_truth_table(void) {
     t27::check(m27c801(), w);
 }
 
+/* Memory_Datasheets/47/M27C2001.pdf p.11 Table 2, Table 3: every row. p.17 Table 11: tPLPH 100 us. */
+void test_m27c2001_truth_table(void) {
+    t27::Widths w;
+    w.program_us = 100;
+    t27::check(m27c2001(), w);
+}
+
+/* Memory_Datasheets/47/M27C4001.pdf p.3 Table 3, Table 4: every row. p.6 Table 9: tELEH 100 us. */
+void test_m27c4001_truth_table(void) {
+    t27::Widths w;
+    w.program_us = 100;
+    t27::check(m27c4001(), w);
+}
+
 /* Memory_Datasheets/26/MX27C1000A.pdf p.3 MODE SELECT TABLE: every row. p.2: a 10 us pulse. */
 void test_mx27c1000a_truth_table(void) {
     t27::Widths w;
@@ -553,7 +607,7 @@ void test_upd2764_truth_table(void) {
 /* The spec fields that name a pin agree with the DIP pinout of each
  * datasheet (pinout27.h). */
 void test_eprom27c_pinouts(void) {
-    p27::assert_spec_pins({&am27c256(), &am27c128(), &am27c64(), &am27c020(), &am27c080(), &m27c256b(), &m27c801(), &mx27c1000a(), &mx27c4000a(), &i2764(), &i27128(), &upd2764()});
+    p27::assert_spec_pins({&am27c256(), &am27c128(), &am27c64(), &am27c020(), &am27c080(), &m27c256b(), &m27c801(), &m27c2001(), &m27c4001(), &mx27c1000a(), &mx27c4000a(), &i2764(), &i27128(), &upd2764()});
 }
 
 void run_eprom27c_tests(void) {
@@ -574,18 +628,24 @@ void run_eprom27c_tests(void) {
     RUN_TEST(test_m27c256b_identifier);
     RUN_TEST(test_m27c256b_identifier_with_vpp_not_at_vcc);
     RUN_TEST(test_m27c801_identifier);
+    RUN_TEST(test_m27c2001_identifier);
+    RUN_TEST(test_m27c4001_identifier);
     RUN_TEST(test_mx27c1000a_identifier);
     RUN_TEST(test_mx27c4000a_identifier);
     RUN_TEST(test_2764_identifier);
     RUN_TEST(test_upd2764_has_no_identifier);
     RUN_TEST(test_m27c256b_pulse_limit);
     RUN_TEST(test_m27c801_pulse_limit);
+    RUN_TEST(test_m27c2001_pulse_limit);
+    RUN_TEST(test_m27c4001_pulse_limit);
     RUN_TEST(test_mx27c1000a_pulse_limit);
     RUN_TEST(test_mx27c4000a_pulse_limit);
     RUN_TEST(test_am27c256_no_pulse_limit_in_the_datasheet);
     RUN_TEST(test_am27c256_read_with_vpp_on_programs_nothing);
     RUN_TEST(test_m27c256b_verify_with_e_low);
     RUN_TEST(test_m27c256b_read_with_vpp_at_vss);
+    RUN_TEST(test_m27c4001_verify_with_e_low);
+    RUN_TEST(test_m27c4001_read_with_vpp_at_vss);
     RUN_TEST(test_m27c256b_g_low_right_after_the_data);
     RUN_TEST(test_m27c256b_pulse_right_after_vcc);
     RUN_TEST(test_mx27c4000a_oe_high_too_late);
@@ -612,6 +672,8 @@ void run_eprom27c_tests(void) {
     RUN_TEST(test_am27c080_truth_table);
     RUN_TEST(test_m27c256b_truth_table);
     RUN_TEST(test_m27c801_truth_table);
+    RUN_TEST(test_m27c2001_truth_table);
+    RUN_TEST(test_m27c4001_truth_table);
     RUN_TEST(test_mx27c1000a_truth_table);
     RUN_TEST(test_mx27c4000a_truth_table);
     RUN_TEST(test_2764_truth_table);

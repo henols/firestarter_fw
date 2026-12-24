@@ -574,6 +574,126 @@ inline const EpromSpec& m27c1001() {
     return s;
 }
 
+/* Memory_Datasheets/47/M27C2001.pdf (ST). The M27C1001 kind with A17 on
+ * pin 30: PRESTO II, 100 us /P pulses with /E at VIL, at most 25, the verify
+ * with /E and /G at VIL and VPP 12.75 V, then CHECK ALL BYTES at VCC 6 V and
+ * 4.2 V. */
+inline const EpromSpec& m27c2001() {
+    static EpromSpec s = [] {
+        EpromSpec e{};
+        e.part = "M27C2001";
+        e.size = 0x40000;
+        e.kind = PGM_LOW;
+        e.vpp_on_oe = false;
+        e.cite_modes = "Memory_Datasheets/47/M27C2001.pdf p.11 Table 2";
+        e.cite_flow = "Memory_Datasheets/47/M27C2001.pdf p.9 Figure 5";
+        e.cite_dc = "Memory_Datasheets/47/M27C2001.pdf p.15 Table 8";
+        e.cite_ac = "Memory_Datasheets/47/M27C2001.pdf p.17 Table 11";
+        e.cite_read = "Memory_Datasheets/47/M27C2001.pdf p.16 Table 10";
+        e.cite_vcc_seq = "Memory_Datasheets/47/M27C2001.pdf p.17 Table 11 note 1";
+        e.cite_id = "Memory_Datasheets/47/M27C2001.pdf p.10 2.9, p.11 Table 3";
+        e.cite_verify = "Memory_Datasheets/47/M27C2001.pdf p.10 2.8";
+        e.vpp_read_vss_ok = true;        /* Table 2: "VCC or VSS" */
+        e.has_vid = true;                /* Table 8: VID 11.5-12.5 V */
+        e.tpw_min_us = 95;               /* Table 11: tPLPH 95-105 us */
+        e.tpw_max_us = 105;
+        e.t_as_us = 2;                   /* tAVPL */
+        e.t_ds_us = 2;                   /* tQVPL */
+        e.t_ah_us = 0;                   /* tGHAX */
+        e.t_dh_us = 2;                   /* tPHQX */
+        e.t_vps_us = 2;                  /* tVPHPL */
+        e.t_ces_us = 2;                  /* tELPL */
+        e.t_acc_us = 1;                  /* Table 10: tAVQV 250 ns max (-25) */
+        e.max_pulses = 25;               /* Figure 5 */
+        e.verify_with_vpp = true;        /* 2.8: verify with VPP at 12.75 V, P at VIH */
+        e.final_check = true;            /* Figure 5: CHECK ALL BYTES at 6 V and 4.2 V */
+        e.id_other_lines_low = true;     /* 2.9 */
+        e.id_vpp_at_vcc = true;          /* 2.9: VPP = VCC = 5 V */
+        e.manufacturer_id = 0x20;        /* Table 3 */
+        e.device_id = 0x61;
+        using namespace tt27;
+        /* VPP "VCC or VSS" is X (VIH or VIL). */
+        e.truth = {"Memory_Datasheets/47/M27C2001.pdf p.11 Table 2, Table 3",
+                   {
+                       row("Read", L, L, X, X, X, X, Mode::READ),
+                       row("Output Disable", L, H, X, X, X, X, Mode::OUTPUT_DISABLE),
+                       row("Program", L, H, L, VP, X, X, Mode::PROGRAM, Pulse::WE),
+                       row("Verify", L, L, H, VP, X, X, Mode::VERIFY),
+                       row("Program Inhibit", H, X, X, VP, X, X, Mode::PROGRAM_INHIBIT),
+                       row("Standby", H, X, X, X, X, X, Mode::STANDBY),
+                       /* Table 3: A0 VIL */
+                       row("Electronic Signature, Manufacturer's Code", L, L, H, H, VE, L, Mode::ID),
+                       /* Table 3: A0 VIH */
+                       row("Electronic Signature, Device Code", L, L, H, H, VE, H, Mode::ID),
+                   }};
+        e.pinout = PINOUT_M27C2001(); /* 25-32 */
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/47/M27C4001.pdf (SGS-Thomson). The 27256 kind on 32
+ * pins: PRESTO II, 100 us /E pulses with /G at VIH, the verify with /E at VIH
+ * and /G at VIL and VPP 12.75 V, at most 25, then CHECK ALL BYTES at VCC 6 V
+ * and 4.2 V. No /PGM pin: A18 on pin 31. The read row has VPP at VCC or VSS,
+ * so /E and /G at VIL with VPP at 12.75 V is no mode. */
+inline const EpromSpec& m27c4001() {
+    static EpromSpec s = [] {
+        EpromSpec e{};
+        e.part = "M27C4001";
+        e.size = 0x80000;
+        e.kind = CE_LOW;
+        e.vpp_on_oe = false;
+        e.cite_modes = "Memory_Datasheets/47/M27C4001.pdf p.3 Table 3";
+        e.cite_flow = "Memory_Datasheets/47/M27C4001.pdf p.8 Figure 7";
+        e.cite_dc = "Memory_Datasheets/47/M27C4001.pdf p.6 Table 8";
+        e.cite_ac = "Memory_Datasheets/47/M27C4001.pdf p.6 Table 9";
+        e.cite_read = "Memory_Datasheets/47/M27C4001.pdf p.5 Table 7A, Table 7B";
+        e.cite_vcc_seq = "Memory_Datasheets/47/M27C4001.pdf p.6 Table 9 note 1";
+        e.cite_id = "Memory_Datasheets/47/M27C4001.pdf p.3 Table 4, p.8";
+        e.cite_verify = "Memory_Datasheets/47/M27C4001.pdf p.3 Table 3, p.8";
+        e.vpp_read_vss_ok = true;        /* Table 3: "VCC or VSS" */
+        e.has_vid = true;                /* Table 8: VID 11.5-12.5 V */
+        e.tpw_min_us = 95;               /* Table 9: tELEH 95-105 us */
+        e.tpw_max_us = 105;
+        e.t_as_us = 2;                   /* tAVEL */
+        e.t_ds_us = 2;                   /* tQVEL */
+        e.t_ah_us = 0;                   /* tGHAX */
+        e.t_dh_us = 2;                   /* tEHQX */
+        e.t_vps_us = 2;                  /* tVPHEL */
+        e.t_vcs_us = 2;                  /* tVCHEL */
+        e.t_qxgl_us = 2;                 /* tQXGL */
+        e.t_acc_us = 1;                  /* Table 7B: tAVQV 150 ns max (-15) */
+        e.max_pulses = 25;               /* Figure 7 */
+        e.verify_with_vpp = true;        /* p.8: verify with VPP at 12.75 V */
+        e.verify_ce_high = true;         /* Table 3: Verify /E VIH, /G VIL */
+        e.verify_needs_ce_high = true;   /* Table 3: Read needs VPP at VCC or VSS */
+        e.final_check = true;            /* Figure 7: CHECK ALL BYTES at 6 V and 4.2 V */
+        e.id_other_lines_low = true;     /* p.8 */
+        e.id_vpp_at_vcc = true;          /* p.8: VCC = VPP = 5 V */
+        e.manufacturer_id = 0x20;        /* Table 4 */
+        e.device_id = 0x41;
+        using namespace tt27;
+        /* No /PGM pin: X. VPP "VCC or VSS" is X (VIH or VIL). */
+        e.truth = {"Memory_Datasheets/47/M27C4001.pdf p.3 Table 3, Table 4",
+                   {
+                       row("Read", L, L, X, X, X, X, Mode::READ),
+                       row("Output Disable", L, H, X, X, X, X, Mode::OUTPUT_DISABLE),
+                       row("Program", L, H, X, VP, X, X, Mode::PROGRAM, Pulse::CE),
+                       row("Verify", H, L, X, VP, X, X, Mode::VERIFY),
+                       row("Program Inhibit", H, H, X, VP, X, X, Mode::PROGRAM_INHIBIT),
+                       row("Standby", H, X, X, X, X, X, Mode::STANDBY),
+                       /* Table 4: A0 VIL */
+                       row("Electronic Signature, Manufacturer's Code", L, L, X, H, VE, L, Mode::ID),
+                       /* Table 4: A0 VIH */
+                       row("Electronic Signature, Device Code", L, L, X, H, VE, H, Mode::ID),
+                   }};
+        e.pinout = PINOUT_M27C4001(); /* 25-32 */
+        return e;
+    }();
+    return s;
+}
+
 /* 2764A.pdf (Intel handbook extract). */
 inline const EpromSpec& i2764a() {
     static EpromSpec s = [] {

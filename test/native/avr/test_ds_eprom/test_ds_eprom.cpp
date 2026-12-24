@@ -176,6 +176,21 @@ static const EpromPart kEpromParts[] = {
      * VCC. Pin map: M27C1001.pdf p.6 Figure 2 DIP Connections. */
     {"m27c1001", E27(m27c1001), ROW(PROTO_EPROM_32PIN, &HOST_M27C1001, 13000, 100, 0x1FF00, DB_FLAGS_NONE),
      OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0x2005, 0, 0, &kPrestoII},
+    /* Write: Memory_Datasheets/47/M27C2001.pdf p.9 2.5 and Figure 5, p.10
+     * 2.8, p.17 Table 11 (PRESTO II, kPrestoII). Chip ID:
+     * Memory_Datasheets/47/M27C2001.pdf p.10 2.9, p.11 Table 3: A9 at VID
+     * with VPP = VCC, codes 20h 61h. Pin map:
+     * Memory_Datasheets/47/M27C2001.pdf p.6 Figure 2 DIP Connections. */
+    {"m27c2001", E27(m27c2001), ROW(PROTO_EPROM_32PIN, &HOST_M27C2001, 13000, 100, 0x3FF00, DB_FLAGS_NONE),
+     OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0x2061, 0, 0, &kPrestoII},
+    /* Write: Memory_Datasheets/47/M27C4001.pdf p.8 Figure 7 (PRESTO II: 100
+     * us /E pulses with /G at VIH, at most 25, a verify after each with /E at
+     * VIH; CHECK ALL BYTES at 6 V and 4.2 V), p.3 Table 3, p.6 Table 9. Chip
+     * ID: Memory_Datasheets/47/M27C4001.pdf p.3 Table 4, p.8: A9 at VID, VCC
+     * = VPP = 5 V, codes 20h 41h. Pin map: Memory_Datasheets/47/M27C4001.pdf
+     * p.2 Figure 2A DIP Pin Connections. */
+    {"m27c4001", E27(m27c4001), ROW(PROTO_EPROM_32PIN, &HOST_M27C4001, 13000, 100, 0x7FF00, DB_FLAGS_NONE),
+     OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0x2041},
     /* Write: 2764A.pdf p.5, p.8 and p.9 (inteligent Programming,
      * kInteligent). Pin map: 2764A.pdf p.1 Figure 2 Pin Configurations. */
     {"2764a", E27(i2764a), ROW(PROTO_EPROM_28PIN, &HOST_I2764A, 12000, 1000, 0x0100, DB_FLAGS_NONE),
