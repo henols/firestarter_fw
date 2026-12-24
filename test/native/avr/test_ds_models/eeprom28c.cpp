@@ -1104,6 +1104,17 @@ void test_at28c17_write_during_the_write_cycle(void) {
     ASSERT_ONLY_RULE(b.c, "t_wc_write", "Memory_Datasheets/33/AT28C17.pdf p.3");
 }
 
+/* The 28C04A datasheet gives tWC (p.7) but not what the part does with a
+ * byte during it: the rule reports the time left of tWC. */
+void test_28c04a_write_during_the_write_cycle(void) {
+    Bench b(mc28c04a());
+    b.byte(0x0000, 0x01);
+    b.byte(0x0001, 0x02);
+    ASSERT_ONLY_RULE(b.c, "t_wc_write", "Memory_Datasheets/44/28C04A.pdf p.4 note 1, p.7");
+    TEST_ASSERT_TRUE_MESSAGE(b.c.text_of("t_wc_write").find("(tWC 1000 us)") != std::string::npos,
+                             b.c.text_of("t_wc_write").c_str());
+}
+
 /* The 32 identification bytes: 7DFH is outside them. */
 void test_28c16a_identification_address_outside_the_bytes(void) {
     Bench b(mc28c16a());
@@ -1431,6 +1442,7 @@ void run_eeprom28c_tests(void) {
     RUN_TEST(test_at28c64_rdy_busy_driven_high);
     RUN_TEST(test_x2816a_write_during_the_write_cycle);
     RUN_TEST(test_at28c17_write_during_the_write_cycle);
+    RUN_TEST(test_28c04a_write_during_the_write_cycle);
     RUN_TEST(test_28c16a_identification_address_outside_the_bytes);
     RUN_TEST(test_at28c010_chip_erase_with_a_short_th);
     RUN_TEST(test_x28c256_power_up_times);

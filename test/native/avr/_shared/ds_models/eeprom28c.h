@@ -15,7 +15,9 @@
  *     internal write cycle runs for t_WC. t_BLC starts at the end of a byte
  *     (the rise of /WE); on the X2864A it starts at the fall of /WE.
  *     t_wc_write    a byte during the internal write or erase cycle: the part
- *                   does not take it
+ *                   does not take it. On a part whose datasheet does not say
+ *                   so (wc_write_unstated), the rule gives the time left of
+ *                   tWC instead; the model drops the byte all the same.
  *     t_blc_min     (X2864A) the next byte starts before t_BLC min
  *     t_plw         (X2864A) the page load is longer than tPLW
  *     page_leave    (parts with a fixed page address) a byte of a load is in
@@ -108,6 +110,7 @@ struct Eeprom28Spec {
     uint32_t id_bytes;         /* the identification bytes (0: 64) */
     bool byte_write;           /* no page load: each write starts the internal cycle */
     bool wc_from_fall;         /* byte write: tWC counts from the fall of /WE or /CE */
+    bool wc_write_unstated;    /* the datasheet does not say that a write during tWC is ignored */
     uint32_t t_wp_max_ns;      /* tWP max (0: none) */
     uint32_t t_dv_ns;          /* tDV max: data valid after the fall of /WE or /CE (0: none) */
     const char* cite_wp;       /* tWP max and tDV */
@@ -231,9 +234,18 @@ public:
         }
         settle(end_us);
         if (phase == CYCLE) {
-            rule(end_us, FIRMWARE, "t_wc_write",
-                 "%s: write to 0x%04X during the internal write or erase cycle; the part does not take it [%s]",
-                 s.part, (unsigned)address, erase_cycle ? s.cite_erase : s.cite);
+            if (s.wc_write_unstated && !erase_cycle) {
+                /* The model still drops the byte: the datasheet gives no
+                 * write before the cycle ends. */
+                rule(end_us, FIRMWARE, "t_wc_write",
+                     "%s: write to 0x%04X %llu us before the end of the internal write cycle (tWC %llu us); the "
+                     "datasheet does not say what the part does with it [%s]",
+                     s.part, (unsigned)address, ull(cycle_end - end_us), ull(s.t_wc_us), s.cite);
+            } else {
+                rule(end_us, FIRMWARE, "t_wc_write",
+                     "%s: write to 0x%04X during the internal write or erase cycle; the part does not take it [%s]",
+                     s.part, (unsigned)address, erase_cycle ? s.cite_erase : s.cite);
+            }
             return;
         }
         if (phase == LOAD && s.t_blc_min_us > 0 && start_us < last_strobe_start + s.t_blc_min_us) {

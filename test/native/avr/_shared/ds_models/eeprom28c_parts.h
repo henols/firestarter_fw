@@ -692,6 +692,7 @@ inline Eeprom28Spec mc28c04_spec(const char* part, uint64_t t_wc_us, const char*
     e.byte_write = true;
     e.wc_from_fall = true;
     e.t_wc_us = t_wc_us;
+    e.wc_write_unstated = true;    /* p.4, p.6 2.4: no word on a write during tWC */
     e.t_dv_ns = 1000;              /* p.4 note 2 */
     e.cite_wp = "Memory_Datasheets/44/28C04A.pdf p.4 note 2";
     e.hv_erase_ts_us = 1;          /* p.5 Figure 1-4: tS = tH = 1 us */
