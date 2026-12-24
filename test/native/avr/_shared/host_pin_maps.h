@@ -439,6 +439,10 @@ static const HostRow HOST_I2764 = {"2764", "DIP28_2764", 28, 0x2000,
 static const HostRow HOST_I2764A = {"2764A", "DIP28_2764", 28, 0x2000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}, 0x0E, 0x0F, 0x0u)};
 
+/* 27C010, 27C010A (INTEL): DIP32_27C020, 32 pins, 131072 bytes */
+static const HostRow HOST_I27C010 = {"27C010@INTEL", "DIP32_27C020", 32, 0x20000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}, 0x16, 0x15, 0x0u)};
+
 /* IS28F010 (ISSI): DIP32_28F020, 32 pins, 131072 bytes */
 static const HostRow HOST_IS28F010 = {"IS28F010", "DIP32_28F020", 32, 0x20000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}, 0x16, 0x15, 0x0u)};
@@ -978,6 +982,7 @@ static const HostRowId kHostRows[] = {
     {"I27128", &HOST_I27128},
     {"I2764", &HOST_I2764},
     {"I2764A", &HOST_I2764A},
+    {"I27C010", &HOST_I27C010},
     {"IS28F010", &HOST_IS28F010},
     {"M2732A", &HOST_M2732A},
     {"M27C1001", &HOST_M27C1001},

@@ -2861,6 +2861,60 @@ inline const EpromSpec& mx27c8000() {
     return s;
 }
 
+/* Memory_Datasheets/47/I27C010.pdf (Intel 27C010 1M (128K x 8) CHMOS EPROM, 290174, data book pages 5-39 to 5-47,
+ * a scan). PGM on pin 31. Quick-Pulse Programming: 100 us PGM pulses with a byte verify after each,
+ * at most 25, at VCC 6.25 V and VPP 12.75 V, then all bytes compared at VCC = VPP = 5.0 V. Table 1
+ * gives VPP = VCC in the read rows and in the inteligent Identifier rows. */
+inline const EpromSpec& i27c010() {
+    static EpromSpec s = [] {
+        EpromSpec e{};
+        e.part = "27C010";
+        e.size = 0x20000;
+        e.kind = PGM_LOW;
+        e.cite_modes = "Memory_Datasheets/47/I27C010.pdf p.7 Table 1 Mode Selection";
+        e.cite_flow = "Memory_Datasheets/47/I27C010.pdf p.9 Figure 4 Quick-Pulse Programming Algorithm";
+        e.cite_dc = "Memory_Datasheets/47/I27C010.pdf p.10 DC Programming Characteristics";
+        e.cite_ac = "Memory_Datasheets/47/I27C010.pdf p.10 AC Programming Characteristics";
+        e.cite_read = "Memory_Datasheets/47/I27C010.pdf p.5 Read Operation AC Characteristics";
+        e.cite_id = "Memory_Datasheets/47/I27C010.pdf p.8 inteligent Identifier Mode, p.7 Table 1";
+        e.cite_verify = "Memory_Datasheets/47/I27C010.pdf p.8 Program Verify";
+        e.has_vid = true;                /* p.10: VID 11.5-12.5 V on A9 */
+        e.tpw_min_us = 95;               /* p.10: tPW 95-105 us */
+        e.tpw_max_us = 105;
+        e.t_as_us = 2;                   /* tAS */
+        e.t_oes_us = 2;                  /* tOES */
+        e.t_ds_us = 2;                   /* tDS */
+        e.t_ah_us = 0;                   /* tAH */
+        e.t_dh_us = 2;                   /* tDH */
+        e.t_vps_us = 2;                  /* tVPS */
+        e.t_vcs_us = 2;                  /* tVCS */
+        e.t_ces_us = 2;                  /* tCES */
+        e.t_acc_us = 1;
+        e.max_pulses = 25;               /* p.9 Figure 4: X = 25 */
+        e.verify_with_vpp = true;        /* p.8: Program Verify row VPP = VPP */
+        e.final_check = true;            /* p.9: all bytes compared at VCC = VPP = 5.0 V */
+        e.id_other_lines_low = true;     /* p.7 Table 1 note 3: A1-A8, A10-A16 VIL */
+        e.id_vpp_at_vcc = true;          /* p.7 Table 1: VPP = VCC */
+        e.manufacturer_id = 0x89;        /* p.7 Table 1 */
+        e.device_id = 0x35;
+        using namespace tt27;
+        e.truth = {"Memory_Datasheets/47/I27C010.pdf p.7 Table 1 Mode Selection",
+                   {
+                       row("Read", L, L, X, H, X, X, Mode::READ),
+                       row("Output Disable", L, H, X, H, X, X, Mode::OUTPUT_DISABLE),
+                       row("Standby", H, X, X, H, X, X, Mode::STANDBY),
+                       row("Program", L, H, L, VP, X, X, Mode::PROGRAM, Pulse::WE),
+                       row("Program Verify", L, L, H, VP, X, X, Mode::VERIFY),
+                       row("Program Inhibit", H, X, X, VP, X, X, Mode::PROGRAM_INHIBIT),
+                       row("inteligent Identifier, Manufacturer", L, L, X, H, VE, L, Mode::ID),
+                       row("inteligent Identifier, Device", L, L, X, H, VE, H, Mode::ID),
+                   }};
+        e.pinout = PINOUT_I27C010(); /* p.2 Figure 2 */
+        return e;
+    }();
+    return s;
+}
+
 /* Memory_Datasheets/47/MX27C2000.pdf (Macronix 1993 Memory Data Book,
  * PM0157 rev 2.0, pages 10-1 to 10-10 of the MX27C2000 section). /PGM on pin
  * 31, A17 on pin 30. As the MX27C1000: the program inhibit text gives the

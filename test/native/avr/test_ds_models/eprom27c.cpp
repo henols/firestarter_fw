@@ -58,6 +58,7 @@ using namespace ds::b27;
     X(w27c010, w27c010(), "Memory_Datasheets/47/W27C010.pdf p.10") \
     X(w27e040, w27e040(), "Memory_Datasheets/47/W27E040.pdf p.10") \
     X(mx27c8000, mx27c8000(), "Memory_Datasheets/47/MX27C8000.pdf p.4") \
+    X(i27c010, i27c010(), "Memory_Datasheets/47/I27C010.pdf p.9") \
     X(mx27c1000a, mx27c1000a(), "Memory_Datasheets/26/MX27C1000A.pdf p.4") \
     X(mx27c4000a, mx27c4000a(), "Memory_Datasheets/26/MX27C4000A.pdf p.4") \
     X(i2764, i2764(), "Memory_Datasheets/21/2764.pdf p.7")                 \
@@ -262,6 +263,12 @@ void test_mx27c8000_identifier(void) {
     ASSERT_CLEAN(b.c);
 }
 
+void test_i27c010_identifier(void) {
+    Bench b(i27c010());
+    identifier(b);
+    ASSERT_CLEAN(b.c);
+}
+
 void test_mx27c1000a_identifier(void) {
     Bench b(mx27c1000a());
     identifier(b);
@@ -309,6 +316,7 @@ void test_at27c080_pulse_limit(void) { part_pulse_limit(at27c080(), "Memory_Data
 void test_w27c010_pulse_limit(void) { part_pulse_limit(w27c010(), "Memory_Datasheets/47/W27C010.pdf p.10"); }
 void test_w27e040_pulse_limit(void) { part_pulse_limit(w27e040(), "Memory_Datasheets/47/W27E040.pdf p.10"); }
 void test_mx27c8000_pulse_limit(void) { part_pulse_limit(mx27c8000(), "Memory_Datasheets/47/MX27C8000.pdf p.4"); }
+void test_i27c010_pulse_limit(void) { part_pulse_limit(i27c010(), "Memory_Datasheets/47/I27C010.pdf p.9"); }
 void test_mx27c1000a_pulse_limit(void) { part_pulse_limit(mx27c1000a(), "Memory_Datasheets/26/MX27C1000A.pdf p.4"); }
 void test_mx27c4000a_pulse_limit(void) { part_pulse_limit(mx27c4000a(), "Memory_Datasheets/26/MX27C4000A.pdf p.4"); }
 
@@ -968,6 +976,12 @@ void test_mx27c8000_truth_table(void) {
     t27::check(mx27c8000(), w);
 }
 
+void test_i27c010_truth_table(void) {
+    t27::Widths w;
+    w.program_us = 100;
+    t27::check(i27c010(), w);
+}
+
 void test_mx27c2000_pulse_limit(void) { part_pulse_limit(mx27c2000(), "Memory_Datasheets/47/MX27C2000.pdf p.5"); }
 void test_mx27c2000_truth_table(void) {
     t27::Widths w;
@@ -1031,7 +1045,7 @@ void test_upd2764_truth_table(void) {
 /* The spec fields that name a pin agree with the DIP pinout of each
  * datasheet (pinout27.h). */
 void test_eprom27c_pinouts(void) {
-    p27::assert_spec_pins({&am27c256(), &am27c128(), &am27c64(), &am27c020(), &am27c010(), &am27h010(), &am27c040(), &am27c080(), &m27c256b(), &m27c801(), &m27c2001(), &m27c4001(), &mx27c1000(), &mx27c2000(), &mx27c4000(), &at27c010(), &at27c020(), &at27c040(), &w27c020(), &tms27c010a(), &tms27c020(), &tms27c040(), &nm27c010(), &nm27c040(), &at27c080(), &w27c010(), &w27e040(), &mx27c8000(), &mx27c1000a(), &mx27c4000a(), &i2764(), &i27128(), &upd2764()});
+    p27::assert_spec_pins({&am27c256(), &am27c128(), &am27c64(), &am27c020(), &am27c010(), &am27h010(), &am27c040(), &am27c080(), &m27c256b(), &m27c801(), &m27c2001(), &m27c4001(), &mx27c1000(), &mx27c2000(), &mx27c4000(), &at27c010(), &at27c020(), &at27c040(), &w27c020(), &tms27c010a(), &tms27c020(), &tms27c040(), &nm27c010(), &nm27c040(), &at27c080(), &w27c010(), &w27e040(), &mx27c8000(), &i27c010(), &mx27c1000a(), &mx27c4000a(), &i2764(), &i27128(), &upd2764()});
 }
 
 void run_eprom27c_tests(void) {
@@ -1073,6 +1087,7 @@ void run_eprom27c_tests(void) {
     RUN_TEST(test_w27c010_identifier);
     RUN_TEST(test_w27e040_identifier);
     RUN_TEST(test_mx27c8000_identifier);
+    RUN_TEST(test_i27c010_identifier);
     RUN_TEST(test_mx27c1000a_identifier);
     RUN_TEST(test_mx27c4000a_identifier);
     RUN_TEST(test_2764_identifier);
@@ -1095,6 +1110,7 @@ void run_eprom27c_tests(void) {
     RUN_TEST(test_w27c010_pulse_limit);
     RUN_TEST(test_w27e040_pulse_limit);
     RUN_TEST(test_mx27c8000_pulse_limit);
+    RUN_TEST(test_i27c010_pulse_limit);
     RUN_TEST(test_mx27c1000a_pulse_limit);
     RUN_TEST(test_mx27c4000a_pulse_limit);
     RUN_TEST(test_am27c256_no_pulse_limit_in_the_datasheet);
@@ -1153,6 +1169,7 @@ void run_eprom27c_tests(void) {
     RUN_TEST(test_w27e040_erase);
     RUN_TEST(test_w27e040_erase_verify_with_vpp_at_vcc);
     RUN_TEST(test_mx27c8000_truth_table);
+    RUN_TEST(test_i27c010_truth_table);
     RUN_TEST(test_mx27c1000_truth_table);
     RUN_TEST(test_mx27c2000_identifier);
     RUN_TEST(test_mx27c2000_pulse_limit);

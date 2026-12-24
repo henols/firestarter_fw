@@ -342,6 +342,11 @@ static const EpromPart kEpromParts[] = {
      * Memory_Datasheets/47/MX27C8000.pdf p.1 Pin Configurations (32 PDIP) */
     {"mx27c8000", E27(mx27c8000), ROW(PROTO_EPROM_32PIN, &HOST_MX27C8000, 13000, 50, 0xFFF00, DB_FLAGS_NONE),
      OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0xC280},
+    /* Memory_Datasheets/47/I27C010.pdf p.9 Figure 4 Quick-Pulse Programming (100 us pulses with a verify, at most 25), p.7 Table 1, p.10 tPW.
+     * Chip ID: Memory_Datasheets/47/I27C010.pdf p.8, p.7 Table 1: A9 at VID, codes 89h 35h. Pin map:
+     * Memory_Datasheets/47/I27C010.pdf p.2 Figure 2 DIP Pin Configuration */
+    {"i27c010", E27(i27c010), ROW(PROTO_EPROM_32PIN, &HOST_I27C010, 12000, 100, 0x1FF00, DB_FLAGS_NONE),
+     OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0x8935},
     /* Memory_Datasheets/47/MX27C2000.pdf p.5 Figure 2 (fast programming, 25 pulses), p.3 Mode Select Table, p.8 tPW.
      * Chip ID: Memory_Datasheets/47/MX27C2000.pdf p.2, p.3: A9 at VH, VPP = VCC, codes C2h 20h. Pin map:
      * Memory_Datasheets/47/MX27C2000.pdf p.1 PIN CONFIGURATIONS. */
