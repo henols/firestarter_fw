@@ -68,8 +68,9 @@ does. So the spec of each part holds the truth table of its datasheet (see
 ## Errors and warnings
 
 A test that breaks a FIRMWARE rule fails. The suites keep no list of
-known failures: each failure shows the firmware against the datasheet. One
-switch selects what a broken rule does:
+known failures: each failure shows the firmware against the datasheet, and
+has an open issue (see "Findings"). One switch selects what a broken rule
+does:
 
 | Command | A FIRMWARE rule that the run breaks |
 |---|---|
@@ -721,6 +722,50 @@ pio test -e native_ds -v -f native/avr/test_ds_eprom | grep WARNING
 | [#254](https://github.com/henols/firestarter/issues/254) | Rev 2.x only. `test_mx26c1000_check_chip_id`, `test_mx26c4000_check_chip_id`, also `test_m27c1001_check_chip_id`, `test_mx27c1000a_check_chip_id`, `test_mx27c4000a_check_chip_id` | M27C1001.pdf p.10 2.9, `Memory_Datasheets/26/MX27C1000A.pdf` p.2, p.3, `Memory_Datasheets/25/MX26C1000A.pdf` p.2, p.4, `Memory_Datasheets/25/MX26C4000B.pdf` p.3, p.5 | The identifier needs VPP = VCC on pin 1 (key `id_vpp`). On Rev 2.x pin 1 of a 32-pin part is the P1 switch output: the VPP rail or 0 V. On Rev 0/1 pin 1 follows A18 through D33, so the rule is FIRMWARE there and the tests pass. |
 | (none) | Rev 0/1 only. The 24-pin tests with VPP on pin 21 (socket pin 25) | the Rev 0 and Rev 1 schematics | No route of the shield reaches socket pin 25 (the host jumper rules say "Not supported on this revision."). The test prints `WARNING (HARDWARE)` and does not run. |
 
+## Findings
+
+Each test that fails in error mode (no `-W`) has an open issue in
+`henols/firestarter`. The issue gives the datasheet rule, the chip group of
+each failing test and the steps to close it. A test can fail on the rules of
+more than one issue. The table comes from a run of the suites on `main`
+(c9020c1), on both shields. When a fix makes the tests of an issue pass,
+remove its row. When a new rule fails, open an issue and add a row.
+
+| Issue | Cause | Suite | Failing tests | Finding |
+|---|---|---|---|---|
+| [#347](https://github.com/henols/firestarter/issues/347) | firmware | `test_ds_eprom` | `test_m27c512_byte_that_needs_three_pulses_programs`, `test_m27c512_byte_that_never_programs_fails_after_25_pulses`; `test_<part>_write` of `27011`, `2764a`, `at27c011`, `m27c1001`, `m27c256b`, `m27c512`, `m27c801`, `mx26c1000`, `mx26c4000`, `mx27c1000a`, `mx27c4000a`, `sst27sf010`, `sst27sf020`, `sst27sf256`, `sst27sf512`; `test_<part>_write_at_25us` of `sst27sf010`, `sst27sf256`, `sst27sf512`; `test_<part>_write_in_page_7` of `27011`, `at27c011` | EPROM (0x07, 0x08): data, address and VPP change too soon after a program pulse (tDH, tAH, VPP recovery) |
+| [#348](https://github.com/henols/firestarter/issues/348) | firmware | `test_ds_eprom` | `test_<part>_erase` of `sst27sf010`, `sst27sf020`; `test_<part>_write` of `27011`, `2764a`, `am27c020`, `am27c128`, `am27c256`, `am27c64`, `at27c011`, `m27c1001`, `m27c256b`, `mx26c1000`, `mx26c4000`, `mx27c1000a`, `mx27c4000a`, `sst27sf010`, `sst27sf020`; `test_sst27sf010_write_at_25us`; `test_<part>_write_in_page_7` of `27011`, `at27c011` | EPROM (0x07, 0x08): the program pulse starts on /CE with /PGM already low, and the verify runs with VPP off |
+| [#349](https://github.com/henols/firestarter/issues/349) | firmware | `test_ds_eprom` | `test_<part>_erase` of `mx26c1000`, `mx26c4000`, `sst27sf010`, `sst27sf020`, `sst27sf256`, `sst27sf512`, `w27c512`; `test_<part>_write` of `mx26c1000`, `mx26c4000`; `test_<part>_write_at_25us` of `sst27sf256`, `sst27sf512` | EPROM erase (0x07, 0x08): no erase verify of every byte, and the W27C512 erase pulse has wrong address and data pins |
+| [#350](https://github.com/henols/firestarter/issues/350) | firmware | `test_ds_eeprom28c` | `test_<part>_erase` of `28c16a`, `at28c16`, `at28c17`, `at28c64`, `cat28c256`, `x2816a`, `x2864a`, `x28c256` | 28C EEPROM (0x0D): the erase sends the software chip-erase sequence to parts that have none |
+| [#351](https://github.com/henols/firestarter/issues/351) | firmware | `test_ds_flash_5v_page` | `test_<part>_check_chip_id` of `at29c010a`, `at29c020`, `at29c040a`, `at29c256`, `at29c512`, `w29c020c`, `w29c040`; `test_<part>_lock_status` of `at29c020`, `at29c040a`, `w29c020c`, `w29c040` | 5 V page flash (0x05): no pause after the product ID entry and exit (AT29C, W29C) |
+| [#352](https://github.com/henols/firestarter/issues/352) | firmware | `test_ds_flash_intel` | `test_28f001bx_main_block_erase_that_takes_the_datasheet_maximum_succeeds` | 28F001BX (0x10): erase timeout 15 s, datasheet maximum 20.9 s |
+| [#353](https://github.com/henols/firestarter/issues/353) | firmware | `test_ds_flash_intel` | `test_<part>_check_chip_id` of `28f010`, `am28f010`, `am28f010a`, `am28f020`, `am28f020a`, `am28f256`, `am28f512`, `hn28f101`, `is28f010`, `m28f101`, `m28f201`, `m5m28f101a`, `mbm28f010`, `mx28f1000p`, `mx28f2000p`, `mx28f2000t`, `p28f020`, `p28f256a`, `p28f512`, `tms28f010a` | 28F010-class flash (0x10): the firmware runs the 28F001BX algorithm, and sends 90h with VPP off for the chip ID |
+| [#354](https://github.com/henols/firestarter/issues/354) | firmware | `test_ds_flash_nor_unlock` | `test_am29f040b_chip_erase_that_takes_the_datasheet_maximum_succeeds`, `test_hy29f040a_sector_erase_that_takes_the_datasheet_maximum_succeeds`; `test_<part>_chip_erase` of `at49f002`, `at49f002n`, `at49f002nt`, `at49f002t`, `at49f040`; `test_<part>_sector_erase` of `am29f010b`, `at49f002`, `at49f002n`, `at49f002nt`, `at49f002t`, `mbm29f002b`, `mbm29f002t`, `mx29f004b`, `mx29f004t`, `nx29f010`; `test_<part>_slow_chip_erase` of `a29040`, `am29f010b`, `en29f010`, `en29f040`, `en29f512`, `f49b002ua`, `hy29f002t`, `m29f002b`, `m29f002nt`, `m29f002t`, `m29f040b`, `mx29f001b`, `mx29f001t`, `mx29f002b`, `mx29f002nb`, `mx29f002nt`, `mx29f002t`, `mx29f004b`, `mx29f004t`, `mx29f022b`, `mx29f022nb`, `mx29f022nt`, `mx29f022t`, `nx29f010` | NOR flash (0x06): the 9 s erase timeout is shorter than the datasheet maximum |
+| [#355](https://github.com/henols/firestarter/issues/355) | firmware | `test_ds_flash_nor_unlock` | `test_am29f040b_polling_stops_when_dq5_reports_a_failure` | NOR flash (0x06): DQ5 (exceeded timing limits) is not read |
+| [#356](https://github.com/henols/firestarter/issues/356) | firmware | `test_ds_flash_intel` | `test_sst28sf040a_erase`; `test_sst28sf040a_write` | SST28SF040A (0x10): no SuperFlash 28SF algorithm (SDP unprotect, 10H program, sector erase) |
+| [#357](https://github.com/henols/firestarter/issues/357) | firmware | `test_ds_flash_5v_page` | `test_w29ee011_check_chip_id` | W29EE011 (0x05): the chip ID uses AA/55/90; the part has only the 6-byte product ID entry |
+| [#358](https://github.com/henols/firestarter/issues/358) | firmware | `test_ds_flash_nor_unlock` | `test_<part>_chip_erase` of `a290021t`, `a290021u`, `a29002t`, `a29002u`, `a29010`, `a29512`, `sst29sf010`, `sst29sf020`, `sst29sf040`, `sst29sf512`; `test_<part>_chip_id` of `a290021t`, `a290021u`, `a29002t`, `a29002u`, `a29010`, `a29512`, `sst29sf010`, `sst29sf020`, `sst29sf040`, `sst29sf512`; `test_<part>_lock_status` of `a290021t`, `a290021u`, `a29002t`, `a29002u`, `a29010`, `a29512`, `sst29sf010`, `sst29sf020`, `sst29sf040`, `sst29sf512`; `test_<part>_sector_erase` of `a290021t`, `a290021u`, `a29002t`, `a29002u`, `a29010`, `a29512`, `sst29sf010`, `sst29sf020`, `sst29sf040`, `sst29sf512`; `test_<part>_slow_chip_erase` of `a290021t`, `a290021u`, `a29002t`, `a29002u`, `a29010`, `a29512`, `sst29sf010`, `sst29sf020`, `sst29sf040`, `sst29sf512`; `test_<part>_write` of `a290021t`, `a290021u`, `a29002t`, `a29002u`, `a29010`, `a29512`, `sst29sf010`, `sst29sf020`, `sst29sf040`, `sst29sf512` | SST29SF512-040, A29002, A290021, A29010, A29512 (0x06): unlock cycles at 5555h/2AAAh; the parts decode 555h/2AAh |
+| [#359](https://github.com/henols/firestarter/issues/359) | firmware | `test_ds_flash_nor_unlock` | `test_<part>_sector_erase` of `at49f040`, `w39f010` | W39F010, AT49F040 (0x06): sector erase sends SA/30h; the parts need another command or have no sector erase |
+| [#360](https://github.com/henols/firestarter/issues/360) | database | `test_ds_flash_nor_unlock` | `test_<part>_chip_id` of `en29f010`, `en29f040`, `en29f512` | EN29F512, EN29F010, EN29F040 rows: chip ID 0x0000; the Eon manufacturer code 1Ch is at 100h, not at 0 |
+| [#361](https://github.com/henols/firestarter/issues/361) | firmware | `test_ds_flash_nor_unlock` | `test_<part>_lock_status` of `at49f002`, `at49f002a`, `at49f002an`, `at49f002ant`, `at49f002at`, `at49f002n`, `at49f002nt`, `at49f002t`, `at49f040`, `f49b002ua`, `pm29f002t`, `pm39f010`, `pm39f020`, `pm39f040`, `s29c51002t`, `v29c51002t` | NOR flash (0x06): lock status reads 00002h and compares the whole byte |
+| [#362](https://github.com/henols/firestarter/issues/362) | firmware | `test_ds_flash_nor_unlock` | `test_<part>_chip_id` of `w39f010`, `w49f002u`; `test_<part>_lock_status` of `w39f010`, `w49f002u` | W39F010, W49F002U (0x06): no 10 us pause after the product ID entry and exit |
+| [#363](https://github.com/henols/firestarter/issues/363) | database | `test_ds_sram` | `test_<part>_read` of `m48t59`, `m48t59y`; `test_<part>_write_read` of `m48t02`, `m48t08`, `m48t12`, `m48t128y`, `m48t18`, `m48t512y`, `m48t59`, `m48t59y` | M48T TIMEKEEPER rows: a write or RAM test of the whole row writes the clock registers |
+| [#364](https://github.com/henols/firestarter/issues/364) | database | `test_ds_sram` | `test_fm1208_pin_map_matches_the_datasheet`; `test_fm1208_read`; `test_fm1208_write_read` | FM1208 row: 2048 bytes on DIP24_6116; the part is 512 x 8 and pin 22 is D/NV |
+| [#365](https://github.com/henols/firestarter/issues/365) | firmware | `test_ds_eprom` | `test_<part>_write` of `at27c011`, `sst27sf256`, `sst27sf512`; `test_at27c011_write_in_page_7` | EPROM (0x07): more program pulses than the datasheet algorithm allows (AT27C011, SST27SF256, SST27SF512) |
+| [#366](https://github.com/henols/firestarter/issues/366) | database | `test_ds_eprom` | `test_<part>_check_chip_id` of `2764`, `m27c256b_2` | INTEL 2764 and ST M27C256B(2) rows: the chip IDs are not the datasheet codes |
+| [#367](https://github.com/henols/firestarter/issues/367) | firmware | `test_ds_eprom` | `test_<part>_write` of `am27c256`, `m27c256b`, `mx26c4000`, `mx27c4000a` | EPROM (0x07, 0x08): bus contention when VPP switches on with /OE low (AM27C256, M27C256B, MX26C4000, MX27C4000A) |
+| [#368](https://github.com/henols/firestarter/issues/368) | firmware | `test_ds_eprom` | `test_<part>_write` of `mx26c1000`, `mx26c4000`, `mx27c1000a`, `mx27c4000a` | MX27C, MX26C (0x08): reads during the write have pin 1 (VPP) at 0 V; the read needs VPP = VCC |
+| [#369](https://github.com/henols/firestarter/issues/369) | firmware | `test_ds_eprom` | `test_<part>_read` of `27011`, `at27c011` | 27011, AT27C011 (0x07): the page register is never written, so every access is in page 0 |
+| [#370](https://github.com/henols/firestarter/issues/370) | database | `test_ds_eprom` | `test_<part>_write` of `sst27sf010`, `sst27sf020`, `sst27sf256`, `sst27sf512` | SST27SF256, SST27SF512, SST27SF010, SST27SF020 rows: pulse 50 us, TPW is 20-30 us |
+| [#371](https://github.com/henols/firestarter/issues/371) | database | `test_ds_eprom` | `test_mx26c2000_erase`; `test_mx26c2000_write` | MX26C2000 row (0x08): the MX26C2000B needs the 28F010 commands |
+| [#372](https://github.com/henols/firestarter/issues/372) | firmware | `test_ds_eprom` | `test_<part>_erase` of `mx26c1000`, `mx26c4000`, `sst27sf010`, `sst27sf020`, `sst27sf256`, `sst27sf512`; `test_<part>_write` of `mx26c1000`, `mx26c4000`, `sst27sf010`, `sst27sf020`, `sst27sf256`, `sst27sf512`; `test_<part>_write_at_25us` of `sst27sf010`, `sst27sf256`, `sst27sf512` | SST27SF and MX26C erase (0x07, 0x08): VPP and A9 fall too soon, /CE pulse on the /PGM parts, erase pulse width, no PROGRAM ALL 0 |
+| [#373](https://github.com/henols/firestarter/issues/373) | firmware | `test_ds_eeprom28c` | `test_x28c256_write` | X28C256 (0x0D): the next page load starts 5 us after the poll, tDW is 10 us |
+| [#374](https://github.com/henols/firestarter/issues/374) | firmware | `test_ds_eeprom28c` | `test_x2816a_write` | X2816A (0x0D): the part has no DATA polling, the DQ7 poll reads the floating bus |
+| [#375](https://github.com/henols/firestarter/issues/375) | firmware | `test_ds_eeprom28c`, `test_ds_eprom`, `test_ds_flash_5v_page`, `test_ds_sram` | `test_at28c256_sdp_lock_enables_protection`, `test_at28c256_sdp_unlock_disables_protection`, `test_at28c256_unaligned_write_keeps_each_load_in_one_page`, `test_at28c256_write_of_two_host_blocks_at_the_top_of_the_part`, `test_at28c256_write_with_sdp_on_writes_two_pages`, `test_at28c64b_write_with_sdp_on_and_13_address_bits`, `test_cat28c64b_write_with_32_byte_pages`; `test_at29c256_check_chip_id`; `test_<part>_chip_erase` of `at28c256_software`, `at29c256`; `test_<part>_erase` of `at28c16`, `at28c17`, `at28c64`, `cat28c256`, `x28c256`; `test_<part>_read` of `bq4010y`, `bq4011y`, `ds1230ab`, `ds1230y`, `m48t02`, `m48t08`, `m48t12`, `m48t18`, `m48t59`, `m48t59y`, `sst27sf256`, `sst27sf512`, `x28c256`; `test_<part>_sdp_lock` of `cat28c256`, `x28c256`; `test_<part>_sdp_unlock` of `cat28c256`, `x28c256`; `test_<part>_write` of `at28c16`, `at28c17`, `at28c64`, `at29c256`, `cat28c256`, `x28c256`; `test_<part>_write_read` of `bq4010y`, `bq4011y`, `ds1230ab`, `ds1230y`, `m48t02`, `m48t08`, `m48t12`, `m48t18`, `m48t59`, `m48t59y` | Rev 2.x: the firmware switches on the VCC of a 24-pin or 28-pin part and accesses it at once (tPUW, tPUR, tINIT, tREC) |
+| [#376](https://github.com/henols/firestarter/issues/376) | firmware | `test_ds_eprom`, `test_ds_eprom_24pin` | `test_<part>_write` of `27128`, `2716`, `2732`, `2732a`, `2764`, `am2716`, `am2716b`, `am2732b`, `etc2732`, `m2732a`, `mbm2716`, `mbm2732`, `nmc27c16`, `nmc27c16b`, `nmc27c32b`, `nmc27c32b_nsc`, `tms2516`, `tms2732a`, `upd2764` | 24-pin EPROMs (0x0B) and the 18 V rows of 0x07: the program pulse runs with the rail at VPE, not VPP |
+| [#377](https://github.com/henols/firestarter/issues/377) | firmware | `test_ds_flash_intel` | `test_28f001bx_main_block_erase_that_takes_the_datasheet_maximum_succeeds`, `test_28f010_write_with_quick_pulse_programming`; `test_<part>_boot_block_write` of `28f001bx`, `cat28f001p_b`; `test_<part>_erase` of `28f001bx`, `28f010_erase_with_quick`, `am28f010`, `am28f010a`, `am28f020`, `am28f020a`, `am28f256`, `am28f512`, `cat28f001p_t`, `hn28f101`, `is28f010`, `m28f101`, `m28f201`, `m5m28f101a`, `mbm28f010`, `mx28f1000p`, `mx28f2000p`, `mx28f2000t`, `p28f020`, `p28f256a`, `p28f512`, `tms28f010a`; `test_<part>_write` of `28f001bx`, `28f001bx_program_error_fails_the`, `am28f010`, `am28f010a`, `am28f020`, `am28f020a`, `am28f256`, `am28f512`, `cat28f001p_t`, `hn28f101`, `is28f010`, `m28f101`, `m28f201`, `m5m28f101a`, `mbm28f010`, `mx28f1000p`, `mx28f2000p`, `mx28f2000t`, `p28f020`, `p28f256a`, `p28f512`, `tms28f010a` | 28F flash (0x10): each program and erase runs with the rail at VPE, not VPP |
+| [#378](https://github.com/henols/firestarter/issues/378) | database | `test_ds_sram` | `test_<part>_pin_map_matches_the_datasheet` of `ds1220ab`, `ds1220y`, `ds1225ab`, `ds1225y`; `test_<part>_read` of `ds1220ab`, `ds1220y`, `ds1225ab`, `ds1225y`; `test_<part>_write_read` of `ds1220ab`, `ds1220y`, `ds1225ab`, `ds1225y` | DS1220(RW), DS1225(RW) rows: one name for two datasheets (AB and Y) with different tREC |
+
 ## Findings outside the firmware
 
 - **M28F201 and M5M28F101A packages** (host database, note): the M28F201
@@ -731,9 +776,10 @@ pio test -e native_ds -v -f native/avr/test_ds_eprom | grep WARNING
   row also names the SST28SF040, and the 3.3 V row names the SST28LF040,
   SST28LF040A and SST28VF040. `Memory_Datasheets/36/SST28SF040A.pdf` covers
   only the SST28SF040A and the SST28VF040A.
-- **24-pin rows** ([#270](https://github.com/henols/firestarter/issues/270), host database):
-  the pulse width of the 24-pin rows is not the datasheet value, so their
-  write tests fail.
+- **24-pin rows** ([#376](https://github.com/henols/firestarter/issues/376), host database): the pulse width of the
+  24-pin rows is not the datasheet value. The write tests stop first at the
+  program pulse with the rail at VPE, so #376 holds this rule under "Rules
+  that this failure hides".
 - **TMS2716** ([#272](https://github.com/henols/firestarter/issues/272), shield): a
   three-supply part on the 2716 pin map. The shield cannot supply VBB -5 V or
   VDD +12 V, so the test gives only a warning.
@@ -807,7 +853,7 @@ pio test -e native_ds -v -f native/avr/test_ds_eprom | grep WARNING
   - TMS28F010A and the Am28F0x0 parts: the VPP rise and fall times are
     not modelled. The TMS28F010A gives a setup time for /E only (p.16), so
     the rule is for the rise.
-- **Eon rows** ([#282](https://github.com/henols/firestarter/issues/282), host database):
+- **Eon rows** ([#360](https://github.com/henols/firestarter/issues/360), host database):
   the EN29F512, EN29F010 and EN29F040 rows have the chip ID 0x0000.
 - **NOR flash IDs and rows** (note):
   - The A29010 and the A29512 have the same codes 37h/A4h
@@ -840,7 +886,12 @@ pio test -e native_ds -v -f native/avr/test_ds_eprom | grep WARNING
     command cycles decode. The model decodes A10-A0.
   - The V29C51002 gives no chip erase maximum (p.5). The M29F002 gives no
     block erase maximum (p.21).
-- **SRAM and NV SRAM rows** (#285 and #288 above, host database), and notes:
+- **M48T TIMEKEEPER rows** ([#363](https://github.com/henols/firestarter/issues/363), host database): the rows give
+  the full size of the part, so a write or a RAM test of the whole row writes
+  the clock registers.
+- **FM1208 row** ([#364](https://github.com/henols/firestarter/issues/364), host database): the row gives 2048 bytes on
+  `DIP24_6116`. The part is 512 x 8, and pin 22 is D/NV.
+- **SRAM and NV SRAM rows** (notes):
   - The 3.3 V parts (DS1230W, M48T128V, M48T512V) have rows, but the host
     refuses a 3.3 V part without `--force`. The shield gives 5 V, above
     their absolute maximum of 4.6 V (`Memory_Datasheets/40/DS1230W.pdf` p.3).
@@ -852,8 +903,13 @@ pio test -e native_ds -v -f native/avr/test_ds_eprom | grep WARNING
     ([#304](https://github.com/henols/firestarter/issues/304)). The part
     keeps its data only while VCC is on, so the suite tests the write and the
     read of these parts in two commands.
-  - The rows `DS1220`, `DS1225` and `DS1230AB,DS1230Y` do not tell the AB
-    and the Y parts apart. The tests run both specs on each row.
+  - The names `DS1220(RW)` and `DS1225(RW)` each select one row for two
+    datasheets, the AB and the Y part, and the rules of the two parts are
+    different ([#378](https://github.com/henols/firestarter/issues/378),
+    host database). These names have no chip group, so the tests of the
+    DS1220AB, DS1220Y, DS1225AB and DS1225Y fail with `no chip group`. One
+    datasheet gives the DS1230AB and the DS1230Y, so `DS1230AB(RW)` is in the
+    groups of the DS1230AB.
 - **SRAM and NV SRAM datasheet conflicts** (a rule takes the less strict
   value):
   - M48T08, M48T35, M48T512Y: the write protection ends at "VPFD (min)
@@ -880,7 +936,9 @@ pio test -e native_ds -v -f native/avr/test_ds_eprom | grep WARNING
   a valid read (SST29EE010.pdf p.3). The firmware polls DQ7. The 50 ms
   minimum wait is longer than T_SCE (20 ms), so the poll reads after the end
   of the erase.
-- **27C rows** (#290 above, host database), and notes:
+- **INTEL 2764 and ST M27C256B(2) rows** ([#366](https://github.com/henols/firestarter/issues/366), host database):
+  the chip IDs are not the datasheet codes.
+- **27C rows** (notes):
   - The 27128 extract ends at p.9 and has no identifier codes. The row
     chip ID 8989h cannot be checked, and the suite has no chip-ID test
     for it. The uPD2764 has no identifier (p.1), and its row has the chip
@@ -888,8 +946,9 @@ pio test -e native_ds -v -f native/avr/test_ds_eprom | grep WARNING
   - The `DIP32_27C801` rows (AM27C080, M27C801, ATMEL AT27C080) have A19
     on chip pin 1. Their VPP is on /OE, so no rail route connects to pin 1.
     The AT27C080 datasheet is not in the folder.
-  - The SST27SF rows give a pulse of 50 us (#295). The MX26C2000 row uses
-    protocol 0x08 for a part with a command register (#296).
+  - The SST27SF rows give a pulse of 50 us ([#370](https://github.com/henols/firestarter/issues/370)). The MX26C2000
+    row uses protocol 0x08 for a part with a command register
+    ([#371](https://github.com/henols/firestarter/issues/371)).
   - The app refuses the 27011 and AT27C011 rows
     ([#136](https://github.com/henols/firestarter/issues/136)). The suite
     sends the rows to the firmware directly.
@@ -957,7 +1016,7 @@ pio test -e native_ds -v -f native/avr/test_ds_eprom | grep WARNING
     The model takes tER 500 ms and the p.3 text.
   - MX26C2000B: tVPPR and tVPPF (500 ns) and the write times (tWP, tAS,
     tDS) are in ns.
-- **28C rows** (#258, #298, #299 above, host database), and notes:
+- **28C rows** (notes):
   - `Memory_Datasheets/05/X2864A.pdf` is the same scan as `X2864A.pdf`.
     `Memory_Datasheets/06/AT28C256.pdf` is Atmel 0006F, an older revision
     than `AT28C256.pdf`. The values of the -15 part are the same. The old
