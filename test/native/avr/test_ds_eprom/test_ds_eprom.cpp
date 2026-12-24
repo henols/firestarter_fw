@@ -275,6 +275,11 @@ static const EpromPart kEpromParts[] = {
      * codes 01h 9Bh. Pin map: Memory_Datasheets/47/AM27C040.pdf p.2 CONNECTION DIAGRAMS (DIP). */
     {"am27c040", E27(am27c040), ROW(PROTO_EPROM_32PIN, &HOST_AM27C040, 13000, 100, 0x7FF00, DB_FLAGS_NONE),
      OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0x019B},
+    /* Memory_Datasheets/47/MX27C1000.pdf p.6 Figure 2 (fast programming, 25 pulses), p.4 Mode Select Table, p.10 tPW.
+     * Chip ID: Memory_Datasheets/47/MX27C1000.pdf p.3, p.4: A9 at VH, VPP = VCC, codes C2h 0Eh. Pin map:
+     * Memory_Datasheets/47/MX27C1000.pdf p.1 PIN CONFIGURATIONS. */
+    {"mx27c1000", E27(mx27c1000), ROW(PROTO_EPROM_32PIN, &HOST_MX27C1000, 13000, 100, 0x1FF00, DB_FLAGS_NONE),
+     OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0xC20E},
     /* Memory_Datasheets/26/MX27C1000A.pdf p.4 Figure 1 (fast programming: 10-50 us pulses, at most
      * 25, VERIFY ALL BYTES at 5.25 V), p.3 (the read row: VPP = VCC), p.7.
      * Chip ID: Memory_Datasheets/26/MX27C1000A.pdf p.2, p.3: A9 at VH, VPP = VCC, codes C2h CAh. Pin

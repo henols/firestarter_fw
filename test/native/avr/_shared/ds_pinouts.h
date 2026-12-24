@@ -1288,6 +1288,18 @@ inline Pinout PINOUT_MX26C4000B() {
             0};
 }
 
+/* Memory_Datasheets/47/MX27C1000.pdf p.1 PIN CONFIGURATIONS CDIP/PDIP (MX27C1000) */
+inline Pinout PINOUT_MX27C1000() {
+    return {"Memory_Datasheets/47/MX27C1000.pdf p.1 PIN CONFIGURATIONS CDIP/PDIP (MX27C1000)",
+            32,
+            {
+                "VPP", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0",
+                "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11",
+                "A9", "A8", "A13", "A14", "NC", "PGM", "VCC",
+            },
+            0};
+}
+
 /* Memory_Datasheets/26/MX27C1000A.pdf p.1 PIN CONFIGURATIONS (32 PDIP/SOP) */
 inline Pinout PINOUT_MX27C1000A() {
     return {"Memory_Datasheets/26/MX27C1000A.pdf p.1 PIN CONFIGURATIONS (32 PDIP/SOP)",
