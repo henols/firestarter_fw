@@ -314,6 +314,21 @@ static const EpromPart kEpromParts[] = {
      * Memory_Datasheets/47/TMS27C040.pdf p.1 J package top view */
     {"tms27c040", E27(tms27c040), ROW(PROTO_EPROM_32PIN, &HOST_TMS27C040, 13000, 100, 0x7FF00, DB_FLAGS_NONE),
      OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0x9750},
+    /* Memory_Datasheets/47/NM27C010.pdf p.6 Figure 1 Turbo Programming Algorithm (at most 10 pulses), p.8 Table 1, p.4 tPW.
+     * Chip ID: Memory_Datasheets/47/NM27C010.pdf p.7, p.8 Table 2: A9 at 12 V, codes 8Fh 86h. Pin map:
+     * Memory_Datasheets/47/NM27C010.pdf p.2 DIP pin configurations */
+    {"nm27c010", E27(nm27c010), ROW(PROTO_EPROM_32PIN, &HOST_NM27C010, 13000, 100, 0x1FF00, DB_FLAGS_NONE),
+     OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0x8F86},
+    /* Memory_Datasheets/47/NM27C040.pdf p.6 Figure 1 Turbo Programming Algorithm (at most 10 pulses), p.8 Table 1, p.5 tPW.
+     * Chip ID: Memory_Datasheets/47/NM27C040.pdf p.7, p.8 Table 2: A9 at 12 V, codes 8Fh 08h. Pin map:
+     * Memory_Datasheets/47/NM27C040.pdf p.2 DIP pin configurations */
+    {"nm27c040", E27(nm27c040), ROW(PROTO_EPROM_32PIN, &HOST_NM27C040, 13000, 100, 0x7FF00, DB_FLAGS_NONE),
+     OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0x8F08},
+    /* Memory_Datasheets/47/AT27C080.pdf p.8 Rapid Programming Algorithm (one 50 us /CE pulse, then at most 10 with a verify), p.3 Operating Modes, p.7 tPW.
+     * Chip ID: Memory_Datasheets/47/AT27C080.pdf p.3 note 4, p.7: A9 at VH, codes 1Eh 8Ah. Pin map:
+     * Memory_Datasheets/47/AT27C080.pdf p.1 PDIP Top View */
+    {"at27c080", E27(at27c080), ROW(PROTO_EPROM_32PIN, &HOST_AT27C080, 13000, 50, 0xFFF00, DB_FLAGS_NONE),
+     OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0x1E8A},
     /* Memory_Datasheets/47/MX27C2000.pdf p.5 Figure 2 (fast programming, 25 pulses), p.3 Mode Select Table, p.8 tPW.
      * Chip ID: Memory_Datasheets/47/MX27C2000.pdf p.2, p.3: A9 at VH, VPP = VCC, codes C2h 20h. Pin map:
      * Memory_Datasheets/47/MX27C2000.pdf p.1 PIN CONFIGURATIONS. */

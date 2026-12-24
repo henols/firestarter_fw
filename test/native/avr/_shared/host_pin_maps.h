@@ -190,6 +190,10 @@ static const HostRow HOST_AT27C020 = {"AT27C020", "DIP32_27C020", 32, 0x40000,
 static const HostRow HOST_AT27C040 = {"AT27C040", "DIP32_STD", 32, 0x80000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 22}, 0xFF, 0x15, 0x0u)};
 
+/* AT27C080 (ATMEL): DIP32_27C801, 32 pins, 1048576 bytes */
+static const HostRow HOST_AT27C080 = {"AT27C080", "DIP32_27C801", 32, 0x100000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 22, 21}, 0xFF, 0xFF, 0x0u)};
+
 /* AT28C010, AT28C010E (ATMEL): DIP32_28C040, 32 pins, 131072 bytes */
 static const HostRow HOST_AT28C010 = {"AT28C010", "DIP32_28C040", 32, 0x20000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}, 0x16, 0xFF, 0x0u)};
@@ -649,6 +653,15 @@ static const HostRow HOST_MX29F022NT = {"MX29F022NT", "DIP32_SST39SF040", 32, 0x
 static const HostRow HOST_MX29F022T = {"MX29F022T", "DIP32_29F002", 32, 0x40000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20}, 0x16, 0xFF, 0x200000u)};
 
+/* NM27C010, NM27LC010, NM27LV010, NM27P010, NMC27C010 (FAIRCHILD): DIP32_27C020, 32 pins, 131072
+ * bytes */
+static const HostRow HOST_NM27C010 = {"NM27C010", "DIP32_27C020", 32, 0x20000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}, 0x16, 0x15, 0x0u)};
+
+/* NM27C040, NM27LV040, NM27P040 (FAIRCHILD): DIP32_STD, 32 pins, 524288 bytes */
+static const HostRow HOST_NM27C040 = {"NM27C040", "DIP32_STD", 32, 0x80000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 22}, 0xFF, 0x15, 0x0u)};
+
 /* NMC27C16 (FAIRCHILD): DIP24_2716, 24 pins, 2048 bytes */
 static const HostRow HOST_NMC27C16 = {"NMC27C16", "DIP24_2716", 24, 0x800,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10}, 0xFF, 0x0B, 0x2000u)};
@@ -891,6 +904,7 @@ static const HostRowId kHostRows[] = {
     {"AT27C011", &HOST_AT27C011},
     {"AT27C020", &HOST_AT27C020},
     {"AT27C040", &HOST_AT27C040},
+    {"AT27C080", &HOST_AT27C080},
     {"AT28C010", &HOST_AT28C010},
     {"AT28C040", &HOST_AT28C040},
     {"AT28C16", &HOST_AT28C16},
@@ -1005,6 +1019,8 @@ static const HostRowId kHostRows[] = {
     {"MX29F022NB", &HOST_MX29F022NB},
     {"MX29F022NT", &HOST_MX29F022NT},
     {"MX29F022T", &HOST_MX29F022T},
+    {"NM27C010", &HOST_NM27C010},
+    {"NM27C040", &HOST_NM27C040},
     {"NMC27C16", &HOST_NMC27C16},
     {"NMC27C16B", &HOST_NMC27C16B},
     {"NMC27C32B", &HOST_NMC27C32B},

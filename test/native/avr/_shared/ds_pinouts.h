@@ -414,6 +414,18 @@ inline Pinout PINOUT_AT27C040() {
             0};
 }
 
+/* Memory_Datasheets/47/AT27C080.pdf p.1 PDIP Top View */
+inline Pinout PINOUT_AT27C080() {
+    return {"Memory_Datasheets/47/AT27C080.pdf p.1 PDIP Top View",
+            32,
+            {
+                "A19", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0",
+                "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE/VPP",
+                "A11", "A9", "A8", "A13", "A14", "A17", "A18", "VCC",
+            },
+            0};
+}
+
 /* Memory_Datasheets/31/AT28C010.pdf p.1 Pin Configurations (PDIP) */
 inline Pinout PINOUT_AT28C010() {
     return {"Memory_Datasheets/31/AT28C010.pdf p.1 Pin Configurations (PDIP)",
@@ -1488,6 +1500,30 @@ inline Pinout PINOUT_MX29F022T() {
                 "RESET", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0",
                 "DQ0", "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE",
                 "A11", "A9", "A8", "A13", "A14", "A17", "WE", "VCC",
+            },
+            0};
+}
+
+/* Memory_Datasheets/47/NM27C010.pdf p.2 DIP pin configurations */
+inline Pinout PINOUT_NM27C010() {
+    return {"Memory_Datasheets/47/NM27C010.pdf p.2 DIP pin configurations",
+            32,
+            {
+                "VPP", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0",
+                "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11",
+                "A9", "A8", "A13", "A14", "NC", "PGM", "VCC",
+            },
+            0};
+}
+
+/* Memory_Datasheets/47/NM27C040.pdf p.2 DIP pin configurations */
+inline Pinout PINOUT_NM27C040() {
+    return {"Memory_Datasheets/47/NM27C040.pdf p.2 DIP pin configurations",
+            32,
+            {
+                "VPP", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0",
+                "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11",
+                "A9", "A8", "A13", "A14", "A17", "A18", "VCC",
             },
             0};
 }

@@ -2502,6 +2502,172 @@ inline const EpromSpec& tms27c040() {
     return s;
 }
 
+/* Memory_Datasheets/47/NM27C010.pdf (Fairchild NM27C010 ver. 1.1). PGM on pin 31, pin 30 not used.
+ * Turbo Programming Algorithm: 50 us pulses on /PGM until the byte verifies, at most 10, at VCC 6.5 V
+ * and VPP 12.75 V, then a second verify pass and a check of all bytes at VCC = VPP = 6.0 V and 4.3 V.
+ * Table 1 gives VPP X in the read rows. */
+inline const EpromSpec& nm27c010() {
+    static EpromSpec s = [] {
+        EpromSpec e{};
+        e.part = "NM27C010";
+        e.size = 0x20000;
+        e.kind = PGM_LOW;
+        e.cite_modes = "Memory_Datasheets/47/NM27C010.pdf p.8 Table 1";
+        e.cite_flow = "Memory_Datasheets/47/NM27C010.pdf p.6 Figure 1";
+        e.cite_dc = "Memory_Datasheets/47/NM27C010.pdf p.5";
+        e.cite_ac = "Memory_Datasheets/47/NM27C010.pdf p.4 AC programming characteristics";
+        e.cite_read = "Memory_Datasheets/47/NM27C010.pdf p.7 Read Mode";
+        e.cite_id = "Memory_Datasheets/47/NM27C010.pdf p.7, p.8 Table 2";
+        e.cite_verify = "Memory_Datasheets/47/NM27C010.pdf p.7 Program Verify";
+        e.vpp_read_any = true;           /* p.8 Table 1: VPP X in the read row */
+        e.has_vid = true;                /* p.7: 12 V +- 0.5 V on A9 */
+        e.tpw_min_us = 45;               /* p.4: tPW 45-105 us */
+        e.tpw_max_us = 105;
+        e.t_as_us = 1;                   /* p.4 */
+        e.t_oes_us = 1;
+        e.t_ds_us = 1;
+        e.t_ah_us = 0;
+        e.t_dh_us = 1;
+        e.t_vps_us = 1;
+        e.t_vcs_us = 1;
+        e.t_ces_us = 1;                  /* p.4: tCES 1 us */
+        e.t_acc_us = 1;
+        e.max_pulses = 10;               /* p.7: up to a maximum of 10 pulses */
+        e.verify_with_vpp = true;        /* p.8 Table 1: the verify row has VPP at 12.75 V */
+        e.final_check = true;            /* p.6 Figure 1: check all bytes */
+        e.id_other_lines_low = true;     /* p.7: the other addresses and all control pins at VIL */
+        e.id_vpp_at_vcc = true;          /* p.7: VPP at VCC except in program and program verify */
+        e.manufacturer_id = 0x8F;        /* p.8 Table 2 */
+        e.device_id = 0x86;
+        using namespace tt27;
+        e.truth = {"Memory_Datasheets/47/NM27C010.pdf p.8 Table 1",
+                   {
+                       row("Read", L, L, X, X, X, X, Mode::READ),
+                       row("Output Disable", X, H, X, X, X, X, Mode::OUTPUT_DISABLE),
+                       row("Standby", H, X, X, X, X, X, Mode::STANDBY),
+                       row("Programming", L, H, L, VP, X, X, Mode::PROGRAM, Pulse::WE),
+                       row("Program Verify", L, L, H, VP, X, X, Mode::VERIFY),
+                       row("Program Inhibit", H, X, X, VP, X, X, Mode::PROGRAM_INHIBIT),
+                       row("Manufacturer Code", L, L, L, H, VE, L, Mode::ID),
+                       row("Device Code", L, L, L, H, VE, H, Mode::ID),
+                   }};
+        e.pinout = PINOUT_NM27C010(); /* p.2 */
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/47/NM27C040.pdf (Fairchild NM27C040 Rev. C.1). No /PGM pin: the program pulse is
+ * on CE/PGM and pin 31 is A18.
+ * Turbo Programming Algorithm: 50 us pulses on CE/PGM until the byte verifies, at most 10, at VCC 6.5 V
+ * and VPP 12.75 V, then a second verify pass and a check of all bytes at VCC = VPP = 6.0 V and 4.3 V.
+ * Table 1 gives VPP X in the read rows and CE/PGM X in the verify row. */
+inline const EpromSpec& nm27c040() {
+    static EpromSpec s = [] {
+        EpromSpec e{};
+        e.part = "NM27C040";
+        e.size = 0x80000;
+        e.kind = CE_LOW;
+        e.vpp_on_oe = false;
+        e.cite_modes = "Memory_Datasheets/47/NM27C040.pdf p.8 Table 1";
+        e.cite_flow = "Memory_Datasheets/47/NM27C040.pdf p.6 Figure 1";
+        e.cite_dc = "Memory_Datasheets/47/NM27C040.pdf p.5";
+        e.cite_ac = "Memory_Datasheets/47/NM27C040.pdf p.5 AC programming characteristics";
+        e.cite_read = "Memory_Datasheets/47/NM27C040.pdf p.7 Read Mode";
+        e.cite_id = "Memory_Datasheets/47/NM27C040.pdf p.7, p.8 Table 2";
+        e.cite_verify = "Memory_Datasheets/47/NM27C040.pdf p.7 Program Verify";
+        e.vpp_read_any = true;           /* p.8 Table 1: VPP X in the read row */
+        e.has_vid = true;                /* p.7: 12 V +- 0.5 V on A9 */
+        e.tpw_min_us = 45;               /* p.5: tPW 45-105 us */
+        e.tpw_max_us = 105;
+        e.t_as_us = 1;                   /* p.5 */
+        e.t_oes_us = 1;
+        e.t_ds_us = 1;
+        e.t_ah_us = 0;
+        e.t_dh_us = 1;
+        e.t_vps_us = 1;
+        e.t_vcs_us = 1;
+        e.t_acc_us = 1;
+        e.max_pulses = 10;               /* p.7: up to a maximum of 10 pulses */
+        e.verify_with_vpp = true;        /* p.8 Table 1: the verify row has VPP at 12.75 V */
+        e.verify_ce_high = true;         /* p.8 Table 1: CE/PGM X in the verify row */
+        e.final_check = true;            /* p.6 Figure 1: check all bytes */
+        e.id_other_lines_low = true;     /* p.7: the other addresses and all control pins at VIL */
+        e.id_vpp_at_vcc = true;          /* p.7: VPP at VCC except in program and program verify */
+        e.manufacturer_id = 0x8F;        /* p.8 Table 2 */
+        e.device_id = 0x08;
+        using namespace tt27;
+        e.truth = {"Memory_Datasheets/47/NM27C040.pdf p.8 Table 1",
+                   {
+                       row("Read", L, L, X, X, X, X, Mode::READ),
+                       row("Output Disable", X, H, X, X, X, X, Mode::OUTPUT_DISABLE),
+                       row("Standby", H, X, X, X, X, X, Mode::STANDBY),
+                       row("Programming", L, H, X, VP, X, X, Mode::PROGRAM, Pulse::CE),
+                       row("Program Verify", L, L, X, VP, X, X, Mode::VERIFY),
+                       row("Program Inhibit", H, H, X, VP, X, X, Mode::PROGRAM_INHIBIT),
+                       row("Manufacturer Code", L, L, X, H, VE, L, Mode::ID),
+                       row("Device Code", L, L, X, H, VE, H, Mode::ID),
+                   }};
+        e.pinout = PINOUT_NM27C040(); /* p.2 */
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/47/AT27C080.pdf (Atmel AT27C080 0360I, one-time programmable). OE/VPP on pin 24 and A19 on
+ * pin 1: the program pulse is on /CE with OE/VPP at 13.0 V. Rapid Programming: one 50 us /CE pulse
+ * per byte without a verify, then a verify and up to 10 more pulses with a verify after each, so at
+ * most 11 pulses. VCC 6.5 V, then OE/VPP to VIL and VCC to 5.0 V and all bytes read again. */
+inline const EpromSpec& at27c080() {
+    static EpromSpec s = [] {
+        EpromSpec e{};
+        e.part = "AT27C080";
+        e.size = 0x100000;
+        e.kind = CE_LOW;
+        e.vpp_on_oe = true;
+        e.cite_modes = "Memory_Datasheets/47/AT27C080.pdf p.3 Operating Modes";
+        e.cite_flow = "Memory_Datasheets/47/AT27C080.pdf p.8 Rapid Programming Algorithm";
+        e.cite_dc = "Memory_Datasheets/47/AT27C080.pdf p.6 DC Programming Characteristics";
+        e.cite_ac = "Memory_Datasheets/47/AT27C080.pdf p.7 AC Programming Characteristics";
+        e.cite_read = "Memory_Datasheets/47/AT27C080.pdf p.4";
+        e.cite_vcc_seq = "Memory_Datasheets/47/AT27C080.pdf p.3 note 1";
+        e.cite_id = "Memory_Datasheets/47/AT27C080.pdf p.3 note 4, p.7 Product Identification Code";
+        e.cite_verify = "Memory_Datasheets/47/AT27C080.pdf p.3 Operating Modes";
+        e.has_vid = true;                /* p.3 note 3: VH 12.0 V +- 0.5 V */
+        e.tpw_min_us = 48;               /* p.7: tPW 47.5-52.5 us */
+        e.tpw_max_us = 52;
+        e.t_as_us = 2;                   /* p.7 */
+        e.t_ds_us = 2;
+        e.t_ah_us = 0;
+        e.t_dh_us = 2;
+        e.t_vps_us = 2;                  /* tOES: OE/VPP setup */
+        e.t_vph_us = 2;                  /* tOEH: OE/VPP hold */
+        e.t_vcs_us = 2;
+        e.t_acc_us = 1;                  /* tDV 1 us */
+        e.max_pulses = 11;               /* p.8: one pulse, then up to 10 with a verify */
+        e.final_check = true;            /* p.8: OE/VPP to VIL, VCC 5.0 V, all bytes read */
+        e.id_other_lines_low = true;     /* p.3 note 4: A1-A19 VIL */
+        e.manufacturer_id = 0x1E;        /* p.7 */
+        e.device_id = 0x8A;
+        using namespace tt27;
+        e.truth = {"Memory_Datasheets/47/AT27C080.pdf p.3 Operating Modes",
+                   {
+                       row("Read", L, L, X, X, X, X, Mode::READ),
+                       row("Output Disable", X, H, X, X, X, X, Mode::OUTPUT_DISABLE),
+                       row("Standby", H, X, X, X, X, X, Mode::STANDBY),
+                       row("Rapid Program", L, VP, X, X, X, X, Mode::PROGRAM, Pulse::CE),
+                       row("PGM Verify", L, L, X, X, X, X, Mode::VERIFY),
+                       row("PGM Inhibit", H, VP, X, X, X, X, Mode::PROGRAM_INHIBIT),
+                       /* note 4: A1-A19 VIL */
+                       row("Manufacturer Code", L, L, X, X, VE, L, Mode::ID),
+                       row("Device Type", L, L, X, X, VE, H, Mode::ID),
+                   }};
+        e.pinout = PINOUT_AT27C080(); /* p.1 */
+        return e;
+    }();
+    return s;
+}
+
 /* Memory_Datasheets/47/MX27C2000.pdf (Macronix 1993 Memory Data Book,
  * PM0157 rev 2.0, pages 10-1 to 10-10 of the MX27C2000 section). /PGM on pin
  * 31, A17 on pin 30. As the MX27C1000: the program inhibit text gives the
