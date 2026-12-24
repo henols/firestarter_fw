@@ -1870,6 +1870,18 @@ inline Pinout PINOUT_V29C51002T() {
             0};
 }
 
+/* W27C020.pdf p.1 Pin Configurations (32-pin DIP) */
+inline Pinout PINOUT_W27C020() {
+    return {"W27C020.pdf p.1 Pin Configurations (32-pin DIP)",
+            32,
+            {
+                "VPP", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0",
+                "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11",
+                "A9", "A8", "A13", "A14", "A17", "PGM", "VCC",
+            },
+            0};
+}
+
 /* W27C512.pdf p.1 PIN CONFIGURATIONS (28-pin DIP) */
 inline Pinout PINOUT_W27C512() {
     return {"W27C512.pdf p.1 PIN CONFIGURATIONS (28-pin DIP)",
