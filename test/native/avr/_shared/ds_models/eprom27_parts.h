@@ -2095,6 +2095,64 @@ inline const EpromSpec& mx27c1000() {
     return s;
 }
 
+/* Memory_Datasheets/47/AT27C010.pdf (Atmel AT27C010/L, one-time programmable). /PGM on
+ * pin 31. Rapid Programming: one 100 us /PGM pulse per byte without a verify, then a verify
+ * and up to 10 more pulses with a verify after each, so at most 11 pulses. VCC 6.5 V and VPP
+ * 13.0 V, then all bytes at VCC = VPP = 5.0 V. The Operating Modes table gives VPP X in the read,
+ * standby and identification rows. */
+inline const EpromSpec& at27c010() {
+    static EpromSpec s = [] {
+        EpromSpec e{};
+        e.part = "AT27C010";
+        e.size = 0x20000;
+        e.kind = PGM_LOW;
+        e.cite_modes = "Memory_Datasheets/47/AT27C010.pdf p.3";
+        e.cite_flow = "Memory_Datasheets/47/AT27C010.pdf p.7";
+        e.cite_dc = "Memory_Datasheets/47/AT27C010.pdf p.6";
+        e.cite_ac = "Memory_Datasheets/47/AT27C010.pdf p.7";
+        e.cite_read = "Memory_Datasheets/47/AT27C010.pdf p.4";
+        e.cite_vcc_seq = "Memory_Datasheets/47/AT27C010.pdf p.7 note 1";
+        e.cite_id = "Memory_Datasheets/47/AT27C010.pdf p.3, p.7";
+        e.cite_verify = "Memory_Datasheets/47/AT27C010.pdf p.3";
+        e.vpp_read_any = true;           /* p.3: VPP X in the read row */
+        e.has_vid = true;                /* p.3 note 3: VH 12.0 V +- 0.5 V */
+        e.tpw_min_us = 95;               /* p.7: tPW 95-105 us */
+        e.tpw_max_us = 105;
+        e.t_as_us = 2;                   /* p.7 */
+        e.t_ces_us = 2;
+        e.t_oes_us = 2;
+        e.t_ds_us = 2;
+        e.t_ah_us = 0;
+        e.t_dh_us = 2;
+        e.t_vps_us = 2;
+        e.t_vcs_us = 2;
+        e.t_acc_us = 1;
+        e.max_pulses = 11;               /* p.7: one pulse, then up to 10 with a verify */
+        e.verify_with_vpp = true;        /* p.3: the verify row has VPP at the program level */
+        e.final_check = true;            /* p.7: VPP and VCC at 5.0 V, all bytes read */
+        e.id_other_lines_low = true;     /* p.3 note 4 */
+        e.manufacturer_id = 0x1E;        /* p.7 */
+        e.device_id = 0x05;
+        using namespace tt27;
+        e.truth = {"Memory_Datasheets/47/AT27C010.pdf p.3 Operating Modes",
+                   {
+                       row("Read", L, L, X, X, X, X, Mode::READ),
+                       row("Output Disable", X, H, X, X, X, X, Mode::OUTPUT_DISABLE),
+                       row("Standby", H, X, X, X, X, X, Mode::STANDBY),
+                       row("Rapid Program", L, H, L, VP, X, X, Mode::PROGRAM, Pulse::WE),
+                       row("PGM Verify", L, L, H, VP, X, X, Mode::VERIFY),
+                       row("PGM Inhibit", H, X, X, VP, X, X, Mode::PROGRAM_INHIBIT),
+                       /* note 4: A1-A16 VIL */
+                       row("Manufacturer Code", L, L, X, X, VE, L, Mode::ID),
+                       row("Device Type", L, L, X, X, VE, H, Mode::ID),
+                   }};
+        e.pinout = PINOUT_AT27C010(); /* p.1 */
+        return e;
+    }();
+    return s;
+}
+
+
 /* Memory_Datasheets/47/MX27C2000.pdf (Macronix 1993 Memory Data Book,
  * PM0157 rev 2.0, pages 10-1 to 10-10 of the MX27C2000 section). /PGM on pin
  * 31, A17 on pin 30. As the MX27C1000: the program inhibit text gives the

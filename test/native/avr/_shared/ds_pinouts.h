@@ -366,6 +366,18 @@ inline Pinout PINOUT_AS29F002T() {
             0};
 }
 
+/* Memory_Datasheets/47/AT27C010.pdf p.1 Pin Configurations (PDIP Top View) */
+inline Pinout PINOUT_AT27C010() {
+    return {"Memory_Datasheets/47/AT27C010.pdf p.1 Pin Configurations (PDIP Top View)",
+            32,
+            {
+                "VPP", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0",
+                "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11",
+                "A9", "A8", "A13", "A14", "NC", "PGM", "VCC",
+            },
+            0};
+}
+
 /* Memory_Datasheets/19/AT27C011.pdf p.1 Pin Configurations (DIP) */
 inline Pinout PINOUT_AT27C011() {
     return {"Memory_Datasheets/19/AT27C011.pdf p.1 Pin Configurations (DIP)",
