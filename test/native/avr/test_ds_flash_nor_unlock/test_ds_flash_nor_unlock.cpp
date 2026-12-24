@@ -218,10 +218,6 @@ void test_sst39sf040_write_at_the_top_of_the_part(void) {
  *                     /WE high): the part holds address_pattern(), the host
  *                     reads the whole row, and each byte must be the byte at
  *                     its address
- *   pin_map_matches_the_datasheet
- *                     the row puts each pin where the DIP drawing of the
- *                     datasheet (NorSpec::pinout) has it (only a part with
- *                     a DIP package)
  *
  * Each operation is followed by one read, as the next command makes it.
  * Each operation runs once for each chip group (_shared/ds_groups.json).
@@ -235,11 +231,10 @@ enum NorOp {
     OP_CHIP_ID,
     OP_LOCK_STATUS,
     OP_READ,
-    OP_PIN_MAP,
     OP_COUNT
 };
 static const char* const kNorOpName[OP_COUNT] = {"write",   "chip_erase",  "slow_chip_erase", "sector_erase",
-                                                 "chip_id", "lock_status", "read",            "pin_map_matches_the_datasheet"};
+                                                 "chip_id", "lock_status", "read"};
 
 struct NorFwPart {
     const char* name;
@@ -253,7 +248,7 @@ struct NorFwPart {
 
 #define ERASE_MAX(us, cite) us, cite
 #define NO_ERASE_MAX 0, nullptr
-#define OPS_READ_AND_PIN_MAP ((1u << OP_READ) | (1u << OP_PIN_MAP))
+#define OPS_READ (1u << OP_READ)
 
 static const NorFwPart kNorParts[] = {
     {"am29f002bt", am29f002bt, &HOST_AM29F002BT, 4, NO_ERASE_MAX},
@@ -317,24 +312,23 @@ static const NorFwPart kNorParts[] = {
     {"v29c51002b", v29c51002b, &HOST_V29C51002B, 500, NO_ERASE_MAX},
     {"w39f010", w39f010, &HOST_W39F010, 9, ERASE_MAX(100000ULL, "Memory_Datasheets/17/W39F010.pdf p.16: TEC max 100 ms")},
     /* AM29F002B.pdf p.6 Connection Diagrams (PDIP), pin 1 NC on the Am29F002NB. */
-    {"am29f002nbt", am29f002nbt, &HOST_AM29F002NBT, 0, NO_ERASE_MAX, OPS_READ_AND_PIN_MAP},
+    {"am29f002nbt", am29f002nbt, &HOST_AM29F002NBT, 0, NO_ERASE_MAX, OPS_READ},
     /* AM29F040B.pdf p.4 Connection Diagrams (PDIP). */
-    {"am29f040b", am29f040b, &HOST_AM29F040B, 0, NO_ERASE_MAX, OPS_READ_AND_PIN_MAP},
+    {"am29f040b", am29f040b, &HOST_AM29F040B, 0, NO_ERASE_MAX, OPS_READ},
     /* HY29F040A.pdf p.3 Pin Connection (PDIP). */
-    {"hy29f040a", hy29f040a, &HOST_HY29F040A, 0, NO_ERASE_MAX, OPS_READ_AND_PIN_MAP},
+    {"hy29f040a", hy29f040a, &HOST_HY29F040A, 0, NO_ERASE_MAX, OPS_READ},
     /* SST39SF0x0A.pdf p.3 Figure 2-1 (32-lead PDIP): A18 on pin 1, A17 on pin 30. */
-    {"sst39sf040", sst39sf040, &HOST_SST39SF040, 0, NO_ERASE_MAX, OPS_READ_AND_PIN_MAP},
+    {"sst39sf040", sst39sf040, &HOST_SST39SF040, 0, NO_ERASE_MAX, OPS_READ},
 };
 
 #undef ERASE_MAX
 #undef NO_ERASE_MAX
-#undef OPS_READ_AND_PIN_MAP
+#undef OPS_READ
 
 /* The part table gives the part the operation. */
 static bool has_op(const NorFwPart& p, int op) {
     if (p.ops != 0 && (p.ops & (1u << op)) == 0) return false;
     if (op == OP_SLOW_CHIP_ERASE && p.chip_erase_max_us == 0) return false;
-    if (op == OP_PIN_MAP && p.spec().pinout.cite == nullptr) return false; /* the datasheet has no DIP package */
     return true;
 }
 
@@ -366,11 +360,6 @@ static void assert_sector_erase(const NorFlash& chip, const NorSpec& s, int sec)
 
 /* One operation of a part. */
 static void part_test(const NorFwPart& p, int op) {
-    if (op == OP_PIN_MAP) {
-        /* The pinout cite: NorSpec::pinout of the part (nor_flash_parts.h). */
-        assert_pin_map(p.spec(), *p.row);
-        return;
-    }
     NorSpec spec = p.spec();
     if (op == OP_SLOW_CHIP_ERASE) {
         spec.chip_erase_us = p.chip_erase_max_us;

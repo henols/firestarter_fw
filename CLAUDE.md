@@ -447,6 +447,9 @@ macros then call `millis()`, `delay()` and the other Arduino names, so ArduinoFa
 - `test/native/avr/_shared/host_pin_maps.h` — **a generated file. Do not edit it.** The host pin
   maps of the datasheet suites. The meta repository writes it with `tools/pinmap/sync_to_subrepos.sh`
   from the `firestarter_app` chip database.
+- `test/native/avr/_shared/ds_pinouts.h` — **a generated file. Do not edit it.** The datasheet DIP
+  pinouts (`PINOUT_<id>()`) and the socket table of the datasheet suites. The meta repository writes it
+  with `tools/pinmap/sync_pinouts.sh` from `tools/pinmap/pinouts.toml`.
 - `include/messages.h` — **a generated file. Do not edit it.** It holds message IDs only. The source
   of truth is `tools/catalog/messages.toml` in the meta repository. Codegen runs only there. To change
   a message, edit `messages.toml`, run the codegen in the meta repository, and sync the result here.
