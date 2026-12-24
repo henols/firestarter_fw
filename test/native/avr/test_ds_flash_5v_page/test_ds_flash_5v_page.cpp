@@ -312,11 +312,11 @@ static void run_part_tests(void) {
 int main(int argc, char** argv) {
     if (const int r = ds::select_tests(argc, argv, ds::FIRMWARE_SUITE)) return r;
     UNITY_BEGIN();
-    RUN_TEST(test_at29c010a_write_of_four_sectors);
-    RUN_TEST(test_at29c010a_partial_sector_write);
-    RUN_TEST(test_w29c020c_write_with_sdp_enabled_at_the_top_of_the_part);
-    RUN_TEST(test_w29c020c_chip_erase_with_a_locked_boot_block_fails);
-    RUN_TEST(test_w29c020c_write_cycle_that_never_ends_fails_the_write);
+    RUN_GROUP_TEST(test_at29c010a_write_of_four_sectors, HOST_AT29C010A, "write");
+    RUN_GROUP_TEST(test_at29c010a_partial_sector_write, HOST_AT29C010A, "write");
+    RUN_GROUP_TEST(test_w29c020c_write_with_sdp_enabled_at_the_top_of_the_part, HOST_W29C020C, "write");
+    RUN_GROUP_TEST(test_w29c020c_chip_erase_with_a_locked_boot_block_fails, HOST_W29C020C, "chip_erase");
+    RUN_GROUP_TEST(test_w29c020c_write_cycle_that_never_ends_fails_the_write, HOST_W29C020C, "write");
     run_part_tests();
     report_untested_groups();
     return UNITY_END();

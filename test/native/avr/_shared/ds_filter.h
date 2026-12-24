@@ -80,12 +80,12 @@ inline TestFilter& test_filter() {
     return f;
 }
 
-/* The chips of the test that runs now. The part tables set it
- * (ds_part_table.h). A test that does not set it names no chip: -c does not
- * select it. */
+/* The chips of the test that runs now. ds_part_table.h sets it for each test
+ * in a group. A test that does not set it (a self-test) names no chip: -c
+ * does not select it. */
 struct TestChips {
     bool set = false;
-    const ChipGroup* group = nullptr; /* the group that the test runs for (nullptr: the part only) */
+    const ChipGroup* group = nullptr; /* the group that the test runs for */
     std::string part;                 /* the part of the suite's part table */
     std::string host;                 /* the HOST_<id> id of the part's row ("": none) */
     std::string row_chip;             /* the chip name of that row */

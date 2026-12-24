@@ -502,11 +502,11 @@ static void test_28f010_erase_with_quick_erase(void) {
 }
 
 static void run_scenarios(void) {
-    RUN_TEST(test_28f001bx_main_block_erase_that_takes_the_datasheet_maximum_succeeds);
-    RUN_TEST(test_28f001bx_vpp_low_status_fails_the_write);
-    RUN_TEST(test_28f001bx_program_error_fails_the_write);
-    RUN_TEST(test_28f010_write_with_quick_pulse_programming);
-    RUN_TEST(test_28f010_erase_with_quick_erase);
+    RUN_GROUP_TEST(test_28f001bx_main_block_erase_that_takes_the_datasheet_maximum_succeeds, HOST_P28F001BX_T, "erase");
+    RUN_GROUP_TEST(test_28f001bx_vpp_low_status_fails_the_write, HOST_P28F001BX_T, "write");
+    RUN_GROUP_TEST(test_28f001bx_program_error_fails_the_write, HOST_P28F001BX_T, "write");
+    RUN_GROUP_TEST(test_28f010_write_with_quick_pulse_programming, HOST_P28F010, "write");
+    RUN_GROUP_TEST(test_28f010_erase_with_quick_erase, HOST_P28F010, "erase");
 }
 
 static void run_part_tests(void) {

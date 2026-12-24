@@ -211,7 +211,7 @@ static const EpromPart kEpromParts[] = {
      OPS(OP_WRITE, OP_CHECK_CHIP_ID, READS), 0x208D},
     /* The ST M27C256B(2) row: chip ID 158Ch. Memory_Datasheets/18/M27C256B.pdf p.11 Table 3 gives
      * 20h 8Dh only. */
-    {"m27c256b_2", E27(m27c256b), ROW(PROTO_EPROM_28PIN, &HOST_M27C256B, 13000, 100, 0x7F00, DB_FLAGS_NONE),
+    {"m27c256b_2", E27(m27c256b), ROW(PROTO_EPROM_28PIN, &HOST_M27C256B_2, 13000, 100, 0x7F00, DB_FLAGS_NONE),
      OPS(OP_CHECK_CHIP_ID), 0x158C},
     /* Memory_Datasheets/20/AM27C128.pdf p.5, p.6: 100 us pulses (the overlap of CE# and PGM# at VIL),
      * the verify with VPP 12.75 V. Pin map: Memory_Datasheets/20/AM27C128.pdf p.2 CONNECTION
@@ -473,8 +473,8 @@ static void test_m27c512_byte_that_never_programs_fails_after_25_pulses(void) {
 int main(int argc, char** argv) {
     if (const int r = ds::select_tests(argc, argv, ds::FIRMWARE_SUITE)) return r;
     UNITY_BEGIN();
-    RUN_TEST(test_m27c512_byte_that_needs_three_pulses_programs);
-    RUN_TEST(test_m27c512_byte_that_never_programs_fails_after_25_pulses);
+    RUN_GROUP_TEST(test_m27c512_byte_that_needs_three_pulses_programs, HOST_M27C512, "write");
+    RUN_GROUP_TEST(test_m27c512_byte_that_never_programs_fails_after_25_pulses, HOST_M27C512, "write");
     run_part_table(kEpromParts, kEpromOpName, OP_COUNT, has_op, part_test, __LINE__);
     report_untested_groups();
     return UNITY_END();

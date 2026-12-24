@@ -95,7 +95,7 @@ static const Eprom24Part kEprom24Parts[] = {
     /* INTEL 2732A row (25 V, 500 us). 2732A.pdf p.4 and p.6: one CE low pulse
      * of 20-55 ms (50 typical) per byte with OE/VPP at VPP.
      * 2732A.pdf p.1 Figure 2 Pin Configuration. */
-    {"2732a", i2732a, &HOST_2732, WRITE(0x200, DB_VPP, 500), nullptr},
+    {"2732a", i2732a, &HOST_2732A, WRITE(0x200, DB_VPP, 500), nullptr},
     /* TI 2516 row (25 V, 500 us). Memory_Datasheets/27/TMS2516.pdf p.2, p.5: one
      * 45-55 ms high pulse on PD/PGM with /CS high, the JEDEC 2716 pins.
      * Memory_Datasheets/27/TMS2516.pdf p.1 24-pin dual-in-line package. */

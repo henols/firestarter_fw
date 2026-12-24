@@ -334,27 +334,28 @@ static void run_part_tests(void) {
     run_part_table(kEe28Parts, kEe28OpName, OP_COUNT, has_op, part_test, __LINE__);
 }
 
-/* A scenario on its part. */
+/* A scenario on its part, in the group of the host row `row` and the
+ * operation `op`. */
 static void run_scenario(const char* name, void (*scenario)(const Eeprom28Spec& spec), const Eeprom28Spec& (*spec)(),
-                         int line) {
-    run_named(std::string("test_") + name, [scenario, spec]() { scenario(spec()); }, line);
+                         const HostRow& row, const char* op, int line) {
+    run_named(std::string("test_") + name, row, op, [scenario, spec]() { scenario(spec()); }, line);
 }
 
 static void run_scenarios(void) {
     run_scenario("at28c256_write_with_sdp_on_writes_two_pages", write_with_sdp_on_writes_two_pages,
-                 at28c256, __LINE__);
-    run_scenario("at28c256_unaligned_write_keeps_each_load_in_one_page", unaligned_write_keeps_each_load_in_one_page, at28c256, __LINE__);
-    run_scenario("at28c256_write_of_two_host_blocks_at_the_top_of_the_part", write_of_two_host_blocks_at_the_top_of_the_part, at28c256, __LINE__);
+                 at28c256, HOST_AT28C256, "write", __LINE__);
+    run_scenario("at28c256_unaligned_write_keeps_each_load_in_one_page", unaligned_write_keeps_each_load_in_one_page, at28c256, HOST_AT28C256, "write", __LINE__);
+    run_scenario("at28c256_write_of_two_host_blocks_at_the_top_of_the_part", write_of_two_host_blocks_at_the_top_of_the_part, at28c256, HOST_AT28C256, "write", __LINE__);
     run_scenario("at28c64b_write_with_sdp_on_and_13_address_bits", write_with_sdp_on_and_13_address_bits,
-                 at28c64b, __LINE__);
-    run_scenario("cat28c64b_write_with_32_byte_pages", write_with_32_byte_pages, cat28c64b, __LINE__);
-    RUN_TEST(test_x2864a_write_with_16_byte_pages);
-    run_scenario("at28c256_software_chip_erase", software_chip_erase, at28c256, __LINE__);
-    run_scenario("at28c256_sdp_lock_enables_protection", sdp_lock_enables_protection, at28c256, __LINE__);
-    run_scenario("at28c256_sdp_unlock_disables_protection", sdp_unlock_disables_protection, at28c256,
+                 at28c64b, HOST_AT28C64B, "write", __LINE__);
+    run_scenario("cat28c64b_write_with_32_byte_pages", write_with_32_byte_pages, cat28c64b, HOST_CAT28C64B, "write", __LINE__);
+    RUN_GROUP_TEST(test_x2864a_write_with_16_byte_pages, HOST_X2864A, "write");
+    run_scenario("at28c256_software_chip_erase", software_chip_erase, at28c256, HOST_AT28C256, "erase", __LINE__);
+    run_scenario("at28c256_sdp_lock_enables_protection", sdp_lock_enables_protection, at28c256, HOST_AT28C256, "sdp_lock", __LINE__);
+    run_scenario("at28c256_sdp_unlock_disables_protection", sdp_unlock_disables_protection, at28c256, HOST_AT28C256, "sdp_unlock",
                  __LINE__);
-    RUN_TEST(test_at28c256_byte_that_does_not_store_fails_the_write);
-    RUN_TEST(test_at28c256_write_cycle_that_never_ends_fails_the_write);
+    RUN_GROUP_TEST(test_at28c256_byte_that_does_not_store_fails_the_write, HOST_AT28C256, "write");
+    RUN_GROUP_TEST(test_at28c256_write_cycle_that_never_ends_fails_the_write, HOST_AT28C256, "write");
 }
 
 int main(int argc, char** argv) {
