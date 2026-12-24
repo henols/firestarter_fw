@@ -966,6 +966,12 @@ static const uint32_t kNorGroups5B[] = {0x00, 0x02, 0x04, 0x0E, 0x10};
 static const uint32_t kNorSectors5T[] = {0x00000, 0x20000, 0x38000, 0x3A000, 0x3C000};
 static const uint32_t kNorGroups5T[] = {0x01, 0x0E, 0x04, 0x08, 0x00};
 
+/* Memory_Datasheets/12/AT49F001.pdf p.5 note 4 and AT49F001A.pdf p.6 note 5:
+ * the 1 Mbit maps of the same five blocks. Bottom: boot, PB1, PB2, MMB1, MMB2.
+ * Top: MMB2, MMB1, PB2, PB1, boot. */
+static const uint32_t kNorSectors5B001[] = {0x00000, 0x04000, 0x06000, 0x08000, 0x10000};
+static const uint32_t kNorSectors5T001[] = {0x00000, 0x10000, 0x18000, 0x1A000, 0x1C000};
+
 /* Memory_Datasheets/16/MX29F001.pdf p.2: T 64K, 32K, 8K, 8K, 4K, 4K, 8K boot; B the mirror. */
 static const uint32_t kNorSectorsMx001T[] = {0x00000, 0x10000, 0x18000, 0x1A000, 0x1C000, 0x1D000, 0x1E000};
 static const uint32_t kNorSectorsMx001B[] = {0x00000, 0x02000, 0x03000, 0x04000, 0x06000, 0x08000, 0x10000};
@@ -1020,7 +1026,7 @@ inline const NorSpec& at49f002() {
         e.lockout = NOR_LOCKOUT_40;    /* p.5, p.11 */
         e.lockout_us = 1000000ULL;     /* p.11: PAUSE 1 second */
         e.reset_line = 21;             /* p.1: pin 1 /RESET; p.3 */
-        e.has_vid = true;                /* p.6 note 3: 12.0 +- 0.5 V */
+        e.has_vid = true;              /* p.6 note 3: 12.0 +- 0.5 V */
         e.hw_id_low_mask = 0x3FFFC;    /* p.6: A1-A17 = VIL */
         nor_truth_software_id(e, {"Product Identification Software (Manufacturer Code)",
                                   "Product Identification Software (Device Code)"});
@@ -1170,6 +1176,141 @@ inline const NorSpec& at49f002ant() {
         e.pinout = nor_dip_at49f002a();
         e.truth_address = {};
         e.reset_line = 0;
+        nor_truth_software_id(e, {"Product Identification Software (Manufacturer Code)",
+                                  "Product Identification Software (Device Code)"});
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/12/AT49F001.pdf: Atmel, 1 Mbit. The commands and the
+ * modes of the AT49F002 on the 1 Mbit maps. Bottom boot with /RESET
+ * (AT49F001). p.5 note 4 gives the bottom boot block twice, as 00000-03FFF
+ * (note 2) and as 10000-1FFFF: the model takes note 2, because 10000-1FFFF is
+ * also MMB2. */
+inline const NorSpec& at49f001() {
+    static NorSpec s = [] {
+        NorSpec e = at49f002();
+        e.part = "AT49F001";
+        e.truth_ids = {{0x0, 0x1F}, {0x1, 0x05}};
+        e.truth = nor_tt_at49f002("Memory_Datasheets/12/AT49F001.pdf p.6 Operating Modes", T::H);
+        e.pinout = PINOUT_AT49F001();
+        e.truth_address = {};
+        e.cite_cmd = "Memory_Datasheets/12/AT49F001.pdf p.5";
+        e.cite_status = "Memory_Datasheets/12/AT49F001.pdf p.4";
+        e.cite_erase = "Memory_Datasheets/12/AT49F001.pdf p.5";
+        e.cite_program = "Memory_Datasheets/12/AT49F001.pdf p.3";
+        e.cite_id = "Memory_Datasheets/12/AT49F001.pdf p.6";
+        e.cite_reset = "Memory_Datasheets/12/AT49F001.pdf p.3";
+        e.cite_lockout = "Memory_Datasheets/12/AT49F001.pdf p.11";
+        e.size = 0x20000;
+        e.cmd_mask = 0x7FFF;           /* p.11: address format A14-A0 */
+        e.sector_starts = kNorSectors5B001;
+        e.sector_count = 5;
+        e.erase_groups = kNorGroups5B; /* p.5 note 4 */
+        e.manufacturer_id = 0x1F;      /* p.6 note 4 */
+        e.device_id = 0x05;
+        e.id_mask = 0x1FFFF;           /* p.6: A1-A16 = VIL */
+        e.program_us = 50;             /* p.9: tBP max */
+        e.program_max_us = 50;
+        e.sector_erase_us = 10000000ULL;  /* p.9: tEC 10 s */
+        e.chip_erase_us = 10000000ULL;
+        e.lock_address = 0x00002;      /* p.4 */
+        e.boot_start = 0x00000;        /* p.5 note 2 */
+        e.boot_size = 0x4000;
+        e.lockout_us = 1000000ULL;     /* p.11: PAUSE 1 second */
+        e.reset_line = 21;             /* p.1: pin 1 /RESET; p.3 */
+        e.has_vid = true;              /* p.6 note 3: 12.0 +- 0.5 V */
+        e.hw_id_low_mask = 0x1FFFC;    /* p.6: A1-A16 = VIL */
+        nor_truth_software_id(e, {"Product Identification Software (Manufacturer Code)",
+                                  "Product Identification Software (Device Code)"});
+        return e;
+    }();
+    return s;
+}
+
+/* AT49F001T: top boot (p.5 notes 2, 4), device 04 (p.6 note 4), lock query
+ * at 1C002H (p.4). */
+inline const NorSpec& at49f001t() {
+    static NorSpec s = [] {
+        NorSpec e = at49f001();
+        e.part = "AT49F001T";
+        e.truth_ids = {{0x0, 0x1F}, {0x1, 0x04}};
+        e.truth = nor_tt_at49f002("Memory_Datasheets/12/AT49F001.pdf p.6 Operating Modes", T::H);
+        e.pinout = PINOUT_AT49F001();
+        e.truth_address = {};
+        e.sector_starts = kNorSectors5T001;
+        e.erase_groups = kNorGroups5T;
+        e.device_id = 0x04;
+        e.lock_address = 0x1C002;
+        e.boot_start = 0x1C000;
+        nor_truth_software_id(e, {"Product Identification Software (Manufacturer Code)",
+                                  "Product Identification Software (Device Code)"});
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/12/AT49F001A.pdf p.1 Pin Configurations, p.14 Ordering
+ * Information: 32J (PLCC) and 32T (TSOP) only, no DIP. */
+inline Pinout nor_dip_at49f001a() {
+    return {};
+}
+
+/* Memory_Datasheets/12/AT49F001A.pdf: Atmel 3365C-FLASH-9/03. Five blocks, each erasable on its
+ * own (p.4). Bottom boot with /RESET (AT49F001A). */
+inline const NorSpec& at49f001a() {
+    static NorSpec s = [] {
+        NorSpec e = at49f001();
+        e.part = "AT49F001A";
+        e.truth_ids = {{0x0, 0x1F}, {0x1, 0x05}};
+        e.truth = nor_tt_at49f002("Memory_Datasheets/12/AT49F001A.pdf p.7 Operating Modes", T::H);
+        e.pinout = nor_dip_at49f001a();
+        e.truth_address = {};
+        e.cite_cmd = "Memory_Datasheets/12/AT49F001A.pdf p.6";
+        e.cite_status = "Memory_Datasheets/12/AT49F001A.pdf p.5";
+        e.cite_erase = "Memory_Datasheets/12/AT49F001A.pdf p.4";
+        e.cite_program = "Memory_Datasheets/12/AT49F001A.pdf p.4";
+        e.cite_id = "Memory_Datasheets/12/AT49F001A.pdf p.13";
+        e.cite_reset = "Memory_Datasheets/12/AT49F001A.pdf p.3";
+        e.cite_lockout = "Memory_Datasheets/12/AT49F001A.pdf p.13";
+        /* p.6 note 1: A11-A0 decoded; note 2: "Since A11 is don't care, AAA
+         * can be replaced with 2AA". The model takes the permissive A10-A0. */
+        e.cmd_mask = 0x7FF;
+        e.unlock1 = 0x555;
+        e.unlock2 = 0x2AA;
+        e.erase_groups = nullptr;      /* p.4: independently erased */
+        static const NorId ids[] = {{0x0, 0x1F}, {0x1, 0x05}, {0x3, 0x0F}}; /* p.13 notes 2, 5 */
+        e.ids = ids;
+        e.id_count = 3;
+        e.program_us = 50;             /* p.11: tBP max */
+        e.program_max_us = 50;
+        e.sector_erase_us = 5000000ULL;   /* p.11: tEC max 5 s */
+        e.chip_erase_us = 3000000ULL;     /* p.11: tEC typ 3 s */
+        e.has_vid = true;                /* p.7 note 3 */
+        nor_truth_software_id(e, {"Product Identification Software (Manufacturer Code)",
+                                  "Product Identification Software (Device Code)"});
+        return e;
+    }();
+    return s;
+}
+
+/* AT49F001AT: top boot (p.6 notes 3, 5), device 04 (p.7 note 4), lock query
+ * at 1C002H (p.4). */
+inline const NorSpec& at49f001at() {
+    static NorSpec s = [] {
+        NorSpec e = at49f001a();
+        e.part = "AT49F001AT";
+        e.truth_ids = {{0x0, 0x1F}, {0x1, 0x04}};
+        e.truth = nor_tt_at49f002("Memory_Datasheets/12/AT49F001A.pdf p.7 Operating Modes", T::H);
+        e.pinout = nor_dip_at49f001a();
+        e.truth_address = {};
+        e.sector_starts = kNorSectors5T001;
+        static const NorId ids[] = {{0x0, 0x1F}, {0x1, 0x04}, {0x3, 0x0F}};
+        e.ids = ids;
+        e.device_id = 0x04;
+        e.lock_address = 0x1C002;
+        e.boot_start = 0x1C000;
         nor_truth_software_id(e, {"Product Identification Software (Manufacturer Code)",
                                   "Product Identification Software (Device Code)"});
         return e;
@@ -1392,7 +1533,7 @@ inline const NorSpec& a29002t() {
         e.protected_program_us = 2;
         e.protected_erase_us = 100;
         e.reset_line = 21;
-        e.has_vid = true;                /* p.16: VID 10.5-12.5 V */
+        e.has_vid = true;              /* p.16: VID 10.5-12.5 V */
         e.oe_vid = true;
         return e;
     }();
@@ -1440,6 +1581,68 @@ inline const NorSpec& a290021u() {
         e.pinout = PINOUT_A290021T();
         e.truth_address = {{"Sector Protection Verification", 0x2}, {"Continuation ID", 0x2}};
         e.reset_line = 0;
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/16/A29001.pdf: AMIC Aug 2001 V0.3, 1 Mbit. The pages
+ * agree with A29002.pdf; the sector maps are on p.6 Tables 2, 3. A29001T is
+ * the top boot part. Pin 1 is /RESET (p.2). */
+static const uint32_t kNorSectorsA29001T[] = {0x00000, 0x08000, 0x10000, 0x18000, 0x1C000, 0x1D000, 0x1E000};
+static const uint32_t kNorSectorsA29001B[] = {0x00000, 0x02000, 0x03000, 0x04000, 0x08000, 0x10000, 0x18000};
+
+inline const NorSpec& a29001t() {
+    static NorSpec s = [] {
+        NorSpec e = a29002t();
+        e.part = "A29001T";
+        e.truth_ids = {{0x0, 0x37}, {0x1, 0xA1}, {0x2, 0x00}, {0x3, 0x7F}};
+        e.truth = nor_tt_amic("Memory_Datasheets/16/A29001.pdf p.4 Table 1 Device Bus Operations, p.6 Table 4 Autoselect Codes", T::H);
+        e.pinout = PINOUT_A29001T();
+        e.truth_address = {{"Sector Protection Verification", 0x2}, {"Continuation ID", 0x2}};
+        e.cite_cmd = "Memory_Datasheets/16/A29001.pdf p.11";
+        e.cite_status = "Memory_Datasheets/16/A29001.pdf p.12";
+        e.cite_erase = "Memory_Datasheets/16/A29001.pdf p.9";
+        e.cite_program = "Memory_Datasheets/16/A29001.pdf p.8";
+        e.cite_id = "Memory_Datasheets/16/A29001.pdf p.11";
+        e.cite_reset = "Memory_Datasheets/16/A29001.pdf p.5";
+        e.size = 0x20000;
+        e.cmd_mask = 0xFFF;            /* p.11 note 4: A16-A12 do not care */
+        e.sector_starts = kNorSectorsA29001T;
+        e.sector_count = 7;
+        e.manufacturer_id = 0x37;      /* p.6 Table 4 */
+        e.device_id = 0xA1;
+        static const NorId ids[] = {{0x0, 0x37}, {0x1, 0xA1}, {0x3, 0x7F}};
+        e.ids = ids;
+        e.id_count = 3;
+        e.program_us = 300;            /* p.25: max */
+        e.program_max_us = 300;
+        e.sector_erase_us = 8000000ULL;   /* p.25: max 8 s */
+        e.chip_erase_us = 8000000ULL;     /* p.25: typ 8 s (max 64 s) */
+        e.erase_window_us = 50;        /* p.9 */
+        e.suspend_us = 20;             /* p.10 */
+        e.protected_program_us = 2;    /* p.12 */
+        e.protected_erase_us = 100;
+        e.reset_line = 21;
+        e.has_vid = true;              /* p.16: VID 10.5-12.5 V */
+        e.oe_vid = true;
+        return e;
+    }();
+    return s;
+}
+
+inline const NorSpec& a29001u() {
+    static NorSpec s = [] {
+        NorSpec e = a29001t();
+        e.part = "A29001U";
+        e.truth_ids = {{0x0, 0x37}, {0x1, 0x4C}, {0x2, 0x00}, {0x3, 0x7F}};
+        e.truth = nor_tt_amic("Memory_Datasheets/16/A29001.pdf p.4 Table 1 Device Bus Operations, p.6 Table 4 Autoselect Codes", T::H);
+        e.pinout = PINOUT_A29001T();
+        e.truth_address = {{"Sector Protection Verification", 0x2}, {"Continuation ID", 0x2}};
+        e.sector_starts = kNorSectorsA29001B;
+        static const NorId ids[] = {{0x0, 0x37}, {0x1, 0x4C}, {0x3, 0x7F}};
+        e.ids = ids;
+        e.device_id = 0x4C;
         return e;
     }();
     return s;

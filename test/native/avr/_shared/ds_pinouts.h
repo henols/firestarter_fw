@@ -33,6 +33,18 @@ static const char* const kSocketNet[33] = {
     nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, "VCC", /* socket 25..32 */
 };
 
+/* Memory_Datasheets/16/A29001.pdf p.2 Pin Configurations (DIP) */
+inline Pinout PINOUT_A29001T() {
+    return {"Memory_Datasheets/16/A29001.pdf p.2 Pin Configurations (DIP)",
+            32,
+            {
+                "RESET", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0",
+                "DQ0", "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE",
+                "A11", "A9", "A8", "A13", "A14", "NC", "WE", "VCC",
+            },
+            0};
+}
+
 /* Memory_Datasheets/16/A290021.pdf p.2 Pin Configurations (DIP) */
 inline Pinout PINOUT_A290021T() {
     return {"Memory_Datasheets/16/A290021.pdf p.2 Pin Configurations (DIP)",
@@ -469,6 +481,18 @@ inline Pinout PINOUT_AT29C512() {
                 "NC", "NC", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0",
                 "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11",
                 "A9", "A8", "A13", "A14", "NC", "WE", "VCC",
+            },
+            0};
+}
+
+/* Memory_Datasheets/12/AT49F001.pdf p.1 Pin Configurations (DIP Top View) */
+inline Pinout PINOUT_AT49F001() {
+    return {"Memory_Datasheets/12/AT49F001.pdf p.1 Pin Configurations (DIP Top View)",
+            32,
+            {
+                "RESET", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0",
+                "DQ0", "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE",
+                "A11", "A9", "A8", "A13", "A14", "NC", "WE", "VCC",
             },
             0};
 }

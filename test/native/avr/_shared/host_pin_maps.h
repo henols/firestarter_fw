@@ -38,6 +38,14 @@ static const HostRow HOST_2732A = {"2732A", "DIP24_2732", 24, 0x1000,
 static const HostRow HOST_28C16A = {"28C16A", "DIP24_2816", 24, 0x800,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10}, 0x0B, 0xFF, 0x2000u)};
 
+/* A29001T (AMIC): DIP32_29F002, 32 pins, 131072 bytes */
+static const HostRow HOST_A29001T = {"A29001T", "DIP32_29F002", 32, 0x20000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}, 0x16, 0xFF, 0x200000u)};
+
+/* A29001U (AMIC): DIP32_29F002, 32 pins, 131072 bytes */
+static const HostRow HOST_A29001U = {"A29001U", "DIP32_29F002", 32, 0x20000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}, 0x16, 0xFF, 0x200000u)};
+
 /* A290021T (AMIC): DIP32_SST39SF040, 32 pins, 262144 bytes */
 static const HostRow HOST_A290021T = {"A290021T", "DIP32_SST39SF040", 32, 0x40000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20}, 0x16, 0xFF, 0x0u)};
@@ -198,6 +206,22 @@ static const HostRow HOST_AT29C256 = {"AT29C256", "DIP28_AT29C256", 28, 0x8000,
 /* AT29C512 (ATMEL): DIP32_SST39SF040, 32 pins, 65536 bytes */
 static const HostRow HOST_AT29C512 = {"AT29C512", "DIP32_SST39SF040", 32, 0x10000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15}, 0x16, 0xFF, 0x0u)};
+
+/* AT49F001, AT49F001A (ATMEL): DIP32_29F002, 32 pins, 131072 bytes */
+static const HostRow HOST_AT49F001 = {"AT49F001", "DIP32_29F002", 32, 0x20000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}, 0x16, 0xFF, 0x200000u)};
+
+/* AT49F001, AT49F001A (ATMEL): DIP32_29F002, 32 pins, 131072 bytes */
+static const HostRow HOST_AT49F001A = {"AT49F001A", "DIP32_29F002", 32, 0x20000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}, 0x16, 0xFF, 0x200000u)};
+
+/* AT49F001AT, AT49F001T (ATMEL): DIP32_29F002, 32 pins, 131072 bytes */
+static const HostRow HOST_AT49F001AT = {"AT49F001AT", "DIP32_29F002", 32, 0x20000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}, 0x16, 0xFF, 0x200000u)};
+
+/* AT49F001AT, AT49F001T (ATMEL): DIP32_29F002, 32 pins, 131072 bytes */
+static const HostRow HOST_AT49F001T = {"AT49F001T", "DIP32_29F002", 32, 0x20000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}, 0x16, 0xFF, 0x200000u)};
 
 /* AT49F002, AT49F002A (ATMEL): DIP32_29F002, 32 pins, 262144 bytes */
 static const HostRow HOST_AT49F002 = {"AT49F002", "DIP32_29F002", 32, 0x40000,
@@ -761,6 +785,8 @@ static const HostRowId kHostRows[] = {
     {"2732", &HOST_2732},
     {"2732A", &HOST_2732A},
     {"28C16A", &HOST_28C16A},
+    {"A29001T", &HOST_A29001T},
+    {"A29001U", &HOST_A29001U},
     {"A290021T", &HOST_A290021T},
     {"A290021U", &HOST_A290021U},
     {"A29002T", &HOST_A29002T},
@@ -801,6 +827,10 @@ static const HostRowId kHostRows[] = {
     {"AT29C040A", &HOST_AT29C040A},
     {"AT29C256", &HOST_AT29C256},
     {"AT29C512", &HOST_AT29C512},
+    {"AT49F001", &HOST_AT49F001},
+    {"AT49F001A", &HOST_AT49F001A},
+    {"AT49F001AT", &HOST_AT49F001AT},
+    {"AT49F001T", &HOST_AT49F001T},
     {"AT49F002", &HOST_AT49F002},
     {"AT49F002A", &HOST_AT49F002A},
     {"AT49F002AN", &HOST_AT49F002AN},
