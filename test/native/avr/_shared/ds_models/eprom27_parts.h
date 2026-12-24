@@ -2095,6 +2095,94 @@ inline const EpromSpec& mx27c1000() {
     return s;
 }
 
+/* Memory_Datasheets/47/MX27C2000.pdf (Macronix 1993 Memory Data Book,
+ * PM0157 rev 2.0, pages 10-1 to 10-10 of the MX27C2000 section). /PGM on pin
+ * 31, A17 on pin 30. As the MX27C1000: the program inhibit text gives the
+ * pulse on /CE with /PGM at VIL, the mode table and the fast flowchart the
+ * pulse on /PGM, so the model takes both. The fast programming pulse is
+ * 95-105 us at VCC 6.25 V and VPP 12.75 V. The datasheet has no VCC
+ * sequencing note. */
+inline const EpromSpec& mx27c2000() {
+    static EpromSpec s = [] {
+        EpromSpec e = mx_fast("MX27C2000", 0x40000, PGM_LOW);
+        e.cite_modes = "Memory_Datasheets/47/MX27C2000.pdf p.3";
+        e.cite_flow = "Memory_Datasheets/47/MX27C2000.pdf p.5";
+        e.cite_dc = "Memory_Datasheets/47/MX27C2000.pdf p.8";
+        e.cite_ac = "Memory_Datasheets/47/MX27C2000.pdf p.8";
+        e.cite_read = "Memory_Datasheets/47/MX27C2000.pdf p.7";
+        e.cite_id = "Memory_Datasheets/47/MX27C2000.pdf p.2, p.3";
+        e.cite_verify = "Memory_Datasheets/47/MX27C2000.pdf p.2, p.3";
+        e.pgm_overlap = true;
+        e.tpw_min_us = 95;               /* p.8: tPW fast 95-105 us */
+        e.tpw_max_us = 105;
+        e.t_ces_us = 2;                  /* p.8 tCES */
+        e.device_id = 0x20;              /* p.3 */
+        using namespace tt27;
+        e.truth = {"Memory_Datasheets/47/MX27C2000.pdf p.3 MODE SELECT TABLE",
+                   {
+                       row("Read", L, L, X, H, X, X, Mode::READ),
+                       row("Output Disable", L, H, X, H, X, X, Mode::OUTPUT_DISABLE),
+                       row("Standby (TTL)", H, X, X, H, X, X, Mode::STANDBY),
+                       /* CE at VCC +- 0.3 V: a logic high */
+                       row("Standby (CMOS)", H, X, X, H, X, X, Mode::STANDBY),
+                       row("Program", L, H, L, VP, X, X, Mode::PROGRAM, Pulse::WE),
+                       row("Program Verify", L, L, H, VP, X, X, Mode::VERIFY),
+                       row("Program Inhibit", H, X, X, VP, X, X, Mode::PROGRAM_INHIBIT),
+                       /* note 3: the other address lines VIL */
+                       row("Manufacturer Code", L, L, X, H, VE, L, Mode::ID),
+                       row("Device Code", L, L, X, H, VE, H, Mode::ID),
+                   }};
+        e.pinout = PINOUT_MX27C2000(); /* p.1 */
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/47/MX27C4000.pdf (Macronix 1993 Memory Data Book,
+ * PM00159 rev 2.0, pages 12-1 to 12-10 of the MX27C4000 section). The 27256
+ * kind on 32 pins: no /PGM pin, A18 on pin 31, the fast programming pulse is
+ * 95-105 us on /CE with /OE at VIH, at VCC 6.25 V and VPP 12.75 V. The mode
+ * table and the p.2 verify text both give /CE at VIH and /OE at VIL. The
+ * datasheet has no VCC sequencing note. */
+inline const EpromSpec& mx27c4000() {
+    static EpromSpec s = [] {
+        EpromSpec e = mx_fast("MX27C4000", 0x80000, CE_LOW);
+        e.vpp_on_oe = false;
+        e.cite_modes = "Memory_Datasheets/47/MX27C4000.pdf p.3";
+        e.cite_flow = "Memory_Datasheets/47/MX27C4000.pdf p.5";
+        e.cite_dc = "Memory_Datasheets/47/MX27C4000.pdf p.8";
+        e.cite_ac = "Memory_Datasheets/47/MX27C4000.pdf p.8";
+        e.cite_read = "Memory_Datasheets/47/MX27C4000.pdf p.7";
+        e.cite_id = "Memory_Datasheets/47/MX27C4000.pdf p.2, p.3";
+        e.cite_verify = "Memory_Datasheets/47/MX27C4000.pdf p.2, p.3";
+        e.verify_ce_high = true;
+        e.tpw_min_us = 95;               /* p.8: tPW fast 95-105 us */
+        e.tpw_max_us = 105;
+        e.t_ces_us = 2;                  /* p.8 tCES */
+        e.device_id = 0x40;              /* p.3 */
+        using namespace tt27;
+        /* No /PGM pin: X. */
+        e.truth = {"Memory_Datasheets/47/MX27C4000.pdf p.3 MODE SELECT TABLE",
+                   {
+                       row("Read", L, L, X, H, X, X, Mode::READ),
+                       row("Output Disable", L, H, X, H, X, X, Mode::OUTPUT_DISABLE),
+                       row("Standby (TTL)", H, X, X, H, X, X, Mode::STANDBY),
+                       /* CE at VCC +- 0.3 V: a logic high */
+                       row("Standby (CMOS)", H, X, X, H, X, X, Mode::STANDBY),
+                       row("Program", L, H, X, VP, X, X, Mode::PROGRAM, Pulse::CE),
+                       row("Program Verify", H, L, X, VP, X, X, Mode::VERIFY),
+                       /* The table gives OE X. With OE at VIL the row is the verify. */
+                       row("Program Inhibit", H, H, X, VP, X, X, Mode::PROGRAM_INHIBIT),
+                       /* note 3: the other address lines VIL */
+                       row("Manufacturer Code", L, L, X, H, VE, L, Mode::ID),
+                       row("Device Code", L, L, X, H, VE, H, Mode::ID),
+                   }};
+        e.pinout = PINOUT_MX27C4000(); /* p.1 */
+        return e;
+    }();
+    return s;
+}
+
 /* Memory_Datasheets/26/MX27C4000A.pdf (Macronix, PM00694 rev 1.6, July
  * 2001). The 27256 kind on 32 pins: the pulse is /CE low with /OE at VIH,
  * VPP on pin 1, A18 on pin 31. The verify row has /CE at VIH (p.3), the p.2
