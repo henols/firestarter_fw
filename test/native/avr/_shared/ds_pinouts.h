@@ -841,6 +841,18 @@ inline Pinout PINOUT_HN28F101() {
             0};
 }
 
+/* Memory_Datasheets/47/HN482764G.pdf p.1 Pin Arrangement */
+inline Pinout PINOUT_HN482764G() {
+    return {"Memory_Datasheets/47/HN482764G.pdf p.1 Pin Arrangement",
+            28,
+            {
+                "VPP", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2",
+                "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8",
+                "NC", "PGM", "VCC",
+            },
+            0};
+}
+
 /* HY29F040A.pdf p.3 Pin Connection (PDIP) */
 inline Pinout PINOUT_HY29F040A() {
     return {"HY29F040A.pdf p.3 Pin Connection (PDIP)",
