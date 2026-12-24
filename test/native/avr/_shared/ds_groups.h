@@ -169,14 +169,31 @@ struct GroupMember {
     std::vector<std::string> hosts; /* the ids of its HOST_<id> rows (empty: no host pin map) */
 };
 
+/* A model with the datasheet rules of the group model for the operation
+ * ([[same_spec]] of tools/pinmap/ds_rows.toml in the meta repository). */
+struct SameSpec {
+    std::string host; /* the id of its HOST_<id> row */
+    std::string cite; /* the datasheets and pages that give the same rules */
+};
+
 struct ChipGroup {
     std::string id; /* <operation>:<first member> */
     int protocol = 0;
     std::string operation;
+    std::string model; /* the id of the HOST_<id> row of the group model ("": none) */
     std::vector<GroupMember> members;
+    std::vector<SameSpec> same_spec;
 };
 
-/* The groups of a JSON document (format 1). False, with the reason in
+/* The same_spec entry of the host row `host` in the group, or nullptr. */
+inline const SameSpec* same_spec_of(const ChipGroup& g, const std::string& host) {
+    for (const SameSpec& s : g.same_spec) {
+        if (s.host == host) return &s;
+    }
+    return nullptr;
+}
+
+/* The groups of a JSON document (format 2). False, with the reason in
  * `error`, when the document is not a groups file. */
 inline bool read_groups(const std::string& text, std::vector<ChipGroup>* out, std::string* error) {
     JsonValue doc;
@@ -187,8 +204,8 @@ inline bool read_groups(const std::string& text, std::vector<ChipGroup>* out, st
     }
     const JsonValue* format = doc.field("format");
     const JsonValue* groups = doc.field("groups");
-    if (!format || format->type != JsonValue::NUMBER || format->number != 1) {
-        *error = "the format is not 1";
+    if (!format || format->type != JsonValue::NUMBER || format->number != 2) {
+        *error = "the format is not 2";
         return false;
     }
     if (!groups || groups->type != JsonValue::ARRAY) {
@@ -210,6 +227,13 @@ inline bool read_groups(const std::string& text, std::vector<ChipGroup>* out, st
         c.id = id->text;
         c.protocol = (int)protocol->number;
         c.operation = operation->text;
+        const JsonValue* key = g.field("key");
+        const JsonValue* model = key ? key->field("model") : nullptr;
+        if (model && model->type != JsonValue::STRING) {
+            *error = "the model of " + c.id + " is not a string";
+            return false;
+        }
+        if (model) c.model = model->text;
         for (const JsonValue& m : members->items) {
             const JsonValue* chip = m.field("chip");
             const JsonValue* hosts = m.field("hosts");
@@ -228,6 +252,22 @@ inline bool read_groups(const std::string& text, std::vector<ChipGroup>* out, st
                 }
             }
             c.members.push_back(std::move(member));
+        }
+        const JsonValue* same = g.field("same_spec");
+        if (same && same->type != JsonValue::ARRAY) {
+            *error = "the same_spec of " + c.id + " is not a list";
+            return false;
+        }
+        if (same) {
+            for (const JsonValue& e : same->items) {
+                const JsonValue* host = e.field("host");
+                const JsonValue* cite = e.field("cite");
+                if (!host || host->type != JsonValue::STRING || !cite || cite->type != JsonValue::STRING) {
+                    *error = "a same_spec entry of " + c.id + " without a host or a cite";
+                    return false;
+                }
+                c.same_spec.push_back(SameSpec{host->text, cite->text});
+            }
         }
         out->push_back(std::move(c));
     }

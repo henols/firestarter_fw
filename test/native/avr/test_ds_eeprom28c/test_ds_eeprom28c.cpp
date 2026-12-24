@@ -39,9 +39,7 @@ using namespace ds;
 /* Each test gives the firmware the pin map of its row from the host database
  * (_shared/host_pin_maps.h) and wires the part to the socket as the DIP
  * drawing of its datasheet shows (ds::wiring(), the pinout of the spec). A
- * row with a wrong pin map then gives wrong data. Each
- * <part>_pin_map_matches_the_datasheet test compares the row with the
- * drawing pin by pin. */
+ * row with a wrong pin map then gives wrong data. */
 
 void setUp(void) {
     install_fakes();
@@ -225,9 +223,6 @@ void test_at28c256_write_cycle_that_never_ends_fails_the_write(void) {
  *                  high): the part holds address_pattern(), the host reads
  *                  the whole row, and each byte must be the byte at its
  *                  address (base_read)
- *   pin_map_matches_the_datasheet
- *                  the row puts each pin where the DIP drawing of the
- *                  datasheet (Eeprom28Spec::pinout) has it
  *
  * Only a part with a fixture (page size and flags of its row) has the write
  * and erase operations. A part with an erase fixture has only the erase.
@@ -236,9 +231,8 @@ void test_at28c256_write_cycle_that_never_ends_fails_the_write(void) {
  * Each operation runs once for each chip group (_shared/ds_groups.json).
  * ---------------------------------------------------------------------- */
 
-enum Ee28Op { OP_WRITE, OP_ERASE, OP_SDP_LOCK, OP_SDP_UNLOCK, OP_READ, OP_PIN_MAP, OP_COUNT };
-static const char* const kEe28OpName[OP_COUNT] = {"write", "erase", "sdp_lock", "sdp_unlock", "read",
-                                                  "pin_map_matches_the_datasheet"};
+enum Ee28Op { OP_WRITE, OP_ERASE, OP_SDP_LOCK, OP_SDP_UNLOCK, OP_READ, OP_COUNT };
+static const char* const kEe28OpName[OP_COUNT] = {"write", "erase", "sdp_lock", "sdp_unlock", "read"};
 struct Ee28FwPart {
     const char* name; /* the part in the test name */
     const Eeprom28Spec& (*spec)();
@@ -289,6 +283,10 @@ static const Ee28FwPart kEe28Parts[] = {
     {"at28c17", at28c17, &HOST_AT28C17, FIXTURE(1, FLAG_SKIP_SDP_UNLOCK)},
     /* AT28C64.pdf p.1 Pin Configurations, PDIP: RDY/BUSY on pin 1. */
     {"at28c64", at28c64, &HOST_AT28C64, FIXTURE(1, FLAG_SKIP_SDP_UNLOCK)},
+    /* 28C04A.pdf p.1 Pin Configurations, DIP. p.6 2.6: no software chip erase;
+     * the chip clear is OE at VH only, so the erase check takes this cite. */
+    {"28c04a", mc28c04a, &HOST_28C04A, 1, FLAG_SKIP_SDP_UNLOCK, false, "28C04A.pdf p.6 2.6: no software chip erase"},
+    {"28c04af", mc28c04af, &HOST_28C04AF, 1, FLAG_SKIP_SDP_UNLOCK, false, "28C04A.pdf p.6 2.6: no software chip erase"},
 };
 
 #undef FIXTURE
@@ -309,10 +307,6 @@ static bool has_op(const Ee28FwPart& p, int op) {
 
 /* The test of one part operation. */
 static void part_test(const Ee28FwPart& p, int op) {
-    if (op == OP_PIN_MAP) {
-        assert_pin_map(p.spec(), *p.row);
-        return;
-    }
     const Eeprom28Spec& spec = p.spec();
     Eeprom28 chip(spec);
     const Target t = row(spec, *p.row, p.page, p.flags);

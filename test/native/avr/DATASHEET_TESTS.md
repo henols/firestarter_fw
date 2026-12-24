@@ -80,8 +80,7 @@ does:
 The warning line is `WARNING: <group> (<test>): <message>`. The group id
 starts with the operation (see "Chip groups"). The message names the part,
 the rule and the datasheet page. A test that is not in a chip group gives
-its name only. pio shows the warning lines only with `-v`. The switch
-applies to the protocol tests and to the pin-map tests. A HARDWARE rule is
+its name only. pio shows the warning lines only with `-v`. A HARDWARE rule is
 a warning in both modes (see "Warnings").
 
 `-W` applies only to the firmware suites: their `main()` gives
@@ -284,9 +283,13 @@ on a wrong pin gives wrong data in the read and write tests.
 
 The spec of each part has a `pinout` field: the DIP drawing of its
 datasheet, pin by pin, with the file, the page and the figure in `cite`.
-`_shared/ds_models/pinout.h` has the format, the pin names, the socket table
-and the check. The socket table gives the bus line of each socket pin. It
-comes from `RURP_Rev2.3.kicad_sch` (`firestarter_app`
+The pinouts and the socket table are in `_shared/ds_pinouts.h`. **This file
+is generated. Do not edit it.** The meta repository writes it with
+`tools/pinmap/sync_pinouts.sh` from `tools/pinmap/pinouts.toml`. A part
+spec takes its pinout from the generated `PINOUT_<id>()`.
+`_shared/ds_models/pinout.h` has the format and the pin names. The socket
+table gives the bus line of each socket pin. It comes from
+`RURP_Rev2.3.kicad_sch` (`firestarter_app`
 `datasheets/Memory_Datasheets/07`): the socket U5, the latches U2, U3 and
 U4, and the nets between them. A self-test makes sure that the table agrees
 with the socket model.
@@ -294,19 +297,9 @@ with the socket model.
 - `part_bus()` gives the bus of the datasheet wiring. `ds::wiring(spec, row)`
   gives that bus, or the row bus for a part whose datasheet has no DIP
   drawing.
-- `check_pinout()` compares a row with the pinout. Each address line of the
-  row must go to the pin with that address. Each address pin of the part
-  must have a line. `rw_line` must go to /WE or /PGM, and `vpp_line` to VPP.
-  A line that the row holds high must go to a pin that is high in a read
-  (VCC, RESET#, RP#, CS2, /WE, /PGM, VPP or NC). RESET#, RP# and CS2 must be
-  held high. The socket pins of /CE, /OE, D0-D7, GND and VCC must have those
-  pins.
-- `test_<part>_pin_map_matches_the_datasheet` runs the check for each part
-  with a row. The message names each pin that differs.
-- No row can serve a pin that sits on a fixed net of the socket with another
-  function, or a supply that the shield does not have (VBB, or VDD next to
-  VCC). A difference at such a pin is a HARDWARE warning with its shield
-  issue (see "Warnings"). Every other difference fails the test.
+- The suites do not compare the row pin map with the pinout. The app test
+  `tests/test_datasheet_pinouts.py` (`firestarter_app`) does that for each
+  database row that a pinout names, from the same `pinouts.toml`.
 
 Pin names that need a note:
 
@@ -318,8 +311,8 @@ Pin names that need a note:
   register selects the rest of the part (the 27011 and AT27C011: A0-A13,
   16 KB pages).
 
-These datasheets give no DIP drawing. Their parts have no pinout, no
-pin-map test, and the model uses the row bus:
+These datasheets give no DIP drawing. Their parts have no pinout, and the
+model uses the row bus:
 
 - NOR flash: AT49F002A, AT49F002AN, AT49F002AT, AT49F002ANT, HY29F002T,
   MBM29F002T and MBM29F002B.
@@ -351,8 +344,7 @@ group. To test one chip, run the tests of each group that has the chip
   the protocol, the pin count, the pinout, the size and the bus. A write or
   an erase also adds the VPP, the pulse, the page size, the flags, the chip
   ID and the operation voltages. On 0x0D, SDP (`protect-on-after`) is also
-  a fact, and on SRAM, `non-volatile`. The pin map test uses the pin count,
-  the pinout, the size and the bus. A group also has one datasheet
+  a fact, and on SRAM, `non-volatile`. A group also has one datasheet
   model, or none (see below). So a chip can be in a different group for each
   operation.
 - A row that the CLI refuses (for example AT27C011: its pin map reaches 16 KB
@@ -372,6 +364,16 @@ group. To test one chip, run the tests of each group that has the chip
   row facts and different datasheets (X2816A and 28C16A) are in different
   groups. A group has at most one model, and a model has one group for each
   operation (self-test `test_each_group_of_the_suites_has_at_most_one_model`).
+- A `[[same_spec]]` entry of `ds_rows.toml` puts a part into the group of
+  another model `as`, for the operations that it names (`ops`). Each entry
+  cites the datasheet pages that give the two parts the same rules
+  (`cite`). The part is a model (its `chip` is a row id) or a name with no
+  model (its `chip` is a database name). A model keeps its `hosts`, and the
+  group names it in `same_spec`, with the cite. The key holds the model `as`.
+  The generator stops when the row facts of the part and of `as` differ, or
+  when an entry is not correct. Give an entry only when a datasheet in
+  `firestarter_app/datasheets/` gives the same rules: never to make two
+  different models share a group.
 - A member with no model has unknown specs: an alias that no `ds_rows.toml`
   chip names (AT28HC256 on the AT28C256 row), or a name that selects two
   models (DS1220(RW): DS1220AB and DS1220Y have different tREC). It is only
@@ -388,7 +390,10 @@ group. To test one chip, run the tests of each group that has the chip
   have more than one test of its operation (a part table test and scenario
   tests), and they all run against that model. A test of another host row in
   a group that already has a test fails (`a group has one model`): one model
-  cannot stand for another.
+  cannot stand for another. A host row in the `same_spec` of the group is
+  the exception: its tests run in the group against its own model, with the
+  tests of the group model. A model in `same_spec` is not counted as a
+  second model of the group by the self-test.
 - A test with no group runs no checks and fails with the cause (`-W` makes
   it a warning): `no chip group: <op> is not an operation of protocol 0xNN`
   (an operation name that `ds_ops.toml` does not have), or `no chip group: no
@@ -433,8 +438,7 @@ socket pin 25, or latch bit Q0 (the VPE drop, on Rev 0/1 also A16).
 `attach()` and the control latch record the use
 (`ds::shield_route_used()`), and `ds::routes_differ()` compares the two
 shield maps. With only the Rev 0/1 runs selected (`-f rev01`), the test runs
-on Rev 2.2 first, without a result, to find its routes. Pin-map tests run on
-Rev 2.2 only. The name of the run ends in the shield:
+on Rev 2.2 first, without a result, to find its routes. The name of the run ends in the shield:
 `test_m27c512_read_rev22` and `test_m27c512_read_rev01`. `RUN_TEST` and the
 part tables add the suffix.
 The names in this file have no suffix. `test_ds_models` gives the shield to
@@ -645,10 +649,10 @@ stricter than its datasheet. A row that the file does not give completely
 | Protocol | Suite | Parts and datasheets | What the model checks |
 |---|---|---|---|
 | models | `test_ds_models` | the socket and every model | Self-tests (see above) |
-| 0x06 | `test_ds_flash_nor_unlock` | Am29F040B, Am29F002BT, Am29F002NBT, HY29F040A, SST39SF040. From `Memory_Datasheets/` 12-17: AT49F002(N)(T), AT49F002A(N)(T), AT49F040, W49F002U, SST29SF512-040, Am29F010B. AMIC A29002T/U, A290021T/U, A29010, A29512, A29040. AS29F002T/B, F49B002UA, HY29F002T, M29F002T/B/NT, MBM29F002T/B, PM29F002T/B. MX29F001T/B, MX29F002(N)T/B, MX29F004T/B, MX29F022(N)T/B. EN29F010, EN29F512, EN29F040, M29F040B, M29F010B, NX29F010. PM39F010-040, S29C51002T/B, V29C51002T/B, W39F010. The specs are in `nor_flash_parts.h`. | Unlock and command decode on the address bits that the part decodes. Program, chip erase and sector erase. The sector erase time-out window and erase suspend. Data# polling, DQ5 and the reset. Commands in a running HY29F040A erase. Sector protect verify and boot sectors. In the part table, each part with a row has seven operations. They are a write, a read, a chip erase, a slow chip erase, a sector erase, the chip ID and the lock status. They use the bus that the host sends. A part with a DIP drawing also has a pin-map test. The Am29F002NBT, Am29F040B, HY29F040A and SST39SF040 have their own tests, so the table gives them only the read and the pin map. |
-| 0x05 | `test_ds_flash_5v_page` | AT29C010A, W29C020C, SST29EE010. From `Memory_Datasheets/` 08-10: AT29C256, AT29C020, AT29C040A, AT29C512, W29C040, W29EE011 (specs in `page_flash_parts.h`) | The SDP code before each page. One page per load and full AT29 sectors. t_BLC and t_WC. SDP on and off. The chip erase and the boot block lockout. Product ID entry and exit with their pauses. A cycle that does not end. A read and a pin-map test of each row. |
+| 0x06 | `test_ds_flash_nor_unlock` | Am29F040B, Am29F002BT, Am29F002NBT, HY29F040A, SST39SF040. From `Memory_Datasheets/` 12-17: AT49F001(T), AT49F001A(T), AT49F002(N)(T), AT49F002A(N)(T), AT49F040, W49F002U, SST29SF512-040, Am29F010B. AMIC A29001T/U, A29002T/U, A290021T/U, A29010, A29512, A29040. AS29F002T/B, F49B002UA, HY29F002T, M29F002T/B/NT, MBM29F002T/B, PM29F002T/B. MX29F001T/B, MX29F002(N)T/B, MX29F004T/B, MX29F022(N)T/B. EN29F010, EN29F512, EN29F040, M29F040B, M29F010B, NX29F010. PM39F010-040, S29C51002T/B, V29C51002T/B, W39F010. The specs are in `nor_flash_parts.h`. | Unlock and command decode on the address bits that the part decodes. Program, chip erase and sector erase. The sector erase time-out window and erase suspend. Data# polling, DQ5 and the reset. Commands in a running HY29F040A erase. Sector protect verify and boot sectors. In the part table, each part with a row has seven operations. They are a write, a read, a chip erase, a slow chip erase, a sector erase, the chip ID and the lock status. They use the bus that the host sends. The Am29F002NBT, Am29F040B, HY29F040A and SST39SF040 have their own tests, so the table gives them only the read. |
+| 0x05 | `test_ds_flash_5v_page` | AT29C010A, W29C020C, SST29EE010. From `Memory_Datasheets/` 08-10: AT29C256, AT29C020, AT29C040A, AT29C512, W29C040, W29EE011 (specs in `page_flash_parts.h`) | The SDP code before each page. One page per load and full AT29 sectors. t_BLC and t_WC. SDP on and off. The chip erase and the boot block lockout. Product ID entry and exit with their pauses. A cycle that does not end. A read of each row. |
 | 0x10 | `test_ds_flash_intel` | 28F001BX-T, 28F010. From `Memory_Datasheets/` 35 and 37: 28F020, 28F256A, 28F512, Am28F010, Am28F020, Am28F256, Am28F512, IS28F010, TMS28F010A, MBM28F010, M28F101, M28F201, HN28F101, M5M28F101A, CAT28F001P-T and -B. Other algorithms (34, 36, 37): Am28F010A, Am28F020A, MX28F1000P, MX28F2000P, MX28F2000T, SST28SF040A (specs in `intel28f_parts.h`) | 28F001BX and CAT28F001P: write state machine, commands while it is busy, the status register and its latch, block erase, boot block. 28F010 kind: Quick Pulse Programming and Quick Erase with their pulse limits, the reset, commands with VPP low, the VPP switch. M5M28F101A: the internal timer and the auto operations. Am28F0x0A and MX28F: the embedded or auto algorithm, DQ7 and DQ6, the block erase. SST28SF040A: SDP and the SuperFlash commands. A read of each row, with the pin map that the host sends |
-| 0x0D | `test_ds_eeprom28c` | AT28C256, AT28C64B, CAT28C64B, X2864A, Atmel "Software Chip Erase" note. From `Memory_Datasheets/` 05, 06 and 31-33: X2864A and AT28C256 (other revisions), CAT28C256, X28C256, AT28C010, AT28C040, 28C16A, AT28C16, X2816A, AT28C17, AT28C64 | SDP disable and enable sequences with and without data, the page of each load (the CAT28C64B takes the page of the last byte), t_WC, t_BLC (from the /WE fall on the X2864A), t_BLC min and tPLW, DATA polling and the toggle bit, software chip erase and t_EC, the identification bytes and the chip erase with /OE at VH. For 05, 06 and 31-33: the byte write, t_WP max and t_DV. Also t_WPH2 and t_DW, the protected write, RDY/BUSY and the parts with no DATA polling. In the part table, each part has a write, a read and an erase, and each SDP part a lock and an unlock. They use the bus that the host sends for the row. |
+| 0x0D | `test_ds_eeprom28c` | AT28C256, AT28C64B, CAT28C64B, X2864A, Atmel "Software Chip Erase" note. From `Memory_Datasheets/` 05, 06, 31-33 and 44: X2864A and AT28C256 (other revisions), CAT28C256, X28C256, AT28C010, AT28C040, 28C16A, AT28C16, X2816A, AT28C17, AT28C64, 28C04A and 28C04AF | SDP disable and enable sequences with and without data, the page of each load (the CAT28C64B takes the page of the last byte), t_WC, t_BLC (from the /WE fall on the X2864A), t_BLC min and tPLW, DATA polling and the toggle bit, software chip erase and t_EC, the identification bytes and the chip erase with /OE at VH. For 05, 06 and 31-33: the byte write, t_WP max and t_DV. Also t_WPH2 and t_DW, the protected write, RDY/BUSY and the parts with no DATA polling. In the part table, each part has a write, a read and an erase, and each SDP part a lock and an unlock. They use the bus that the host sends for the row. |
 | 0x07, 0x08 | `test_ds_eprom` | M27C512, M27C1001, 2764A, W27C512. From `Memory_Datasheets/` 18, 20, 21, 23, 24 and 26: AMD AM27C64, AM27C128, AM27C256, AM27C020, AM27C080. ST M27C256B, M27C801. Macronix MX27C1000A, MX27C4000A. Intel 2764, 27128. NEC uPD2764. From 19, 22 and 25: Intel 27011, Atmel AT27C011, SST27SF256, SST27SF512, SST27SF010, SST27SF020, Macronix MX26C1000A, MX26C4000B, MX26C2000B (the 28F010 command model, `intel28f.h`) | Every mode of the part, the program pulse on its pin, the AC programming times, a verify between pulses in the verify mode of the part, the pulse limit, margin mode, the overprogram pulse, the final check, the electronic signature, the electrical erase and erase verify, the level of each pin in each mode. For the parts of folders 18-26: the 27256 kind (a /CE pulse with /OE at VIH, the verify with /CE at VIH). The overlap pulse of the AMD and Macronix /PGM parts. The NMOS standard and inteligent methods. The 1 MB parts with OE/VPP and A19 on pin 1. In the part table, each part has a write, a read and the chip ID. For 19, 22 and 25: the 27011 page register (a write in page 7, and the read of all pages) and the one-pulse SST27SF algorithm. Also the MX26C1000A On-Board algorithm, the SST27SF and MX26C erase with its erase verify, and the MX26C2000B commands |
 | 0x0B | `test_ds_eprom_24pin` | 2716, 2732A, and from `Memory_Datasheets/` 27-30: TMS2516, AM2716, MBM2716, NMC27C16, NMC27C16B, AM2716B, TMS2716, 2732, ETC2732, M2732A, MBM2732, TMS2732A, NMC27C32B, AM2732B | The same model: the program pulse per byte, its polarity and width, VPP on the correct pin and its level. For the fast parts: the pulse limit, the overprogram pulse and the final check. A read of each row |
 | 0x0E, 0x28 | `test_ds_sram` | FM16W08. From `Memory_Datasheets/` 38-40: DS1245AB/Y, DS1220AB/Y, DS1225AB/Y, DS1230AB/Y/W. BQ4010(Y), BQ4011(Y), BQ4013(Y), BQ4014(Y). M48T02/12, M48T08/18, M48T35(Y), M48T59(Y), M48T128Y/V, M48T512Y/V. FM1208, FM1608, FM1808. From folders 01-03: HM6116, HM62256B, HM628128D, and HM6264A (self-tests only). The specs are in `sram_parts.h`. | Write and read cycles. The write is the overlap of /CE, CS2 and /WE for any /OE. The F-RAM parts latch the address at the fall of /CE. A read must send the written data to the host. In the part table, each non-volatile part with a row has a write and read of the row, and a read of seeded data. It uses the bus that the host sends for the row. A volatile part keeps its data only while VCC is on, and a write and a read are two commands ([#304](https://github.com/henols/firestarter/issues/304)). So each volatile part has a write and a read. The write test checks the data that the part held when VCC went off. The read test writes data into the cells first, because the datasheet gives no content after power-up. No SRAM datasheet defines a RAM test, so the suite has none. |
@@ -673,7 +677,7 @@ pio test -e native_ds -a "-f m27c1001,2764a"                               # a c
 pio test -e native_ds -a "-f test_*_check_chip_id"                         # * is any run of characters
 pio test -e native_ds -f native/avr/test_ds_eprom -a "-n test_m27c512_check_chip_id"   # one test, on each shield
 pio test -e native_ds -a "-f rev01"                                        # the Rev 0/1 runs only
-pio test -e native_ds -a "-x pin_map"                                      # all but the pin-map tests
+pio test -e native_ds -a "-x rev01"                                        # all but the Rev 0/1 runs
 pio test -v -e native_ds -f native/avr/test_ds_eprom -a "-l -f m27c512"    # list the names, run none
 ```
 
@@ -718,7 +722,7 @@ pio test -e native_ds -v -f native/avr/test_ds_eprom | grep WARNING
 |---|---|---|---|
 | [#250](https://github.com/henols/firestarter/issues/250) | `test_m27c512_write`, `test_m27c512_byte_that_needs_three_pulses_programs`, `test_m27c512_byte_that_never_programs_fails_after_25_pulses`, `test_m27c801_write` | M27C512.pdf p.7 Figure 4, p.14 Table 12, `Memory_Datasheets/23/M27C801.pdf` p.9 Figure 8, p.7 Table 10 | PRESTO IIB sets MARGIN MODE before the first pulse (key `margin`). MARGIN MODE needs VPP on G and VPE on A9 at the same time. The shield has one rail. |
 | [#263](https://github.com/henols/firestarter/issues/263) | `test_28f001bx_boot_block_write`, `test_cat28f001p_b_boot_block_write` | 28F001BX.pdf p.12 note 8, p.18, `Memory_Datasheets/37/CAT28F001P.pdf` p.10 | A boot block program or erase needs VPP on the VPP pin and VHH (VPE) on /OE at the same time (key `boot_block_rail`). The shield has one rail and no route to RP#. The firmware must report the failed operation. |
-| [#272](https://github.com/henols/firestarter/issues/272) | `test_tms2716_write`, `test_tms2716_pin_map_matches_the_datasheet` | `Memory_Datasheets/28/TMS2716.pdf` p.1-3 | VBB -5 V and VDD +12 V are not levels of the shield, and the program levels need them (keys `supplies`, `program_levels`). The shield cannot supply the part, so every rule of the model is HARDWARE. No row can serve pins 19-21. Pin 20 (A10) is on socket pin 24, the /OE net. Pins 19 and 21 are VDD and VBB. |
+| [#272](https://github.com/henols/firestarter/issues/272) | `test_tms2716_write`, the app pin-map test of `TMS2716` | `Memory_Datasheets/28/TMS2716.pdf` p.1-3 | VBB -5 V and VDD +12 V are not levels of the shield, and the program levels need them (keys `supplies`, `program_levels`). The shield cannot supply the part, so every rule of the model is HARDWARE. No row can serve pins 19-21. Pin 20 (A10) is on socket pin 24, the /OE net. Pins 19 and 21 are VDD and VBB. |
 | [#254](https://github.com/henols/firestarter/issues/254) | Rev 2.x only. `test_mx26c1000_check_chip_id`, `test_mx26c4000_check_chip_id`, also `test_m27c1001_check_chip_id`, `test_mx27c1000a_check_chip_id`, `test_mx27c4000a_check_chip_id` | M27C1001.pdf p.10 2.9, `Memory_Datasheets/26/MX27C1000A.pdf` p.2, p.3, `Memory_Datasheets/25/MX26C1000A.pdf` p.2, p.4, `Memory_Datasheets/25/MX26C4000B.pdf` p.3, p.5 | The identifier needs VPP = VCC on pin 1 (key `id_vpp`). On Rev 2.x pin 1 of a 32-pin part is the P1 switch output: the VPP rail or 0 V. On Rev 0/1 pin 1 follows A18 through D33, so the rule is FIRMWARE there and the tests pass. |
 | (none) | Rev 0/1 only. The 24-pin tests with VPP on pin 21 (socket pin 25) | the Rev 0 and Rev 1 schematics | No route of the shield reaches socket pin 25 (the host jumper rules say "Not supported on this revision."). The test prints `WARNING (HARDWARE)` and does not run. |
 
@@ -1101,14 +1105,16 @@ remove its row. When a new rule fails, open an issue and add a row.
 4. Add self-tests to `test_ds_models`: one reference test per matrix row and
    one negative test per rule. Copy the truth table of the datasheet into
    the spec, and add `test_<part>_truth_table`. Copy the DIP drawing of the
-   datasheet into the `pinout` of the spec.
+   datasheet into a `[[pinout]]` entry of `tools/pinmap/pinouts.toml` in the
+   meta repository, with the database names of the part in `chips`, and run
+   `tools/pinmap/sync_pinouts.sh`. Set the `pinout` of the spec to the
+   generated `PINOUT_<id>()`.
 5. Add a spec for the part to the parts file. In the suite, use the database
    VPP and the database flags (`DB_FLAGS_*`). For the pin map, add the part to
    `tools/pinmap/ds_rows.toml` in the meta repository and run
    `tools/pinmap/sync_to_subrepos.sh`. Give the firmware `HOST_<id>.bus`,
-   attach the model with `ds::wiring(spec, HOST_<id>)`, and add
-   `test_<part>_pin_map_matches_the_datasheet` (see "Pinouts and the
-   socket").
+   and attach the model with `ds::wiring(spec, HOST_<id>)` (see "Pinouts
+   and the socket").
 6. Copy `host_stubs.cpp` from an existing `test_ds_*` suite. Include
    `_shared/ds_part_table.h`. Give the part a row in the part table of the
    suite, with a `ds::row_target()`. A scenario test does its own setup and

@@ -875,6 +875,49 @@ void test_28c16a_chip_clear_with_oe_at_vh(void) {
     ASSERT_CLEAN(b.c);
 }
 
+/* Memory_Datasheets/44/28C04A.pdf p.4 note 1, p.7: a byte write with tWC 1 ms.
+ * The cycle counts from the fall of /WE, and data polling shows the
+ * complement of I/O7 until it ends. */
+void test_28c04a_byte_write(void) {
+    Bench b(mc28c04a());
+    b.byte(0x01FF, 0x00);
+    TEST_ASSERT_FALSE(b.c.idle(b.d.t));
+    TEST_ASSERT_EQUAL_HEX8(0x80, b.read(0x01FF) & 0x80);
+    b.d.wait(500);
+    TEST_ASSERT_FALSE_MESSAGE(b.c.idle(b.d.t), "the cycle runs for the whole tWC (1 ms)");
+    b.d.wait(499);
+    TEST_ASSERT_TRUE(b.c.idle(b.d.t));
+    TEST_ASSERT_EQUAL_HEX8(0x00, b.read(0x01FF));
+    TEST_ASSERT_EQUAL_UINT32(1, b.c.write_cycles);
+    ASSERT_CLEAN(b.c);
+}
+
+/* Memory_Datasheets/44/28C04A.pdf p.4 note 1, p.7: the F suffix, tWC 200 us. */
+void test_28c04af_byte_write(void) {
+    Bench b(mc28c04af());
+    b.byte(0x01FF, 0x00);
+    TEST_ASSERT_FALSE(b.c.idle(b.d.t));
+    TEST_ASSERT_EQUAL_HEX8(0x80, b.read(0x01FF) & 0x80);
+    b.d.wait(100);
+    TEST_ASSERT_FALSE_MESSAGE(b.c.idle(b.d.t), "the cycle runs for the whole tWC (200 us)");
+    b.d.wait(99);
+    TEST_ASSERT_TRUE(b.c.idle(b.d.t));
+    TEST_ASSERT_EQUAL_HEX8(0x00, b.read(0x01FF));
+    TEST_ASSERT_EQUAL_UINT32(1, b.c.write_cycles);
+    ASSERT_CLEAN(b.c);
+}
+
+/* Memory_Datasheets/44/28C04A.pdf p.5 Figure 1-4, p.6 2.6: /CE and /WE low,
+ * /OE at VH, tS 1 us, /WE low 10 ms, tH 1 us. Every byte goes to FFh. */
+void test_28c04a_chip_clear_with_oe_at_vh(void) {
+    Bench b(mc28c04a());
+    memset(b.c.mem.data(), 0x00, b.c.mem.size());
+    b.hv_erase(VPE, 1, 10000, 1);
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x0000]);
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x01FF]);
+    ASSERT_CLEAN(b.c);
+}
+
 /* Memory_Datasheets/32/AT28C16.pdf p.3, p.6: a byte write with a /WE pulse of
  * 1 us (tWP 100-1000 ns). */
 void test_at28c16_byte_write(void) {
@@ -1059,6 +1102,17 @@ void test_at28c17_write_during_the_write_cycle(void) {
     b.byte(0x0000, 0x01);
     b.byte(0x0001, 0x02);
     ASSERT_ONLY_RULE(b.c, "t_wc_write", "Memory_Datasheets/33/AT28C17.pdf p.3");
+}
+
+/* The 28C04A datasheet gives tWC (p.7) but not what the part does with a
+ * byte during it: the rule reports the time left of tWC. */
+void test_28c04a_write_during_the_write_cycle(void) {
+    Bench b(mc28c04a());
+    b.byte(0x0000, 0x01);
+    b.byte(0x0001, 0x02);
+    ASSERT_ONLY_RULE(b.c, "t_wc_write", "Memory_Datasheets/44/28C04A.pdf p.4 note 1, p.7");
+    TEST_ASSERT_TRUE_MESSAGE(b.c.text_of("t_wc_write").find("(tWC 1000 us)") != std::string::npos,
+                             b.c.text_of("t_wc_write").c_str());
 }
 
 /* The 32 identification bytes: 7DFH is outside them. */
@@ -1246,6 +1300,14 @@ void test_x2816a_truth_table(void) {
     check_28c_truth(x2816a());
 }
 
+void test_28c04a_truth_table(void) {
+    check_28c_truth(mc28c04a());
+}
+
+void test_28c04af_truth_table(void) {
+    check_28c_truth(mc28c04af());
+}
+
 /* AT28C17.pdf p.4 Operating Modes: every row. */
 void test_at28c17_truth_table(void) {
     check_28c_truth(at28c17());
@@ -1263,7 +1325,7 @@ void test_at28c64_truth_table(void) {
 void test_eeprom28c_pinouts_agree_with_the_specs(void) {
     const Eeprom28Spec* parts[] = {&at28c256(), &at28c64b(), &cat28c64b(), &x2864a(),  &cat28c256(),
                                    &x28c256(),  &at28c010(), &at28c040(),  &mc28c16a(), &at28c16(),
-                                   &x2816a(),   &at28c17(),  &at28c64()};
+                                   &x2816a(),   &at28c17(),  &at28c64(), &mc28c04a(), &mc28c04af()};
     static const char* const kOnce[] = {"DQ0", "DQ1", "DQ2", "DQ3", "DQ4", "DQ5", "DQ6",
                                         "DQ7", "CE",  "OE",  "WE",  "VCC", "GND"};
     for (const Eeprom28Spec* s : parts) {
@@ -1380,6 +1442,7 @@ void run_eeprom28c_tests(void) {
     RUN_TEST(test_at28c64_rdy_busy_driven_high);
     RUN_TEST(test_x2816a_write_during_the_write_cycle);
     RUN_TEST(test_at28c17_write_during_the_write_cycle);
+    RUN_TEST(test_28c04a_write_during_the_write_cycle);
     RUN_TEST(test_28c16a_identification_address_outside_the_bytes);
     RUN_TEST(test_at28c010_chip_erase_with_a_short_th);
     RUN_TEST(test_x28c256_power_up_times);
@@ -1395,6 +1458,11 @@ void run_eeprom28c_tests(void) {
     RUN_TEST(test_28c16a_truth_table);
     RUN_TEST(test_at28c16_truth_table);
     RUN_TEST(test_x2816a_truth_table);
+    RUN_TEST(test_28c04a_byte_write);
+    RUN_TEST(test_28c04af_byte_write);
+    RUN_TEST(test_28c04a_chip_clear_with_oe_at_vh);
+    RUN_TEST(test_28c04a_truth_table);
+    RUN_TEST(test_28c04af_truth_table);
     RUN_TEST(test_at28c17_truth_table);
     RUN_TEST(test_at28c64_truth_table);
     RUN_TEST(test_eeprom28c_pinouts_agree_with_the_specs);

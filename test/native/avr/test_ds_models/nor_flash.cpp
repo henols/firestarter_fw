@@ -783,6 +783,10 @@ NOR_PART_SELFTESTS(at49f002a, at49f002a(), 3)
 NOR_PART_SELFTESTS(at49f002an, at49f002an(), 5)
 NOR_PART_SELFTESTS(at49f002at, at49f002at(), 4)
 NOR_PART_SELFTESTS(at49f002ant, at49f002ant(), 2)
+NOR_PART_SELFTESTS(at49f001, at49f001(), 3)
+NOR_PART_SELFTESTS(at49f001t, at49f001t(), 1)
+NOR_PART_SELFTESTS(at49f001a, at49f001a(), 3)
+NOR_PART_SELFTESTS(at49f001at, at49f001at(), 1)
 NOR_PART_SELFTESTS(at49f040, at49f040(), 1)
 NOR_PART_SELFTESTS(w49f002u, w49f002u(), 1)
 NOR_PART_SELFTESTS(sst29sf512, sst29sf512(), 100)
@@ -794,6 +798,8 @@ NOR_PART_SELFTESTS(a29002t, a29002t(), 4)
 NOR_PART_SELFTESTS(a29002u, a29002u(), 1)
 NOR_PART_SELFTESTS(a290021t, a290021t(), 2)
 NOR_PART_SELFTESTS(a290021u, a290021u(), 6)
+NOR_PART_SELFTESTS(a29001t, a29001t(), 4)
+NOR_PART_SELFTESTS(a29001u, a29001u(), 1)
 NOR_PART_SELFTESTS(as29f002t, as29f002t(), 5)
 NOR_PART_SELFTESTS(as29f002b, as29f002b(), 2)
 NOR_PART_SELFTESTS(f49b002ua, f49b002ua(), 2)
@@ -1326,8 +1332,9 @@ void test_nx29f010_hardware_id_a8_a2_dont_care(void) {
 /* Every spec of nor_flash_parts.h. */
 static const NorSpec& (*const kNorAllSpecs[])() = {
     am29f040b, am29f002bt, am29f002nbt, hy29f040a, sst39sf040, at49f002, at49f002n, at49f002t,
-    at49f002nt, at49f002a, at49f002an, at49f002at, at49f002ant, at49f040, w49f002u, sst29sf512,
-    sst29sf010, sst29sf020, sst29sf040, am29f010b, a29002t, a29002u, a290021t, a290021u, as29f002t,
+    at49f002nt, at49f002a, at49f002an, at49f002at, at49f002ant, at49f001, at49f001t, at49f001a,
+    at49f001at, at49f040, w49f002u, sst29sf512,
+    sst29sf010, sst29sf020, sst29sf040, am29f010b, a29002t, a29002u, a290021t, a290021u, a29001t, a29001u, as29f002t,
     as29f002b, f49b002ua, hy29f002t, m29f002t, m29f002b, m29f002nt, mbm29f002t, mbm29f002b,
     mx29f001t, mx29f001b, mx29f002t, mx29f002b, mx29f002nt, mx29f002nb, mx29f004t, mx29f004b,
     mx29f022t, mx29f022b, mx29f022nt, mx29f022nb, pm29f002t, pm29f002b, a29010, a29512, a29040,
@@ -1549,6 +1556,10 @@ NOR_TRUTH_TEST(at49f002a)
 NOR_TRUTH_TEST(at49f002an)
 NOR_TRUTH_TEST(at49f002at)
 NOR_TRUTH_TEST(at49f002ant)
+NOR_TRUTH_TEST(at49f001)
+NOR_TRUTH_TEST(at49f001t)
+NOR_TRUTH_TEST(at49f001a)
+NOR_TRUTH_TEST(at49f001at)
 NOR_TRUTH_TEST(at49f040)
 NOR_TRUTH_TEST(w49f002u)
 NOR_TRUTH_TEST(sst29sf512)
@@ -1560,6 +1571,8 @@ NOR_TRUTH_TEST(a29002t)
 NOR_TRUTH_TEST(a29002u)
 NOR_TRUTH_TEST(a290021t)
 NOR_TRUTH_TEST(a290021u)
+NOR_TRUTH_TEST(a29001t)
+NOR_TRUTH_TEST(a29001u)
 NOR_TRUTH_TEST(as29f002t)
 NOR_TRUTH_TEST(as29f002b)
 NOR_TRUTH_TEST(f49b002ua)
@@ -1657,6 +1670,10 @@ void run_nor_flash_tests(void) {
     NOR_PART_RUN(at49f002an);
     NOR_PART_RUN(at49f002at);
     NOR_PART_RUN(at49f002ant);
+    NOR_PART_RUN(at49f001);
+    NOR_PART_RUN(at49f001t);
+    NOR_PART_RUN(at49f001a);
+    NOR_PART_RUN(at49f001at);
     NOR_PART_RUN(at49f040);
     NOR_PART_RUN(w49f002u);
     NOR_PART_RUN(sst29sf512);
@@ -1668,6 +1685,8 @@ void run_nor_flash_tests(void) {
     NOR_PART_RUN(a29002u);
     NOR_PART_RUN(a290021t);
     NOR_PART_RUN(a290021u);
+    NOR_PART_RUN(a29001t);
+    NOR_PART_RUN(a29001u);
     NOR_PART_RUN(as29f002t);
     NOR_PART_RUN(as29f002b);
     NOR_PART_RUN(f49b002ua);
@@ -1759,6 +1778,10 @@ void run_nor_flash_tests(void) {
     RUN_TEST(test_at49f002an_truth_table);
     RUN_TEST(test_at49f002at_truth_table);
     RUN_TEST(test_at49f002ant_truth_table);
+    RUN_TEST(test_at49f001_truth_table);
+    RUN_TEST(test_at49f001t_truth_table);
+    RUN_TEST(test_at49f001a_truth_table);
+    RUN_TEST(test_at49f001at_truth_table);
     RUN_TEST(test_at49f040_truth_table);
     RUN_TEST(test_w49f002u_truth_table);
     RUN_TEST(test_sst29sf512_truth_table);
@@ -1770,6 +1793,8 @@ void run_nor_flash_tests(void) {
     RUN_TEST(test_a29002u_truth_table);
     RUN_TEST(test_a290021t_truth_table);
     RUN_TEST(test_a290021u_truth_table);
+    RUN_TEST(test_a29001t_truth_table);
+    RUN_TEST(test_a29001u_truth_table);
     RUN_TEST(test_as29f002t_truth_table);
     RUN_TEST(test_as29f002b_truth_table);
     RUN_TEST(test_f49b002ua_truth_table);

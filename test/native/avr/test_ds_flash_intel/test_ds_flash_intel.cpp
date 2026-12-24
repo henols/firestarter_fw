@@ -73,9 +73,6 @@ static Target row_of(const Spec& spec, const HostRow& row) {
  *                  reads the whole row, and each byte must be the byte at
  *                  its address (the Read row of the bus operations: /CE and
  *                  /OE low, /WE high, VPP at VPPL)
- *   pin_map_matches_the_datasheet
- *                  the row puts each pin where the DIP drawing of the
- *                  datasheet (the pinout of the spec) has it
  *   boot_block_write
  *                  base_write of 16 bytes in the boot block
  *
@@ -93,9 +90,8 @@ static Target row_of(const Spec& spec, const HostRow& row) {
  * Each operation runs once for each chip group (_shared/ds_groups.json).
  * ---------------------------------------------------------------------- */
 
-enum IntelOp { OP_WRITE, OP_ERASE, OP_CHECK_CHIP_ID, OP_READ, OP_PIN_MAP, OP_BOOT_BLOCK_WRITE, OP_COUNT };
-static const char* const kIntelOpName[OP_COUNT] = {"write", "erase", "check_chip_id", "read",
-                                                   "pin_map_matches_the_datasheet", "boot_block_write"};
+enum IntelOp { OP_WRITE, OP_ERASE, OP_CHECK_CHIP_ID, OP_READ, OP_BOOT_BLOCK_WRITE, OP_COUNT };
+static const char* const kIntelOpName[OP_COUNT] = {"write", "erase", "check_chip_id", "read", "boot_block_write"};
 
 /* The model class of a part. */
 enum IntelModel {
@@ -107,7 +103,7 @@ enum IntelModel {
 
 #define OPS_PROGRAM ((1u << OP_WRITE) | (1u << OP_ERASE) | (1u << OP_CHECK_CHIP_ID))
 #define OPS_ID (1u << OP_CHECK_CHIP_ID)
-#define OPS_READ ((1u << OP_READ) | (1u << OP_PIN_MAP))
+#define OPS_READ (1u << OP_READ)
 #define OPS_WSM_PROGRAM ((1u << OP_WRITE) | (1u << OP_ERASE))
 #define OPS_BOOT_BLOCK (1u << OP_BOOT_BLOCK_WRITE)
 
@@ -313,12 +309,7 @@ static const IntelPart* find_part(const char* name) {
 
 /* The part table gives the part the operation. */
 static bool has_op(const IntelPart& p, int op) {
-    if (!(p.ops & (1u << op))) return false;
-    if (op == OP_PIN_MAP) {
-        /* The datasheet has no DIP package. */
-        return with_spec(p, [](const auto& s) { return s.pinout.cite != nullptr; });
-    }
-    return true;
+    return (p.ops & (1u << op)) != 0;
 }
 
 template <class Spec>
@@ -443,8 +434,6 @@ static void part_test(const IntelPart& p, int op) {
             case OP_ERASE: part_erase(spec, p, e); break;
             case OP_CHECK_CHIP_ID: part_check_chip_id(spec, p, e); break;
             case OP_READ: part_read(spec, p, e); break;
-            /* The pinout cite: the Pinout of the spec (intel28f_parts.h). */
-            case OP_PIN_MAP: assert_pin_map(spec, *p.row); break;
             case OP_BOOT_BLOCK_WRITE: part_boot_block_write(spec, p, e); break;
             default: break;
         }

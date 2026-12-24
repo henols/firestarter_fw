@@ -26,8 +26,10 @@ using namespace ds;
 namespace {
 
 const char* const kGroupsText =
-    "{\"format\": 1, \"groups\": [\n"
+    "{\"format\": 2, \"groups\": [\n"
     "  {\"id\": \"read:27C512\", \"protocol\": 7, \"operation\": \"read\",\n"
+    "   \"key\": {\"algorithm\": 7, \"model\": \"M27C512\"},\n"
+    "   \"same_spec\": [{\"host\": \"W27C512\", \"cite\": \"W27C512.pdf p.3\"}],\n"
     "   \"members\": [{\"chip\": \"27C512\", \"hosts\": [\"M27C512\", \"27C512\"]},\n"
     "                 {\"chip\": \"27C128@MICROCHIP\"},\n"
     "                 {\"chip\": \"W27C512\", \"hosts\": []}]},\n"
@@ -67,20 +69,37 @@ void test_groups_reader_reads_the_groups(void) {
     TEST_ASSERT_EQUAL_STRING("27C512", groups[0].members[0].hosts[1].c_str());
     TEST_ASSERT_EQUAL(0, groups[0].members[1].hosts.size());
     TEST_ASSERT_EQUAL_STRING("2716/A", groups[1].members[0].chip.c_str());
+    TEST_ASSERT_EQUAL_STRING("M27C512", groups[0].model.c_str());
+    TEST_ASSERT_EQUAL(1, groups[0].same_spec.size());
+    TEST_ASSERT_EQUAL_STRING("W27C512", groups[0].same_spec[0].host.c_str());
+    TEST_ASSERT_EQUAL_STRING("W27C512.pdf p.3", groups[0].same_spec[0].cite.c_str());
+    TEST_ASSERT_NOT_NULL(same_spec_of(groups[0], "W27C512"));
+    TEST_ASSERT_NULL(same_spec_of(groups[0], "M27C512"));
+    TEST_ASSERT_EQUAL_STRING("", groups[1].model.c_str());
+    TEST_ASSERT_EQUAL(0, groups[1].same_spec.size());
 }
 
 void test_groups_reader_refuses_a_file_that_is_not_a_groups_file(void) {
     std::vector<ChipGroup> groups;
     std::string error;
-    TEST_ASSERT_FALSE(read_groups("{\"format\": 2, \"groups\": []}", &groups, &error));
-    TEST_ASSERT_EQUAL_STRING("the format is not 1", error.c_str());
-    TEST_ASSERT_FALSE(read_groups("{\"format\": 1}", &groups, &error));
-    TEST_ASSERT_FALSE(read_groups("{\"format\": 1, \"groups\": [", &groups, &error));
-    TEST_ASSERT_FALSE(read_groups("{\"format\": 1, \"groups\": [{\"id\": \"read:x\"}]}", &groups, &error));
+    TEST_ASSERT_FALSE(read_groups("{\"format\": 1, \"groups\": []}", &groups, &error));
+    TEST_ASSERT_EQUAL_STRING("the format is not 2", error.c_str());
+    TEST_ASSERT_FALSE(read_groups("{\"format\": 2}", &groups, &error));
+    TEST_ASSERT_FALSE(read_groups("{\"format\": 2, \"groups\": [", &groups, &error));
+    TEST_ASSERT_FALSE(read_groups("{\"format\": 2, \"groups\": [{\"id\": \"read:x\"}]}", &groups, &error));
     TEST_ASSERT_FALSE(read_groups(
-        "{\"format\": 1, \"groups\": [{\"id\": \"r\", \"protocol\": 7, \"operation\": \"read\","
+        "{\"format\": 2, \"groups\": [{\"id\": \"r\", \"protocol\": 7, \"operation\": \"read\","
         " \"members\": [{\"chip\": \"x\", \"hosts\": [7]}]}]}",
         &groups, &error));
+    TEST_ASSERT_FALSE(read_groups(
+        "{\"format\": 2, \"groups\": [{\"id\": \"r\", \"protocol\": 7, \"operation\": \"read\","
+        " \"key\": {\"model\": 7}, \"members\": []}]}",
+        &groups, &error));
+    TEST_ASSERT_FALSE(read_groups(
+        "{\"format\": 2, \"groups\": [{\"id\": \"r\", \"protocol\": 7, \"operation\": \"read\","
+        " \"same_spec\": [{\"host\": \"X\"}], \"members\": []}]}",
+        &groups, &error));
+    TEST_ASSERT_EQUAL_STRING("a same_spec entry of r without a host or a cite", error.c_str());
 }
 
 void test_groups_file_of_the_suites_has_groups(void) {
@@ -90,13 +109,26 @@ void test_groups_file_of_the_suites_has_groups(void) {
 }
 
 /* One test stands for each member of a group, so a group has one datasheet
- * model, and a model has one group for each operation. */
+ * model, and a model has one group for each operation. A model in the
+ * same_spec of the group has the rules of the group model. */
 void test_each_group_of_the_suites_has_at_most_one_model(void) {
     std::map<std::pair<std::string, std::string>, std::string> group_of_model;
     for (const ChipGroup& g : chip_groups()) {
         std::set<std::string> models;
-        for (const GroupMember& m : g.members) models.insert(m.hosts.begin(), m.hosts.end());
+        for (const GroupMember& m : g.members) {
+            for (const std::string& h : m.hosts) {
+                if (!same_spec_of(g, h)) models.insert(h);
+            }
+        }
         TEST_ASSERT_TRUE_MESSAGE(models.size() <= 1, (g.id + " has more than one model").c_str());
+        TEST_ASSERT_TRUE_MESSAGE(models.empty() || *models.begin() == g.model,
+                                 (g.id + ": the model of its members is not the model of its key").c_str());
+        for (const SameSpec& s : g.same_spec) {
+            TEST_ASSERT_TRUE_MESSAGE(!g.model.empty() && s.host != g.model,
+                                     (g.id + ": same_spec " + s.host + " without another group model").c_str());
+            TEST_ASSERT_TRUE_MESSAGE(group_of(s.host, g.operation.c_str()) == &g,
+                                     (g.id + ": same_spec " + s.host + " is not a host of the group").c_str());
+        }
         for (const std::string& model : models) {
             const auto key = std::make_pair(g.operation, model);
             const auto it = group_of_model.find(key);

@@ -65,15 +65,12 @@ void tearDown(void) {}
  *            address_pattern(), the host reads the whole row, and each byte
  *            must be the byte at its address (base_read). The TMS2716 has no
  *            read test: the shield cannot supply the part (I_TMS2716).
- *   pin_map_matches_the_datasheet
- *            the row puts each pin where the DIP drawing of the datasheet
- *            (spec.pinout) has it
  *
  * Each operation runs once for each chip group (_shared/ds_groups.json).
  * ---------------------------------------------------------------------- */
 
-enum Eprom24Op { OP_WRITE, OP_READ, OP_PIN_MAP, OP_COUNT };
-static const char* const kEprom24OpName[OP_COUNT] = {"write", "read", "pin_map_matches_the_datasheet"};
+enum Eprom24Op { OP_WRITE, OP_READ, OP_COUNT };
+static const char* const kEprom24OpName[OP_COUNT] = {"write", "read"};
 
 struct Eprom24Part {
     const char* name;
@@ -174,8 +171,7 @@ static const Eprom24Part kEprom24Parts[] = {
 /* The part table gives the part the operation. */
 static bool has_op(const Eprom24Part& p, int op) {
     if (op == OP_WRITE) return p.pulse_us != 0;
-    if (op == OP_READ) return p.spec != nullptr; /* the shield cannot supply the TMS2716 */
-    return true;
+    return p.spec != nullptr; /* the shield cannot supply the TMS2716 */
 }
 
 /* The bus that the model of the part is wired with (ds::wiring). */
@@ -217,13 +213,6 @@ static void part_test(const Eprom24Part& p, int op) {
             base_read(chip, row_of(p), read_cite(p.spec()), e);
             break;
         }
-        case OP_PIN_MAP:
-            if (p.spec) {
-                assert_pin_map(p.spec(), *p.row, p.hw);
-            } else {
-                assert_pin_map(tms2716_spec(), *p.row, p.hw);
-            }
-            break;
         default: break;
     }
 }

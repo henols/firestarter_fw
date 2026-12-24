@@ -117,7 +117,7 @@
  * _software_id, _lock_query, _hardware_id, _reset_pin). Each part with a
  * database row has the part table of the firmware suite (<p>_write,
  * _chip_erase, _slow_chip_erase, _sector_erase, _chip_id, _lock_status,
- * _read and, for a part with a DIP package, _pin_map_matches_the_datasheet).
+ * _read).
  * The pages are in the cite_* fields of each spec; the DIP pinout is in
  * pinout.
  *   Program, status (DQ7, DQ6; DQ5, DQ3, DQ2 where the part has them)
@@ -772,126 +772,13 @@ inline void nor_truth_mx_verify(NorSpec& e, const char* row) {
     }
 }
 
-/* ------------------------------------------------------------------------
- * The DIP pinouts (Pinout, pinout.h), pin by pin from the DIP drawing of
- * each datasheet: pin[n - 1] is DIP pin n, the first line pins 1-16, the
- * second pins 17-32. The names are the tokens of pinout.h: /CE, CE#, #CE
- * and E are CE; /OE, OE#, #OE and G are OE; /WE, WE#, #WE and W are WE;
- * I/On and Qn are DQn; VSS is GND; VDD (the 5 V supply pin) is VCC; N/C is
- * NC. RESET is the /RESET (RESET#, RP) pin. DC is the Atmel "don't
- * connect" pin. A part whose datasheet has no DIP package has no pinout
- * (cite nullptr).
- * ---------------------------------------------------------------------- */
-
-/* AM29F040B.pdf p.4 Connection Diagrams, PDIP. */
-inline Pinout nor_dip_am29f040b() {
-    return {"AM29F040B.pdf p.4 Connection Diagrams (PDIP)", 32,
-            {"A18", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
-             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "A13", "A14", "A17", "WE", "VCC"}};
-}
-
-/* AM29F002B.pdf p.6 Connection Diagrams, PDIP: pin 1 RESET#, "NC on
- * Am29F002NB". */
-inline Pinout nor_dip_am29f002b(bool reset) {
-    return {"AM29F002B.pdf p.6 Connection Diagrams (PDIP)", 32,
-            {reset ? "RESET" : "NC", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1",
-             "DQ2", "GND",
-             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "A13", "A14", "A17", "WE", "VCC"}};
-}
-
-/* HY29F040A.pdf p.3 Pin Connection, PDIP. */
-inline Pinout nor_dip_hy29f040a() {
-    return {"HY29F040A.pdf p.3 Pin Connection (PDIP)", 32,
-            {"A18", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
-             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "A13", "A14", "A17", "WE", "VCC"}};
-}
-
-/* SST39SF0x0A.pdf p.3 Figure 2-1, 32-lead PDIP: pin 1 NC/A18 (note 1: A18
- * for the SST39SF040), pin 30 NC/A17 (note 2: A17 for the SST39SF040). */
-inline Pinout nor_dip_sst39sf040() {
-    return {"SST39SF0x0A.pdf p.3 Figure 2-1 (32-lead PDIP)", 32,
-            {"A18", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
-             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "A13", "A14", "A17", "WE", "VCC"}};
-}
-
-/* Memory_Datasheets/12/AT49F002.pdf p.1 Pin Configurations, DIP Top View:
- * pin 1 RESET, "a DC on the AT49F002N(T)" (p.1 note, p.2). */
-inline Pinout nor_dip_at49f002(bool reset) {
-    return {"Memory_Datasheets/12/AT49F002.pdf p.1 Pin Configurations (DIP Top View)", 32,
-            {reset ? "RESET" : "DC", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1",
-             "DQ2", "GND",
-             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "A13", "A14", "A17", "WE", "VCC"}};
-}
+/* The DIP pinouts are the generated PINOUT_<id>() functions (ds_pinouts.h).
+ * A part whose datasheet has no DIP package has no pinout (cite nullptr). */
 
 /* Memory_Datasheets/12/AT49F002A.pdf p.2 Pin Configurations: PLCC, VSOP and
  * TSOP only (p.15 Ordering Information: 32J, 32T, 32V). No DIP package. */
 inline Pinout nor_dip_at49f002a() {
     return {};
-}
-
-/* Memory_Datasheets/12/AT49F040.pdf p.1 Pin Configurations, DIP Top View. */
-inline Pinout nor_dip_at49f040() {
-    return {"Memory_Datasheets/12/AT49F040.pdf p.1 Pin Configurations (DIP Top View)", 32,
-            {"A18", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
-             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "A13", "A14", "A17", "WE", "VCC"}};
-}
-
-/* Memory_Datasheets/13/W49F002U.pdf p.2 Pin Configurations, 32-pin DIP:
- * pin 1 *RESET/NC. The note gives NC for the B and N parts ("a NC on the
- * W29F002B/N"): RESET on the W49F002U. */
-inline Pinout nor_dip_w49f002u() {
-    return {"Memory_Datasheets/13/W49F002U.pdf p.2 Pin Configurations (32-pin DIP)", 32,
-            {"RESET", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
-             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "A13", "A14", "A17", "WE", "VCC"}};
-}
-
-/* Memory_Datasheets/14/SST29SF512-010-020-040.pdf p.5 Figure 3, 32-pin
- * PDIP, one column for each part: pin 1 A18 (SST29SF040) or NC, pin 2 A16
- * or NC (SST29SF512), pin 30 A17 (SST29SF020, SST29SF040) or NC. */
-inline Pinout nor_dip_sst29sf(uint32_t size) {
-    return {"Memory_Datasheets/14/SST29SF512-010-020-040.pdf p.5 Figure 3 (32-pin PDIP)", 32,
-            {size > 0x40000 ? "A18" : "NC", size > 0x10000 ? "A16" : "NC", "A15", "A12", "A7", "A6", "A5", "A4", "A3",
-             "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
-             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "A13", "A14",
-             size > 0x20000 ? "A17" : "NC", "WE", "VCC"}};
-}
-
-/* Memory_Datasheets/15/AM29F010B.pdf p.6 Connection Diagrams, PDIP. */
-inline Pinout nor_dip_am29f010b() {
-    return {"Memory_Datasheets/15/AM29F010B.pdf p.6 Connection Diagrams (PDIP)", 32,
-            {"NC", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
-             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "A13", "A14", "NC", "WE", "VCC"}};
-}
-
-/* Memory_Datasheets/16/A29002.pdf p.2 Pin Configurations, DIP: pin 1
- * RESET. */
-inline Pinout nor_dip_a29002() {
-    return {"Memory_Datasheets/16/A29002.pdf p.2 Pin Configurations (DIP)", 32,
-            {"RESET", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
-             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "A13", "A14", "A17", "WE", "VCC"}};
-}
-
-/* Memory_Datasheets/16/A290021.pdf p.2 Pin Configurations, DIP: pin 1
- * RESET, "NC on A290021". */
-inline Pinout nor_dip_a290021() {
-    return {"Memory_Datasheets/16/A290021.pdf p.2 Pin Configurations (DIP)", 32,
-            {"NC", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
-             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "A13", "A14", "A17", "WE", "VCC"}};
-}
-
-/* Memory_Datasheets/16/AS29F002.pdf p.1 Pin arrangement, 32-pin PDIP. */
-inline Pinout nor_dip_as29f002() {
-    return {"Memory_Datasheets/16/AS29F002.pdf p.1 Pin arrangement (32-pin PDIP)", 32,
-            {"RESET", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
-             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "A13", "A14", "A17", "WE", "VCC"}};
-}
-
-/* Memory_Datasheets/16/F49B002UA.pdf p.2 4.1 32-pin PDIP (pin 32 VDD; the
- * 4.3 Pin Description gives VCC, the power supply). */
-inline Pinout nor_dip_f49b002ua() {
-    return {"Memory_Datasheets/16/F49B002UA.pdf p.2 4.1 32-pin PDIP", 32,
-            {"NC", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
-             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "A13", "A14", "A17", "WE", "VCC"}};
 }
 
 /* Memory_Datasheets/16/HY29F002T.pdf p.3 Pin Configurations: TSOP32 and
@@ -901,155 +788,10 @@ inline Pinout nor_dip_hy29f002t() {
     return {};
 }
 
-/* Memory_Datasheets/16/M29F002B.pdf p.2 Figure 2A DIP Pin Connections: pin
- * 1 RPNC (Table 1: Reset / Block Temporary Unprotect), "not connected for
- * the M29F002NT". */
-inline Pinout nor_dip_m29f002(bool reset) {
-    return {"Memory_Datasheets/16/M29F002B.pdf p.2 Figure 2A DIP Pin Connections", 32,
-            {reset ? "RESET" : "NC", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1",
-             "DQ2", "GND",
-             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "A13", "A14", "A17", "WE", "VCC"}};
-}
-
 /* Memory_Datasheets/16/MBM29F002.pdf p.1 Package option: 32-pin TSOP and
  * 32-pin PLCC (40-pin TSOP for the 002S). No DIP package. */
 inline Pinout nor_dip_mbm29f002() {
     return {};
-}
-
-/* Memory_Datasheets/16/MX29F001.pdf p.2 Pin Configurations, 32 PDIP. */
-inline Pinout nor_dip_mx29f001() {
-    return {"Memory_Datasheets/16/MX29F001.pdf p.2 Pin Configurations (32 PDIP)", 32,
-            {"NC", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
-             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "A13", "A14", "NC", "WE", "VCC"}};
-}
-
-/* Memory_Datasheets/16/MX29F002-002N.pdf p.2 Pin Configurations, 32 PDIP:
- * pin 1 RESET, "NC on MX29F002NT/B". */
-inline Pinout nor_dip_mx29f002(bool reset) {
-    return {"Memory_Datasheets/16/MX29F002-002N.pdf p.2 Pin Configurations (32 PDIP)", 32,
-            {reset ? "RESET" : "NC", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1",
-             "DQ2", "GND",
-             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "A13", "A14", "A17", "WE", "VCC"}};
-}
-
-/* Memory_Datasheets/16/MX29F004.pdf p.2 Pin Configurations, 32 PDIP. */
-inline Pinout nor_dip_mx29f004() {
-    return {"Memory_Datasheets/16/MX29F004.pdf p.2 Pin Configurations (32 PDIP)", 32,
-            {"A18", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
-             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "A13", "A14", "A17", "WE", "VCC"}};
-}
-
-/* Memory_Datasheets/16/MX29F022.pdf p.2 Pin Configurations, 32 PDIP: pin 1
- * RESET, "NC on MX29F022NT/B". */
-inline Pinout nor_dip_mx29f022(bool reset) {
-    return {"Memory_Datasheets/16/MX29F022.pdf p.2 Pin Configurations (32 PDIP)", 32,
-            {reset ? "RESET" : "NC", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1",
-             "DQ2", "GND",
-             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "A13", "A14", "A17", "WE", "VCC"}};
-}
-
-/* Memory_Datasheets/16/PM29F002.pdf p.2 Connection Diagrams, 32-Pin PDIP. */
-inline Pinout nor_dip_pm29f002() {
-    return {"Memory_Datasheets/16/PM29F002.pdf p.2 Connection Diagrams (32-Pin PDIP)", 32,
-            {"NC", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
-             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "A13", "A14", "A17", "WE", "VCC"}};
-}
-
-/* Memory_Datasheets/17/A29010.pdf p.2 Pin Configurations, DIP. */
-inline Pinout nor_dip_a29010() {
-    return {"Memory_Datasheets/17/A29010.pdf p.2 Pin Configurations (DIP)", 32,
-            {"NC", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
-             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "A13", "A14", "NC", "WE", "VCC"}};
-}
-
-/* Memory_Datasheets/17/A29512.pdf p.3 Pin Configurations, DIP. */
-inline Pinout nor_dip_a29512() {
-    return {"Memory_Datasheets/17/A29512.pdf p.3 Pin Configurations (DIP)", 32,
-            {"NC", "NC", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
-             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "A13", "A14", "NC", "WE", "VCC"}};
-}
-
-/* Memory_Datasheets/17/A29040.pdf p.2 Pin Configurations, DIP. */
-inline Pinout nor_dip_a29040() {
-    return {"Memory_Datasheets/17/A29040.pdf p.2 Pin Configurations (DIP)", 32,
-            {"A18", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
-             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "A13", "A14", "A17", "WE", "VCC"}};
-}
-
-/* Memory_Datasheets/17/EN29F010.pdf p.4 Figure 2 PDIP. */
-inline Pinout nor_dip_en29f010() {
-    return {"Memory_Datasheets/17/EN29F010.pdf p.4 Figure 2 PDIP", 32,
-            {"NC", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
-             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "A13", "A14", "NC", "WE", "VCC"}};
-}
-
-/* Memory_Datasheets/17/EN29F512.pdf p.4 Figure 2 PDIP. */
-inline Pinout nor_dip_en29f512() {
-    return {"Memory_Datasheets/17/EN29F512.pdf p.4 Figure 2 PDIP", 32,
-            {"NC", "NC", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
-             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "A13", "A14", "NC", "WE", "VCC"}};
-}
-
-/* Memory_Datasheets/17/EN29F040.pdf p.4 Figure 2 PDIP. */
-inline Pinout nor_dip_en29f040() {
-    return {"Memory_Datasheets/17/EN29F040.pdf p.4 Figure 2 PDIP", 32,
-            {"A18", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
-             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "A13", "A14", "A17", "WE", "VCC"}};
-}
-
-/* Memory_Datasheets/17/M29F040B.pdf p.2 Figure 4 PDIP Connections. */
-inline Pinout nor_dip_m29f040b() {
-    return {"Memory_Datasheets/17/M29F040B.pdf p.2 Figure 4 PDIP Connections", 32,
-            {"A18", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
-             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "A13", "A14", "A17", "WE", "VCC"}};
-}
-
-/* Memory_Datasheets/17/M29F010B.pdf p.2 Figure 4 PDIP Connections. */
-inline Pinout nor_dip_m29f010b() {
-    return {"Memory_Datasheets/17/M29F010B.pdf p.2 Figure 4 PDIP Connections", 32,
-            {"NC", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
-             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "A13", "A14", "NC", "WE", "VCC"}};
-}
-
-/* Memory_Datasheets/17/NX29F010.pdf p.3 Figure 2 NX29F010 32-pin Plastic
- * DIP. */
-inline Pinout nor_dip_nx29f010() {
-    return {"Memory_Datasheets/17/NX29F010.pdf p.3 Figure 2 (32-pin Plastic DIP)", 32,
-            {"NC", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
-             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "A13", "A14", "NC", "WE", "VCC"}};
-}
-
-/* Memory_Datasheets/17/PM39F010-020-040.pdf p.3 Connection Diagrams,
- * 32-Pin PDIP, one column for each part: pin 1 A18 (Pm39F040) or NC, pin
- * 30 A17 (Pm39F020, Pm39F040) or NC. */
-inline Pinout nor_dip_pm39f(uint32_t size) {
-    return {"Memory_Datasheets/17/PM39F010-020-040.pdf p.3 Connection Diagrams (32-Pin PDIP)", 32,
-            {size > 0x40000 ? "A18" : "NC", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0",
-             "DQ1", "DQ2", "GND",
-             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "A13", "A14",
-             size > 0x20000 ? "A17" : "NC", "WE", "VCC"}};
-}
-
-/* Memory_Datasheets/17/S29C51002.pdf p.2 Pin Configurations, 32-Pin PDIP. */
-inline Pinout nor_dip_s29c51002() {
-    return {"Memory_Datasheets/17/S29C51002.pdf p.2 Pin Configurations (32-Pin PDIP)", 32,
-            {"NC", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
-             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "A13", "A14", "A17", "WE", "VCC"}};
-}
-
-/* Memory_Datasheets/17/V29C51002.pdf p.2 Pin Configurations, 32-Pin PDIP. */
-inline Pinout nor_dip_v29c51002() {
-    return {"Memory_Datasheets/17/V29C51002.pdf p.2 Pin Configurations (32-Pin PDIP)", 32,
-            {"NC", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
-             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "A13", "A14", "A17", "WE", "VCC"}};
-}
-
-/* Memory_Datasheets/17/W39F010.pdf p.2 3. Pin Configurations, 32-pin DIP. */
-inline Pinout nor_dip_w39f010() {
-    return {"Memory_Datasheets/17/W39F010.pdf p.2 Pin Configurations (32-pin DIP)", 32,
-            {"NC", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
-             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "A13", "A14", "NC", "WE", "VCC"}};
 }
 
 /* AM29F040B.pdf: AMD 21445 Rev. B+2, April 1998. */
@@ -1059,7 +801,7 @@ inline const NorSpec& am29f040b() {
         e.part = "Am29F040B";
         e.truth_ids = {{0x0, 0x01}, {0x1, 0xA4}, {0x2, 0x00}};
         e.truth = nor_tt_am29f040b();
-        e.pinout = nor_dip_am29f040b();
+        e.pinout = PINOUT_AM29F040B();
         e.truth_address = {{"Sector Protection Verification", 0x2}};
         e.cite_cmd = "AM29F040B.pdf p.12 Table 4";
         e.cite_status = "AM29F040B.pdf p.13 Figure 3";
@@ -1100,7 +842,7 @@ inline const NorSpec& am29f002bt() {
         e.part = "Am29F002BT";
         e.truth_ids = {{0x0, 0x01}, {0x1, 0xB0}, {0x2, 0x00}};
         e.truth = nor_tt_am29f002bt(T::H);
-        e.pinout = nor_dip_am29f002b(true);
+        e.pinout = PINOUT_AM29F002BT();
         e.truth_address = {{"Sector Protection Verification", 0x2}};
         e.cite_cmd = "AM29F002B.pdf p.17 Table 5";
         e.cite_status = "AM29F002B.pdf p.18 Figure 4";
@@ -1130,7 +872,7 @@ inline const NorSpec& hy29f040a() {
         e.part = "HY29F040A";
         e.truth_ids = {{0x0, 0xAD}, {0x1, 0xA4}, {0x2, 0x00}};
         e.truth = nor_tt_hy29f040a();
-        e.pinout = nor_dip_hy29f040a();
+        e.pinout = PINOUT_HY29F040A();
         e.truth_address = {{"Verify Sector Protect", 0x2}};
         e.cite_cmd = "HY29F040A.pdf p.7 Table 4";
         e.cite_status = "HY29F040A.pdf p.16 Figure 3";
@@ -1173,7 +915,7 @@ inline const NorSpec& sst39sf040() {
         e.part = "SST39SF040";
         e.truth_ids = {};
         e.truth = nor_tt_sst39sf();
-        e.pinout = nor_dip_sst39sf040();
+        e.pinout = PINOUT_SST39SF040();
         e.truth_address = {};
         e.cite_cmd = "SST39SF0x0A.pdf p.8 Table 4-2";
         e.cite_status = "SST39SF0x0A.pdf p.6 3.6";
@@ -1224,6 +966,12 @@ static const uint32_t kNorGroups5B[] = {0x00, 0x02, 0x04, 0x0E, 0x10};
 static const uint32_t kNorSectors5T[] = {0x00000, 0x20000, 0x38000, 0x3A000, 0x3C000};
 static const uint32_t kNorGroups5T[] = {0x01, 0x0E, 0x04, 0x08, 0x00};
 
+/* Memory_Datasheets/12/AT49F001.pdf p.5 note 4 and AT49F001A.pdf p.6 note 5:
+ * the 1 Mbit maps of the same five blocks. Bottom: boot, PB1, PB2, MMB1, MMB2.
+ * Top: MMB2, MMB1, PB2, PB1, boot. */
+static const uint32_t kNorSectors5B001[] = {0x00000, 0x04000, 0x06000, 0x08000, 0x10000};
+static const uint32_t kNorSectors5T001[] = {0x00000, 0x10000, 0x18000, 0x1A000, 0x1C000};
+
 /* Memory_Datasheets/16/MX29F001.pdf p.2: T 64K, 32K, 8K, 8K, 4K, 4K, 8K boot; B the mirror. */
 static const uint32_t kNorSectorsMx001T[] = {0x00000, 0x10000, 0x18000, 0x1A000, 0x1C000, 0x1D000, 0x1E000};
 static const uint32_t kNorSectorsMx001B[] = {0x00000, 0x02000, 0x03000, 0x04000, 0x06000, 0x08000, 0x10000};
@@ -1246,7 +994,7 @@ inline const NorSpec& at49f002() {
         e.part = "AT49F002";
         e.truth_ids = {{0x0, 0x1F}, {0x1, 0x07}};
         e.truth = nor_tt_at49f002("Memory_Datasheets/12/AT49F002.pdf p.6 Operating Modes", T::H);
-        e.pinout = nor_dip_at49f002(true);
+        e.pinout = PINOUT_AT49F002();
         e.truth_address = {};
         e.cite_cmd = "Memory_Datasheets/12/AT49F002.pdf p.5";
         e.cite_status = "Memory_Datasheets/12/AT49F002.pdf p.4";
@@ -1278,7 +1026,7 @@ inline const NorSpec& at49f002() {
         e.lockout = NOR_LOCKOUT_40;    /* p.5, p.11 */
         e.lockout_us = 1000000ULL;     /* p.11: PAUSE 1 second */
         e.reset_line = 21;             /* p.1: pin 1 /RESET; p.3 */
-        e.has_vid = true;                /* p.6 note 3: 12.0 +- 0.5 V */
+        e.has_vid = true;              /* p.6 note 3: 12.0 +- 0.5 V */
         e.hw_id_low_mask = 0x3FFFC;    /* p.6: A1-A17 = VIL */
         nor_truth_software_id(e, {"Product Identification Software (Manufacturer Code)",
                                   "Product Identification Software (Device Code)"});
@@ -1294,7 +1042,7 @@ inline const NorSpec& at49f002n() {
         e.part = "AT49F002N";
         e.truth_ids = {{0x0, 0x1F}, {0x1, 0x07}};
         e.truth = nor_tt_at49f002("Memory_Datasheets/12/AT49F002.pdf p.6 Operating Modes", T::X);
-        e.pinout = nor_dip_at49f002(false);
+        e.pinout = PINOUT_AT49F002N();
         e.truth_address = {};
         e.reset_line = 0;
         nor_truth_software_id(e, {"Product Identification Software (Manufacturer Code)",
@@ -1312,7 +1060,7 @@ inline const NorSpec& at49f002t() {
         e.part = "AT49F002T";
         e.truth_ids = {{0x0, 0x1F}, {0x1, 0x08}};
         e.truth = nor_tt_at49f002("Memory_Datasheets/12/AT49F002.pdf p.6 Operating Modes", T::H);
-        e.pinout = nor_dip_at49f002(true);
+        e.pinout = PINOUT_AT49F002();
         e.truth_address = {};
         e.sector_starts = kNorSectors5T;
         e.erase_groups = kNorGroups5T;
@@ -1332,7 +1080,7 @@ inline const NorSpec& at49f002nt() {
         e.part = "AT49F002NT";
         e.truth_ids = {{0x0, 0x1F}, {0x1, 0x08}};
         e.truth = nor_tt_at49f002("Memory_Datasheets/12/AT49F002.pdf p.6 Operating Modes", T::X);
-        e.pinout = nor_dip_at49f002(false);
+        e.pinout = PINOUT_AT49F002N();
         e.truth_address = {};
         e.reset_line = 0;
         nor_truth_software_id(e, {"Product Identification Software (Manufacturer Code)",
@@ -1435,6 +1183,141 @@ inline const NorSpec& at49f002ant() {
     return s;
 }
 
+/* Memory_Datasheets/12/AT49F001.pdf: Atmel, 1 Mbit. The commands and the
+ * modes of the AT49F002 on the 1 Mbit maps. Bottom boot with /RESET
+ * (AT49F001). p.5 note 4 gives the bottom boot block twice, as 00000-03FFF
+ * (note 2) and as 10000-1FFFF: the model takes note 2, because 10000-1FFFF is
+ * also MMB2. */
+inline const NorSpec& at49f001() {
+    static NorSpec s = [] {
+        NorSpec e = at49f002();
+        e.part = "AT49F001";
+        e.truth_ids = {{0x0, 0x1F}, {0x1, 0x05}};
+        e.truth = nor_tt_at49f002("Memory_Datasheets/12/AT49F001.pdf p.6 Operating Modes", T::H);
+        e.pinout = PINOUT_AT49F001();
+        e.truth_address = {};
+        e.cite_cmd = "Memory_Datasheets/12/AT49F001.pdf p.5";
+        e.cite_status = "Memory_Datasheets/12/AT49F001.pdf p.4";
+        e.cite_erase = "Memory_Datasheets/12/AT49F001.pdf p.5";
+        e.cite_program = "Memory_Datasheets/12/AT49F001.pdf p.3";
+        e.cite_id = "Memory_Datasheets/12/AT49F001.pdf p.6";
+        e.cite_reset = "Memory_Datasheets/12/AT49F001.pdf p.3";
+        e.cite_lockout = "Memory_Datasheets/12/AT49F001.pdf p.11";
+        e.size = 0x20000;
+        e.cmd_mask = 0x7FFF;           /* p.11: address format A14-A0 */
+        e.sector_starts = kNorSectors5B001;
+        e.sector_count = 5;
+        e.erase_groups = kNorGroups5B; /* p.5 note 4 */
+        e.manufacturer_id = 0x1F;      /* p.6 note 4 */
+        e.device_id = 0x05;
+        e.id_mask = 0x1FFFF;           /* p.6: A1-A16 = VIL */
+        e.program_us = 50;             /* p.9: tBP max */
+        e.program_max_us = 50;
+        e.sector_erase_us = 10000000ULL;  /* p.9: tEC 10 s */
+        e.chip_erase_us = 10000000ULL;
+        e.lock_address = 0x00002;      /* p.4 */
+        e.boot_start = 0x00000;        /* p.5 note 2 */
+        e.boot_size = 0x4000;
+        e.lockout_us = 1000000ULL;     /* p.11: PAUSE 1 second */
+        e.reset_line = 21;             /* p.1: pin 1 /RESET; p.3 */
+        e.has_vid = true;              /* p.6 note 3: 12.0 +- 0.5 V */
+        e.hw_id_low_mask = 0x1FFFC;    /* p.6: A1-A16 = VIL */
+        nor_truth_software_id(e, {"Product Identification Software (Manufacturer Code)",
+                                  "Product Identification Software (Device Code)"});
+        return e;
+    }();
+    return s;
+}
+
+/* AT49F001T: top boot (p.5 notes 2, 4), device 04 (p.6 note 4), lock query
+ * at 1C002H (p.4). */
+inline const NorSpec& at49f001t() {
+    static NorSpec s = [] {
+        NorSpec e = at49f001();
+        e.part = "AT49F001T";
+        e.truth_ids = {{0x0, 0x1F}, {0x1, 0x04}};
+        e.truth = nor_tt_at49f002("Memory_Datasheets/12/AT49F001.pdf p.6 Operating Modes", T::H);
+        e.pinout = PINOUT_AT49F001();
+        e.truth_address = {};
+        e.sector_starts = kNorSectors5T001;
+        e.erase_groups = kNorGroups5T;
+        e.device_id = 0x04;
+        e.lock_address = 0x1C002;
+        e.boot_start = 0x1C000;
+        nor_truth_software_id(e, {"Product Identification Software (Manufacturer Code)",
+                                  "Product Identification Software (Device Code)"});
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/12/AT49F001A.pdf p.1 Pin Configurations, p.14 Ordering
+ * Information: 32J (PLCC) and 32T (TSOP) only, no DIP. */
+inline Pinout nor_dip_at49f001a() {
+    return {};
+}
+
+/* Memory_Datasheets/12/AT49F001A.pdf: Atmel 3365C-FLASH-9/03. Five blocks, each erasable on its
+ * own (p.4). Bottom boot with /RESET (AT49F001A). */
+inline const NorSpec& at49f001a() {
+    static NorSpec s = [] {
+        NorSpec e = at49f001();
+        e.part = "AT49F001A";
+        e.truth_ids = {{0x0, 0x1F}, {0x1, 0x05}};
+        e.truth = nor_tt_at49f002("Memory_Datasheets/12/AT49F001A.pdf p.7 Operating Modes", T::H);
+        e.pinout = nor_dip_at49f001a();
+        e.truth_address = {};
+        e.cite_cmd = "Memory_Datasheets/12/AT49F001A.pdf p.6";
+        e.cite_status = "Memory_Datasheets/12/AT49F001A.pdf p.5";
+        e.cite_erase = "Memory_Datasheets/12/AT49F001A.pdf p.4";
+        e.cite_program = "Memory_Datasheets/12/AT49F001A.pdf p.4";
+        e.cite_id = "Memory_Datasheets/12/AT49F001A.pdf p.13";
+        e.cite_reset = "Memory_Datasheets/12/AT49F001A.pdf p.3";
+        e.cite_lockout = "Memory_Datasheets/12/AT49F001A.pdf p.13";
+        /* p.6 note 1: A11-A0 decoded; note 2: "Since A11 is don't care, AAA
+         * can be replaced with 2AA". The model takes the permissive A10-A0. */
+        e.cmd_mask = 0x7FF;
+        e.unlock1 = 0x555;
+        e.unlock2 = 0x2AA;
+        e.erase_groups = nullptr;      /* p.4: independently erased */
+        static const NorId ids[] = {{0x0, 0x1F}, {0x1, 0x05}, {0x3, 0x0F}}; /* p.13 notes 2, 5 */
+        e.ids = ids;
+        e.id_count = 3;
+        e.program_us = 50;             /* p.11: tBP max */
+        e.program_max_us = 50;
+        e.sector_erase_us = 5000000ULL;   /* p.11: tEC max 5 s */
+        e.chip_erase_us = 3000000ULL;     /* p.11: tEC typ 3 s */
+        e.has_vid = true;                /* p.7 note 3 */
+        nor_truth_software_id(e, {"Product Identification Software (Manufacturer Code)",
+                                  "Product Identification Software (Device Code)"});
+        return e;
+    }();
+    return s;
+}
+
+/* AT49F001AT: top boot (p.6 notes 3, 5), device 04 (p.7 note 4), lock query
+ * at 1C002H (p.4). */
+inline const NorSpec& at49f001at() {
+    static NorSpec s = [] {
+        NorSpec e = at49f001a();
+        e.part = "AT49F001AT";
+        e.truth_ids = {{0x0, 0x1F}, {0x1, 0x04}};
+        e.truth = nor_tt_at49f002("Memory_Datasheets/12/AT49F001A.pdf p.7 Operating Modes", T::H);
+        e.pinout = nor_dip_at49f001a();
+        e.truth_address = {};
+        e.sector_starts = kNorSectors5T001;
+        static const NorId ids[] = {{0x0, 0x1F}, {0x1, 0x04}, {0x3, 0x0F}};
+        e.ids = ids;
+        e.device_id = 0x04;
+        e.lock_address = 0x1C002;
+        e.boot_start = 0x1C000;
+        nor_truth_software_id(e, {"Product Identification Software (Manufacturer Code)",
+                                  "Product Identification Software (Device Code)"});
+        return e;
+    }();
+    return s;
+}
+
 /* Memory_Datasheets/12/AT49F040.pdf: Atmel 0359C, preliminary. No sector erase (p.3), an optional
  * 16K boot block at 0 (p.2). */
 inline const NorSpec& at49f040() {
@@ -1443,7 +1326,7 @@ inline const NorSpec& at49f040() {
         e.part = "AT49F040";
         e.truth_ids = {{0x0, 0x1F}, {0x1, 0x13}};
         e.truth = nor_tt_at49f040();
-        e.pinout = nor_dip_at49f040();
+        e.pinout = PINOUT_AT49F040();
         e.truth_address = {};
         e.cite_cmd = "Memory_Datasheets/12/AT49F040.pdf p.3";
         e.cite_status = "Memory_Datasheets/12/AT49F040.pdf p.3";
@@ -1480,7 +1363,7 @@ inline const NorSpec& w49f002u() {
         e.part = "W49F002U";
         e.truth_ids = {{0x0, 0xDA}, {0x1, 0x0B}};
         e.truth = nor_tt_w49f002u();
-        e.pinout = nor_dip_w49f002u();
+        e.pinout = PINOUT_W49F002U();
         e.truth_address = {};
         e.truth_setup = {}; /* the table has no software ID row */
         e.cite_cmd = "Memory_Datasheets/13/W49F002U.pdf p.6";
@@ -1512,13 +1395,13 @@ inline const NorSpec& w49f002u() {
 
 /* Memory_Datasheets/14/SST29SF512-010-020-040.pdf: SST S71160-05, 5/01. 555H/2AAH on A14-A0
  * (p.7 note 1), 128-byte sectors erased with 20H (p.7). */
-inline NorSpec sst29sf_base(const char* part, uint32_t size, uint8_t device) {
+inline NorSpec sst29sf_base(const char* part, uint32_t size, uint8_t device, Pinout pinout) {
     NorSpec e{};
     e.part = part;
     /* p.7 Table 4 note 5: BFH with A0 = 0, the device ID with A0 = 1. */
     e.truth_ids = {{0x0, 0xBF}, {0x1, device}};
     e.truth = nor_tt_sst29sf();
-    e.pinout = nor_dip_sst29sf(size);
+    e.pinout = pinout;
     e.truth_address = {};
     e.cite_cmd = "Memory_Datasheets/14/SST29SF512-010-020-040.pdf p.7";
     e.cite_status = "Memory_Datasheets/14/SST29SF512-010-020-040.pdf p.3";
@@ -1548,19 +1431,19 @@ inline NorSpec sst29sf_base(const char* part, uint32_t size, uint8_t device) {
 }
 
 inline const NorSpec& sst29sf512() {
-    static NorSpec s = sst29sf_base("SST29SF512", 0x10000, 0x20);
+    static NorSpec s = sst29sf_base("SST29SF512", 0x10000, 0x20, PINOUT_SST29SF512());
     return s;
 }
 inline const NorSpec& sst29sf010() {
-    static NorSpec s = sst29sf_base("SST29SF010", 0x20000, 0x22);
+    static NorSpec s = sst29sf_base("SST29SF010", 0x20000, 0x22, PINOUT_SST29SF010());
     return s;
 }
 inline const NorSpec& sst29sf020() {
-    static NorSpec s = sst29sf_base("SST29SF020", 0x40000, 0x24);
+    static NorSpec s = sst29sf_base("SST29SF020", 0x40000, 0x24, PINOUT_SST29SF020());
     return s;
 }
 inline const NorSpec& sst29sf040() {
-    static NorSpec s = sst29sf_base("SST29SF040", 0x80000, 0x13);
+    static NorSpec s = sst29sf_base("SST29SF040", 0x80000, 0x13, PINOUT_SST29SF040());
     return s;
 }
 
@@ -1574,7 +1457,7 @@ inline const NorSpec& am29f010b() {
         e.part = "Am29F010B";
         e.truth_ids = {{0x0, 0x01}, {0x1, 0x20}, {0x2, 0x00}};
         e.truth = nor_tt_am29f010b();
-        e.pinout = nor_dip_am29f010b();
+        e.pinout = PINOUT_AM29F010B();
         e.truth_address = {{"Sector Protection Verification", 0x2}};
         e.cite_cmd = "Memory_Datasheets/15/AM29F010B.pdf p.16";
         e.cite_status = "Memory_Datasheets/15/AM29F010B.pdf p.17";
@@ -1618,7 +1501,7 @@ inline const NorSpec& a29002t() {
         e.part = "A29002T";
         e.truth_ids = {{0x0, 0x37}, {0x1, 0x8C}, {0x2, 0x00}, {0x3, 0x7F}};
         e.truth = nor_tt_amic("Memory_Datasheets/16/A29002.pdf p.4 Table 1 Device Bus Operations, p.6 Table 4 Autoselect Codes", T::H);
-        e.pinout = nor_dip_a29002();
+        e.pinout = PINOUT_A29002T();
         e.truth_address = {{"Sector Protection Verification", 0x2}, {"Continuation ID", 0x2}};
         e.cite_cmd = "Memory_Datasheets/16/A29002.pdf p.11";
         e.cite_status = "Memory_Datasheets/16/A29002.pdf p.12";
@@ -1650,7 +1533,7 @@ inline const NorSpec& a29002t() {
         e.protected_program_us = 2;
         e.protected_erase_us = 100;
         e.reset_line = 21;
-        e.has_vid = true;                /* p.16: VID 10.5-12.5 V */
+        e.has_vid = true;              /* p.16: VID 10.5-12.5 V */
         e.oe_vid = true;
         return e;
     }();
@@ -1663,7 +1546,7 @@ inline const NorSpec& a29002u() {
         e.part = "A29002U";
         e.truth_ids = {{0x0, 0x37}, {0x1, 0x0D}, {0x2, 0x00}, {0x3, 0x7F}};
         e.truth = nor_tt_amic("Memory_Datasheets/16/A29002.pdf p.4 Table 1 Device Bus Operations, p.6 Table 4 Autoselect Codes", T::H);
-        e.pinout = nor_dip_a29002();
+        e.pinout = PINOUT_A29002T();
         e.truth_address = {{"Sector Protection Verification", 0x2}, {"Continuation ID", 0x2}};
         e.sector_starts = kNorSectors002B;
         static const NorId ids[] = {{0x0, 0x37}, {0x1, 0x0D}, {0x3, 0x7F}};
@@ -1681,7 +1564,7 @@ inline const NorSpec& a290021t() {
         e.part = "A290021T";
         e.truth_ids = {{0x0, 0x37}, {0x1, 0x8C}, {0x2, 0x00}, {0x3, 0x7F}};
         e.truth = nor_tt_amic("Memory_Datasheets/16/A290021.pdf p.4 Table 1 Device Bus Operations, p.6 Table 4 Autoselect Codes", T::X);
-        e.pinout = nor_dip_a290021();
+        e.pinout = PINOUT_A290021T();
         e.truth_address = {{"Sector Protection Verification", 0x2}, {"Continuation ID", 0x2}};
         e.reset_line = 0;
         return e;
@@ -1695,9 +1578,71 @@ inline const NorSpec& a290021u() {
         e.part = "A290021U";
         e.truth_ids = {{0x0, 0x37}, {0x1, 0x0D}, {0x2, 0x00}, {0x3, 0x7F}};
         e.truth = nor_tt_amic("Memory_Datasheets/16/A290021.pdf p.4 Table 1 Device Bus Operations, p.6 Table 4 Autoselect Codes", T::X);
-        e.pinout = nor_dip_a290021();
+        e.pinout = PINOUT_A290021T();
         e.truth_address = {{"Sector Protection Verification", 0x2}, {"Continuation ID", 0x2}};
         e.reset_line = 0;
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/16/A29001.pdf: AMIC Aug 2001 V0.3, 1 Mbit. The pages
+ * agree with A29002.pdf; the sector maps are on p.6 Tables 2, 3. A29001T is
+ * the top boot part. Pin 1 is /RESET (p.2). */
+static const uint32_t kNorSectorsA29001T[] = {0x00000, 0x08000, 0x10000, 0x18000, 0x1C000, 0x1D000, 0x1E000};
+static const uint32_t kNorSectorsA29001B[] = {0x00000, 0x02000, 0x03000, 0x04000, 0x08000, 0x10000, 0x18000};
+
+inline const NorSpec& a29001t() {
+    static NorSpec s = [] {
+        NorSpec e = a29002t();
+        e.part = "A29001T";
+        e.truth_ids = {{0x0, 0x37}, {0x1, 0xA1}, {0x2, 0x00}, {0x3, 0x7F}};
+        e.truth = nor_tt_amic("Memory_Datasheets/16/A29001.pdf p.4 Table 1 Device Bus Operations, p.6 Table 4 Autoselect Codes", T::H);
+        e.pinout = PINOUT_A29001T();
+        e.truth_address = {{"Sector Protection Verification", 0x2}, {"Continuation ID", 0x2}};
+        e.cite_cmd = "Memory_Datasheets/16/A29001.pdf p.11";
+        e.cite_status = "Memory_Datasheets/16/A29001.pdf p.12";
+        e.cite_erase = "Memory_Datasheets/16/A29001.pdf p.9";
+        e.cite_program = "Memory_Datasheets/16/A29001.pdf p.8";
+        e.cite_id = "Memory_Datasheets/16/A29001.pdf p.11";
+        e.cite_reset = "Memory_Datasheets/16/A29001.pdf p.5";
+        e.size = 0x20000;
+        e.cmd_mask = 0xFFF;            /* p.11 note 4: A16-A12 do not care */
+        e.sector_starts = kNorSectorsA29001T;
+        e.sector_count = 7;
+        e.manufacturer_id = 0x37;      /* p.6 Table 4 */
+        e.device_id = 0xA1;
+        static const NorId ids[] = {{0x0, 0x37}, {0x1, 0xA1}, {0x3, 0x7F}};
+        e.ids = ids;
+        e.id_count = 3;
+        e.program_us = 300;            /* p.25: max */
+        e.program_max_us = 300;
+        e.sector_erase_us = 8000000ULL;   /* p.25: max 8 s */
+        e.chip_erase_us = 8000000ULL;     /* p.25: typ 8 s (max 64 s) */
+        e.erase_window_us = 50;        /* p.9 */
+        e.suspend_us = 20;             /* p.10 */
+        e.protected_program_us = 2;    /* p.12 */
+        e.protected_erase_us = 100;
+        e.reset_line = 21;
+        e.has_vid = true;              /* p.16: VID 10.5-12.5 V */
+        e.oe_vid = true;
+        return e;
+    }();
+    return s;
+}
+
+inline const NorSpec& a29001u() {
+    static NorSpec s = [] {
+        NorSpec e = a29001t();
+        e.part = "A29001U";
+        e.truth_ids = {{0x0, 0x37}, {0x1, 0x4C}, {0x2, 0x00}, {0x3, 0x7F}};
+        e.truth = nor_tt_amic("Memory_Datasheets/16/A29001.pdf p.4 Table 1 Device Bus Operations, p.6 Table 4 Autoselect Codes", T::H);
+        e.pinout = PINOUT_A29001T();
+        e.truth_address = {{"Sector Protection Verification", 0x2}, {"Continuation ID", 0x2}};
+        e.sector_starts = kNorSectorsA29001B;
+        static const NorId ids[] = {{0x0, 0x37}, {0x1, 0x4C}, {0x3, 0x7F}};
+        e.ids = ids;
+        e.device_id = 0x4C;
         return e;
     }();
     return s;
@@ -1711,7 +1656,7 @@ inline const NorSpec& as29f002t() {
         e.part = "AS29F002T";
         e.truth_ids = {{0x0, 0x52}, {0x1, 0xB0}, {0x2, 0x00}};
         e.truth = nor_tt_as29f002();
-        e.pinout = nor_dip_as29f002();
+        e.pinout = PINOUT_AS29F002T();
         e.truth_address = {{"Enable sector protect", 0x2}, {"Sector unprotect", 0x42}, {"Verify sector protect", 0x2}};
         e.cite_cmd = "Memory_Datasheets/16/AS29F002.pdf p.8";
         e.cite_status = "Memory_Datasheets/16/AS29F002.pdf p.5";
@@ -1750,7 +1695,7 @@ inline const NorSpec& as29f002b() {
         e.part = "AS29F002B";
         e.truth_ids = {{0x0, 0x52}, {0x1, 0x34}, {0x2, 0x00}};
         e.truth = nor_tt_as29f002();
-        e.pinout = nor_dip_as29f002();
+        e.pinout = PINOUT_AS29F002T();
         e.truth_address = {{"Enable sector protect", 0x2}, {"Sector unprotect", 0x42}, {"Verify sector protect", 0x2}};
         e.sector_starts = kNorSectors002B;
         e.device_id = 0x34;
@@ -1767,7 +1712,7 @@ inline const NorSpec& f49b002ua() {
         e.part = "F49B002UA";
         e.truth_ids = {{0x4, 0x7F}, {0x1F4, 0x7F}, {0x8, 0x7F}, {0x1F8, 0x7F}, {0xC, 0x7F}, {0x1FC, 0x7F}, {0x0, 0x8C}, {0x1F0, 0x8C}, {0x1, 0x00}, {0x1F1, 0x00}};
         e.truth = nor_tt_f49b002ua();
-        e.pinout = nor_dip_f49b002ua();
+        e.pinout = PINOUT_F49B002UA();
         e.truth_address = {{"Manufacturer ID:EFST (A3 L, A2 H)", 0x4}, {"Manufacturer ID:EFST (A3 L, A2 H)", 0x1F4},
                           {"Manufacturer ID:EFST (A3 H, A2 L)", 0x8}, {"Manufacturer ID:EFST (A3 H, A2 L)", 0x1F8},
                           {"Manufacturer ID:EFST (A3 H, A2 H)", 0xC}, {"Manufacturer ID:EFST (A3 H, A2 H)", 0x1FC},
@@ -1852,7 +1797,7 @@ inline const NorSpec& m29f002t() {
         e.part = "M29F002T";
         e.truth_ids = {{0x2, 0x00}, {0x42, 0x00}, {0x0, 0x20}, {0x1, 0xB0}, {0x3FDFC, 0x20}, {0x3FDFD, 0xB0}};
         e.truth = nor_tt_m29f002(T::H, "Device Code (M29F002T)");
-        e.pinout = nor_dip_m29f002(true);
+        e.pinout = PINOUT_M29F002T();
         e.truth_address = {{"Block Protection Verify", 0x2}, {"Block Unprotection Verify", 0x42}, {"Manufact. Code", 0x0},
                           {"Manufact. Code", 0x3FDFC}, {"Device Code (M29F002T)", 0x0}, {"Device Code (M29F002T)", 0x3FDFC}};
         e.cite_cmd = "Memory_Datasheets/16/M29F002B.pdf p.8";
@@ -1891,7 +1836,7 @@ inline const NorSpec& m29f002b() {
         e.part = "M29F002B";
         e.truth_ids = {{0x2, 0x00}, {0x42, 0x00}, {0x0, 0x20}, {0x1, 0x34}, {0x3FDFC, 0x20}, {0x3FDFD, 0x34}};
         e.truth = nor_tt_m29f002(T::H, "Device Code (M29F002B)");
-        e.pinout = nor_dip_m29f002(true);
+        e.pinout = PINOUT_M29F002T();
         e.truth_address = {{"Block Protection Verify", 0x2}, {"Block Unprotection Verify", 0x42}, {"Manufact. Code", 0x0},
                           {"Manufact. Code", 0x3FDFC}, {"Device Code (M29F002B)", 0x0}, {"Device Code (M29F002B)", 0x3FDFC}};
         e.sector_starts = kNorSectors002B;
@@ -1907,7 +1852,7 @@ inline const NorSpec& m29f002nt() {
         e.part = "M29F002NT";
         e.truth_ids = {{0x2, 0x00}, {0x42, 0x00}, {0x0, 0x20}, {0x1, 0xB0}, {0x3FDFC, 0x20}, {0x3FDFD, 0xB0}};
         e.truth = nor_tt_m29f002(T::X, "Device Code (M29F002NT)");
-        e.pinout = nor_dip_m29f002(false);
+        e.pinout = PINOUT_M29F002NT();
         e.truth_address = {{"Block Protection Verify", 0x2}, {"Block Unprotection Verify", 0x42}, {"Manufact. Code", 0x0},
                           {"Manufact. Code", 0x3FDFC}, {"Device Code (M29F002NT)", 0x0}, {"Device Code (M29F002NT)", 0x3FDFC}};
         e.reset_line = 0;              /* p.2: pin 1 NC on the NT */
@@ -2009,7 +1954,7 @@ inline const NorSpec& mx29f001t() {
         e.part = "MX29F001T";
         e.truth_ids = {{0x0, 0xC2}, {0x1, 0x18}, {0x40, 0xC2}, {0x41, 0x18}, {0x2, 0x00}, {0x3, 0x00}, {0x42, 0x00}, {0x43, 0x00}};
         e.truth = nor_tt_mx("Memory_Datasheets/16/MX29F001.pdf p.6 TABLE 2 BUS OPERATION", T::X, false);
-        e.pinout = nor_dip_mx29f001();
+        e.pinout = PINOUT_MX29F001T();
         e.truth_address = {{"Read Silicon ID Manufacturer Code", 0x0}, {"Read Silicon ID Manufacturer Code", 0x40},
                           {"Read Silicon ID Device Code", 0x0}, {"Read Silicon ID Device Code", 0x40},
                           {"Chip Unprotect with 12V system", 0x40},
@@ -2040,7 +1985,7 @@ inline const NorSpec& mx29f001b() {
         e.part = "MX29F001B";
         e.truth_ids = {{0x0, 0xC2}, {0x1, 0x19}, {0x40, 0xC2}, {0x41, 0x19}, {0x2, 0x00}, {0x3, 0x00}, {0x42, 0x00}, {0x43, 0x00}};
         e.truth = nor_tt_mx("Memory_Datasheets/16/MX29F001.pdf p.6 TABLE 2 BUS OPERATION", T::X, false);
-        e.pinout = nor_dip_mx29f001();
+        e.pinout = PINOUT_MX29F001T();
         e.truth_address = {{"Read Silicon ID Manufacturer Code", 0x0}, {"Read Silicon ID Manufacturer Code", 0x40},
                           {"Read Silicon ID Device Code", 0x0}, {"Read Silicon ID Device Code", 0x40},
                           {"Chip Unprotect with 12V system", 0x40},
@@ -2062,7 +2007,7 @@ inline const NorSpec& mx29f002t() {
         e.part = "MX29F002T";
         e.truth_ids = {{0x0, 0xC2}, {0x1, 0xB0}, {0x40, 0xC2}, {0x41, 0xB0}, {0x2, 0x00}, {0x3, 0x00}, {0x42, 0x00}, {0x43, 0x00}};
         e.truth = nor_tt_mx("Memory_Datasheets/16/MX29F002-002N.pdf p.6 TABLE 2 BUS OPERATION", T::H, true);
-        e.pinout = nor_dip_mx29f002(true);
+        e.pinout = PINOUT_MX29F002T();
         e.truth_address = {{"Read Silicon ID Manufacturer Code", 0x0}, {"Read Silicon ID Manufacturer Code", 0x40},
                           {"Read Silicon ID Device Code", 0x0}, {"Read Silicon ID Device Code", 0x40},
                           {"Chip Unprotect with 12V system", 0x40},
@@ -2091,7 +2036,7 @@ inline const NorSpec& mx29f002b() {
         e.part = "MX29F002B";
         e.truth_ids = {{0x0, 0xC2}, {0x1, 0x34}, {0x40, 0xC2}, {0x41, 0x34}, {0x2, 0x00}, {0x3, 0x00}, {0x42, 0x00}, {0x43, 0x00}};
         e.truth = nor_tt_mx("Memory_Datasheets/16/MX29F002-002N.pdf p.6 TABLE 2 BUS OPERATION", T::H, true);
-        e.pinout = nor_dip_mx29f002(true);
+        e.pinout = PINOUT_MX29F002T();
         e.truth_address = {{"Read Silicon ID Manufacturer Code", 0x0}, {"Read Silicon ID Manufacturer Code", 0x40},
                           {"Read Silicon ID Device Code", 0x0}, {"Read Silicon ID Device Code", 0x40},
                           {"Chip Unprotect with 12V system", 0x40},
@@ -2111,7 +2056,7 @@ inline const NorSpec& mx29f002nt() {
         e.part = "MX29F002NT";
         e.truth_ids = {{0x0, 0xC2}, {0x1, 0xB0}, {0x40, 0xC2}, {0x41, 0xB0}, {0x2, 0x00}, {0x3, 0x00}, {0x42, 0x00}, {0x43, 0x00}};
         e.truth = nor_tt_mx("Memory_Datasheets/16/MX29F002-002N.pdf p.6 TABLE 2 BUS OPERATION", T::X, true);
-        e.pinout = nor_dip_mx29f002(false);
+        e.pinout = PINOUT_MX29F002NT();
         e.truth_address = {{"Read Silicon ID Manufacturer Code", 0x0}, {"Read Silicon ID Manufacturer Code", 0x40},
                           {"Read Silicon ID Device Code", 0x0}, {"Read Silicon ID Device Code", 0x40},
                           {"Chip Unprotect with 12V system", 0x40},
@@ -2130,7 +2075,7 @@ inline const NorSpec& mx29f002nb() {
         e.part = "MX29F002NB";
         e.truth_ids = {{0x0, 0xC2}, {0x1, 0x34}, {0x40, 0xC2}, {0x41, 0x34}, {0x2, 0x00}, {0x3, 0x00}, {0x42, 0x00}, {0x43, 0x00}};
         e.truth = nor_tt_mx("Memory_Datasheets/16/MX29F002-002N.pdf p.6 TABLE 2 BUS OPERATION", T::X, true);
-        e.pinout = nor_dip_mx29f002(false);
+        e.pinout = PINOUT_MX29F002NT();
         e.truth_address = {{"Read Silicon ID Manufacturer Code", 0x0}, {"Read Silicon ID Manufacturer Code", 0x40},
                           {"Read Silicon ID Device Code", 0x0}, {"Read Silicon ID Device Code", 0x40},
                           {"Chip Unprotect with 12V system", 0x40},
@@ -2150,7 +2095,7 @@ inline const NorSpec& mx29f004t() {
         e.part = "MX29F004T";
         e.truth_ids = {{0x0, 0xC2}, {0x1, 0x45}, {0x40, 0xC2}, {0x41, 0x45}, {0x2, 0x00}, {0x3, 0x00}, {0x42, 0x00}, {0x43, 0x00}};
         e.truth = nor_tt_mx("Memory_Datasheets/16/MX29F004.pdf p.7 TABLE 2 BUS OPERATION", T::X, false);
-        e.pinout = nor_dip_mx29f004();
+        e.pinout = PINOUT_MX29F004T();
         e.truth_address = {{"Read Silicon ID Manufacturer Code", 0x0}, {"Read Silicon ID Manufacturer Code", 0x40},
                           {"Read Silicon ID Device Code", 0x0}, {"Read Silicon ID Device Code", 0x40},
                           {"Chip Unprotect with 12V system", 0x40},
@@ -2182,7 +2127,7 @@ inline const NorSpec& mx29f004b() {
         e.part = "MX29F004B";
         e.truth_ids = {{0x0, 0xC2}, {0x1, 0x46}, {0x40, 0xC2}, {0x41, 0x46}, {0x2, 0x00}, {0x3, 0x00}, {0x42, 0x00}, {0x43, 0x00}};
         e.truth = nor_tt_mx("Memory_Datasheets/16/MX29F004.pdf p.7 TABLE 2 BUS OPERATION", T::X, false);
-        e.pinout = nor_dip_mx29f004();
+        e.pinout = PINOUT_MX29F004T();
         e.truth_address = {{"Read Silicon ID Manufacturer Code", 0x0}, {"Read Silicon ID Manufacturer Code", 0x40},
                           {"Read Silicon ID Device Code", 0x0}, {"Read Silicon ID Device Code", 0x40},
                           {"Chip Unprotect with 12V system", 0x40},
@@ -2203,7 +2148,7 @@ inline const NorSpec& mx29f022t() {
         e.part = "MX29F022T";
         e.truth_ids = {{0x0, 0xC2}, {0x1, 0x36}, {0x40, 0xC2}, {0x41, 0x36}, {0x2, 0x00}, {0x3, 0x00}, {0x42, 0x00}, {0x43, 0x00}};
         e.truth = nor_tt_mx("Memory_Datasheets/16/MX29F022.pdf p.6 TABLE 2 BUS OPERATION", T::H, false);
-        e.pinout = nor_dip_mx29f022(true);
+        e.pinout = PINOUT_MX29F022T();
         e.truth_address = {{"Read Silicon ID Manufacturer Code", 0x0}, {"Read Silicon ID Manufacturer Code", 0x40},
                           {"Read Silicon ID Device Code", 0x0}, {"Read Silicon ID Device Code", 0x40},
                           {"Chip Unprotect with 12V system", 0x40},
@@ -2232,7 +2177,7 @@ inline const NorSpec& mx29f022b() {
         e.part = "MX29F022B";
         e.truth_ids = {{0x0, 0xC2}, {0x1, 0x37}, {0x40, 0xC2}, {0x41, 0x37}, {0x2, 0x00}, {0x3, 0x00}, {0x42, 0x00}, {0x43, 0x00}};
         e.truth = nor_tt_mx("Memory_Datasheets/16/MX29F022.pdf p.6 TABLE 2 BUS OPERATION", T::H, false);
-        e.pinout = nor_dip_mx29f022(true);
+        e.pinout = PINOUT_MX29F022T();
         e.truth_address = {{"Read Silicon ID Manufacturer Code", 0x0}, {"Read Silicon ID Manufacturer Code", 0x40},
                           {"Read Silicon ID Device Code", 0x0}, {"Read Silicon ID Device Code", 0x40},
                           {"Chip Unprotect with 12V system", 0x40},
@@ -2252,7 +2197,7 @@ inline const NorSpec& mx29f022nt() {
         e.part = "MX29F022NT";
         e.truth_ids = {{0x0, 0xC2}, {0x1, 0x36}, {0x40, 0xC2}, {0x41, 0x36}, {0x2, 0x00}, {0x3, 0x00}, {0x42, 0x00}, {0x43, 0x00}};
         e.truth = nor_tt_mx("Memory_Datasheets/16/MX29F022.pdf p.6 TABLE 2 BUS OPERATION", T::X, false);
-        e.pinout = nor_dip_mx29f022(false);
+        e.pinout = PINOUT_MX29F022NT();
         e.truth_address = {{"Read Silicon ID Manufacturer Code", 0x0}, {"Read Silicon ID Manufacturer Code", 0x40},
                           {"Read Silicon ID Device Code", 0x0}, {"Read Silicon ID Device Code", 0x40},
                           {"Chip Unprotect with 12V system", 0x40},
@@ -2271,7 +2216,7 @@ inline const NorSpec& mx29f022nb() {
         e.part = "MX29F022NB";
         e.truth_ids = {{0x0, 0xC2}, {0x1, 0x37}, {0x40, 0xC2}, {0x41, 0x37}, {0x2, 0x00}, {0x3, 0x00}, {0x42, 0x00}, {0x43, 0x00}};
         e.truth = nor_tt_mx("Memory_Datasheets/16/MX29F022.pdf p.6 TABLE 2 BUS OPERATION", T::X, false);
-        e.pinout = nor_dip_mx29f022(false);
+        e.pinout = PINOUT_MX29F022NT();
         e.truth_address = {{"Read Silicon ID Manufacturer Code", 0x0}, {"Read Silicon ID Manufacturer Code", 0x40},
                           {"Read Silicon ID Device Code", 0x0}, {"Read Silicon ID Device Code", 0x40},
                           {"Chip Unprotect with 12V system", 0x40},
@@ -2292,7 +2237,7 @@ inline const NorSpec& pm29f002t() {
         e.part = "PM29F002T";
         e.truth_ids = {{0x0, 0x9D}, {0x1, 0x1D}, {0x3FDFC, 0x9D}, {0x3FDFD, 0x1D}};
         e.truth = nor_tt_pmc("Memory_Datasheets/16/PM29F002.pdf p.6 Table 3 Bus Operation Modes");
-        e.pinout = nor_dip_pm29f002();
+        e.pinout = PINOUT_PM29F002T();
         e.truth_address = {{"Product Identification Hardware (Manufacturer Code)", 0x0}, {"Product Identification Hardware (Manufacturer Code)", 0x3FDFC}, {"Product Identification Hardware (Device Code)", 0x0}, {"Product Identification Hardware (Device Code)", 0x3FDFC}};
         e.cite_cmd = "Memory_Datasheets/16/PM29F002.pdf p.7";
         e.cite_status = "Memory_Datasheets/16/PM29F002.pdf p.5";
@@ -2336,7 +2281,7 @@ inline const NorSpec& pm29f002b() {
         e.part = "PM29F002B";
         e.truth_ids = {{0x0, 0x9D}, {0x1, 0x2D}, {0x3FDFC, 0x9D}, {0x3FDFD, 0x2D}};
         e.truth = nor_tt_pmc("Memory_Datasheets/16/PM29F002.pdf p.6 Table 3 Bus Operation Modes");
-        e.pinout = nor_dip_pm29f002();
+        e.pinout = PINOUT_PM29F002T();
         e.truth_address = {{"Product Identification Hardware (Manufacturer Code)", 0x0}, {"Product Identification Hardware (Manufacturer Code)", 0x3FDFC}, {"Product Identification Hardware (Device Code)", 0x0}, {"Product Identification Hardware (Device Code)", 0x3FDFC}};
         e.sector_starts = kNorSectors5B;
         e.device_id = 0x2D;
@@ -2357,7 +2302,7 @@ inline const NorSpec& a29010() {
         e.part = "A29010";
         e.truth_ids = {{0x0, 0x37}, {0x1, 0xA4}, {0x2, 0x00}, {0x3, 0x7F}};
         e.truth = nor_tt_amic("Memory_Datasheets/17/A29010.pdf p.4 Table 1 Device Bus Operations, p.6 Table 3 Autoselect Codes", T::X);
-        e.pinout = nor_dip_a29010();
+        e.pinout = PINOUT_A29010();
         e.truth_address = {{"Sector Protection Verification", 0x2}, {"Continuation ID", 0x2}};
         e.cite_cmd = "Memory_Datasheets/17/A29010.pdf p.11";
         e.cite_status = "Memory_Datasheets/17/A29010.pdf p.12";
@@ -2388,7 +2333,7 @@ inline const NorSpec& a29512() {
         e.part = "A29512";
         e.truth_ids = {{0x0, 0x37}, {0x1, 0xA4}, {0x2, 0x00}, {0x3, 0x7F}};
         e.truth = nor_tt_amic("Memory_Datasheets/17/A29512.pdf p.5 Table 1 Device Bus Operations, p.7 Table 3 Autoselect Codes", T::X);
-        e.pinout = nor_dip_a29512();
+        e.pinout = PINOUT_A29512();
         e.truth_address = {{"Sector Protection Verification", 0x2}, {"Continuation ID", 0x2}};
         e.cite_cmd = "Memory_Datasheets/17/A29512.pdf p.12";
         e.cite_status = "Memory_Datasheets/17/A29512.pdf p.13";
@@ -2411,7 +2356,7 @@ inline const NorSpec& a29040() {
         e.part = "A29040";
         e.truth_ids = {{0x0, 0x37}, {0x1, 0x86}, {0x2, 0x00}, {0x3, 0x7F}};
         e.truth = nor_tt_amic("Memory_Datasheets/17/A29040.pdf p.4 Table 1 Device Bus Operations, p.6 Table 3 Autoselect Codes", T::X);
-        e.pinout = nor_dip_a29040();
+        e.pinout = PINOUT_A29040();
         e.truth_address = {{"Sector Protection Verification", 0x2}, {"Continuation ID", 0x2}};
         e.cite_cmd = "Memory_Datasheets/17/A29040.pdf p.10";
         e.cite_status = "Memory_Datasheets/17/A29040.pdf p.11";
@@ -2469,7 +2414,7 @@ inline const NorSpec& en29f010() {
         e.part = "EN29F010";
         e.truth_ids = {{0x0, 0x7F}, {0x100, 0x1C}, {0x1, 0x20}, {0x101, 0x20}, {0x2, 0x00}, {0x42, 0x00}};
         e.truth = nor_tt_en29f("Memory_Datasheets/17/EN29F010.pdf p.5 TABLE 3 OPERATING MODES", true);
-        e.pinout = nor_dip_en29f010();
+        e.pinout = PINOUT_EN29F010();
         e.truth_address = {{"READ MANUFACTURE ID", 0x0}, {"READ MANUFACTURE ID", 0x100}, {"READ DEVICE ID", 0x0},
                           {"READ DEVICE ID", 0x100}, {"VERIFY SECTOR PROTECTION", 0x2},
                           {"VERIFY SECTOR UNPROTECTION", 0x42}, {"SECTOR UNPROTECTION", 0x42}};
@@ -2498,7 +2443,7 @@ inline const NorSpec& en29f512() {
         e.part = "EN29F512";
         e.truth_ids = {{0x0, 0x7F}, {0x100, 0x1C}, {0x1, 0x21}, {0x101, 0x21}, {0x2, 0x00}, {0x42, 0x00}};
         e.truth = nor_tt_en29f("Memory_Datasheets/17/EN29F512.pdf p.5 TABLE 3 OPERATING MODES", true);
-        e.pinout = nor_dip_en29f512();
+        e.pinout = PINOUT_EN29F512();
         e.truth_address = {{"READ MANUFACTURE ID", 0x0}, {"READ MANUFACTURE ID", 0x100}, {"READ DEVICE ID", 0x0},
                           {"READ DEVICE ID", 0x100}, {"VERIFY SECTOR PROTECTION", 0x2},
                           {"VERIFY SECTOR UNPROTECTION", 0x42}, {"SECTOR UNPROTECTION", 0x42}};
@@ -2527,7 +2472,7 @@ inline const NorSpec& en29f040() {
         e.part = "EN29F040";
         e.truth_ids = {{0x0, 0x7F}, {0x100, 0x1C}, {0x1, 0x7F}, {0x101, 0x04}, {0x2, 0x00}, {0x42, 0x00}};
         e.truth = nor_tt_en29f("Memory_Datasheets/17/EN29F040.pdf p.5 TABLE 3 OPERATING MODES", false);
-        e.pinout = nor_dip_en29f040();
+        e.pinout = PINOUT_EN29F040();
         e.truth_address = {{"READ MANUFACTURE ID", 0x0}, {"READ MANUFACTURE ID", 0x100}, {"READ DEVICE ID", 0x0},
                           {"READ DEVICE ID", 0x100}, {"VERIFY SECTOR PROTECTION", 0x2},
                           {"VERIFY SECTOR UNPROTECTION", 0x42}};
@@ -2557,7 +2502,7 @@ inline const NorSpec& m29f040b() {
         e.part = "M29F040B";
         e.truth_ids = {{0x0, 0x20}, {0x1, 0xE2}, {0x7FDFC, 0x20}, {0x7FDFD, 0xE2}};
         e.truth = nor_tt_m29f0x0b("Memory_Datasheets/17/M29F040B.pdf p.5 Table 4 Bus Operations");
-        e.pinout = nor_dip_m29f040b();
+        e.pinout = PINOUT_M29F040B();
         e.truth_address = {{"Read Manufacturer Code", 0x0}, {"Read Manufacturer Code", 0x7FDFC}, {"Read Device Code", 0x0}, {"Read Device Code", 0x7FDFC}};
         e.cite_cmd = "Memory_Datasheets/17/M29F040B.pdf p.7";
         e.cite_status = "Memory_Datasheets/17/M29F040B.pdf p.9";
@@ -2598,7 +2543,7 @@ inline const NorSpec& m29f010b() {
         e.part = "M29F010B";
         e.truth_ids = {{0x0, 0x20}, {0x1, 0x20}, {0x1FDFC, 0x20}, {0x1FDFD, 0x20}};
         e.truth = nor_tt_m29f0x0b("Memory_Datasheets/17/M29F010B.pdf p.5 Table 4 Bus Operations");
-        e.pinout = nor_dip_m29f010b();
+        e.pinout = PINOUT_M29F010B();
         e.truth_address = {{"Read Manufacturer Code", 0x0}, {"Read Manufacturer Code", 0x1FDFC}, {"Read Device Code", 0x0}, {"Read Device Code", 0x1FDFC}};
         e.cite_cmd = "Memory_Datasheets/17/M29F010B.pdf p.7";
         e.cite_status = "Memory_Datasheets/17/M29F010B.pdf p.9";
@@ -2624,7 +2569,7 @@ inline const NorSpec& nx29f010() {
         e.part = "NX29F010";
         e.truth_ids = {{0x0, 0x01}, {0x1, 0x20}, {0x1FC, 0x01}, {0x1FD, 0x20}, {0x2, 0x00}, {0x1FE, 0x00}};
         e.truth = nor_tt_nx29f010();
-        e.pinout = nor_dip_nx29f010();
+        e.pinout = PINOUT_NX29F010();
         e.truth_address = {{"Manufacturer Equivalent ID", 0x0}, {"Manufacturer Equivalent ID", 0x1FC},
                           {"Device Equivalent ID", 0x0}, {"Device Equivalent ID", 0x1FC},
                           {"Sector Protection Verification", 0x2}, {"Sector Protection Verification", 0x1FE}};
@@ -2648,11 +2593,11 @@ inline const NorSpec& nx29f010() {
 
 /* Memory_Datasheets/17/PM39F010-020-040.pdf: PMC Rev 1.2. 555/2AA, the decoded bits are not
  * given (p.9). 4 KB sectors SA/30, 64 KB blocks BA/50 (p.9 Table 3). */
-inline NorSpec pm39f_base(const char* part, uint32_t size, uint8_t device) {
+inline NorSpec pm39f_base(const char* part, uint32_t size, uint8_t device, Pinout pinout) {
     NorSpec e{};
     e.part = part;
     e.truth = nor_tt_pmc("Memory_Datasheets/17/PM39F010-020-040.pdf p.9 Table 2 Bus Operation Modes");
-    e.pinout = nor_dip_pm39f(size);
+    e.pinout = pinout;
     /* A2 - AMS = X: the ID rows also run with them high. The codes: p.7
      * Table 1 Product Identification (9Dh, the device code of the part). */
     const uint32_t hi = (size - 1) & ~0x203u;
@@ -2689,15 +2634,15 @@ inline NorSpec pm39f_base(const char* part, uint32_t size, uint8_t device) {
 }
 
 inline const NorSpec& pm39f010() {
-    static NorSpec s = pm39f_base("PM39F010", 0x20000, 0x1C);
+    static NorSpec s = pm39f_base("PM39F010", 0x20000, 0x1C, PINOUT_PM39F010());
     return s;
 }
 inline const NorSpec& pm39f020() {
-    static NorSpec s = pm39f_base("PM39F020", 0x40000, 0x4D);
+    static NorSpec s = pm39f_base("PM39F020", 0x40000, 0x4D, PINOUT_PM39F020());
     return s;
 }
 inline const NorSpec& pm39f040() {
-    static NorSpec s = pm39f_base("PM39F040", 0x80000, 0x4E);
+    static NorSpec s = pm39f_base("PM39F040", 0x80000, 0x4E, PINOUT_PM39F040());
     return s;
 }
 
@@ -2709,7 +2654,7 @@ inline const NorSpec& s29c51002t() {
         e.part = "S29C51002T";
         e.truth_ids = {{0x0, 0x40}, {0x1, 0x02}};
         e.truth = nor_tt_s29c51002("Memory_Datasheets/17/S29C51002.pdf p.9 Table 1 Operation Modes Decoding");
-        e.pinout = nor_dip_s29c51002();
+        e.pinout = PINOUT_S29C51002T();
         e.truth_address = {};
         e.cite_cmd = "Memory_Datasheets/17/S29C51002.pdf p.10";
         e.cite_status = "Memory_Datasheets/17/S29C51002.pdf p.10";
@@ -2753,7 +2698,7 @@ inline const NorSpec& s29c51002b() {
         e.part = "S29C51002B";
         e.truth_ids = {{0x0, 0x40}, {0x1, 0xA2}};
         e.truth = nor_tt_s29c51002("Memory_Datasheets/17/S29C51002.pdf p.9 Table 1 Operation Modes Decoding");
-        e.pinout = nor_dip_s29c51002();
+        e.pinout = PINOUT_S29C51002T();
         e.truth_address = {};
         e.device_id = 0xA2;
         e.lock_address = 0x00002;      /* p.11 Table 3 */
@@ -2770,7 +2715,7 @@ inline const NorSpec& v29c51002t() {
         e.part = "V29C51002T";
         e.truth_ids = {{0x0, 0x40}, {0x1, 0x02}};
         e.truth = nor_tt_s29c51002("Memory_Datasheets/17/V29C51002.pdf p.9 Table 1 Operation Modes Decoding");
-        e.pinout = nor_dip_v29c51002();
+        e.pinout = PINOUT_V29C51002T();
         e.truth_address = {};
         e.cite_cmd = "Memory_Datasheets/17/V29C51002.pdf p.10";
         e.cite_status = "Memory_Datasheets/17/V29C51002.pdf p.10";
@@ -2792,7 +2737,7 @@ inline const NorSpec& v29c51002b() {
         e.part = "V29C51002B";
         e.truth_ids = {{0x0, 0x40}, {0x1, 0xA2}};
         e.truth = nor_tt_s29c51002("Memory_Datasheets/17/V29C51002.pdf p.9 Table 1 Operation Modes Decoding");
-        e.pinout = nor_dip_v29c51002();
+        e.pinout = PINOUT_V29C51002T();
         e.truth_address = {};
         e.device_id = 0xA2;
         e.lock_address = 0x00002;
@@ -2811,7 +2756,7 @@ inline const NorSpec& w39f010() {
         e.part = "W39F010";
         e.truth_ids = {};
         e.truth = nor_tt_w39f010();
-        e.pinout = nor_dip_w39f010();
+        e.pinout = PINOUT_W39F010();
         e.truth_address = {};
         e.cite_cmd = "Memory_Datasheets/17/W39F010.pdf p.8";
         e.cite_status = "Memory_Datasheets/17/W39F010.pdf p.6";
@@ -2859,7 +2804,7 @@ inline const NorSpec& am29f002nbt() {
         e.part = "Am29F002NBT";
         e.truth_ids = {{0x0, 0x01}, {0x1, 0xB0}, {0x2, 0x00}};
         e.truth = nor_tt_am29f002bt(T::X);
-        e.pinout = nor_dip_am29f002b(false);
+        e.pinout = PINOUT_AM29F002NBT();
         e.truth_address = {{"Sector Protection Verification", 0x2}};
         e.reset_line = 0;
         return e;
