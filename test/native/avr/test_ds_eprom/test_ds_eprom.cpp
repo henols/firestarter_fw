@@ -299,6 +299,21 @@ static const EpromPart kEpromParts[] = {
      * Chip ID: W27C020.pdf p.3: A9 at VHH, codes DAh 85h. Pin map: W27C020.pdf p.1 Pin Configurations (32-pin DIP) */
     {"w27c020", E27(w27c020), ROW(PROTO_EPROM_32PIN, &HOST_W27C020, 12000, 100, 0x3FF00, DB_FLAGS_ERASABLE),
      OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_ERASE, OP_READ), 0xDA85},
+    /* Memory_Datasheets/47/TMS27C010A.pdf p.4 Figure 1 SNAP! Pulse programming (one pulse, then at most 10 with a verify), p.2 Table 2, p.8 tw(PGM).
+     * Chip ID: Memory_Datasheets/47/TMS27C010A.pdf p.5 Table 3: A9 at VH, codes 97h D6h. Pin map:
+     * Memory_Datasheets/47/TMS27C010A.pdf p.1 J package top view */
+    {"tms27c010a", E27(tms27c010a), ROW(PROTO_EPROM_32PIN, &HOST_TMS27C010A, 13000, 100, 0x1FF00, DB_FLAGS_NONE),
+     OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0x97D6},
+    /* Memory_Datasheets/47/TMS27C020.pdf p.5 Figure 1 SNAP! Pulse programming (one pulse, then at most 10 with a verify), p.2 Table 2, p.9 tw(PGM).
+     * Chip ID: Memory_Datasheets/47/TMS27C020.pdf p.4 Table 3: A9 at VH, codes 97h 32h. Pin map:
+     * Memory_Datasheets/47/TMS27C020.pdf p.1 J package top view */
+    {"tms27c020", E27(tms27c020), ROW(PROTO_EPROM_32PIN, &HOST_TMS27C020, 13000, 100, 0x3FF00, DB_FLAGS_NONE),
+     OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0x9732},
+    /* Memory_Datasheets/47/TMS27C040.pdf p.4 Figure 1 SNAP! Pulse programming (one pulse, then at most 10 with a verify), p.2 Table 2, p.7 tw(PGM).
+     * Chip ID: Memory_Datasheets/47/TMS27C040.pdf p.3 Table 3: A9 at VH, codes 97h 50h. Pin map:
+     * Memory_Datasheets/47/TMS27C040.pdf p.1 J package top view */
+    {"tms27c040", E27(tms27c040), ROW(PROTO_EPROM_32PIN, &HOST_TMS27C040, 13000, 100, 0x7FF00, DB_FLAGS_NONE),
+     OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0x9750},
     /* Memory_Datasheets/47/MX27C2000.pdf p.5 Figure 2 (fast programming, 25 pulses), p.3 Mode Select Table, p.8 tPW.
      * Chip ID: Memory_Datasheets/47/MX27C2000.pdf p.2, p.3: A9 at VH, VPP = VCC, codes C2h 20h. Pin map:
      * Memory_Datasheets/47/MX27C2000.pdf p.1 PIN CONFIGURATIONS. */

@@ -2336,6 +2336,172 @@ inline const EpromSpec& w27c020() {
     return s;
 }
 
+/* Memory_Datasheets/47/TMS27C010A.pdf (TI TMS27C010A (UV) and TMS27PC010A (OTP), SMLS110C). PGM on pin 31.
+ * SNAP! Pulse programming: every byte gets one 100 us PGM pulse, then an interactive verify and
+ * at most 10 more pulses, so at most 11 pulses. VCC 6.5 V and VPP 13 V, then all bytes at
+ * VCC = VPP = 5 V. Table 2 gives VPP = VCC in the read row and VPP = VCC in the signature rows. */
+inline const EpromSpec& tms27c010a() {
+    static EpromSpec s = [] {
+        EpromSpec e{};
+        e.part = "TMS27C010A";
+        e.size = 0x20000;
+        e.kind = PGM_LOW;
+        e.cite_modes = "Memory_Datasheets/47/TMS27C010A.pdf p.2 Table 2";
+        e.cite_flow = "Memory_Datasheets/47/TMS27C010A.pdf p.4 Figure 1";
+        e.cite_dc = "Memory_Datasheets/47/TMS27C010A.pdf p.6";
+        e.cite_ac = "Memory_Datasheets/47/TMS27C010A.pdf p.8 timing requirements for programming";
+        e.cite_read = "Memory_Datasheets/47/TMS27C010A.pdf p.7";
+        e.cite_id = "Memory_Datasheets/47/TMS27C010A.pdf p.3, p.5 Table 3";
+        e.cite_verify = "Memory_Datasheets/47/TMS27C010A.pdf p.3 program verify";
+        e.has_vid = true;                /* Table 2: VH 12 V +- 0.5 V on A9 */
+        e.tpw_min_us = 95;               /* p.8: tw(PGM) 95-105 us */
+        e.tpw_max_us = 105;
+        e.t_as_us = 2;                   /* tsu(A) */
+        e.t_oes_us = 2;                  /* tsu(G) */
+        e.t_ds_us = 2;                   /* tsu(D) */
+        e.t_ah_us = 0;                   /* th(A) */
+        e.t_dh_us = 2;                   /* th(D) */
+        e.t_vps_us = 2;                  /* tsu(VPP) */
+        e.t_vcs_us = 2;                  /* tsu(VCC) */
+        e.t_ces_us = 2;                  /* tsu(E) */
+        e.t_acc_us = 1;
+        e.max_pulses = 11;               /* p.4 Figure 1: one pulse, then at most 10 with a verify */
+        e.verify_with_vpp = true;        /* p.3: verify with VPP = 13 V */
+        e.final_check = true;            /* p.3: all bytes at VCC = VPP = 5 V */
+        e.id_other_lines_low = true;     /* p.3: all other addresses low */
+        e.id_vpp_at_vcc = true;          /* Table 2: VPP = VCC in the signature mode */
+        e.manufacturer_id = 0x97;        /* p.5 Table 3 */
+        e.device_id = 0xD6;
+        using namespace tt27;
+        e.truth = {"Memory_Datasheets/47/TMS27C010A.pdf p.2 Table 2",
+                   {
+                       row("Read", L, L, X, H, X, X, Mode::READ),
+                       row("Output Disable", L, H, X, H, X, X, Mode::OUTPUT_DISABLE),
+                       row("Standby", H, X, X, H, X, X, Mode::STANDBY),
+                       row("Programming", L, H, L, VP, X, X, Mode::PROGRAM, Pulse::WE),
+                       row("Verify", L, L, H, VP, X, X, Mode::VERIFY),
+                       row("Program Inhibit", H, X, X, VP, X, X, Mode::PROGRAM_INHIBIT),
+                       row("Signature Mode, MFG Code", L, L, X, H, VE, L, Mode::ID),
+                       row("Signature Mode, Device Code", L, L, X, H, VE, H, Mode::ID),
+                   }};
+        e.pinout = PINOUT_TMS27C010A(); /* p.1 */
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/47/TMS27C020.pdf (TI TMS27C020 (UV) and TMS27PC020 (OTP)). PGM on pin 31.
+ * SNAP! Pulse programming: every byte gets one 100 us PGM pulse, then an interactive verify and
+ * at most 10 more pulses, so at most 11 pulses. VCC 6.5 V and VPP 13 V, then all bytes at
+ * VCC = VPP = 5 V. Table 2 gives VPP X in the read row and VPP = VCC in the signature rows. */
+inline const EpromSpec& tms27c020() {
+    static EpromSpec s = [] {
+        EpromSpec e{};
+        e.part = "TMS27C020";
+        e.size = 0x40000;
+        e.kind = PGM_LOW;
+        e.cite_modes = "Memory_Datasheets/47/TMS27C020.pdf p.2 Table 2";
+        e.cite_flow = "Memory_Datasheets/47/TMS27C020.pdf p.5 Figure 1";
+        e.cite_dc = "Memory_Datasheets/47/TMS27C020.pdf p.7";
+        e.cite_ac = "Memory_Datasheets/47/TMS27C020.pdf p.9 timing requirements for programming";
+        e.cite_read = "Memory_Datasheets/47/TMS27C020.pdf p.8";
+        e.cite_id = "Memory_Datasheets/47/TMS27C020.pdf p.3, p.4 Table 3";
+        e.cite_verify = "Memory_Datasheets/47/TMS27C020.pdf p.3 program verify";
+        e.vpp_read_any = true;           /* Table 2: VPP X in the read row */
+        e.has_vid = true;                /* Table 2: VH 12 V +- 0.5 V on A9 */
+        e.tpw_min_us = 95;               /* p.9: tw(PGM) 95-105 us */
+        e.tpw_max_us = 105;
+        e.t_as_us = 2;                   /* tsu(A) */
+        e.t_oes_us = 2;                  /* tsu(G) */
+        e.t_ds_us = 2;                   /* tsu(D) */
+        e.t_ah_us = 0;                   /* th(A) */
+        e.t_dh_us = 2;                   /* th(D) */
+        e.t_vps_us = 2;                  /* tsu(VPP) */
+        e.t_vcs_us = 2;                  /* tsu(VCC) */
+        e.t_ces_us = 2;                  /* tsu(E) */
+        e.t_acc_us = 1;
+        e.max_pulses = 11;               /* p.5 Figure 1: one pulse, then at most 10 with a verify */
+        e.verify_with_vpp = true;        /* p.3: verify with VPP = 13 V */
+        e.final_check = true;            /* p.3: all bytes at VCC = VPP = 5 V */
+        e.id_other_lines_low = true;     /* p.3: all other addresses low */
+        e.id_vpp_at_vcc = true;          /* Table 2: VPP = VCC in the signature mode */
+        e.manufacturer_id = 0x97;        /* p.4 Table 3 */
+        e.device_id = 0x32;
+        using namespace tt27;
+        e.truth = {"Memory_Datasheets/47/TMS27C020.pdf p.2 Table 2",
+                   {
+                       row("Read", L, L, X, X, X, X, Mode::READ),
+                       row("Output Disable", L, H, X, H, X, X, Mode::OUTPUT_DISABLE),
+                       row("Standby", H, X, X, H, X, X, Mode::STANDBY),
+                       row("Programming", L, H, L, VP, X, X, Mode::PROGRAM, Pulse::WE),
+                       row("Verify", L, L, H, VP, X, X, Mode::VERIFY),
+                       row("Program Inhibit", H, X, X, VP, X, X, Mode::PROGRAM_INHIBIT),
+                       row("Signature Mode, MFG Code", L, L, X, H, VE, L, Mode::ID),
+                       row("Signature Mode, Device Code", L, L, X, H, VE, H, Mode::ID),
+                   }};
+        e.pinout = PINOUT_TMS27C020(); /* p.1 */
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/47/TMS27C040.pdf (TI TMS27C040 (UV) and TMS27PC040 (OTP)). No /PGM pin: the program pulse is on E and pin 31 is A18.
+ * SNAP! Pulse programming: every byte gets one 100 us E pulse, then an interactive verify and
+ * at most 10 more pulses, so at most 11 pulses. VCC 6.5 V and VPP 13 V, then all bytes at
+ * VCC = VPP = 5 V. Table 2 gives VPP X in the read row, VPP = VCC in the signature rows, and
+ * the verify with E at VIH and G at VIL. */
+inline const EpromSpec& tms27c040() {
+    static EpromSpec s = [] {
+        EpromSpec e{};
+        e.part = "TMS27C040";
+        e.size = 0x80000;
+        e.kind = CE_LOW;
+        e.vpp_on_oe = false;
+        e.cite_modes = "Memory_Datasheets/47/TMS27C040.pdf p.2 Table 2";
+        e.cite_flow = "Memory_Datasheets/47/TMS27C040.pdf p.4 Figure 1";
+        e.cite_dc = "Memory_Datasheets/47/TMS27C040.pdf p.6";
+        e.cite_ac = "Memory_Datasheets/47/TMS27C040.pdf p.7 timing requirements for programming";
+        e.cite_read = "Memory_Datasheets/47/TMS27C040.pdf p.7";
+        e.cite_id = "Memory_Datasheets/47/TMS27C040.pdf p.3 Table 3";
+        e.cite_verify = "Memory_Datasheets/47/TMS27C040.pdf p.3 program verify";
+        e.vpp_read_any = true;           /* Table 2: VPP X in the read row */
+        e.has_vid = true;                /* Table 2: VH 12 V +- 0.5 V on A9 */
+        e.tpw_min_us = 95;               /* p.7: tw(PGM) 95-105 us */
+        e.tpw_max_us = 105;
+        e.t_as_us = 2;                   /* tsu(A) */
+        e.t_oes_us = 2;                  /* tsu(G) */
+        e.t_ds_us = 2;                   /* tsu(D) */
+        e.t_ah_us = 0;                   /* th(A) */
+        e.t_dh_us = 2;                   /* th(D) */
+        e.t_vps_us = 2;                  /* tsu(VPP) */
+        e.t_vcs_us = 2;                  /* tsu(VCC) */
+        e.t_acc_us = 1;
+        e.max_pulses = 11;               /* p.4 Figure 1: one pulse, then at most 10 with a verify */
+        e.verify_with_vpp = true;        /* p.3: verify with VPP = 13 V */
+        e.verify_ce_high = true;         /* p.2 Table 2: Verify E VIH, G VIL */
+        e.final_check = true;            /* p.3: all bytes at VCC = VPP = 5 V */
+        e.id_other_lines_low = true;     /* p.3: all other addresses low */
+        e.id_vpp_at_vcc = true;          /* Table 2: VPP = VCC in the signature mode */
+        e.manufacturer_id = 0x97;        /* p.3 Table 3 */
+        e.device_id = 0x50;
+        using namespace tt27;
+        e.truth = {"Memory_Datasheets/47/TMS27C040.pdf p.2 Table 2",
+                   {
+                       row("Read", L, L, X, X, X, X, Mode::READ),
+                       row("Output Disable", L, H, X, H, X, X, Mode::OUTPUT_DISABLE),
+                       row("Standby", H, X, X, H, X, X, Mode::STANDBY),
+                       row("Programming", L, H, X, VP, X, X, Mode::PROGRAM, Pulse::CE),
+                       row("Program Inhibit", H, H, X, VP, X, X, Mode::PROGRAM_INHIBIT),
+                       row("Verify", H, L, X, VP, X, X, Mode::VERIFY),
+                       row("Signature Mode, MFG Code", L, L, X, H, VE, L, Mode::ID),
+                       row("Signature Mode, Device Code", L, L, X, H, VE, H, Mode::ID),
+                   }};
+        e.pinout = PINOUT_TMS27C040(); /* p.1 */
+        return e;
+    }();
+    return s;
+}
+
 /* Memory_Datasheets/47/MX27C2000.pdf (Macronix 1993 Memory Data Book,
  * PM0157 rev 2.0, pages 10-1 to 10-10 of the MX27C2000 section). /PGM on pin
  * 31, A17 on pin 30. As the MX27C1000: the program inhibit text gives the
