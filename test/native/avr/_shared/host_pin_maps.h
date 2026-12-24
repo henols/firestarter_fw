@@ -589,6 +589,10 @@ static const HostRow HOST_MX27C1000A = {"MX27C1000A", "DIP32_27C020", 32, 0x2000
 static const HostRow HOST_MX27C2000 = {"MX27C2000", "DIP32_27C020", 32, 0x40000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20}, 0x16, 0x15, 0x0u)};
 
+/* MX27C2000A (MACRONIX(MXIC)): DIP32_27C020, 32 pins, 262144 bytes */
+static const HostRow HOST_MX27C2000A = {"MX27C2000A", "DIP32_27C020", 32, 0x40000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20}, 0x16, 0x15, 0x0u)};
+
 /* MX27C4000 (MACRONIX(MXIC)): DIP32_STD, 32 pins, 524288 bytes */
 static const HostRow HOST_MX27C4000 = {"MX27C4000", "DIP32_STD", 32, 0x80000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 22}, 0xFF, 0x15, 0x0u)};
@@ -599,6 +603,10 @@ static const HostRow HOST_MX27C4000A = {"MX27C4000A", "DIP32_STD", 32, 0x80000,
 
 /* MX27C8000 (MACRONIX(MXIC)): DIP32_27C801, 32 pins, 1048576 bytes */
 static const HostRow HOST_MX27C8000 = {"MX27C8000", "DIP32_27C801", 32, 0x100000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 22, 21}, 0xFF, 0xFF, 0x0u)};
+
+/* MX27C8000A (MACRONIX(MXIC)): DIP32_27C801, 32 pins, 1048576 bytes */
+static const HostRow HOST_MX27C8000A = {"MX27C8000A", "DIP32_27C801", 32, 0x100000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 22, 21}, 0xFF, 0xFF, 0x0u)};
 
 /* MX28F1000P (MACRONIX(MXIC)): DIP32_28F020, 32 pins, 131072 bytes */
@@ -1019,9 +1027,11 @@ static const HostRowId kHostRows[] = {
     {"MX27C1000", &HOST_MX27C1000},
     {"MX27C1000A", &HOST_MX27C1000A},
     {"MX27C2000", &HOST_MX27C2000},
+    {"MX27C2000A", &HOST_MX27C2000A},
     {"MX27C4000", &HOST_MX27C4000},
     {"MX27C4000A", &HOST_MX27C4000A},
     {"MX27C8000", &HOST_MX27C8000},
+    {"MX27C8000A", &HOST_MX27C8000A},
     {"MX28F1000P", &HOST_MX28F1000P},
     {"MX28F2000P", &HOST_MX28F2000P},
     {"MX28F2000T", &HOST_MX28F2000T},

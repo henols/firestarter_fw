@@ -2915,6 +2915,100 @@ inline const EpromSpec& i27c010() {
     return s;
 }
 
+/* Memory_Datasheets/47/MX27C2000A.pdf (Macronix MX27C2000A, REV. 1.8, July 2001). /PGM on pin 31, VPP on pin 1.
+ * Fast programming: one 10 us /PGM pulse with a verify after each, at most 25 pulses, then all bytes compared at
+ * VCC = VPP = 5 V +- 10 %. Program Verify is /CE and /OE at VIL, /PGM at VIH. */
+inline const EpromSpec& mx27c2000a() {
+    static EpromSpec s = [] {
+        EpromSpec e = mx_fast("MX27C2000A", 0x40000, PGM_LOW);
+        e.cite_modes = "Memory_Datasheets/47/MX27C2000A.pdf p.3 MODE SELECT TABLE";
+        e.cite_flow = "Memory_Datasheets/47/MX27C2000A.pdf p.4 Figure 1 Fast Programming Flow Chart";
+        e.cite_dc = "Memory_Datasheets/47/MX27C2000A.pdf p.7 DC Programming Characteristics";
+        e.cite_ac = "Memory_Datasheets/47/MX27C2000A.pdf p.7 AC Programming Characteristics";
+        e.cite_read = "Memory_Datasheets/47/MX27C2000A.pdf p.7";
+        e.cite_vcc_seq = "Memory_Datasheets/47/MX27C2000A.pdf p.2";
+        e.cite_id = "Memory_Datasheets/47/MX27C2000A.pdf p.2 Auto Identify Mode, p.3";
+        e.cite_verify = "Memory_Datasheets/47/MX27C2000A.pdf p.2 Program Verify Mode";
+        e.t_ces_us = 2;                  /* p.7 tCES */
+        e.device_id = 0xC3;              /* p.2, p.3: device code C3H (A0 high) */
+        using namespace tt27;
+        e.truth = {"Memory_Datasheets/47/MX27C2000A.pdf p.3 MODE SELECT TABLE",
+                   {
+                       row("Read", L, L, X, H, X, X, Mode::READ),
+                       row("Output Disable", L, H, X, H, X, X, Mode::OUTPUT_DISABLE),
+                       row("Standby (TTL)", H, X, X, H, X, X, Mode::STANDBY),
+                       /* CE at VCC +- 0.3 V: a logic high */
+                       row("Standby (CMOS)", H, X, X, H, X, X, Mode::STANDBY),
+                       row("Program", L, H, L, VP, X, X, Mode::PROGRAM, Pulse::WE),
+                       row("Program Verify", L, L, H, VP, X, X, Mode::VERIFY),
+                       row("Program Inhibit", H, X, X, VP, X, X, Mode::PROGRAM_INHIBIT),
+                       /* note 3: the other address lines VIL */
+                       row("Manufacturer Code", L, L, X, H, VE, L, Mode::ID),
+                       row("Device Code", L, L, X, H, VE, H, Mode::ID),
+                   }};
+        e.pinout = PINOUT_MX27C2000A(); /* p.1 */
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/47/MX27C8000A.pdf (Macronix MX27C8000A, REV. 1.2, July 2001). OE/VPP on pin 24 and A19 on
+ * pin 1: the program pulse is on /CE with OE/VPP at 12.75 V and VCC at 6.25 V. Fast programming: 50 us /CE pulses
+ * with a verify after each, at most 25, then all bytes compared at VCC 5 V +- 10 %. Program Verify is /CE and
+ * OE/VPP at VIL. */
+inline const EpromSpec& mx27c8000a() {
+    static EpromSpec s = [] {
+        EpromSpec e{};
+        e.part = "MX27C8000A";
+        e.size = 0x100000;
+        e.kind = CE_LOW;
+        e.vpp_on_oe = true;
+        e.cite_modes = "Memory_Datasheets/47/MX27C8000A.pdf p.3 MODE SELECT TABLE";
+        e.cite_flow = "Memory_Datasheets/47/MX27C8000A.pdf p.4 Figure 1 Fast Programming Flow Chart";
+        e.cite_dc = "Memory_Datasheets/47/MX27C8000A.pdf p.7 DC Programming Characteristics";
+        e.cite_ac = "Memory_Datasheets/47/MX27C8000A.pdf p.7 AC Programming Characteristics";
+        e.cite_read = "Memory_Datasheets/47/MX27C8000A.pdf p.7";
+        e.cite_vcc_seq = "Memory_Datasheets/47/MX27C8000A.pdf p.2";
+        e.cite_id = "Memory_Datasheets/47/MX27C8000A.pdf p.2 Auto Identify Mode, p.3";
+        e.cite_verify = "Memory_Datasheets/47/MX27C8000A.pdf p.2 Program Verify Mode";
+        e.has_vid = true;                /* p.3 note 1: VH 12.0 V +- 0.5 V */
+        e.tpw_min_us = 10;               /* p.7: tPW 10-50 us */
+        e.tpw_max_us = 50;
+        e.t_as_us = 2;                   /* p.7 */
+        e.t_ds_us = 2;
+        e.t_ah_us = 0;
+        e.t_dh_us = 2;
+        e.t_vps_us = 2;                  /* tVPS */
+        e.t_vph_us = 2;                  /* tOEH: OE/VPP hold */
+        e.t_vr_us = 2;                   /* tVR: OE/VPP recovery */
+        e.t_vcs_us = 2;
+        e.t_acc_us = 1;
+        e.max_pulses = 25;               /* p.2, p.4: X = 25 */
+        e.final_check = true;            /* p.2: all bytes verified at VCC 5 V +- 10% */
+        e.id_other_lines_low = true;     /* p.3 note 3: A1-A8, A10-A19 VIL */
+        e.manufacturer_id = 0xC2;        /* p.3 */
+        e.device_id = 0x02;              /* p.3: device code 02H (A0 high) */
+        using namespace tt27;
+        e.truth = {"Memory_Datasheets/47/MX27C8000A.pdf p.3 MODE SELECT TABLE",
+                   {
+                       row("Read", L, L, X, X, X, X, Mode::READ),
+                       row("Output Disable", L, H, X, X, X, X, Mode::OUTPUT_DISABLE),
+                       row("Standby (TTL)", H, X, X, X, X, X, Mode::STANDBY),
+                       /* CE at VCC +- 0.3 V: a logic high */
+                       row("Standby (CMOS)", H, X, X, X, X, X, Mode::STANDBY),
+                       row("Program", L, VP, X, X, X, X, Mode::PROGRAM, Pulse::CE),
+                       row("Program Verify", L, L, X, X, X, X, Mode::VERIFY),
+                       row("Program Inhibit", H, VP, X, X, X, X, Mode::PROGRAM_INHIBIT),
+                       /* note 3: the other address lines VIL */
+                       row("Manufacturer Code", L, L, X, X, VE, L, Mode::ID),
+                       row("Device Code", L, L, X, X, VE, H, Mode::ID),
+                   }};
+        e.pinout = PINOUT_MX27C8000A(); /* p.1 */
+        return e;
+    }();
+    return s;
+}
+
 /* Memory_Datasheets/47/MX27C2000.pdf (Macronix 1993 Memory Data Book,
  * PM0157 rev 2.0, pages 10-1 to 10-10 of the MX27C2000 section). /PGM on pin
  * 31, A17 on pin 30. As the MX27C1000: the program inhibit text gives the

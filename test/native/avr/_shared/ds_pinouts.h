@@ -1384,6 +1384,18 @@ inline Pinout PINOUT_MX27C2000() {
             0};
 }
 
+/* Memory_Datasheets/47/MX27C2000A.pdf p.1 Pin Configurations (32 PDIP/SOP) */
+inline Pinout PINOUT_MX27C2000A() {
+    return {"Memory_Datasheets/47/MX27C2000A.pdf p.1 Pin Configurations (32 PDIP/SOP)",
+            32,
+            {
+                "VPP", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0",
+                "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11",
+                "A9", "A8", "A13", "A14", "A17", "PGM", "VCC",
+            },
+            0};
+}
+
 /* Memory_Datasheets/47/MX27C4000.pdf p.1 PIN CONFIGURATIONS 32 CDIP/PDIP (MX27C4000) */
 inline Pinout PINOUT_MX27C4000() {
     return {"Memory_Datasheets/47/MX27C4000.pdf p.1 PIN CONFIGURATIONS 32 CDIP/PDIP (MX27C4000)",
@@ -1411,6 +1423,18 @@ inline Pinout PINOUT_MX27C4000A() {
 /* Memory_Datasheets/47/MX27C8000.pdf p.1 Pin Configurations (32 PDIP) */
 inline Pinout PINOUT_MX27C8000() {
     return {"Memory_Datasheets/47/MX27C8000.pdf p.1 Pin Configurations (32 PDIP)",
+            32,
+            {
+                "A19", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0",
+                "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE/VPP",
+                "A11", "A9", "A8", "A13", "A14", "A17", "A18", "VCC",
+            },
+            0};
+}
+
+/* Memory_Datasheets/47/MX27C8000A.pdf p.1 Pin Configurations (32 PDIP/SOP) */
+inline Pinout PINOUT_MX27C8000A() {
+    return {"Memory_Datasheets/47/MX27C8000A.pdf p.1 Pin Configurations (32 PDIP/SOP)",
             32,
             {
                 "A19", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0",
