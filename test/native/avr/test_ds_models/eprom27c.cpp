@@ -32,6 +32,9 @@ using namespace ds::b27;
     X(am27c128, am27c128(), "Memory_Datasheets/20/AM27C128.pdf p.5")       \
     X(am27c64, am27c64(), "Memory_Datasheets/20/AM27C64.pdf p.5")          \
     X(am27c020, am27c020(), "Memory_Datasheets/24/AM27C020.pdf p.5")       \
+    X(am27c010, am27c010(), "Memory_Datasheets/47/AM27C010.pdf p.5")       \
+    X(am27h010, am27h010(), "Memory_Datasheets/47/AM27H010.pdf p.6")       \
+    X(am27c040, am27c040(), "Memory_Datasheets/47/AM27C040.pdf p.5")       \
     X(am27c080, am27c080(), "Memory_Datasheets/23/AM27C080.pdf p.6")       \
     X(m27c256b, m27c256b(), "Memory_Datasheets/18/M27C256B.pdf p.10")      \
     X(m27c801, m27c801(), "Memory_Datasheets/23/M27C801.pdf p.9")          \
@@ -81,6 +84,40 @@ void test_am27c64_identifier(void) {
 void test_am27c020_identifier(void) {
     Bench b(am27c020());
     identifier(b);
+    ASSERT_CLEAN(b.c);
+}
+
+void test_am27c010_identifier(void) {
+    Bench b(am27c010());
+    identifier(b);
+    ASSERT_CLEAN(b.c);
+}
+
+void test_am27h010_identifier(void) {
+    Bench b(am27h010());
+    identifier(b);
+    ASSERT_CLEAN(b.c);
+}
+
+void test_am27c040_identifier(void) {
+    Bench b(am27c040());
+    identifier(b);
+    ASSERT_CLEAN(b.c);
+}
+
+/* Memory_Datasheets/47/AM27H010.pdf p.7 MODE SELECT TABLE: the read row has VPP at VIH. */
+void test_am27h010_read_with_vpp_at_vss(void) {
+    Bench b(am27h010());
+    b.d.vpp(LOGIC_LOW);
+    read_at(b, 0x10);
+    ASSERT_ONLY_RULE(b.c, "vpp_level", "Memory_Datasheets/47/AM27H010.pdf p.7");
+}
+
+/* Memory_Datasheets/47/AM27C010.pdf p.6 MODE SELECT TABLE: the read row has VPP X. */
+void test_am27c010_read_with_vpp_at_vss(void) {
+    Bench b(am27c010());
+    b.d.vpp(LOGIC_LOW);
+    read_at(b, 0x10);
     ASSERT_CLEAN(b.c);
 }
 
@@ -528,6 +565,27 @@ void test_am27c020_truth_table(void) {
     t27::check(am27c020(), w);
 }
 
+/* Memory_Datasheets/47/AM27C010.pdf p.6 MODE SELECT TABLE: every row. p.5: 100 us pulses. */
+void test_am27c010_truth_table(void) {
+    t27::Widths w;
+    w.program_us = 100;
+    t27::check(am27c010(), w);
+}
+
+/* Memory_Datasheets/47/AM27H010.pdf p.7 MODE SELECT TABLE: every row. p.6: 100 us pulses. */
+void test_am27h010_truth_table(void) {
+    t27::Widths w;
+    w.program_us = 100;
+    t27::check(am27h010(), w);
+}
+
+/* Memory_Datasheets/47/AM27C040.pdf p.6 MODE SELECT TABLE: every row. p.5: 100 us pulses. */
+void test_am27c040_truth_table(void) {
+    t27::Widths w;
+    w.program_us = 100;
+    t27::check(am27c040(), w);
+}
+
 /* Memory_Datasheets/23/AM27C080.pdf p.7 MODE SELECT TABLE: every row. p.6: 100 us pulses. */
 void test_am27c080_truth_table(void) {
     t27::Widths w;
@@ -607,7 +665,7 @@ void test_upd2764_truth_table(void) {
 /* The spec fields that name a pin agree with the DIP pinout of each
  * datasheet (pinout27.h). */
 void test_eprom27c_pinouts(void) {
-    p27::assert_spec_pins({&am27c256(), &am27c128(), &am27c64(), &am27c020(), &am27c080(), &m27c256b(), &m27c801(), &m27c2001(), &m27c4001(), &mx27c1000a(), &mx27c4000a(), &i2764(), &i27128(), &upd2764()});
+    p27::assert_spec_pins({&am27c256(), &am27c128(), &am27c64(), &am27c020(), &am27c010(), &am27h010(), &am27c040(), &am27c080(), &m27c256b(), &m27c801(), &m27c2001(), &m27c4001(), &mx27c1000a(), &mx27c4000a(), &i2764(), &i27128(), &upd2764()});
 }
 
 void run_eprom27c_tests(void) {
@@ -624,6 +682,11 @@ void run_eprom27c_tests(void) {
     RUN_TEST(test_am27c128_identifier_with_a12_high);
     RUN_TEST(test_am27c64_identifier);
     RUN_TEST(test_am27c020_identifier);
+    RUN_TEST(test_am27c010_identifier);
+    RUN_TEST(test_am27h010_identifier);
+    RUN_TEST(test_am27c040_identifier);
+    RUN_TEST(test_am27h010_read_with_vpp_at_vss);
+    RUN_TEST(test_am27c010_read_with_vpp_at_vss);
     RUN_TEST(test_am27c080_identifier);
     RUN_TEST(test_m27c256b_identifier);
     RUN_TEST(test_m27c256b_identifier_with_vpp_not_at_vcc);
@@ -669,6 +732,9 @@ void run_eprom27c_tests(void) {
     RUN_TEST(test_am27c128_truth_table);
     RUN_TEST(test_am27c64_truth_table);
     RUN_TEST(test_am27c020_truth_table);
+    RUN_TEST(test_am27c010_truth_table);
+    RUN_TEST(test_am27h010_truth_table);
+    RUN_TEST(test_am27c040_truth_table);
     RUN_TEST(test_am27c080_truth_table);
     RUN_TEST(test_m27c256b_truth_table);
     RUN_TEST(test_m27c801_truth_table);

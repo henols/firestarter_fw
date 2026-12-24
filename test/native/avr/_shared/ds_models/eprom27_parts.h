@@ -1707,6 +1707,122 @@ inline const EpromSpec& am27c020() {
     return s;
 }
 
+/* Memory_Datasheets/47/AM27C010.pdf (AMD). As the AM27C020: PGM# on pin
+ * 31, pin 30 NC. */
+inline const EpromSpec& am27c010() {
+    static EpromSpec s = [] {
+        EpromSpec e = amd_flashrite("AM27C010", 0x20000, PGM_LOW, false);
+        e.cite_modes = "Memory_Datasheets/47/AM27C010.pdf p.6";
+        e.cite_flow = "Memory_Datasheets/47/AM27C010.pdf p.5";
+        e.cite_dc = "Memory_Datasheets/47/AM27C010.pdf p.5";
+        e.cite_ac = "Memory_Datasheets/47/AM27C010.pdf p.5";
+        e.cite_read = "Memory_Datasheets/47/AM27C010.pdf p.10";
+        e.cite_vcc_seq = "Memory_Datasheets/47/AM27C010.pdf p.8 note 1";
+        e.cite_id = "Memory_Datasheets/47/AM27C010.pdf p.5, p.6";
+        e.cite_verify = "Memory_Datasheets/47/AM27C010.pdf p.5, p.6";
+        e.pgm_overlap = true;
+        e.device_id = 0x0E;
+        using namespace tt27;
+        e.truth = {"Memory_Datasheets/47/AM27C010.pdf p.6 MODE SELECT TABLE",
+                   {
+                       row("Read", L, L, X, X, X, X, Mode::READ),
+                       row("Output Disable", X, H, X, X, X, X, Mode::OUTPUT_DISABLE),
+                       row("Standby (TTL)", H, X, X, X, X, X, Mode::STANDBY),
+                       /* CE# at VCC +- 0.3 V: a logic high */
+                       row("Standby (CMOS)", H, X, X, X, X, X, Mode::STANDBY),
+                       /* CE# and PGM# at VIL: the pulse on PGM# */
+                       row("Program", L, H, L, VP, X, X, Mode::PROGRAM, Pulse::WE),
+                       row("Program Verify", L, L, H, VP, X, X, Mode::VERIFY),
+                       row("Program Inhibit", H, X, X, VP, X, X, Mode::PROGRAM_INHIBIT),
+                       /* note 3: the other address lines VIL */
+                       row("Autoselect, Manufacturer Code", L, L, X, X, VE, L, Mode::ID),
+                       row("Autoselect, Device Code", L, L, X, X, VE, H, Mode::ID),
+                   }};
+        e.pinout = PINOUT_AM27C010();
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/47/AM27H010.pdf (AMD, high-speed CMOS EPROM, a scan).
+ * The program rules of the AM27C010 (p.6, note 4 of p.7: the same Flashrite
+ * algorithm). The mode select table differs: the read, output disable and
+ * standby rows have VPP at VIH, and the autoselect rows VPP at VCC. */
+inline const EpromSpec& am27h010() {
+    static EpromSpec s = [] {
+        EpromSpec e = amd_flashrite("AM27H010", 0x20000, PGM_LOW, false);
+        e.cite_modes = "Memory_Datasheets/47/AM27H010.pdf p.7";
+        e.cite_flow = "Memory_Datasheets/47/AM27H010.pdf p.6";
+        e.cite_dc = "Memory_Datasheets/47/AM27H010.pdf p.6";
+        e.cite_ac = "Memory_Datasheets/47/AM27H010.pdf p.6";
+        e.cite_read = "Memory_Datasheets/47/AM27H010.pdf p.10";
+        e.cite_vcc_seq = "Memory_Datasheets/47/AM27H010.pdf p.10 note 1";
+        e.cite_id = "Memory_Datasheets/47/AM27H010.pdf p.6, p.7";
+        e.cite_verify = "Memory_Datasheets/47/AM27H010.pdf p.6, p.7";
+        e.vpp_read_any = false;          /* p.7: the read row has VPP at VIH */
+        e.id_vpp_at_vcc = true;          /* p.7: the autoselect rows have VPP at VCC */
+        e.pgm_overlap = true;
+        e.device_id = 0x0E;
+        using namespace tt27;
+        e.truth = {"Memory_Datasheets/47/AM27H010.pdf p.7 MODE SELECT TABLE",
+                   {
+                       row("Read", L, L, X, H, X, X, Mode::READ),
+                       row("Output Disable", L, H, X, H, X, X, Mode::OUTPUT_DISABLE),
+                       row("Standby (TTL)", H, X, X, H, X, X, Mode::STANDBY),
+                       /* CE# and PGM# at VIL: the pulse on PGM# */
+                       row("Program", L, H, L, VP, X, X, Mode::PROGRAM, Pulse::WE),
+                       row("Program Verify", L, L, H, VP, X, X, Mode::VERIFY),
+                       row("Program Inhibit", H, X, X, VP, X, X, Mode::PROGRAM_INHIBIT),
+                       /* note 3: the other address lines VIL */
+                       row("Auto Select, Manufacturer Code", L, L, X, H, VE, L, Mode::ID),
+                       row("Auto Select, Device Code", L, L, X, H, VE, H, Mode::ID),
+                   }};
+        e.pinout = PINOUT_AM27H010();
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/47/AM27C040.pdf (AMD, Rev E). The 27256 kind on 32
+ * pins: CE#/PGM# on pin 22, A18 on pin 31. Conflict: the mode select table
+ * (p.6) gives the Program Verify row with CE#/PGM# at VIL, and the Program
+ * Verify text (p.5) gives CE#/PGM# at VIH. The model accepts both. */
+inline const EpromSpec& am27c040() {
+    static EpromSpec s = [] {
+        EpromSpec e = amd_flashrite("AM27C040", 0x80000, CE_LOW, false);
+        e.cite_modes = "Memory_Datasheets/47/AM27C040.pdf p.6";
+        e.cite_flow = "Memory_Datasheets/47/AM27C040.pdf p.5";
+        e.cite_dc = "Memory_Datasheets/47/AM27C040.pdf p.5";
+        e.cite_ac = "Memory_Datasheets/47/AM27C040.pdf p.5";
+        e.cite_read = "Memory_Datasheets/47/AM27C040.pdf p.10";
+        e.cite_vcc_seq = "Memory_Datasheets/47/AM27C040.pdf p.8 note 1";
+        e.cite_id = "Memory_Datasheets/47/AM27C040.pdf p.5, p.6";
+        e.cite_verify = "Memory_Datasheets/47/AM27C040.pdf p.5, p.6";
+        e.verify_ce_high = true;         /* p.5: the verify with CE#/PGM# at VIH */
+        e.device_id = 0x9B;
+        using namespace tt27;
+        e.truth = {"Memory_Datasheets/47/AM27C040.pdf p.6 MODE SELECT TABLE",
+                   {
+                       row("Read", L, L, X, X, X, X, Mode::READ),
+                       row("Output Disable", L, H, X, X, X, X, Mode::OUTPUT_DISABLE),
+                       row("Standby (TTL)", H, X, X, X, X, X, Mode::STANDBY),
+                       /* CE#/PGM# at VCC +- 0.3 V: a logic high */
+                       row("Standby (CMOS)", H, X, X, X, X, X, Mode::STANDBY),
+                       /* p.5: the program pulse on CE#/PGM# */
+                       row("Program", L, H, X, VP, X, X, Mode::PROGRAM, Pulse::CE),
+                       row("Program Verify", L, L, X, VP, X, X, Mode::VERIFY),
+                       /* The table gives OE# X. With OE# at VIL the row is the p.5 verify. */
+                       row("Program Inhibit", H, H, X, VP, X, X, Mode::PROGRAM_INHIBIT),
+                       /* note 3: the other address lines VIL */
+                       row("Auto Select, Manufacturer Code", L, L, X, X, VE, L, Mode::ID),
+                       row("Auto Select, Device Code", L, L, X, X, VE, H, Mode::ID),
+                   }};
+        e.pinout = PINOUT_AM27C040();
+        return e;
+    }();
+    return s;
+}
+
 /* Memory_Datasheets/23/AM27C080.pdf (AMD, Preliminary, Rev B, July 1993).
  * 1 MB, CE/PGM pin 22, OE/VPP pin 24, A19 on pin 1. The final verify "at
  * VCC = VPP = 5.25 V" (p.6) and the verify with OE/VPP at VIL (p.7) disagree;

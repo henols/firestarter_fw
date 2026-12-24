@@ -262,6 +262,19 @@ static const EpromPart kEpromParts[] = {
      * Memory_Datasheets/24/AM27C020.pdf p.2 CONNECTION DIAGRAMS (DIP). */
     {"am27c020", E27(am27c020), ROW(PROTO_EPROM_32PIN, &HOST_AM27C020, 13000, 100, 0x3FF00, DB_FLAGS_NONE),
      OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0x0197},
+    /* Memory_Datasheets/47/AM27C010.pdf p.5, p.6: as the AM27C020, PGM# on pin 31, codes 01h 0Eh.
+     * Pin map: Memory_Datasheets/47/AM27C010.pdf p.2 CONNECTION DIAGRAMS (DIP). */
+    {"am27c010", E27(am27c010), ROW(PROTO_EPROM_32PIN, &HOST_AM27C010, 13000, 100, 0x1FF00, DB_FLAGS_NONE),
+     OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0x010E},
+    /* Memory_Datasheets/47/AM27H010.pdf p.6, p.7: the AM27C010 Flashrite algorithm, the read row with
+     * VPP at VIH, codes 01h 0Eh. Pin map: Memory_Datasheets/47/AM27H010.pdf p.2 CONNECTION DIAGRAMS
+     * (DIP). */
+    {"am27h010", E27(am27h010), ROW(PROTO_EPROM_32PIN, &HOST_AM27H010, 13000, 100, 0x1FF00, DB_FLAGS_NONE),
+     OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0x010E},
+    /* Memory_Datasheets/47/AM27C040.pdf p.5, p.6: as the AM27C256 (the 27256 kind), CE#/PGM# on pin 22,
+     * codes 01h 9Bh. Pin map: Memory_Datasheets/47/AM27C040.pdf p.2 CONNECTION DIAGRAMS (DIP). */
+    {"am27c040", E27(am27c040), ROW(PROTO_EPROM_32PIN, &HOST_AM27C040, 13000, 100, 0x7FF00, DB_FLAGS_NONE),
+     OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0x019B},
     /* Memory_Datasheets/26/MX27C1000A.pdf p.4 Figure 1 (fast programming: 10-50 us pulses, at most
      * 25, VERIFY ALL BYTES at 5.25 V), p.3 (the read row: VPP = VCC), p.7.
      * Chip ID: Memory_Datasheets/26/MX27C1000A.pdf p.2, p.3: A9 at VH, VPP = VCC, codes C2h CAh. Pin

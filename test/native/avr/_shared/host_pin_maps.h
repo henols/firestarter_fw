@@ -94,9 +94,17 @@ static const HostRow HOST_AM2716B = {"AM2716B", "DIP24_2716", 24, 0x800,
 static const HostRow HOST_AM2732B = {"AM2732B", "DIP24_2732", 24, 0x1000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11}, 0xFF, 0xFF, 0x2000u)};
 
+/* AM27C010 (AMD): DIP32_27C020, 32 pins, 131072 bytes */
+static const HostRow HOST_AM27C010 = {"AM27C010", "DIP32_27C020", 32, 0x20000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}, 0x16, 0x15, 0x0u)};
+
 /* AM27C020 (AMD): DIP32_27C020, 32 pins, 262144 bytes */
 static const HostRow HOST_AM27C020 = {"AM27C020", "DIP32_27C020", 32, 0x40000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20}, 0x16, 0x15, 0x0u)};
+
+/* AM27C040 (AMD): DIP32_STD, 32 pins, 524288 bytes */
+static const HostRow HOST_AM27C040 = {"AM27C040", "DIP32_STD", 32, 0x80000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 22}, 0xFF, 0x15, 0x0u)};
 
 /* AM27C080 (AMD): DIP32_27C801, 32 pins, 1048576 bytes */
 static const HostRow HOST_AM27C080 = {"AM27C080", "DIP32_27C801", 32, 0x100000,
@@ -113,6 +121,10 @@ static const HostRow HOST_AM27C256 = {"AM27C256", "DIP28_27256", 28, 0x8000,
 /* AM27C64 (AMD): DIP28_2764, 28 pins, 8192 bytes */
 static const HostRow HOST_AM27C64 = {"AM27C64", "DIP28_2764", 28, 0x2000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}, 0x0E, 0x0F, 0x0u)};
+
+/* AM27H010, AM27HB010 (AMD): DIP32_27C020, 32 pins, 131072 bytes */
+static const HostRow HOST_AM27H010 = {"AM27H010", "DIP32_27C020", 32, 0x20000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}, 0x16, 0x15, 0x0u)};
 
 /* AM28F010 (AMD): DIP32_28F020, 32 pins, 131072 bytes */
 static const HostRow HOST_AM28F010 = {"AM28F010", "DIP32_28F020", 32, 0x20000,
@@ -815,11 +827,14 @@ static const HostRowId kHostRows[] = {
     {"AM2716", &HOST_AM2716},
     {"AM2716B", &HOST_AM2716B},
     {"AM2732B", &HOST_AM2732B},
+    {"AM27C010", &HOST_AM27C010},
     {"AM27C020", &HOST_AM27C020},
+    {"AM27C040", &HOST_AM27C040},
     {"AM27C080", &HOST_AM27C080},
     {"AM27C128", &HOST_AM27C128},
     {"AM27C256", &HOST_AM27C256},
     {"AM27C64", &HOST_AM27C64},
+    {"AM27H010", &HOST_AM27H010},
     {"AM28F010", &HOST_AM28F010},
     {"AM28F010A", &HOST_AM28F010A},
     {"AM28F020", &HOST_AM28F020},
