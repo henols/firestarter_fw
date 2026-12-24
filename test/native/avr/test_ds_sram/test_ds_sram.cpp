@@ -95,15 +95,13 @@ struct SramFwPart {
     const SramSpec& (*spec)();
     const HostRow* row; /* the part's database row: its pin map and pin count */
     uint32_t size;      /* the row size */
-    uint8_t proto;      /* the protocol of the row */
+    uint8_t proto;      /* the protocol of the (RW) row */
 };
 
 static const SramFwPart kSramParts[] = {
     /* 2K x 8, 24 pins (DIP24_6116) */
     {"ds1220ab", ds1220ab, &HOST_DS1220AB, 0x800, PROTO_SRAM_28PIN},
-    {"ds1220ab_test", ds1220ab, &HOST_DS1220AB_TEST, 0x800, PROTO_SRAM_24PIN},
     {"ds1220y", ds1220y, &HOST_DS1220Y, 0x800, PROTO_SRAM_28PIN},
-    {"ds1220y_test", ds1220y, &HOST_DS1220Y_TEST, 0x800, PROTO_SRAM_24PIN},
     {"fm1208", fm1208, &HOST_FM1208, 0x800, PROTO_SRAM_28PIN},
     {"m48t02", m48t02, &HOST_M48T02, 0x800, PROTO_SRAM_28PIN},
     {"m48t12", m48t12, &HOST_M48T12, 0x800, PROTO_SRAM_28PIN},
