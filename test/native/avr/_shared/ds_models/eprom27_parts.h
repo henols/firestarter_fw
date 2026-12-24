@@ -433,6 +433,46 @@
  *   the model allows both. p.3 "3s" total erase time vs 10 x 500 ms: the
  *   model takes 10 pulses. The erase pulse width (tE on the
  *   p.12 waveform) has no row: the model takes tER 500 ms and the p.3 text.
+ *
+ * The parts of Memory_Datasheets/47/, one row each. "Pulse" is the pin of the
+ * program pulse. "Modes, flow" gives the pages of the mode table and of the
+ * programming flow chart. "Pulses" is max_pulses ("-": the datasheet gives
+ * no limit). "Spec flags" are the EpromSpec flags that the part sets (id_vpp
+ * is id_vpp_at_vcc). The self-tests are
+ * <part>_truth_table and <part>_identifier, and <part>_pulse_limit for a
+ * part with a limit. The firmware tests are the groups read:<chip>,
+ * write:<chip> and check_chip_id:<chip> of test_ds_eprom, and erase:<chip>
+ * for an electrically erasable part.
+ *   Part        Pulse  Modes, flow               Pulses  Spec flags
+ *   M27C2001    /PGM   p.11 T2, p.9 F5           25      final_check id_vpp
+ *   M27C4001    /E     p.3 T3, p.8 F7            25      verify_ce_high final_check id_vpp
+ *   AM27C010    /PGM   p.6, p.5                  -       final_check
+ *   AM27H010    /PGM   p.7, p.6                  -       final_check id_vpp
+ *   AM27C040    /CE    p.6, p.5                  -       verify_ce_high final_check
+ *   MX27C1000   /PGM   p.4, p.6                  25      final_check id_vpp
+ *   MX27C2000   /PGM   p.3, p.5                  25      final_check id_vpp
+ *   MX27C4000   /CE    p.3, p.5                  25      verify_ce_high final_check id_vpp
+ *   MX27C2000A  /PGM   p.3, p.4 F1               25      final_check id_vpp
+ *   MX27C8000   /CE    p.3, p.4 F1               25      vpp_on_oe final_check
+ *   MX27C8000A  /CE    p.3, p.4 F1               25      vpp_on_oe final_check
+ *   AT27C010    /PGM   p.3, p.7                  11      final_check
+ *   AT27C020    /PGM   p.4, p.9                  11      final_check
+ *   AT27C040    /CE    p.3 T6-1, p.8 F7-1        11      verify_ce_high final_check
+ *   AT27C080    /CE    p.3, p.8                  11      vpp_on_oe final_check
+ *   TMS27C010A  /PGM   p.2 T2, p.4 F1            11      final_check id_vpp
+ *   TMS27C020   /PGM   p.2 T2, p.5 F1            11      final_check id_vpp
+ *   TMS27C040   /E     p.2 T2, p.4 F1            11      verify_ce_high final_check id_vpp
+ *   NM27C010    /PGM   p.8 T1, p.6 F1            10      final_check id_vpp
+ *   NM27C040    /CE    p.8 T1, p.6 F1            10      verify_ce_high final_check id_vpp
+ *   27C010      /PGM   p.7 T1, p.9 F4            25      final_check id_vpp (Intel, i27c010_*)
+ *   W27C010     /PGM   p.3, p.10                 25      final_check id_vpp erase_vpe erase_verify_vpe
+ *   W27C020     /PGM   p.3, p.10                 25      final_check id_vpp erase_vpe erase_verify_vpe
+ *   W27E040     /CE    p.3, p.10                 25      verify_ce_high final_check id_vpp erase_vpe
+ *                                                        erase_verify_vpe
+ *   The Winbond parts also have <part>_erase and
+ *   <part>_erase_verify_with_vpp_at_vcc (erase p.2 and p.11: A9 and VPP at
+ *   VPE, a 100 ms pulse on the program pulse pin, the erase verify with VPP
+ *   at VPE).
  */
 
 #pragma once

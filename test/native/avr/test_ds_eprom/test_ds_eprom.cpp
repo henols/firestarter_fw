@@ -13,7 +13,11 @@
  * MX27C1000A, MX27C4000A; Intel 2764, 27128; NEC uPD2764), and folders 19,
  * 22 and 25 (Intel 27011, Atmel AT27C011; SST27SF256/512/010/020; Macronix
  * MX26C1000A, MX26C4000B, and the MX26C2000B on the command-register model
- * of intel28f.h).
+ * of intel28f.h), and folder 47 (ST M27C2001, M27C4001; AMD AM27C010,
+ * AM27H010, AM27C040; Macronix MX27C1000, MX27C2000, MX27C4000, MX27C2000A,
+ * MX27C8000, MX27C8000A; Atmel AT27C010, AT27C020, AT27C040, AT27C080; TI
+ * TMS27C010A, TMS27C020, TMS27C040; National NM27C010, NM27C040; Intel
+ * 27C010; Winbond W27C010, W27C020, W27E040).
  *
  * Each test runs the real handler through the virtual socket and asserts what
  * the datasheet requires. Every voltage is correct: a pin is at LOGIC_LOW,
