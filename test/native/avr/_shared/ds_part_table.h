@@ -35,6 +35,8 @@
 
 #pragma once
 
+#include <stdio.h>
+
 #include <functional>
 #include <map>
 #include <set>
