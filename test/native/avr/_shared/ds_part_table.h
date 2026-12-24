@@ -20,9 +20,11 @@
  * group model for the operation. Its tests run in the group against its own
  * model, as well as the tests of the group model.
  *
- * A test that has no group does not run: no chip name of the database has
- * its model. report_untested_groups() lists these tests, and the groups of
- * the suite's protocols that no test of the suite has.
+ * A test that has no group runs no checks and fails with the cause: the
+ * operation name is not an operation of the protocol of the host row
+ * (tools/dsgroups/ds_ops.toml), or no chip name of the database has the model
+ * of the host row. -W makes it a warning. report_untested_groups() lists the
+ * groups of the suite's protocols that no test of the suite has.
  *
  * A failed test names its group. -W makes the failure a warning
  * (ds_filter.h).
@@ -60,11 +62,10 @@ inline void table_trampoline(void) {
 }
 
 /* The groups that the tests of a suite have (with the host row of their
- * part), the protocols of them, and the tests that have no group. */
+ * part), and the protocols of them. */
 struct TestedGroups {
     std::map<const ChipGroup*, std::string> groups;
     std::set<int> protocols;
-    std::vector<std::string> no_group;
 };
 
 inline TestedGroups& tested_groups() {
@@ -86,27 +87,56 @@ inline bool shield_free_op(const char* op_name) {
     return strncmp(op_name, "pin_map", 7) == 0;
 }
 
+/* Why the host row `host` has no group of the operation `op_name`. */
+inline std::string no_group_cause(const std::string& host, const char* op_name) {
+    if (host.empty()) return "the part has no host row (host_pin_maps.h)";
+    std::set<int> protocols;
+    for (const ChipGroup& g : chip_groups()) {
+        for (const GroupMember& m : g.members) {
+            for (const std::string& h : m.hosts) {
+                if (h == host) protocols.insert(g.protocol);
+            }
+        }
+    }
+    if (protocols.empty()) {
+        return "no chip group: no chip name of the database has the model of HOST_" + host + " (ds_groups.json)";
+    }
+    for (const ChipGroup& g : chip_groups()) {
+        if (protocols.count(g.protocol) && g.operation == op_name) {
+            return std::string("no chip group: no ") + op_name + " group has HOST_" + host + " (ds_groups.json)";
+        }
+    }
+    char text[32];
+    snprintf(text, sizeof(text), "0x%02X", (unsigned)*protocols.begin());
+    return std::string("no chip group: ") + op_name + " is not an operation of protocol " + text +
+           " (tools/dsgroups/ds_ops.toml)";
+}
+
 /* Registers the test `name`, which runs `test`, in the group of the host row
- * `row` and the operation `op_name`. With no group, the test does not run.
- * When the group already has a test of another host row, the test fails: a
- * group has one model. A host row in the same_spec of the group runs its test
- * in the group. `part` is the part of the suite. */
+ * `row` and the operation `op_name`. With no group, the test runs no checks
+ * and fails with the cause. When the group already has a test of another host
+ * row, the test fails: a group has one model. A host row in the same_spec of
+ * the group runs its test in the group. `part` is the part of the suite. */
 inline void run_in_group(const std::string& name, const char* part, const HostRow* row, const char* op_name,
                          const PartTest& test, int line) {
     TestedGroups& tested = tested_groups();
     const std::string host = host_id(row);
     const ChipGroup* group = host.empty() ? nullptr : group_of(host, op_name);
-    if (!group) {
-        tested.no_group.push_back(name);
-        return;
-    }
     TestChips chips;
     chips.set = true;
     chips.group = group;
     chips.part = part;
     chips.host = host;
-    chips.row_chip = row->chip;
+    chips.row_chip = row ? row->chip : "";
     test_chips() = chips;
+    if (!group) {
+        const std::string message = no_group_cause(host, op_name);
+        current_part_test() = [message]() { TEST_FAIL_MESSAGE(message.c_str()); };
+        run_on_shields(table_trampoline, name, line, true);
+        current_part_test() = PartTest();
+        test_chips() = TestChips();
+        return;
+    }
     const bool same_spec = same_spec_of(*group, host) != nullptr;
     const auto first = tested.groups.find(group);
     if (!same_spec && first != tested.groups.end() && first->second != host) {
@@ -154,20 +184,13 @@ void run_part_table(const Part (&parts)[N], const char* const* op_name, int op_c
     }
 }
 
-/* Call before UNITY_END(). Prints the tests of the suite that have no group
- * (without -c), and the groups of the suite's protocols that no test of the
- * suite has: without -c the count for each protocol, with -c each group of
- * the chip. */
+/* Call before UNITY_END(). Prints the groups of the suite's protocols that no
+ * test of the suite has: without -c the count for each protocol, with -c each
+ * group of the chip. */
 inline void report_untested_groups() {
     const TestFilter& f = test_filter();
     if (f.list_only) return;
     const TestedGroups& tested = tested_groups();
-    if (f.chip.empty()) {
-        for (const std::string& name : tested.no_group) {
-            UnityPrint(("WARNING: " + name + " has no chip group: no chip name of the database has its model").c_str());
-            UNITY_PRINT_EOL();
-        }
-    }
     std::map<int, std::vector<const ChipGroup*>> untested;
     for (const ChipGroup& g : chip_groups()) {
         if (tested.protocols.count(g.protocol) && !tested.groups.count(&g)) {
