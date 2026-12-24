@@ -26634,12 +26634,9 @@
         {"chip": "BQ4011LYMA"},
         {"chip": "BQ4011LYMA(RW3.3V)"},
         {"chip": "BQ4011LYMA(TEST3.3V)"},
-        {"chip": "BQ4011YMA(TEST)"},
-        {"chip": "DS1230AB(TEST)"},
         {"chip": "DS1230W"},
         {"chip": "DS1230W(RW3.3V)"},
         {"chip": "DS1230W(TEST3.3V)"},
-        {"chip": "DS1230Y(TEST)"},
         {"chip": "FM1808B"},
         {"chip": "FM18L08"},
         {"chip": "FM18W08"},
@@ -26663,7 +26660,6 @@
         {"chip": "6164"},
         {"chip": "BQ4010YMA(TEST)"},
         {"chip": "DS1225(TEST)"},
-        {"chip": "M48T08Y"},
         {"chip": "M48T58"},
         {"chip": "M48T58Y"},
         {"chip": "M48Z08"},
@@ -26709,7 +26705,8 @@
       "key": {"algorithm": 40, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15], "rw-pin": 14}, "memory-size": 32768, "model": "BQ4011Y", "pin-count": 28, "pinout": "DIP28_28C256"},
       "members": [
         {"chip": "BQ4011YMA", "hosts": ["BQ4011Y"]},
-        {"chip": "BQ4011YMA(RW)", "hosts": ["BQ4011Y"]}
+        {"chip": "BQ4011YMA(RW)", "hosts": ["BQ4011Y"]},
+        {"chip": "BQ4011YMA(TEST)"}
       ]
     },
     {
@@ -26743,7 +26740,8 @@
       "key": {"algorithm": 40, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15], "rw-pin": 14}, "memory-size": 32768, "model": "DS1230AB", "pin-count": 28, "pinout": "DIP28_28C256"},
       "members": [
         {"chip": "DS1230AB", "hosts": ["DS1230AB"]},
-        {"chip": "DS1230AB(RW)", "hosts": ["DS1230AB"]}
+        {"chip": "DS1230AB(RW)", "hosts": ["DS1230AB"]},
+        {"chip": "DS1230AB(TEST)"}
       ]
     },
     {
@@ -26753,7 +26751,8 @@
       "key": {"algorithm": 40, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15], "rw-pin": 14}, "memory-size": 32768, "model": "DS1230Y", "pin-count": 28, "pinout": "DIP28_28C256"},
       "members": [
         {"chip": "DS1230Y", "hosts": ["DS1230Y"]},
-        {"chip": "DS1230Y(RW)", "hosts": ["DS1230Y"]}
+        {"chip": "DS1230Y(RW)", "hosts": ["DS1230Y"]},
+        {"chip": "DS1230Y(TEST)"}
       ]
     },
     {
@@ -26811,6 +26810,7 @@
       "same_spec": [{"host": "M48T18", "cite": "Memory_Datasheets/39/M48T08.pdf p.4, p.8, p.11, p.14-17: one datasheet for both parts, with one pin assignment, one mode table, one table of AC timings and one clock register map"}],
       "members": [
         {"chip": "M48T08", "hosts": ["M48T08"]},
+        {"chip": "M48T08Y"},
         {"chip": "M48T18", "hosts": ["M48T18"]}
       ]
     },
@@ -26882,7 +26882,6 @@
       "members": [
         {"chip": "BQ4010YMA(TEST)"},
         {"chip": "DS1225(TEST)"},
-        {"chip": "M48T08Y"},
         {"chip": "M48T58"},
         {"chip": "M48T58Y"},
         {"chip": "M48Z08"},
@@ -26917,24 +26916,8 @@
       "key": {"algorithm": 40, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15], "rw-pin": 14}, "flags": 0, "memory-size": 32768, "model": "BQ4011Y", "needs-force": false, "non-volatile": true, "pin-count": 28, "pinout": "DIP28_28C256", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
         {"chip": "BQ4011YMA", "hosts": ["BQ4011Y"]},
-        {"chip": "BQ4011YMA(RW)", "hosts": ["BQ4011Y"]}
-      ]
-    },
-    {
-      "id": "write:BQ4011YMA(TEST)",
-      "protocol": 40,
-      "operation": "write",
-      "key": {"algorithm": 40, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15], "rw-pin": 14}, "flags": 0, "memory-size": 32768, "needs-force": false, "non-volatile": true, "pin-count": 28, "pinout": "DIP28_28C256", "pulse-delay": 0, "vpp_mv": 0},
-      "members": [
-        {"chip": "BQ4011YMA(TEST)"},
-        {"chip": "DS1230AB(TEST)"},
-        {"chip": "DS1230Y(TEST)"},
-        {"chip": "FM1808B"},
-        {"chip": "FM18W08"},
-        {"chip": "M48T35AY"},
-        {"chip": "M48Z35"},
-        {"chip": "M48Z35AY"},
-        {"chip": "M48Z35Y"}
+        {"chip": "BQ4011YMA(RW)", "hosts": ["BQ4011Y"]},
+        {"chip": "BQ4011YMA(TEST)"}
       ]
     },
     {
@@ -26966,7 +26949,8 @@
       "key": {"algorithm": 40, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15], "rw-pin": 14}, "flags": 0, "memory-size": 32768, "model": "DS1230AB", "needs-force": false, "non-volatile": true, "pin-count": 28, "pinout": "DIP28_28C256", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
         {"chip": "DS1230AB", "hosts": ["DS1230AB"]},
-        {"chip": "DS1230AB(RW)", "hosts": ["DS1230AB"]}
+        {"chip": "DS1230AB(RW)", "hosts": ["DS1230AB"]},
+        {"chip": "DS1230AB(TEST)"}
       ]
     },
     {
@@ -26976,7 +26960,8 @@
       "key": {"algorithm": 40, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15], "rw-pin": 14}, "flags": 0, "memory-size": 32768, "model": "DS1230Y", "needs-force": false, "non-volatile": true, "pin-count": 28, "pinout": "DIP28_28C256", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
         {"chip": "DS1230Y", "hosts": ["DS1230Y"]},
-        {"chip": "DS1230Y(RW)", "hosts": ["DS1230Y"]}
+        {"chip": "DS1230Y(RW)", "hosts": ["DS1230Y"]},
+        {"chip": "DS1230Y(TEST)"}
       ]
     },
     {
@@ -27016,6 +27001,20 @@
       ]
     },
     {
+      "id": "write:FM1808B",
+      "protocol": 40,
+      "operation": "write",
+      "key": {"algorithm": 40, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15], "rw-pin": 14}, "flags": 0, "memory-size": 32768, "needs-force": false, "non-volatile": true, "pin-count": 28, "pinout": "DIP28_28C256", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "FM1808B"},
+        {"chip": "FM18W08"},
+        {"chip": "M48T35AY"},
+        {"chip": "M48Z35"},
+        {"chip": "M48Z35AY"},
+        {"chip": "M48Z35Y"}
+      ]
+    },
+    {
       "id": "write:M48T02",
       "protocol": 40,
       "operation": "write",
@@ -27034,6 +27033,7 @@
       "same_spec": [{"host": "M48T18", "cite": "Memory_Datasheets/39/M48T08.pdf p.4, p.8, p.11, p.14-17: one datasheet for both parts, with one pin assignment, one mode table, one table of AC timings and one clock register map"}],
       "members": [
         {"chip": "M48T08", "hosts": ["M48T08"]},
+        {"chip": "M48T08Y"},
         {"chip": "M48T18", "hosts": ["M48T18"]}
       ]
     },
@@ -27115,7 +27115,6 @@
       "members": [
         {"chip": "BQ4010YMA(TEST)"},
         {"chip": "DS1225(TEST)"},
-        {"chip": "M48T08Y"},
         {"chip": "M48T58"},
         {"chip": "M48T58Y"},
         {"chip": "M48Z08"},
@@ -27150,24 +27149,8 @@
       "key": {"algorithm": 40, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15], "rw-pin": 14}, "flags": 0, "memory-size": 32768, "model": "BQ4011Y", "needs-force": false, "non-volatile": true, "pin-count": 28, "pinout": "DIP28_28C256", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
         {"chip": "BQ4011YMA", "hosts": ["BQ4011Y"]},
-        {"chip": "BQ4011YMA(RW)", "hosts": ["BQ4011Y"]}
-      ]
-    },
-    {
-      "id": "write_read:BQ4011YMA(TEST)",
-      "protocol": 40,
-      "operation": "write_read",
-      "key": {"algorithm": 40, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15], "rw-pin": 14}, "flags": 0, "memory-size": 32768, "needs-force": false, "non-volatile": true, "pin-count": 28, "pinout": "DIP28_28C256", "pulse-delay": 0, "vpp_mv": 0},
-      "members": [
-        {"chip": "BQ4011YMA(TEST)"},
-        {"chip": "DS1230AB(TEST)"},
-        {"chip": "DS1230Y(TEST)"},
-        {"chip": "FM1808B"},
-        {"chip": "FM18W08"},
-        {"chip": "M48T35AY"},
-        {"chip": "M48Z35"},
-        {"chip": "M48Z35AY"},
-        {"chip": "M48Z35Y"}
+        {"chip": "BQ4011YMA(RW)", "hosts": ["BQ4011Y"]},
+        {"chip": "BQ4011YMA(TEST)"}
       ]
     },
     {
@@ -27199,7 +27182,8 @@
       "key": {"algorithm": 40, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15], "rw-pin": 14}, "flags": 0, "memory-size": 32768, "model": "DS1230AB", "needs-force": false, "non-volatile": true, "pin-count": 28, "pinout": "DIP28_28C256", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
         {"chip": "DS1230AB", "hosts": ["DS1230AB"]},
-        {"chip": "DS1230AB(RW)", "hosts": ["DS1230AB"]}
+        {"chip": "DS1230AB(RW)", "hosts": ["DS1230AB"]},
+        {"chip": "DS1230AB(TEST)"}
       ]
     },
     {
@@ -27209,7 +27193,8 @@
       "key": {"algorithm": 40, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15], "rw-pin": 14}, "flags": 0, "memory-size": 32768, "model": "DS1230Y", "needs-force": false, "non-volatile": true, "pin-count": 28, "pinout": "DIP28_28C256", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
         {"chip": "DS1230Y", "hosts": ["DS1230Y"]},
-        {"chip": "DS1230Y(RW)", "hosts": ["DS1230Y"]}
+        {"chip": "DS1230Y(RW)", "hosts": ["DS1230Y"]},
+        {"chip": "DS1230Y(TEST)"}
       ]
     },
     {
@@ -27249,6 +27234,20 @@
       ]
     },
     {
+      "id": "write_read:FM1808B",
+      "protocol": 40,
+      "operation": "write_read",
+      "key": {"algorithm": 40, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15], "rw-pin": 14}, "flags": 0, "memory-size": 32768, "needs-force": false, "non-volatile": true, "pin-count": 28, "pinout": "DIP28_28C256", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "FM1808B"},
+        {"chip": "FM18W08"},
+        {"chip": "M48T35AY"},
+        {"chip": "M48Z35"},
+        {"chip": "M48Z35AY"},
+        {"chip": "M48Z35Y"}
+      ]
+    },
+    {
       "id": "write_read:M48T02",
       "protocol": 40,
       "operation": "write_read",
@@ -27267,6 +27266,7 @@
       "same_spec": [{"host": "M48T18", "cite": "Memory_Datasheets/39/M48T08.pdf p.4, p.8, p.11, p.14-17: one datasheet for both parts, with one pin assignment, one mode table, one table of AC timings and one clock register map"}],
       "members": [
         {"chip": "M48T08", "hosts": ["M48T08"]},
+        {"chip": "M48T08Y"},
         {"chip": "M48T18", "hosts": ["M48T18"]}
       ]
     },
