@@ -303,8 +303,16 @@ static const HostRow HOST_CAT28F001P_T = {"CAT28F001P-T", "DIP32_28F001BX", 32, 
 static const HostRow HOST_DS1220AB = {"DS1220(RW)", "DIP24_6116", 24, 0x800,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10}, 0x0B, 0xFF, 0x2000u)};
 
+/* DS1220(TEST) (DALLAS): DIP24_6116, 24 pins, 2048 bytes */
+static const HostRow HOST_DS1220AB_TEST = {"DS1220(TEST)", "DIP24_6116", 24, 0x800,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10}, 0x0B, 0xFF, 0x2000u)};
+
 /* DS1220(RW) (DALLAS): DIP24_6116, 24 pins, 2048 bytes */
 static const HostRow HOST_DS1220Y = {"DS1220(RW)", "DIP24_6116", 24, 0x800,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10}, 0x0B, 0xFF, 0x2000u)};
+
+/* DS1220(TEST) (DALLAS): DIP24_6116, 24 pins, 2048 bytes */
+static const HostRow HOST_DS1220Y_TEST = {"DS1220(TEST)", "DIP24_6116", 24, 0x800,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10}, 0x0B, 0xFF, 0x2000u)};
 
 /* DS1225(RW) (DALLAS): DIP28_NVRAM_8K, 28 pins, 8192 bytes */
@@ -859,7 +867,9 @@ static const HostRowId kHostRows[] = {
     {"CAT28F001P_B", &HOST_CAT28F001P_B},
     {"CAT28F001P_T", &HOST_CAT28F001P_T},
     {"DS1220AB", &HOST_DS1220AB},
+    {"DS1220AB_TEST", &HOST_DS1220AB_TEST},
     {"DS1220Y", &HOST_DS1220Y},
+    {"DS1220Y_TEST", &HOST_DS1220Y_TEST},
     {"DS1225AB", &HOST_DS1225AB},
     {"DS1225Y", &HOST_DS1225Y},
     {"DS1230AB", &HOST_DS1230AB},
