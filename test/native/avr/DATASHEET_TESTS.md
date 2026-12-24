@@ -773,6 +773,9 @@ remove its row. When a new rule fails, open an issue and add a row.
 | [#406](https://github.com/henols/firestarter/issues/406) | database | none: no suite is written for these rows | FM27C010 and FM27C040 program at 12.0 V, and the datasheets give 12.5 to 13.0 V; the NM27C020 row has ID 0x8F07, and the datasheet gives 8F8E |
 | [#407](https://github.com/henols/firestarter/issues/407) | database | none: no suite is written for these rows | EN27C010, HT27C010/020/040, CY27C010/CY27H010, A27020, MSM27C201/401 and WS27C010L have a programming supply that differs from the datasheet |
 | [#408](https://github.com/henols/firestarter/issues/408) | database | none: no suite is written for these rows | W27L010, W27L01, W27L02 and NM27LV010 read at 5 V; the datasheets give a 3.3 V supply |
+| [#409](https://github.com/henols/firestarter/issues/409) | database | none: no suite is written for this row | the MBM27C1001 row has ID 0x04E5; the datasheet signature is 04h E6h |
+| [#410](https://github.com/henols/firestarter/issues/410) | database | none: no suite is written for these rows | UPD27C1001A/2001/4001, HN27C101G, HN27C4001G and PT28C020 have programming values that differ from the datasheets |
+| [#411](https://github.com/henols/firestarter/issues/411) | firmware | none: the model has no Data Latch row | MBM27C4001 programs the data that /OE low with /CE high latches; the 27C write path has no latch step |
 
 ## Findings outside the firmware
 
