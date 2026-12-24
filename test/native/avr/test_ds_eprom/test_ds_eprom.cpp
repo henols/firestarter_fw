@@ -329,6 +329,14 @@ static const EpromPart kEpromParts[] = {
      * Memory_Datasheets/47/AT27C080.pdf p.1 PDIP Top View */
     {"at27c080", E27(at27c080), ROW(PROTO_EPROM_32PIN, &HOST_AT27C080, 13000, 50, 0xFFF00, DB_FLAGS_NONE),
      OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0x1E8A},
+    /* Memory_Datasheets/47/W27C010.pdf p.10 Smart Programming, p.11 Smart Erase, p.3 Table of Operating Modes, p.7 TPWP and TPWE.
+     * Chip ID: Memory_Datasheets/47/W27C010.pdf p.3: A9 at VHH, codes DAh 01h. Pin map: Memory_Datasheets/47/W27C010.pdf p.1 Pin Configurations (32-pin DIP) */
+    {"w27c010", E27(w27c010), ROW(PROTO_EPROM_32PIN, &HOST_W27C010, 12000, 100, 0x1FF00, DB_FLAGS_ERASABLE),
+     OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_ERASE, OP_READ), 0xDA01},
+    /* Memory_Datasheets/47/W27E040.pdf p.10 Smart Programming, p.11 Smart Erase, p.3 Table of Operating Modes, p.7 TPWP and TPWE.
+     * Chip ID: Memory_Datasheets/47/W27E040.pdf p.3: A9 at VHH, codes DAh 86h. Pin map: Memory_Datasheets/47/W27E040.pdf p.1 Pin Configurations (32-pin DIP) */
+    {"w27e040", E27(w27e040), ROW(PROTO_EPROM_32PIN, &HOST_W27E040, 12000, 100, 0x7FF00, DB_FLAGS_ERASABLE),
+     OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_ERASE, OP_READ), 0xDA86},
     /* Memory_Datasheets/47/MX27C2000.pdf p.5 Figure 2 (fast programming, 25 pulses), p.3 Mode Select Table, p.8 tPW.
      * Chip ID: Memory_Datasheets/47/MX27C2000.pdf p.2, p.3: A9 at VH, VPP = VCC, codes C2h 20h. Pin map:
      * Memory_Datasheets/47/MX27C2000.pdf p.1 PIN CONFIGURATIONS. */

@@ -55,6 +55,8 @@ using namespace ds::b27;
     X(nm27c010, nm27c010(), "Memory_Datasheets/47/NM27C010.pdf p.6") \
     X(nm27c040, nm27c040(), "Memory_Datasheets/47/NM27C040.pdf p.6") \
     X(at27c080, at27c080(), "Memory_Datasheets/47/AT27C080.pdf p.8") \
+    X(w27c010, w27c010(), "Memory_Datasheets/47/W27C010.pdf p.10") \
+    X(w27e040, w27e040(), "Memory_Datasheets/47/W27E040.pdf p.10") \
     X(mx27c1000a, mx27c1000a(), "Memory_Datasheets/26/MX27C1000A.pdf p.4") \
     X(mx27c4000a, mx27c4000a(), "Memory_Datasheets/26/MX27C4000A.pdf p.4") \
     X(i2764, i2764(), "Memory_Datasheets/21/2764.pdf p.7")                 \
@@ -241,6 +243,18 @@ void test_at27c080_identifier(void) {
     ASSERT_CLEAN(b.c);
 }
 
+void test_w27c010_identifier(void) {
+    Bench b(w27c010());
+    identifier(b);
+    ASSERT_CLEAN(b.c);
+}
+
+void test_w27e040_identifier(void) {
+    Bench b(w27e040());
+    identifier(b);
+    ASSERT_CLEAN(b.c);
+}
+
 void test_mx27c1000a_identifier(void) {
     Bench b(mx27c1000a());
     identifier(b);
@@ -285,6 +299,8 @@ void test_tms27c040_pulse_limit(void) { part_pulse_limit(tms27c040(), "Memory_Da
 void test_nm27c010_pulse_limit(void) { part_pulse_limit(nm27c010(), "Memory_Datasheets/47/NM27C010.pdf p.6"); }
 void test_nm27c040_pulse_limit(void) { part_pulse_limit(nm27c040(), "Memory_Datasheets/47/NM27C040.pdf p.6"); }
 void test_at27c080_pulse_limit(void) { part_pulse_limit(at27c080(), "Memory_Datasheets/47/AT27C080.pdf p.8"); }
+void test_w27c010_pulse_limit(void) { part_pulse_limit(w27c010(), "Memory_Datasheets/47/W27C010.pdf p.10"); }
+void test_w27e040_pulse_limit(void) { part_pulse_limit(w27e040(), "Memory_Datasheets/47/W27E040.pdf p.10"); }
 void test_mx27c1000a_pulse_limit(void) { part_pulse_limit(mx27c1000a(), "Memory_Datasheets/26/MX27C1000A.pdf p.4"); }
 void test_mx27c4000a_pulse_limit(void) { part_pulse_limit(mx27c4000a(), "Memory_Datasheets/26/MX27C4000A.pdf p.4"); }
 
@@ -847,6 +863,97 @@ void test_at27c080_truth_table(void) {
     t27::check(at27c080(), w);
 }
 
+void test_w27c010_erase(void) {
+    Bench b(w27c010());
+    std::fill(b.c.mem.begin(), b.c.mem.end(), 0x00);
+    TEST_ASSERT_TRUE(w020_erase(b, VPE));
+    b.c.finish(b.d.t);
+    ASSERT_CLEAN(b.c);
+    TEST_ASSERT_EQUAL_UINT32(1, b.c.erases);
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x1FFFF]);
+}
+
+void test_w27c010_erase_verify_with_vpp_at_vcc(void) {
+    Bench b(w27c010());
+    std::fill(b.c.mem.begin(), b.c.mem.end(), 0x00);
+    w020_erase(b, LOGIC_HIGH);
+    b.c.finish(b.d.t);
+    ASSERT_ONLY_RULE(b.c, "erase_verify_mode", "W27C010.pdf p.2");
+}
+
+void test_w27c010_truth_table(void) {
+    t27::Widths w;
+    w.program_us = 100;
+    w.erase_us = 100000;
+    t27::check(w27c010(), w);
+}
+
+/* W27E040.pdf p.2 Erase Mode and Erase Verify Mode, p.11 Smart Erase: VPP
+ * and A9 at VPE, /OE high, A0 and the other address pins low, data pins high,
+ * one /CE low pulse of 100 ms; then the erase verify of every byte with VPP at
+ * VPE, /CE high and /OE low. */
+bool w27e040_erase(Bench& b, Level verify_vpp, bool verify_ce_low = false) {
+    PinDriver& d = b.d;
+    d.ce(false);
+    d.oe(false);
+    d.address(0);
+    d.data(0xFF);
+    d.wait(2);
+    d.vpp(VPE);
+    d.a9(VPE);
+    d.wait(2); /* TVPS, TOES */
+    d.ce(true);
+    d.wait(100000); /* TPWE */
+    d.ce(false);
+    d.wait(2); /* TAHC */
+    d.a9(LOGIC_LOW);
+    d.vpp(verify_vpp);
+    d.release();
+    d.wait(2);
+    d.ce(verify_ce_low);
+    d.oe(true);
+    bool pass = true;
+    for (uint32_t a = 0; a < b.s.size; a++) {
+        d.address(a);
+        d.wait(1);
+        if (d.read() != 0xFF) {
+            pass = false;
+            break;
+        }
+    }
+    d.ce(false);
+    d.oe(false);
+    d.vpp(LOGIC_HIGH);
+    d.wait(2);
+    return pass;
+}
+
+void test_w27e040_erase(void) {
+    Bench b(w27e040());
+    std::fill(b.c.mem.begin(), b.c.mem.end(), 0x00);
+    TEST_ASSERT_TRUE(w27e040_erase(b, VPE));
+    b.c.finish(b.d.t);
+    ASSERT_CLEAN(b.c);
+    TEST_ASSERT_EQUAL_UINT32(1, b.c.erases);
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x7FFFF]);
+}
+
+/* /CE and /OE low with VPP at VCC is the Read row, not the Erase Verify row. */
+void test_w27e040_erase_verify_with_vpp_at_vcc(void) {
+    Bench b(w27e040());
+    std::fill(b.c.mem.begin(), b.c.mem.end(), 0x00);
+    w27e040_erase(b, LOGIC_HIGH, true);
+    b.c.finish(b.d.t);
+    ASSERT_ONLY_RULE(b.c, "erase_verify_mode", "W27E040.pdf p.2");
+}
+
+void test_w27e040_truth_table(void) {
+    t27::Widths w;
+    w.program_us = 100;
+    w.erase_us = 100000;
+    t27::check(w27e040(), w);
+}
+
 void test_mx27c2000_pulse_limit(void) { part_pulse_limit(mx27c2000(), "Memory_Datasheets/47/MX27C2000.pdf p.5"); }
 void test_mx27c2000_truth_table(void) {
     t27::Widths w;
@@ -910,7 +1017,7 @@ void test_upd2764_truth_table(void) {
 /* The spec fields that name a pin agree with the DIP pinout of each
  * datasheet (pinout27.h). */
 void test_eprom27c_pinouts(void) {
-    p27::assert_spec_pins({&am27c256(), &am27c128(), &am27c64(), &am27c020(), &am27c010(), &am27h010(), &am27c040(), &am27c080(), &m27c256b(), &m27c801(), &m27c2001(), &m27c4001(), &mx27c1000(), &mx27c2000(), &mx27c4000(), &at27c010(), &at27c020(), &at27c040(), &w27c020(), &tms27c010a(), &tms27c020(), &tms27c040(), &nm27c010(), &nm27c040(), &at27c080(), &mx27c1000a(), &mx27c4000a(), &i2764(), &i27128(), &upd2764()});
+    p27::assert_spec_pins({&am27c256(), &am27c128(), &am27c64(), &am27c020(), &am27c010(), &am27h010(), &am27c040(), &am27c080(), &m27c256b(), &m27c801(), &m27c2001(), &m27c4001(), &mx27c1000(), &mx27c2000(), &mx27c4000(), &at27c010(), &at27c020(), &at27c040(), &w27c020(), &tms27c010a(), &tms27c020(), &tms27c040(), &nm27c010(), &nm27c040(), &at27c080(), &w27c010(), &w27e040(), &mx27c1000a(), &mx27c4000a(), &i2764(), &i27128(), &upd2764()});
 }
 
 void run_eprom27c_tests(void) {
@@ -949,6 +1056,8 @@ void run_eprom27c_tests(void) {
     RUN_TEST(test_nm27c010_identifier);
     RUN_TEST(test_nm27c040_identifier);
     RUN_TEST(test_at27c080_identifier);
+    RUN_TEST(test_w27c010_identifier);
+    RUN_TEST(test_w27e040_identifier);
     RUN_TEST(test_mx27c1000a_identifier);
     RUN_TEST(test_mx27c4000a_identifier);
     RUN_TEST(test_2764_identifier);
@@ -968,6 +1077,8 @@ void run_eprom27c_tests(void) {
     RUN_TEST(test_nm27c010_pulse_limit);
     RUN_TEST(test_nm27c040_pulse_limit);
     RUN_TEST(test_at27c080_pulse_limit);
+    RUN_TEST(test_w27c010_pulse_limit);
+    RUN_TEST(test_w27e040_pulse_limit);
     RUN_TEST(test_mx27c1000a_pulse_limit);
     RUN_TEST(test_mx27c4000a_pulse_limit);
     RUN_TEST(test_am27c256_no_pulse_limit_in_the_datasheet);
@@ -1019,6 +1130,12 @@ void run_eprom27c_tests(void) {
     RUN_TEST(test_nm27c010_truth_table);
     RUN_TEST(test_nm27c040_truth_table);
     RUN_TEST(test_at27c080_truth_table);
+    RUN_TEST(test_w27c010_truth_table);
+    RUN_TEST(test_w27c010_erase);
+    RUN_TEST(test_w27c010_erase_verify_with_vpp_at_vcc);
+    RUN_TEST(test_w27e040_truth_table);
+    RUN_TEST(test_w27e040_erase);
+    RUN_TEST(test_w27e040_erase_verify_with_vpp_at_vcc);
     RUN_TEST(test_mx27c1000_truth_table);
     RUN_TEST(test_mx27c2000_identifier);
     RUN_TEST(test_mx27c2000_pulse_limit);

@@ -2668,6 +2668,142 @@ inline const EpromSpec& at27c080() {
     return s;
 }
 
+/* Memory_Datasheets/47/W27C010.pdf (Winbond, Revision A2,
+ * August 1997). An electrically erasable EPROM: /PGM on pin 31, VPP on
+ * pin 1. Program at VPP 12 V with a 100 us pulse on /PGM, at most 25 (p.10).
+ * Erase (p.2, p.11): VPP and A9 at 14 V, A0 and the other address pins low,
+ * the data pins high, a 100 ms chip erase pulse on /PGM, at most 20. */
+inline const EpromSpec& w27c010() {
+    static EpromSpec s = [] {
+        EpromSpec e{};
+        e.part = "W27C010";
+        e.size = 0x20000;
+        e.kind = PGM_LOW;
+        e.cite_modes = "Memory_Datasheets/47/W27C010.pdf p.3 Table of Operating Modes";
+        e.cite_flow = "Memory_Datasheets/47/W27C010.pdf p.10 Smart Programming";
+        e.cite_dc = "Memory_Datasheets/47/W27C010.pdf p.7 DC Programming";
+        e.cite_ac = "Memory_Datasheets/47/W27C010.pdf p.7 AC Programming/Erase";
+        e.cite_read = "Memory_Datasheets/47/W27C010.pdf p.6 Read AC";
+        e.cite_vcc_seq = "Memory_Datasheets/47/W27C010.pdf p.7 note";
+        e.cite_id = "Memory_Datasheets/47/W27C010.pdf p.3";
+        e.cite_verify = "Memory_Datasheets/47/W27C010.pdf p.2 Program Verify Mode";
+        e.cite_erase = "Memory_Datasheets/47/W27C010.pdf p.2 Erase Mode, p.11 Smart Erase";
+        e.has_vid = true;                /* p.7: VID 11.5-12.5 V */
+        e.tpw_min_us = 95;               /* p.7: TPWP 95-105 us */
+        e.tpw_max_us = 105;
+        e.t_as_us = 2;                   /* TAS */
+        e.t_ds_us = 2;                   /* TDS */
+        e.t_ah_us = 0;                   /* TAH */
+        e.t_dh_us = 2;                   /* TDH */
+        e.t_oes_us = 2;                  /* TOES */
+        e.t_vps_us = 2;                  /* TVPS */
+        e.t_ces_us = 2;                  /* TCES */
+        e.t_acc_us = 1;                  /* p.6: TACC 120 ns max */
+        e.max_pulses = 25;               /* p.10: X = 25 */
+        e.verify_with_vpp = true;        /* p.3: Program Verify with VPP at VPP */
+        e.final_check = true;            /* p.10: compare all bytes at VCC = VPP = 5 V */
+        e.id_vpp_at_vcc = true;          /* p.3: VPP = VCC in the identifier rows */
+        e.manufacturer_id = 0xDA;        /* p.3 */
+        e.device_id = 0x01;
+        e.erase_vpe = true;              /* p.4: VPE 13.75-14.25 V on VPP and A9 */
+        e.tpwe_min_us = 95000;           /* p.7: TPWE 95-105 ms */
+        e.tpwe_max_us = 105000;
+        e.max_erase_pulses = 20;         /* p.11: X = 20 */
+        e.erase_verify_vpe = true;  /* p.2 Erase Verify Mode: VPP = VPE */
+        e.t_ahc_us = 2;                  /* p.7: TAHE */
+        using namespace tt27;
+        e.truth = {"Memory_Datasheets/47/W27C010.pdf p.3 Table of Operating Modes",
+                   {
+                       row("Read", L, L, X, H, X, X, Mode::READ),
+                       row("Output Disable", L, H, X, H, X, X, Mode::OUTPUT_DISABLE),
+                       row("Standby (TTL)", H, X, X, H, X, X, Mode::STANDBY),
+                       /* CE at VCC +- 0.3 V: a logic high */
+                       row("Standby (CMOS)", H, X, X, H, X, X, Mode::STANDBY),
+                       row("Program", L, H, L, VP, X, X, Mode::PROGRAM, Pulse::WE),
+                       row("Program Verify", L, L, H, VP, X, X, Mode::VERIFY),
+                       row("Program Inhibit", H, X, X, VP, X, X, Mode::PROGRAM_INHIBIT),
+                       /* p.2: A0 VIL; the data pins high */
+                       row("Erase", L, H, L, VE, VE, L, Mode::ERASE, Pulse::WE),
+                       row("Erase Verify", L, L, H, VE, X, X, Mode::VERIFY),
+                       row("Erase Inhibit", H, X, X, VE, X, X, Mode::PROGRAM_INHIBIT),
+                       row("Product Identifier-manufacturer", L, L, X, H, VE, L, Mode::ID),
+                       row("Product Identifier-device", L, L, X, H, VE, H, Mode::ID),
+                   }};
+        e.pinout = PINOUT_W27C010(); /* 25-32 */
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/47/W27E040.pdf (Winbond, Revision A1, May 1997). An electrically
+ * erasable EPROM with no /PGM pin: the program and erase pulses are on /CE, VPP on pin 1, A18 on
+ * pin 31. Program at VPP 12 V with a 100 us pulse, at most 25 (p.10). Program Verify and Erase
+ * Verify with /CE high and /OE low. Erase (p.2, p.11): VPP and A9 at 14 V, A0 and the other address
+ * pins low, the data pins high, a 100 ms chip erase pulse on /CE, at most 20. */
+inline const EpromSpec& w27e040() {
+    static EpromSpec s = [] {
+        EpromSpec e{};
+        e.part = "W27E040";
+        e.size = 0x80000;
+        e.kind = CE_LOW;
+        e.vpp_on_oe = false;
+        e.cite_modes = "Memory_Datasheets/47/W27E040.pdf p.3 Table of Operating Modes";
+        e.cite_flow = "Memory_Datasheets/47/W27E040.pdf p.10 Smart Programming";
+        e.cite_dc = "Memory_Datasheets/47/W27E040.pdf p.7 DC Programming";
+        e.cite_ac = "Memory_Datasheets/47/W27E040.pdf p.7 AC Programming/Erase";
+        e.cite_read = "Memory_Datasheets/47/W27E040.pdf p.6 Read AC";
+        e.cite_vcc_seq = "Memory_Datasheets/47/W27E040.pdf p.7 note";
+        e.cite_id = "Memory_Datasheets/47/W27E040.pdf p.3";
+        e.cite_verify = "Memory_Datasheets/47/W27E040.pdf p.2 Program Verify Mode";
+        e.cite_erase = "Memory_Datasheets/47/W27E040.pdf p.2 Erase Mode, p.11 Smart Erase";
+        e.has_vid = true;                /* p.3: VHH 12 V on A9 */
+        e.tpw_min_us = 95;               /* p.7: TPWP 95-105 us */
+        e.tpw_max_us = 105;
+        e.t_as_us = 2;                   /* TAS */
+        e.t_ds_us = 2;                   /* TDS */
+        e.t_ah_us = 0;                   /* TAH */
+        e.t_dh_us = 2;                   /* TDH */
+        e.t_oes_us = 2;                  /* TOES */
+        e.t_vps_us = 2;                  /* TVPS */
+        e.t_acc_us = 1;
+        e.max_pulses = 25;               /* p.10: X = 25 */
+        e.verify_with_vpp = true;        /* p.3: Program Verify with VPP at VPP */
+        e.verify_ce_high = true;         /* p.3: Program Verify with CE at VIH */
+        e.verify_needs_ce_high = true;
+        e.final_check = true;            /* p.10: compare all bytes at VCC = VPP = 5 V */
+        e.id_vpp_at_vcc = true;          /* p.3: VPP = VCC in the identifier rows */
+        e.manufacturer_id = 0xDA;        /* p.3 */
+        e.device_id = 0x86;
+        e.erase_vpe = true;              /* p.2: VPP and A9 at 14 V */
+        e.erase_verify_vpe = true;       /* p.2 Erase Verify Mode: VPP = VPE */
+        e.tpwe_min_us = 95000;           /* p.7: TPWE 95-105 ms */
+        e.tpwe_max_us = 105000;
+        e.max_erase_pulses = 20;         /* p.11: X = 20 */
+        e.t_ahc_us = 2;                  /* p.7: TAHC */
+        using namespace tt27;
+        e.truth = {"Memory_Datasheets/47/W27E040.pdf p.3 Table of Operating Modes",
+                   {
+                       row("Read", L, L, X, H, X, X, Mode::READ),
+                       row("Output Disable", L, H, X, H, X, X, Mode::OUTPUT_DISABLE),
+                       row("Standby (TTL)", H, X, X, H, X, X, Mode::STANDBY),
+                       /* CE at VCC +- 0.3 V: a logic high */
+                       row("Standby (CMOS)", H, X, X, H, X, X, Mode::STANDBY),
+                       row("Program", L, H, X, VP, X, X, Mode::PROGRAM, Pulse::CE),
+                       row("Program Verify", H, L, X, VP, X, X, Mode::VERIFY),
+                       row("Program Inhibit", H, H, X, VP, X, X, Mode::PROGRAM_INHIBIT),
+                       /* p.2: A0 VIL; the data pins high */
+                       row("Erase", L, H, X, VE, VE, L, Mode::ERASE, Pulse::CE),
+                       row("Erase Verify", H, L, X, VE, X, X, Mode::VERIFY),
+                       row("Erase Inhibit", H, H, X, VE, X, X, Mode::PROGRAM_INHIBIT),
+                       row("Product Identifier-manufacturer", L, L, X, H, VE, L, Mode::ID),
+                       row("Product Identifier-device", L, L, X, H, VE, H, Mode::ID),
+                   }};
+        e.pinout = PINOUT_W27E040(); /* p.1 */
+        return e;
+    }();
+    return s;
+}
+
 /* Memory_Datasheets/47/MX27C2000.pdf (Macronix 1993 Memory Data Book,
  * PM0157 rev 2.0, pages 10-1 to 10-10 of the MX27C2000 section). /PGM on pin
  * 31, A17 on pin 30. As the MX27C1000: the program inhibit text gives the

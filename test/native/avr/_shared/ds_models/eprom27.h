@@ -596,6 +596,9 @@ public:
         if (s.verify_ce_high && !p.ce_low && p.oe_low && p.vpp == VPP) {
             return true; /* the program verify row */
         }
+        if (s.verify_ce_high && s.erase_verify_vpe && !p.ce_low && p.oe_low && p.vpp == VPE) {
+            return true; /* W27E040 p.3: the Erase Verify row, /CE at VIH */
+        }
         if (s.page_reset_hi_z && p.vpp == LOGIC_LOW) {
             return false; /* AT27C011 p.2: Page Reset, outputs High Z */
         }
