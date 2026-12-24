@@ -762,4 +762,153 @@ inline const Eeprom28Spec& at28c64() {
     return s;
 }
 
+/* The AT28C256F (Fast Write option): the AT28C256 with a 3 ms write cycle
+ * (AT28C256.pdf p.14 Table 6-4; the F option, p.21 and p.29). */
+inline const Eeprom28Spec& at28c256f() {
+    static Eeprom28Spec s = [] {
+        Eeprom28Spec e = at28c256();
+        e.part = "AT28C256F";
+        e.cite = "AT28C256.pdf p.14 Table 6-4 (AT28C256F: tWC 3 ms), p.21, p.29";
+        e.t_wc_us = 3000;
+        return e;
+    }();
+    return s;
+}
+
+/* The AT28C16E, AT28C17E and AT28C64E (High Endurance option): the base part
+ * with a 200 us write cycle (the E option of each datasheet, p.6 or p.9). */
+inline const Eeprom28Spec& at28c16e() {
+    static Eeprom28Spec s = [] {
+        Eeprom28Spec e = at28c16();
+        e.part = "AT28C16E";
+        e.cite = "Memory_Datasheets/32/AT28C16.pdf p.6, p.9 Options (E: tWC 200 us)";
+        e.t_wc_us = 200;
+        return e;
+    }();
+    return s;
+}
+
+inline const Eeprom28Spec& at28c17e() {
+    static Eeprom28Spec s = [] {
+        Eeprom28Spec e = at28c17();
+        e.part = "AT28C17E";
+        e.cite = "Memory_Datasheets/33/AT28C17.pdf p.6, p.9 Options (E: tWC 200 us)";
+        e.t_wc_us = 200;
+        return e;
+    }();
+    return s;
+}
+
+inline const Eeprom28Spec& at28c64e() {
+    static Eeprom28Spec s = [] {
+        Eeprom28Spec e = at28c64();
+        e.part = "AT28C64E";
+        e.cite = "Memory_Datasheets/33/AT28C64.pdf p.6, p.10 Options (E: tWC 200 us)";
+        e.t_wc_us = 200;
+        return e;
+    }();
+    return s;
+}
+
+/* The 28C16AF (Microchip, F option): the 28C16A with a 200 us write cycle
+ * (28C16A.pdf p.4, p.7 Product Identification System). */
+inline const Eeprom28Spec& mc28c16af() {
+    static Eeprom28Spec s = [] {
+        Eeprom28Spec e = mc28c16a();
+        e.part = "28C16AF";
+        e.cite = "Memory_Datasheets/32/28C16A.pdf p.4, p.7 (F option: tWC 200 us)";
+        e.t_wc_us = 200;
+        return e;
+    }();
+    return s;
+}
+
+/* The NEC mode table (CE, OE, WE, I/O): UPD28C04.pdf p.2 prints the five
+ * Xicor rows and a Chip Erase row with /OE at VIHH (15 V, p.2, p.8). */
+inline TruthTable upd28c04_modes() {
+    TruthTable t = xicor_modes("Memory_Datasheets/44/UPD28C04.pdf p.2 Truth Table");
+    t.rows.push_back(row28("Chip Erase", T::L, T::VPE, T::L, T::X, Mode::ERASE));
+    return t;
+}
+
+/* The UPD28C04 (NEC, Memory_Datasheets/44): 512 x 8, byte write only. The
+ * write cycle is 10 ms, counted from the /WE fall (p.4 tWC, p.6). Data
+ * polling on I/O7 (p.9). No ID, no SDP and no software chip erase (p.9).
+ * Chip erase is the hardware cycle with /OE at VIHH (p.8). */
+inline const Eeprom28Spec& upd28c04() {
+    static Eeprom28Spec s = [] {
+        Eeprom28Spec e{};
+        e.part = "UPD28C04";
+        e.cite = "Memory_Datasheets/44/UPD28C04.pdf p.4 Write AC, p.6 /WE-controlled write";
+        e.cite_poll = "Memory_Datasheets/44/UPD28C04.pdf p.9 DATA polling";
+        e.size = 0x200;
+        e.page_size = 1;
+        e.byte_write = true;
+        e.wc_from_fall = true;         /* p.6: tWC is measured from the /WE fall */
+        e.t_wc_us = 10000;             /* p.4 tWC 10 ms */
+        e.wc_write_unstated = true;    /* p.9: the datasheet is silent on writes during tWC */
+        e.t_dv_ns = 300;               /* p.4 tDV 300 ns max */
+        e.cite_wp = "Memory_Datasheets/44/UPD28C04.pdf p.4 tWP";
+        e.hv_erase_ts_us = 1;          /* p.4 tEOES 500 ns: the model counts whole us */
+        e.hv_erase_th_us = 8;          /* p.4 tEOEH = tECH + 3 us = 8 us */
+        e.hv_erase_tw_us = 10000;      /* p.4 tEWP 10 ms */
+        e.cite_hv_erase = "Memory_Datasheets/44/UPD28C04.pdf p.4 Chip erase timing, p.8";
+        e.truth = upd28c04_modes();
+        e.pinout = PINOUT_MC28C04A();
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/44/X2804A.pdf: Xicor, 512 x 8. The write cycle is 10 ms
+ * (p.1, p.4). The I/O pins are High Z during the internal cycle (p.6). The
+ * datasheet has no chip erase row (p.2 Mode Selection). */
+inline const Eeprom28Spec& x2804a() {
+    static Eeprom28Spec s = [] {
+        Eeprom28Spec e{};
+        e.part = "X2804A";
+        e.cite = "Memory_Datasheets/44/X2804A.pdf p.4 Write Cycle Limits, p.6 Device Operation";
+        e.size = 0x200;
+        e.page_size = 1;
+        e.byte_write = true;
+        e.wc_from_fall = true;         /* p.4 WE-controlled write waveform */
+        e.t_wc_us = 10000;             /* p.1, p.4 tWC max 10 ms */
+        e.wc_write_unstated = true;    /* p.6: the datasheet is silent on writes during tWC */
+        e.no_status = true;            /* p.6: I/O High Z during the internal cycle */
+        e.t_dv_ns = 1000;              /* p.4 tDV max 1 us */
+        e.cite_wp = "Memory_Datasheets/44/X2804A.pdf p.6 Write Protection";
+        e.truth = xicor_modes("Memory_Datasheets/44/X2804A.pdf p.2 Mode Selection");
+        e.pinout = PINOUT_MC28C04A();
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/44/CAT28C512.pdf: Catalyst Doc. No. 1007, 64 K x 8. A
+ * page write takes 1-128 bytes, with the page address on A7-A15 (p.1, p.7).
+ * The write cycle is 5 ms (p.5). Toggle bit and DATA polling (p.8). SDP
+ * ships disabled (p.9-10). tINIT is 5-10 ms after VCC reaches 3.5 V (p.9). */
+inline const Eeprom28Spec& cat28c512() {
+    static Eeprom28Spec s = [] {
+        Eeprom28Spec e{};
+        e.part = "CAT28C512";
+        e.cite = "Memory_Datasheets/44/CAT28C512.pdf p.1 Features, p.7 Page Write";
+        e.cite_poll = "Memory_Datasheets/44/CAT28C512.pdf p.8";
+        e.cite_sdp = "Memory_Datasheets/44/CAT28C512.pdf p.9-10";
+        e.size = 0x10000;
+        e.page_size = 128;             /* p.1, p.7: 1-128 bytes, A7-A15 */
+        e.t_wc_us = 5000;              /* p.5 tWC 5 ms */
+        e.t_blc_us = 100;              /* p.5 tBLC 0.1-100 us; restarts at each WE rise (note 4) */
+        e.page_from_last_byte = true;  /* p.7: the page is latched on the last falling edge of WE */
+        e.has_toggle_bit = true;       /* p.8 */
+        e.has_sdp = true;              /* p.9-10 */
+        e.t_puw_us = 10000;            /* p.9 tINIT 5-10 ms */
+        e.cite_pu = "Memory_Datasheets/44/CAT28C512.pdf p.9 tINIT 5-10 ms";
+        e.truth = catalyst_modes("Memory_Datasheets/44/CAT28C512.pdf p.4 Mode Selection");
+        e.pinout = PINOUT_CAT28C512();
+        return e;
+    }();
+    return s;
+}
+
 }  // namespace ds

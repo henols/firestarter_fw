@@ -46,6 +46,10 @@ static const HostRow HOST_28C04AF = {"28C04AF", "DIP24_2816", 24, 0x200,
 static const HostRow HOST_28C16A = {"28C16A", "DIP24_2816", 24, 0x800,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10}, 0x0B, 0xFF, 0x2000u)};
 
+/* 28C16AF (MICROCHIP memory): DIP24_2816, 24 pins, 2048 bytes */
+static const HostRow HOST_28C16AF = {"28C16AF", "DIP24_2816", 24, 0x800,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10}, 0x0B, 0xFF, 0x2000u)};
+
 /* A29001T (AMIC): DIP32_29F002, 32 pins, 131072 bytes */
 static const HostRow HOST_A29001T = {"A29001T", "DIP32_29F002", 32, 0x20000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}, 0x16, 0xFF, 0x200000u)};
@@ -178,13 +182,26 @@ static const HostRow HOST_AT28C040 = {"AT28C040", "DIP32_28C040", 32, 0x80000,
 static const HostRow HOST_AT28C16 = {"AT28C16", "DIP24_2816", 24, 0x800,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10}, 0x0B, 0xFF, 0x2000u)};
 
+/* AT28C16E, AT28C16F (ATMEL): DIP24_2816, 24 pins, 2048 bytes */
+static const HostRow HOST_AT28C16E = {"AT28C16E", "DIP24_2816", 24, 0x800,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10}, 0x0B, 0xFF, 0x2000u)};
+
 /* AT28C17 (ATMEL): DIP28_28C64, 28 pins, 2048 bytes */
 static const HostRow HOST_AT28C17 = {"AT28C17", "DIP28_28C64", 28, 0x800,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10}, 0x0E, 0xFF, 0x0u)};
+
+/* AT28C17E, AT28C17F (ATMEL): DIP28_28C64, 28 pins, 2048 bytes */
+static const HostRow HOST_AT28C17E = {"AT28C17E", "DIP28_28C64", 28, 0x800,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10}, 0x0E, 0xFF, 0x0u)};
 
 /* AT28C256, AT28C256E, AT28C256F, AT28HC256, AT28HC256E, AT28HC256F, AT28HC256L (ATMEL):
  * DIP28_28C256, 28 pins, 32768 bytes */
 static const HostRow HOST_AT28C256 = {"AT28C256", "DIP28_28C256", 28, 0x8000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15}, 0x0E, 0xFF, 0x0u)};
+
+/* AT28C256, AT28C256E, AT28C256F, AT28HC256, AT28HC256E, AT28HC256F, AT28HC256L (ATMEL):
+ * DIP28_28C256, 28 pins, 32768 bytes */
+static const HostRow HOST_AT28C256F = {"AT28C256F", "DIP28_28C256", 28, 0x8000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15}, 0x0E, 0xFF, 0x0u)};
 
 /* AT28C64, AT28C64B(Non-Standard), AT28HC64, AT28HC64L (ATMEL): DIP28_28C64, 28 pins, 8192 bytes */
@@ -193,6 +210,10 @@ static const HostRow HOST_AT28C64 = {"AT28C64", "DIP28_28C64", 28, 0x2000,
 
 /* AT28C64B, AT28HC64B, AT28HC64BF (ATMEL): DIP28_28C64, 28 pins, 8192 bytes */
 static const HostRow HOST_AT28C64B = {"AT28C64B", "DIP28_28C64", 28, 0x2000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}, 0x0E, 0xFF, 0x0u)};
+
+/* AT28C64E, AT28C64F (ATMEL): DIP28_28C64, 28 pins, 8192 bytes */
+static const HostRow HOST_AT28C64E = {"AT28C64E", "DIP28_28C64", 28, 0x2000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}, 0x0E, 0xFF, 0x0u)};
 
 /* AT29C010A (ATMEL): DIP32_SST39SF040, 32 pins, 131072 bytes */
@@ -286,6 +307,10 @@ static const HostRow HOST_BQ4014Y = {"BQ4014YMA(RW)", "DIP32_SRAM", 32, 0x40000,
 /* CAT28C256, CAT28C257 (CATALYST(CSI)): DIP28_28C256, 28 pins, 32768 bytes */
 static const HostRow HOST_CAT28C256 = {"CAT28C256", "DIP28_28C256", 28, 0x8000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15}, 0x0E, 0xFF, 0x0u)};
+
+/* CAT28C512 (CATALYST(CSI)): DIP32_28C040, 32 pins, 65536 bytes */
+static const HostRow HOST_CAT28C512 = {"CAT28C512", "DIP32_28C040", 32, 0x10000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15}, 0x16, 0xFF, 0x0u)};
 
 /* CAT28C64B (CATALYST(CSI)): DIP28_28C64, 28 pins, 8192 bytes */
 static const HostRow HOST_CAT28C64B = {"CAT28C64B", "DIP28_28C64", 28, 0x2000,
@@ -737,6 +762,10 @@ static const HostRow HOST_TMS28F010A = {"TMS28F010A", "DIP32_28F020", 32, 0x2000
 static const HostRow HOST_UPD2764 = {"UPD2764", "DIP28_2764", 28, 0x2000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}, 0x0E, 0x0F, 0x0u)};
 
+/* UPD28C04 (NEC): DIP24_2816, 24 pins, 512 bytes */
+static const HostRow HOST_UPD28C04 = {"UPD28C04", "DIP24_2816", 24, 0x200,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8}, 0x0B, 0xFF, 0x2000u)};
+
 /* V29C51002B (MOSEL VITELIC): DIP32_SST39SF040, 32 pins, 262144 bytes */
 static const HostRow HOST_V29C51002B = {"V29C51002B", "DIP32_SST39SF040", 32, 0x40000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20}, 0x16, 0xFF, 0x0u)};
@@ -769,6 +798,10 @@ static const HostRow HOST_W39F010 = {"W39F010", "DIP32_SST39SF040", 32, 0x20000,
 static const HostRow HOST_W49F002U = {"W49F002U", "DIP32_29F002", 32, 0x40000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20}, 0x16, 0xFF, 0x200000u)};
 
+/* X2804A, X2804AI (XICOR): DIP24_2816, 24 pins, 512 bytes */
+static const HostRow HOST_X2804A = {"X2804A", "DIP24_2816", 24, 0x200,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8}, 0x0B, 0xFF, 0x2000u)};
+
 /* X2816A (XICOR): DIP24_2816, 24 pins, 2048 bytes */
 static const HostRow HOST_X2816A = {"X2816A", "DIP24_2816", 24, 0x800,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10}, 0x0B, 0xFF, 0x2000u)};
@@ -795,6 +828,7 @@ static const HostRowId kHostRows[] = {
     {"28C04A", &HOST_28C04A},
     {"28C04AF", &HOST_28C04AF},
     {"28C16A", &HOST_28C16A},
+    {"28C16AF", &HOST_28C16AF},
     {"A29001T", &HOST_A29001T},
     {"A29001U", &HOST_A29001U},
     {"A290021T", &HOST_A290021T},
@@ -828,10 +862,14 @@ static const HostRowId kHostRows[] = {
     {"AT28C010", &HOST_AT28C010},
     {"AT28C040", &HOST_AT28C040},
     {"AT28C16", &HOST_AT28C16},
+    {"AT28C16E", &HOST_AT28C16E},
     {"AT28C17", &HOST_AT28C17},
+    {"AT28C17E", &HOST_AT28C17E},
     {"AT28C256", &HOST_AT28C256},
+    {"AT28C256F", &HOST_AT28C256F},
     {"AT28C64", &HOST_AT28C64},
     {"AT28C64B", &HOST_AT28C64B},
+    {"AT28C64E", &HOST_AT28C64E},
     {"AT29C010A", &HOST_AT29C010A},
     {"AT29C020", &HOST_AT29C020},
     {"AT29C040A", &HOST_AT29C040A},
@@ -855,6 +893,7 @@ static const HostRowId kHostRows[] = {
     {"BQ4013Y", &HOST_BQ4013Y},
     {"BQ4014Y", &HOST_BQ4014Y},
     {"CAT28C256", &HOST_CAT28C256},
+    {"CAT28C512", &HOST_CAT28C512},
     {"CAT28C64B", &HOST_CAT28C64B},
     {"CAT28F001P_B", &HOST_CAT28F001P_B},
     {"CAT28F001P_T", &HOST_CAT28F001P_T},
@@ -967,6 +1006,7 @@ static const HostRowId kHostRows[] = {
     {"TMS2732A", &HOST_TMS2732A},
     {"TMS28F010A", &HOST_TMS28F010A},
     {"UPD2764", &HOST_UPD2764},
+    {"UPD28C04", &HOST_UPD28C04},
     {"V29C51002B", &HOST_V29C51002B},
     {"V29C51002T", &HOST_V29C51002T},
     {"W27C512", &HOST_W27C512},
@@ -975,6 +1015,7 @@ static const HostRowId kHostRows[] = {
     {"W29EE011", &HOST_W29EE011},
     {"W39F010", &HOST_W39F010},
     {"W49F002U", &HOST_W49F002U},
+    {"X2804A", &HOST_X2804A},
     {"X2816A", &HOST_X2816A},
     {"X2864A", &HOST_X2864A},
     {"X28C256", &HOST_X28C256},

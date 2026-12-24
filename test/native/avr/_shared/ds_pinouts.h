@@ -593,6 +593,18 @@ inline Pinout PINOUT_CAT28C256() {
             0};
 }
 
+/* Memory_Datasheets/44/CAT28C512.pdf p.2 Pin Configuration (DIP Package) */
+inline Pinout PINOUT_CAT28C512() {
+    return {"Memory_Datasheets/44/CAT28C512.pdf p.2 Pin Configuration (DIP Package)",
+            32,
+            {
+                "NC", "NC", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0",
+                "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11",
+                "A9", "A8", "A13", "A14", "NC", "WE", "VCC",
+            },
+            0};
+}
+
 /* CAT28C64B.pdf p.2 Pin Configuration (DIP Package) */
 inline Pinout PINOUT_CAT28C64B() {
     return {"CAT28C64B.pdf p.2 Pin Configuration (DIP Package)",

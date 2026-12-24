@@ -907,6 +907,76 @@ void test_28c04af_byte_write(void) {
     ASSERT_CLEAN(b.c);
 }
 
+/* Memory_Datasheets/32/28C16A.pdf p.4, p.7: the F option, tWC 200 us. */
+void test_28c16af_byte_write(void) {
+    Bench b(mc28c16af());
+    b.byte(0x0123, 0x5A);
+    TEST_ASSERT_FALSE(b.c.idle(b.d.t));
+    TEST_ASSERT_EQUAL_HEX8(0x80, b.read(0x0123) & 0x80);
+    b.d.wait(100);
+    TEST_ASSERT_FALSE_MESSAGE(b.c.idle(b.d.t), "the cycle runs for the whole tWC (200 us)");
+    b.d.wait(99);
+    TEST_ASSERT_TRUE(b.c.idle(b.d.t));
+    TEST_ASSERT_EQUAL_HEX8(0x5A, b.read(0x0123));
+    TEST_ASSERT_EQUAL_UINT32(1, b.c.write_cycles);
+    ASSERT_CLEAN(b.c);
+}
+
+/* Memory_Datasheets/32/AT28C16.pdf p.6, p.9 Options: the E option, tWC 200 us. */
+void test_at28c16e_byte_write(void) {
+    Bench b(at28c16e());
+    b.byte(0x0123, 0x5A);
+    TEST_ASSERT_FALSE(b.c.idle(b.d.t));
+    TEST_ASSERT_EQUAL_HEX8(0x80, b.read(0x0123) & 0x80);
+    b.d.wait(100);
+    TEST_ASSERT_FALSE_MESSAGE(b.c.idle(b.d.t), "the cycle runs for the whole tWC (200 us)");
+    b.d.wait(99);
+    TEST_ASSERT_TRUE(b.c.idle(b.d.t));
+    TEST_ASSERT_EQUAL_HEX8(0x5A, b.read(0x0123));
+    TEST_ASSERT_EQUAL_UINT32(1, b.c.write_cycles);
+    ASSERT_CLEAN(b.c);
+}
+
+/* Memory_Datasheets/33/AT28C17.pdf p.6, p.9 Options: the E option, tWC 200 us. */
+void test_at28c17e_byte_write_and_rdy_busy(void) {
+    Bench b(at28c17e());
+    b.d.lines(0);
+    b.byte(0x07FF, 0x11);
+    TEST_ASSERT_TRUE(b.c.busy(b.d.t));
+    b.d.wait(b.s.t_wc_us);
+    TEST_ASSERT_FALSE(b.c.busy(b.d.t));
+    TEST_ASSERT_EQUAL_HEX8(0x11, b.read(0x07FF));
+    ASSERT_CLEAN(b.c);
+}
+
+/* Memory_Datasheets/33/AT28C64.pdf p.6, p.10 Options: the E option, tWC 200 us. */
+void test_at28c64e_byte_write_and_rdy_busy(void) {
+    Bench b(at28c64e());
+    b.d.lines(0);
+    b.byte(0x1FFF, 0x22);
+    TEST_ASSERT_TRUE(b.c.busy(b.d.t));
+    b.d.wait(b.s.t_wc_us);
+    TEST_ASSERT_FALSE(b.c.busy(b.d.t));
+    TEST_ASSERT_EQUAL_HEX8(0x22, b.read(0x1FFF));
+    ASSERT_CLEAN(b.c);
+}
+
+/* AT28C256.pdf p.14 Table 6-4: the F option, tWC 3 ms. The
+ * page load ends after tBLC; the one internal cycle then runs for 3 ms, not 10. */
+void test_at28c256f_page_write_cycle_is_3_ms(void) {
+    Bench b(at28c256f());
+    b.byte(0x0040, 0x80);
+    b.byte(0x0041, 0x81);
+    b.d.wait(b.s.t_blc_us + 2990);
+    TEST_ASSERT_FALSE_MESSAGE(b.c.idle(b.d.t), "the cycle is still running at 2990 us after tBLC");
+    b.d.wait(10);
+    TEST_ASSERT_TRUE_MESSAGE(b.c.idle(b.d.t), "the cycle is over at tWC = 3 ms");
+    TEST_ASSERT_EQUAL_HEX8(0x80, b.c.mem[0x0040]);
+    TEST_ASSERT_EQUAL_HEX8(0x81, b.c.mem[0x0041]);
+    TEST_ASSERT_EQUAL_UINT32(1, b.c.write_cycles);
+    ASSERT_CLEAN(b.c);
+}
+
 /* Memory_Datasheets/44/28C04A.pdf p.5 Figure 1-4, p.6 2.6: /CE and /WE low,
  * /OE at VH, tS 1 us, /WE low 10 ms, tH 1 us. Every byte goes to FFh. */
 void test_28c04a_chip_clear_with_oe_at_vh(void) {
@@ -1308,6 +1378,31 @@ void test_28c04af_truth_table(void) {
     check_28c_truth(mc28c04af());
 }
 
+/* Memory_Datasheets/32/28C16A.pdf p.6 2.0: the F option has the table of 28C16A. */
+void test_28c16af_truth_table(void) {
+    check_28c_truth(mc28c16af());
+}
+
+/* AT28C16.pdf p.4 Operating Modes: the E option has the table of AT28C16. */
+void test_at28c16e_truth_table(void) {
+    check_28c_truth(at28c16e());
+}
+
+/* AT28C17.pdf p.4 Operating Modes: the E option has the table of AT28C17. */
+void test_at28c17e_truth_table(void) {
+    check_28c_truth(at28c17e());
+}
+
+/* AT28C64.pdf p.4 Operating Modes: the E option has the table of AT28C64. */
+void test_at28c64e_truth_table(void) {
+    check_28c_truth(at28c64e());
+}
+
+/* AT28C256.pdf p.11 Table 6-1: the F option has the table of AT28C256. */
+void test_at28c256f_truth_table(void) {
+    check_28c_truth(at28c256f());
+}
+
 /* AT28C17.pdf p.4 Operating Modes: every row. */
 void test_at28c17_truth_table(void) {
     check_28c_truth(at28c17());
@@ -1322,10 +1417,78 @@ void test_at28c64_truth_table(void) {
  * pin for each address bit of the size and none above, D0-D7, /CE, /OE, /WE,
  * VCC and GND once each, and RDY/BUSY (AT28C17.pdf, AT28C64.pdf p.1 pin 1)
  * on the bus line rdy_busy_line. A part without RDY/BUSY has no such pin. */
+void test_upd28c04_byte_write(void) {
+    Bench b(upd28c04());
+    b.byte(0x01FF, 0x00);
+    TEST_ASSERT_FALSE(b.c.idle(b.d.t));
+    TEST_ASSERT_EQUAL_HEX8(0x80, b.read(0x01FF) & 0x80);
+    b.d.wait(5000);
+    TEST_ASSERT_FALSE_MESSAGE(b.c.idle(b.d.t), "the cycle runs for the whole tWC (10 ms)");
+    b.d.wait(4999);
+    TEST_ASSERT_TRUE(b.c.idle(b.d.t));
+    TEST_ASSERT_EQUAL_HEX8(0x00, b.read(0x01FF));
+    TEST_ASSERT_EQUAL_UINT32(1, b.c.write_cycles);
+    ASSERT_CLEAN(b.c);
+}
+
+void test_upd28c04_chip_clear_with_oe_at_vihh(void) {
+    Bench b(upd28c04());
+    memset(b.c.mem.data(), 0x00, b.c.mem.size());
+    b.hv_erase(VPE, 1, 10000, 8);
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x0000]);
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x01FF]);
+    ASSERT_CLEAN(b.c);
+}
+
+void test_upd28c04_chip_clear_hold_is_8_us(void) {
+    Bench b(upd28c04());
+    b.hv_erase(VPE, 1, 10000, 7);
+    ASSERT_ONLY_RULE(b.c, "erase_th", "UPD28C04.pdf p.4");
+}
+
+void test_x2804a_byte_write_and_compare(void) {
+    Bench b(x2804a());
+    b.byte(0x0100, 0x00);
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xFF, b.read(0x0100), "high impedance during the cycle");
+    b.d.wait(b.s.t_wc_us);
+    TEST_ASSERT_EQUAL_HEX8(0x00, b.read(0x0100));
+    ASSERT_CLEAN(b.c);
+}
+
+void test_upd28c04_truth_table(void) {
+    check_28c_truth(upd28c04());
+}
+
+void test_x2804a_truth_table(void) {
+    check_28c_truth(x2804a());
+}
+
+void test_cat28c512_page_write_of_128_bytes(void) {
+    Bench b(cat28c512());
+    for (int i = 127; i >= 0; i--) {
+        b.byte(0x0080 + (uint32_t)i, (uint8_t)(i ^ 0x5A));
+    }
+    b.byte(0x0085, 0x22);
+    b.wait_cycle();
+    for (int i = 0; i < 128; i++) {
+        TEST_ASSERT_EQUAL_HEX8(i == 5 ? 0x22 : (uint8_t)(i ^ 0x5A), b.c.mem[0x0080 + (uint32_t)i]);
+    }
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x007F]);
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x0100]);
+    TEST_ASSERT_EQUAL_UINT32(1, b.c.write_cycles);
+    ASSERT_CLEAN(b.c);
+}
+
+void test_cat28c512_truth_table(void) {
+    check_28c_truth(cat28c512());
+}
+
 void test_eeprom28c_pinouts_agree_with_the_specs(void) {
     const Eeprom28Spec* parts[] = {&at28c256(), &at28c64b(), &cat28c64b(), &x2864a(),  &cat28c256(),
                                    &x28c256(),  &at28c010(), &at28c040(),  &mc28c16a(), &at28c16(),
-                                   &x2816a(),   &at28c17(),  &at28c64(), &mc28c04a(), &mc28c04af()};
+                                   &x2816a(),   &at28c17(),  &at28c64(), &mc28c04a(), &mc28c04af(),
+                                   &at28c256f(), &at28c16e(), &at28c17e(), &at28c64e(), &mc28c16af(),
+                                   &upd28c04(),  &x2804a(), &cat28c512()};
     static const char* const kOnce[] = {"DQ0", "DQ1", "DQ2", "DQ3", "DQ4", "DQ5", "DQ6",
                                         "DQ7", "CE",  "OE",  "WE",  "VCC", "GND"};
     for (const Eeprom28Spec* s : parts) {
@@ -1460,9 +1623,27 @@ void run_eeprom28c_tests(void) {
     RUN_TEST(test_x2816a_truth_table);
     RUN_TEST(test_28c04a_byte_write);
     RUN_TEST(test_28c04af_byte_write);
+    RUN_TEST(test_28c16af_byte_write);
+    RUN_TEST(test_upd28c04_byte_write);
+    RUN_TEST(test_upd28c04_chip_clear_with_oe_at_vihh);
+    RUN_TEST(test_upd28c04_chip_clear_hold_is_8_us);
+    RUN_TEST(test_x2804a_byte_write_and_compare);
+    RUN_TEST(test_at28c16e_byte_write);
+    RUN_TEST(test_at28c17e_byte_write_and_rdy_busy);
+    RUN_TEST(test_at28c64e_byte_write_and_rdy_busy);
+    RUN_TEST(test_at28c256f_page_write_cycle_is_3_ms);
     RUN_TEST(test_28c04a_chip_clear_with_oe_at_vh);
     RUN_TEST(test_28c04a_truth_table);
     RUN_TEST(test_28c04af_truth_table);
+    RUN_TEST(test_28c16af_truth_table);
+    RUN_TEST(test_upd28c04_truth_table);
+    RUN_TEST(test_x2804a_truth_table);
+    RUN_TEST(test_cat28c512_page_write_of_128_bytes);
+    RUN_TEST(test_cat28c512_truth_table);
+    RUN_TEST(test_at28c16e_truth_table);
+    RUN_TEST(test_at28c17e_truth_table);
+    RUN_TEST(test_at28c64e_truth_table);
+    RUN_TEST(test_at28c256f_truth_table);
     RUN_TEST(test_at28c17_truth_table);
     RUN_TEST(test_at28c64_truth_table);
     RUN_TEST(test_eeprom28c_pinouts_agree_with_the_specs);
