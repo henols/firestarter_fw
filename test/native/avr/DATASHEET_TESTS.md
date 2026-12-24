@@ -388,10 +388,11 @@ group. To test one chip, run the tests of each group that has the chip
   tests), and they all run against that model. A test of another host row in
   a group that already has a test fails (`a group has one model`): one model
   cannot stand for another.
-- A test with no group does not run: no chip name of the database has its
-  model (DS1220AB and DS1220Y, which share the name DS1220(RW)). At the end,
-  the suite prints `WARNING: <test> has no chip group: no chip name of the
-  database has its model` for each.
+- A test with no group runs no checks and fails with the cause (`-W` makes
+  it a warning): `no chip group: <op> is not an operation of protocol 0xNN`
+  (an operation name that `ds_ops.toml` does not have), or `no chip group: no
+  chip name of the database has the model of HOST_<id>` (DS1220AB and
+  DS1220Y, which share the name DS1220(RW)).
 - A group with no part in a suite has no datasheet model. The suite does
   not fail for it. At the end, the suite prints one line for each protocol:
   `WARNING: N chip groups of protocol 0xNN have no datasheet model`. With
@@ -1055,8 +1056,7 @@ pio test -e native_ds -v -f native/avr/test_ds_eprom | grep WARNING
    then calls a base test of `_shared/ds_base.h` (see "How a suite works").
    Do not write a new read, write, erase or chip ID check in the suite.
 7. Run `tools/dsgroups/sync_to_subrepos.sh` in the meta repository, so
-   that the groups name the new host row. A test with no group does not
-   run.
+   that the groups name the new host row. A test with no group fails.
 8. Add the suite to the `test_filter` of `[env:native_ds]` and to
    `shared_build_flags` (`-I`) in `[native_base]` in `platformio.ini`.
 9. Break the handler on purpose in one place and make sure that a test
