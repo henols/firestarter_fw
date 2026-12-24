@@ -279,8 +279,16 @@ static const HostRow HOST_BQ4011Y = {"BQ4011YMA", "DIP28_28C256", 28, 0x8000,
 static const HostRow HOST_BQ4013Y = {"BQ4013YMA(RW)", "DIP32_SRAM_CS2", 32, 0x20000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 22, 16}, 0x0E, 0xFF, 0x100000u)};
 
+/* BQ4013YMA(TEST) (TI): DIP32_SRAM_CS2, 32 pins, 131072 bytes */
+static const HostRow HOST_BQ4013Y_TEST = {"BQ4013YMA(TEST)", "DIP32_SRAM_CS2", 32, 0x20000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 22, 16}, 0x0E, 0xFF, 0x100000u)};
+
 /* BQ4014YMA(RW) (TI): DIP32_SRAM, 32 pins, 262144 bytes */
 static const HostRow HOST_BQ4014Y = {"BQ4014YMA(RW)", "DIP32_SRAM", 32, 0x40000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 22, 16, 20}, 0x0E, 0xFF, 0x0u)};
+
+/* BQ4014YMA(TEST) (TI): DIP32_SRAM, 32 pins, 262144 bytes */
+static const HostRow HOST_BQ4014Y_TEST = {"BQ4014YMA(TEST)", "DIP32_SRAM", 32, 0x40000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 22, 16, 20}, 0x0E, 0xFF, 0x0u)};
 
 /* CAT28C256, CAT28C257 (CATALYST(CSI)): DIP28_28C256, 28 pins, 32768 bytes */
@@ -325,6 +333,10 @@ static const HostRow HOST_DS1230Y = {"DS1230Y", "DIP28_28C256", 28, 0x8000,
 
 /* DS1245AB(RW), DS1245Y(RW) (DALLAS): DIP32_SRAM_CS2, 32 pins, 131072 bytes */
 static const HostRow HOST_DS1245AB = {"DS1245AB(RW)", "DIP32_SRAM_CS2", 32, 0x20000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 22, 16}, 0x0E, 0xFF, 0x100000u)};
+
+/* DS1245AB(TEST), DS1245Y(TEST) (DALLAS): DIP32_SRAM_CS2, 32 pins, 131072 bytes */
+static const HostRow HOST_DS1245AB_TEST = {"DS1245AB(TEST)", "DIP32_SRAM_CS2", 32, 0x20000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 22, 16}, 0x0E, 0xFF, 0x100000u)};
 
 /* DS1245AB(RW), DS1245Y(RW) (DALLAS): DIP32_SRAM_CS2, 32 pins, 131072 bytes */
@@ -853,7 +865,9 @@ static const HostRowId kHostRows[] = {
     {"BQ4010Y", &HOST_BQ4010Y},
     {"BQ4011Y", &HOST_BQ4011Y},
     {"BQ4013Y", &HOST_BQ4013Y},
+    {"BQ4013Y_TEST", &HOST_BQ4013Y_TEST},
     {"BQ4014Y", &HOST_BQ4014Y},
+    {"BQ4014Y_TEST", &HOST_BQ4014Y_TEST},
     {"CAT28C256", &HOST_CAT28C256},
     {"CAT28C64B", &HOST_CAT28C64B},
     {"CAT28F001P_B", &HOST_CAT28F001P_B},
@@ -865,6 +879,7 @@ static const HostRowId kHostRows[] = {
     {"DS1230AB", &HOST_DS1230AB},
     {"DS1230Y", &HOST_DS1230Y},
     {"DS1245AB", &HOST_DS1245AB},
+    {"DS1245AB_TEST", &HOST_DS1245AB_TEST},
     {"DS1245Y", &HOST_DS1245Y},
     {"EN29F010", &HOST_EN29F010},
     {"EN29F040", &HOST_EN29F040},
