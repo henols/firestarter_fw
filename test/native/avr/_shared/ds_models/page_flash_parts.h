@@ -155,7 +155,7 @@
  *                              p.4                 vh_level hw_id_address
  *                                                              at29c256_hardware_product_id -
  *   DIP pins: /WE pin 1, A14 pin 27
- *                              p.1                 (pinout)    -                       at29c256_pin_map_matches_the_datasheet
+ *                              p.1                 (pinout)    -                       -
  *
  * AT29LV256 (Memory_Datasheets/08/AT29LV256.pdf, Atmel 0563A, 32 KB, 64-byte sector). The host
  * refuses the row (VCC 3.3 V), so the part has self-tests only.
@@ -430,14 +430,7 @@ inline const PageFlashSpec& at29c010a() {
         e.t_puw_us = 5000;
         e.cite_pu = "AT29C010A.pdf p.3 VCC power on delay, 5 ms (typical)";
         e.truth = at29_truth("AT29C010A.pdf p.5 Operating Modes", true, false);
-        e.pinout = {"AT29C010A.pdf p.1 Pin Configurations (DIP Top View)",
-                    32,
-                    {
-                        "NC", "A16", "A15", "A12", "A7", "A6", "A5", "A4", /* 1-8 */
-                        "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND", /* 9-16 */
-                        "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", /* 17-24 */
-                        "A11", "A9", "A8", "A13", "A14", "NC", "WE", "VCC" /* 25-32 */
-                    }};
+        e.pinout = PINOUT_AT29C010A();
         return e;
     }();
     return s;
@@ -480,14 +473,7 @@ inline const PageFlashSpec& w29c020c() {
         e.cite_pu = "W29C020C.pdf p.11 TPU.READ, TPU.WRITE";
         e.truth = winbond_truth("W29C020C.pdf p.5 Table of Operating Modes", true);
         /* VDD (the power supply, p.2 Pin Description) is VCC. */
-        e.pinout = {"W29C020C.pdf p.2 Pin Configurations (32-pin DIP)",
-                    32,
-                    {
-                        "NC", "A16", "A15", "A12", "A7", "A6", "A5", "A4", /* 1-8 */
-                        "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND", /* 9-16 */
-                        "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", /* 17-24 */
-                        "A11", "A9", "A8", "A13", "A14", "A17", "WE", "VCC" /* 25-32 */
-                    }};
+        e.pinout = PINOUT_W29C020C();
         return e;
     }();
     return s;
@@ -540,14 +526,7 @@ inline const PageFlashSpec& sst29ee010() {
                        {"SDP Disable Mode", T::L, T::H, T::L, T::X, T::X, T::X, T::X, T::X, Mode::WRITE, Pulse::NONE},
                    }};
         /* VDD (the power supply, p.5 Table 2) is VCC, VSS is GND. */
-        e.pinout = {"SST29EE010.pdf p.5 Figure 2 (32-pin PDIP)",
-                    32,
-                    {
-                        "NC", "A16", "A15", "A12", "A7", "A6", "A5", "A4", /* 1-8 */
-                        "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND", /* 9-16 */
-                        "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", /* 17-24 */
-                        "A11", "A9", "A8", "A13", "A14", "NC", "WE", "VCC" /* 25-32 */
-                    }};
+        e.pinout = PINOUT_SST29EE010();
         return e;
     }();
     return s;
@@ -582,14 +561,7 @@ inline const PageFlashSpec& at29c256() {
         e.t_puw_us = 5000;
         e.cite_pu = "Memory_Datasheets/08/AT29C256.pdf p.3 VCC power on delay, 5 ms (typical)";
         e.truth = at29_truth("Memory_Datasheets/08/AT29C256.pdf p.4 Operating Modes", true, true, "Write Inhibit");
-        e.pinout = {"Memory_Datasheets/08/AT29C256.pdf p.1 Pin Configurations (DIP Top View)",
-                    28,
-                    {
-                        "WE", "A12", "A7", "A6", "A5", "A4", "A3", "A2", /* 1-8 */
-                        "A1", "A0", "DQ0", "DQ1", "DQ2", "GND", "DQ3", "DQ4", /* 9-16 */
-                        "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", /* 17-24 */
-                        "A8", "A13", "A14", "VCC" /* 25-28 */
-                    }};
+        e.pinout = PINOUT_AT29C256();
         return e;
     }();
     return s;
@@ -664,14 +636,7 @@ inline const PageFlashSpec& at29c020() {
         e.t_puw_us = 5000;
         e.cite_pu = "Memory_Datasheets/09/AT29C020.pdf p.3 VCC power on delay, 5 ms (typical)";
         e.truth = at29_truth("Memory_Datasheets/09/AT29C020.pdf p.4 Operating Modes", true, false);
-        e.pinout = {"Memory_Datasheets/09/AT29C020.pdf p.1 Pin Configurations (DIP Top View)",
-                    32,
-                    {
-                        "NC", "A16", "A15", "A12", "A7", "A6", "A5", "A4", /* 1-8 */
-                        "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND", /* 9-16 */
-                        "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", /* 17-24 */
-                        "A11", "A9", "A8", "A13", "A14", "A17", "WE", "VCC" /* 25-32 */
-                    }};
+        e.pinout = PINOUT_AT29C020();
         return e;
     }();
     return s;
@@ -710,14 +675,7 @@ inline const PageFlashSpec& at29c040a() {
         e.t_puw_us = 5000;
         e.cite_pu = "Memory_Datasheets/09/AT29C040A.pdf p.3 VCC power on delay, 5 ms (typical)";
         e.truth = at29_truth("Memory_Datasheets/09/AT29C040A.pdf p.5 Operating Modes", false, false);
-        e.pinout = {"Memory_Datasheets/09/AT29C040A.pdf p.1 Pin Configurations (DIP Top View)",
-                    32,
-                    {
-                        "A18", "A16", "A15", "A12", "A7", "A6", "A5", "A4", /* 1-8 */
-                        "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND", /* 9-16 */
-                        "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", /* 17-24 */
-                        "A11", "A9", "A8", "A13", "A14", "A17", "WE", "VCC" /* 25-32 */
-                    }};
+        e.pinout = PINOUT_AT29C040A();
         return e;
     }();
     return s;
@@ -750,14 +708,7 @@ inline const PageFlashSpec& at29c512() {
         e.t_puw_us = 5000;
         e.cite_pu = "Memory_Datasheets/09/AT29C512.pdf p.3 VCC power on delay, 5 ms (typical)";
         e.truth = at29_truth("Memory_Datasheets/09/AT29C512.pdf p.4 Operating Modes", true, false);
-        e.pinout = {"Memory_Datasheets/09/AT29C512.pdf p.1 Pin Configurations (DIP Top View)",
-                    32,
-                    {
-                        "NC", "NC", "A15", "A12", "A7", "A6", "A5", "A4", /* 1-8 */
-                        "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND", /* 9-16 */
-                        "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", /* 17-24 */
-                        "A11", "A9", "A8", "A13", "A14", "NC", "WE", "VCC" /* 25-32 */
-                    }};
+        e.pinout = PINOUT_AT29C512();
         return e;
     }();
     return s;
@@ -808,14 +759,7 @@ inline const PageFlashSpec& w29c010m() {
         e.cite_pu = "Memory_Datasheets/10/W29C010M.pdf p.9 TPU.READ, TPU.WRITE";
         e.truth = winbond_truth("Memory_Datasheets/10/W29C010M.pdf p.5 Table of Operating Modes", true);
         /* VDD (the power supply, p.2 Pin Description) is VCC. */
-        e.pinout = {"Memory_Datasheets/10/W29C010M.pdf p.2 Pin Configurations (32-pin DIP)",
-                    32,
-                    {
-                        "NC", "A16", "A15", "A12", "A7", "A6", "A5", "A4", /* 1-8 */
-                        "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND", /* 9-16 */
-                        "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", /* 17-24 */
-                        "A11", "A9", "A8", "A13", "A14", "NC", "WE", "VCC" /* 25-32 */
-                    }};
+        e.pinout = PINOUT_W29C010M();
         return e;
     }();
     return s;
@@ -833,14 +777,7 @@ inline const PageFlashSpec& w29ee011() {
         e.cite_pu = "Memory_Datasheets/10/W29EE011.pdf p.9 TPU.READ, TPU.WRITE";
         e.truth = winbond_truth("Memory_Datasheets/10/W29EE011.pdf p.5 Table of Operating Modes", true);
         /* VDD (the power supply, p.2 Pin Description) is VCC. */
-        e.pinout = {"Memory_Datasheets/10/W29EE011.pdf p.2 Pin Configurations (32-pin DIP)",
-                    32,
-                    {
-                        "NC", "A16", "A15", "A12", "A7", "A6", "A5", "A4", /* 1-8 */
-                        "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND", /* 9-16 */
-                        "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", /* 17-24 */
-                        "A11", "A9", "A8", "A13", "A14", "NC", "WE", "VCC" /* 25-32 */
-                    }};
+        e.pinout = PINOUT_W29EE011();
         return e;
     }();
     return s;

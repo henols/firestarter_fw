@@ -29,8 +29,6 @@
 
 #pragma once
 
-#include <string.h>
-
 #include <functional>
 #include <map>
 #include <set>
@@ -76,12 +74,6 @@ inline std::string host_id(const HostRow* row) {
     return std::string();
 }
 
-/* The pin map tests compare the host pin map with the datasheet pinout. The
- * shield does not change them, so they run on Rev 2.2 only. */
-inline bool shield_free_op(const char* op_name) {
-    return strncmp(op_name, "pin_map", 7) == 0;
-}
-
 /* Registers the test `name`, which runs `test`, in the group of the host row
  * `row` and the operation `op_name`. With no group, the test does not run.
  * When the group already has a test of another host row, the test fails: a
@@ -112,7 +104,7 @@ inline void run_in_group(const std::string& name, const char* part, const HostRo
         tested.groups.emplace(group, host);
         tested.protocols.insert(group->protocol);
         current_part_test() = test;
-        run_on_shields(table_trampoline, name, line, shield_free_op(op_name));
+        run_on_shields(table_trampoline, name, line);
     }
     current_part_test() = PartTest();
     test_chips() = TestChips();
