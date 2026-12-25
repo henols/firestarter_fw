@@ -1367,18 +1367,18 @@
       "id": "chip_erase:A290011T",
       "protocol": 6,
       "operation": "chip_erase",
-      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 14241, "flags": 2, "memory-size": 131072, "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 14241, "flags": 2, "memory-size": 131072, "model": "A290011T", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "A290011T"}
+        {"chip": "A290011T", "hosts": ["A290011T"]}
       ]
     },
     {
       "id": "chip_erase:A290011U",
       "protocol": 6,
       "operation": "chip_erase",
-      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 14156, "flags": 2, "memory-size": 131072, "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 14156, "flags": 2, "memory-size": 131072, "model": "A290011U", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "A290011U"}
+        {"chip": "A290011U", "hosts": ["A290011U"]}
       ]
     },
     {
@@ -1510,8 +1510,16 @@
       "operation": "chip_erase",
       "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22, "static-high": [21]}, "chip-id": 308, "flags": 2, "memory-size": 262144, "needs-force": false, "pin-count": 32, "pinout": "DIP32_29F002", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "AM29F002B"},
-        {"chip": "AM29F002BB"}
+        {"chip": "AM29F002B"}
+      ]
+    },
+    {
+      "id": "chip_erase:AM29F002BB",
+      "protocol": 6,
+      "operation": "chip_erase",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22, "static-high": [21]}, "chip-id": 308, "flags": 2, "memory-size": 262144, "model": "AM29F002BB", "needs-force": false, "pin-count": 32, "pinout": "DIP32_29F002", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "AM29F002BB", "hosts": ["AM29F002BB"]}
       ]
     },
     {
@@ -1529,8 +1537,16 @@
       "operation": "chip_erase",
       "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22}, "chip-id": 308, "flags": 2, "memory-size": 262144, "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "AM29F002NB"},
-        {"chip": "AM29F002NBB"}
+        {"chip": "AM29F002NB"}
+      ]
+    },
+    {
+      "id": "chip_erase:AM29F002NBB",
+      "protocol": 6,
+      "operation": "chip_erase",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22}, "chip-id": 308, "flags": 2, "memory-size": 262144, "model": "AM29F002NBB", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "AM29F002NBB", "hosts": ["AM29F002NBB"]}
       ]
     },
     {
@@ -1925,9 +1941,9 @@
       "id": "chip_erase:AT49F040T",
       "protocol": 6,
       "operation": "chip_erase",
-      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 7954, "flags": 2, "memory-size": 524288, "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 7954, "flags": 2, "memory-size": 524288, "model": "AT49F040T", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "AT49F040T"}
+        {"chip": "AT49F040T", "hosts": ["AT49F040T"]}
       ]
     },
     {
@@ -2038,23 +2054,18 @@
       "id": "chip_erase:F29C51001B",
       "protocol": 6,
       "operation": "chip_erase",
-      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 16545, "flags": 2, "memory-size": 131072, "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 16545, "flags": 2, "memory-size": 131072, "model": "F29C51001B", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "F29C51001B"},
-        {"chip": "S29C51001B"},
-        {"chip": "V29C51001B"}
+        {"chip": "F29C51001B", "hosts": ["F29C51001B"]}
       ]
     },
     {
       "id": "chip_erase:F29C51001T",
       "protocol": 6,
       "operation": "chip_erase",
-      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 16385, "flags": 2, "memory-size": 131072, "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 16385, "flags": 2, "memory-size": 131072, "model": "F29C51001T", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "F29C51001T"},
-        {"chip": "LST28001"},
-        {"chip": "S29C51001T"},
-        {"chip": "V29C51001T"}
+        {"chip": "F29C51001T", "hosts": ["F29C51001T"]}
       ]
     },
     {
@@ -2080,23 +2091,18 @@
       "id": "chip_erase:F29C51004B",
       "protocol": 6,
       "operation": "chip_erase",
-      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 16547, "flags": 2, "memory-size": 524288, "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 16547, "flags": 2, "memory-size": 524288, "model": "F29C51004B", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "F29C51004B"},
-        {"chip": "S29C51004B"},
-        {"chip": "V29C51004B"}
+        {"chip": "F29C51004B", "hosts": ["F29C51004B"]}
       ]
     },
     {
       "id": "chip_erase:F29C51004T",
       "protocol": 6,
       "operation": "chip_erase",
-      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 16387, "flags": 2, "memory-size": 524288, "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 16387, "flags": 2, "memory-size": 524288, "model": "F29C51004T", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "F29C51004T"},
-        {"chip": "LST28004"},
-        {"chip": "S29C51004T"},
-        {"chip": "V29C51004T"}
+        {"chip": "F29C51004T", "hosts": ["F29C51004T"]}
       ]
     },
     {
@@ -2226,6 +2232,24 @@
       "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 32679, "flags": 2, "memory-size": 524288, "needs-force": true, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
         {"chip": "IM29LV004T"}
+      ]
+    },
+    {
+      "id": "chip_erase:LST28001",
+      "protocol": 6,
+      "operation": "chip_erase",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 16385, "flags": 2, "memory-size": 131072, "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "LST28001"}
+      ]
+    },
+    {
+      "id": "chip_erase:LST28004",
+      "protocol": 6,
+      "operation": "chip_erase",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 16387, "flags": 2, "memory-size": 524288, "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "LST28004"}
       ]
     },
     {
@@ -2623,6 +2647,24 @@
       ]
     },
     {
+      "id": "chip_erase:S29C51001B",
+      "protocol": 6,
+      "operation": "chip_erase",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 16545, "flags": 2, "memory-size": 131072, "model": "S29C51001B", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "S29C51001B", "hosts": ["S29C51001B"]}
+      ]
+    },
+    {
+      "id": "chip_erase:S29C51001T",
+      "protocol": 6,
+      "operation": "chip_erase",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 16385, "flags": 2, "memory-size": 131072, "model": "S29C51001T", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "S29C51001T", "hosts": ["S29C51001T"]}
+      ]
+    },
+    {
       "id": "chip_erase:S29C51002B",
       "protocol": 6,
       "operation": "chip_erase",
@@ -2638,6 +2680,24 @@
       "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22}, "chip-id": 16386, "flags": 2, "memory-size": 262144, "model": "S29C51002T", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
         {"chip": "S29C51002T", "hosts": ["S29C51002T"]}
+      ]
+    },
+    {
+      "id": "chip_erase:S29C51004B",
+      "protocol": 6,
+      "operation": "chip_erase",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 16547, "flags": 2, "memory-size": 524288, "model": "S29C51004B", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "S29C51004B", "hosts": ["S29C51004B"]}
+      ]
+    },
+    {
+      "id": "chip_erase:S29C51004T",
+      "protocol": 6,
+      "operation": "chip_erase",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 16387, "flags": 2, "memory-size": 524288, "model": "S29C51004T", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "S29C51004T", "hosts": ["S29C51004T"]}
       ]
     },
     {
@@ -2759,8 +2819,16 @@
       "operation": "chip_erase",
       "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 49077, "flags": 2, "memory-size": 131072, "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "SST39SF010"},
-        {"chip": "SST39SF010A"}
+        {"chip": "SST39SF010"}
+      ]
+    },
+    {
+      "id": "chip_erase:SST39SF010A",
+      "protocol": 6,
+      "operation": "chip_erase",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 49077, "flags": 2, "memory-size": 131072, "model": "SST39SF010A", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "SST39SF010A", "hosts": ["SST39SF010A"]}
       ]
     },
     {
@@ -2769,8 +2837,16 @@
       "operation": "chip_erase",
       "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22}, "chip-id": 49078, "flags": 2, "memory-size": 262144, "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "SST39SF020"},
-        {"chip": "SST39SF020A"}
+        {"chip": "SST39SF020"}
+      ]
+    },
+    {
+      "id": "chip_erase:SST39SF020A",
+      "protocol": 6,
+      "operation": "chip_erase",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22}, "chip-id": 49078, "flags": 2, "memory-size": 262144, "model": "SST39SF020A", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "SST39SF020A", "hosts": ["SST39SF020A"]}
       ]
     },
     {
@@ -2793,6 +2869,24 @@
       ]
     },
     {
+      "id": "chip_erase:V29C51001B",
+      "protocol": 6,
+      "operation": "chip_erase",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 16545, "flags": 2, "memory-size": 131072, "model": "V29C51001B", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "V29C51001B", "hosts": ["V29C51001B"]}
+      ]
+    },
+    {
+      "id": "chip_erase:V29C51001T",
+      "protocol": 6,
+      "operation": "chip_erase",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 16385, "flags": 2, "memory-size": 131072, "model": "V29C51001T", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "V29C51001T", "hosts": ["V29C51001T"]}
+      ]
+    },
+    {
       "id": "chip_erase:V29C51002B",
       "protocol": 6,
       "operation": "chip_erase",
@@ -2808,6 +2902,24 @@
       "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22}, "chip-id": 16386, "flags": 2, "memory-size": 262144, "model": "V29C51002T", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
         {"chip": "V29C51002T", "hosts": ["V29C51002T"]}
+      ]
+    },
+    {
+      "id": "chip_erase:V29C51004B",
+      "protocol": 6,
+      "operation": "chip_erase",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 16547, "flags": 2, "memory-size": 524288, "model": "V29C51004B", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "V29C51004B", "hosts": ["V29C51004B"]}
+      ]
+    },
+    {
+      "id": "chip_erase:V29C51004T",
+      "protocol": 6,
+      "operation": "chip_erase",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 16387, "flags": 2, "memory-size": 524288, "model": "V29C51004T", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "V29C51004T", "hosts": ["V29C51004T"]}
       ]
     },
     {
@@ -2850,18 +2962,18 @@
       "id": "chip_id:A290011T",
       "protocol": 6,
       "operation": "chip_id",
-      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 14241, "flags": 2, "memory-size": 131072, "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 14241, "flags": 2, "memory-size": 131072, "model": "A290011T", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "A290011T"}
+        {"chip": "A290011T", "hosts": ["A290011T"]}
       ]
     },
     {
       "id": "chip_id:A290011U",
       "protocol": 6,
       "operation": "chip_id",
-      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 14156, "flags": 2, "memory-size": 131072, "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 14156, "flags": 2, "memory-size": 131072, "model": "A290011U", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "A290011U"}
+        {"chip": "A290011U", "hosts": ["A290011U"]}
       ]
     },
     {
@@ -2993,8 +3105,16 @@
       "operation": "chip_id",
       "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22, "static-high": [21]}, "chip-id": 308, "flags": 2, "memory-size": 262144, "needs-force": false, "pin-count": 32, "pinout": "DIP32_29F002", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "AM29F002B"},
-        {"chip": "AM29F002BB"}
+        {"chip": "AM29F002B"}
+      ]
+    },
+    {
+      "id": "chip_id:AM29F002BB",
+      "protocol": 6,
+      "operation": "chip_id",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22, "static-high": [21]}, "chip-id": 308, "flags": 2, "memory-size": 262144, "model": "AM29F002BB", "needs-force": false, "pin-count": 32, "pinout": "DIP32_29F002", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "AM29F002BB", "hosts": ["AM29F002BB"]}
       ]
     },
     {
@@ -3012,8 +3132,16 @@
       "operation": "chip_id",
       "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22}, "chip-id": 308, "flags": 2, "memory-size": 262144, "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "AM29F002NB"},
-        {"chip": "AM29F002NBB"}
+        {"chip": "AM29F002NB"}
+      ]
+    },
+    {
+      "id": "chip_id:AM29F002NBB",
+      "protocol": 6,
+      "operation": "chip_id",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22}, "chip-id": 308, "flags": 2, "memory-size": 262144, "model": "AM29F002NBB", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "AM29F002NBB", "hosts": ["AM29F002NBB"]}
       ]
     },
     {
@@ -3408,9 +3536,9 @@
       "id": "chip_id:AT49F040T",
       "protocol": 6,
       "operation": "chip_id",
-      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 7954, "flags": 2, "memory-size": 524288, "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 7954, "flags": 2, "memory-size": 524288, "model": "AT49F040T", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "AT49F040T"}
+        {"chip": "AT49F040T", "hosts": ["AT49F040T"]}
       ]
     },
     {
@@ -3521,23 +3649,18 @@
       "id": "chip_id:F29C51001B",
       "protocol": 6,
       "operation": "chip_id",
-      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 16545, "flags": 2, "memory-size": 131072, "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 16545, "flags": 2, "memory-size": 131072, "model": "F29C51001B", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "F29C51001B"},
-        {"chip": "S29C51001B"},
-        {"chip": "V29C51001B"}
+        {"chip": "F29C51001B", "hosts": ["F29C51001B"]}
       ]
     },
     {
       "id": "chip_id:F29C51001T",
       "protocol": 6,
       "operation": "chip_id",
-      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 16385, "flags": 2, "memory-size": 131072, "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 16385, "flags": 2, "memory-size": 131072, "model": "F29C51001T", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "F29C51001T"},
-        {"chip": "LST28001"},
-        {"chip": "S29C51001T"},
-        {"chip": "V29C51001T"}
+        {"chip": "F29C51001T", "hosts": ["F29C51001T"]}
       ]
     },
     {
@@ -3563,23 +3686,18 @@
       "id": "chip_id:F29C51004B",
       "protocol": 6,
       "operation": "chip_id",
-      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 16547, "flags": 2, "memory-size": 524288, "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 16547, "flags": 2, "memory-size": 524288, "model": "F29C51004B", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "F29C51004B"},
-        {"chip": "S29C51004B"},
-        {"chip": "V29C51004B"}
+        {"chip": "F29C51004B", "hosts": ["F29C51004B"]}
       ]
     },
     {
       "id": "chip_id:F29C51004T",
       "protocol": 6,
       "operation": "chip_id",
-      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 16387, "flags": 2, "memory-size": 524288, "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 16387, "flags": 2, "memory-size": 524288, "model": "F29C51004T", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "F29C51004T"},
-        {"chip": "LST28004"},
-        {"chip": "S29C51004T"},
-        {"chip": "V29C51004T"}
+        {"chip": "F29C51004T", "hosts": ["F29C51004T"]}
       ]
     },
     {
@@ -3709,6 +3827,24 @@
       "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 32679, "flags": 2, "memory-size": 524288, "needs-force": true, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
         {"chip": "IM29LV004T"}
+      ]
+    },
+    {
+      "id": "chip_id:LST28001",
+      "protocol": 6,
+      "operation": "chip_id",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 16385, "flags": 2, "memory-size": 131072, "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "LST28001"}
+      ]
+    },
+    {
+      "id": "chip_id:LST28004",
+      "protocol": 6,
+      "operation": "chip_id",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 16387, "flags": 2, "memory-size": 524288, "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "LST28004"}
       ]
     },
     {
@@ -4106,6 +4242,24 @@
       ]
     },
     {
+      "id": "chip_id:S29C51001B",
+      "protocol": 6,
+      "operation": "chip_id",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 16545, "flags": 2, "memory-size": 131072, "model": "S29C51001B", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "S29C51001B", "hosts": ["S29C51001B"]}
+      ]
+    },
+    {
+      "id": "chip_id:S29C51001T",
+      "protocol": 6,
+      "operation": "chip_id",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 16385, "flags": 2, "memory-size": 131072, "model": "S29C51001T", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "S29C51001T", "hosts": ["S29C51001T"]}
+      ]
+    },
+    {
       "id": "chip_id:S29C51002B",
       "protocol": 6,
       "operation": "chip_id",
@@ -4121,6 +4275,24 @@
       "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22}, "chip-id": 16386, "flags": 2, "memory-size": 262144, "model": "S29C51002T", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
         {"chip": "S29C51002T", "hosts": ["S29C51002T"]}
+      ]
+    },
+    {
+      "id": "chip_id:S29C51004B",
+      "protocol": 6,
+      "operation": "chip_id",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 16547, "flags": 2, "memory-size": 524288, "model": "S29C51004B", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "S29C51004B", "hosts": ["S29C51004B"]}
+      ]
+    },
+    {
+      "id": "chip_id:S29C51004T",
+      "protocol": 6,
+      "operation": "chip_id",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 16387, "flags": 2, "memory-size": 524288, "model": "S29C51004T", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "S29C51004T", "hosts": ["S29C51004T"]}
       ]
     },
     {
@@ -4242,8 +4414,16 @@
       "operation": "chip_id",
       "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 49077, "flags": 2, "memory-size": 131072, "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "SST39SF010"},
-        {"chip": "SST39SF010A"}
+        {"chip": "SST39SF010"}
+      ]
+    },
+    {
+      "id": "chip_id:SST39SF010A",
+      "protocol": 6,
+      "operation": "chip_id",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 49077, "flags": 2, "memory-size": 131072, "model": "SST39SF010A", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "SST39SF010A", "hosts": ["SST39SF010A"]}
       ]
     },
     {
@@ -4252,8 +4432,16 @@
       "operation": "chip_id",
       "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22}, "chip-id": 49078, "flags": 2, "memory-size": 262144, "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "SST39SF020"},
-        {"chip": "SST39SF020A"}
+        {"chip": "SST39SF020"}
+      ]
+    },
+    {
+      "id": "chip_id:SST39SF020A",
+      "protocol": 6,
+      "operation": "chip_id",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22}, "chip-id": 49078, "flags": 2, "memory-size": 262144, "model": "SST39SF020A", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "SST39SF020A", "hosts": ["SST39SF020A"]}
       ]
     },
     {
@@ -4276,6 +4464,24 @@
       ]
     },
     {
+      "id": "chip_id:V29C51001B",
+      "protocol": 6,
+      "operation": "chip_id",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 16545, "flags": 2, "memory-size": 131072, "model": "V29C51001B", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "V29C51001B", "hosts": ["V29C51001B"]}
+      ]
+    },
+    {
+      "id": "chip_id:V29C51001T",
+      "protocol": 6,
+      "operation": "chip_id",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 16385, "flags": 2, "memory-size": 131072, "model": "V29C51001T", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "V29C51001T", "hosts": ["V29C51001T"]}
+      ]
+    },
+    {
       "id": "chip_id:V29C51002B",
       "protocol": 6,
       "operation": "chip_id",
@@ -4291,6 +4497,24 @@
       "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22}, "chip-id": 16386, "flags": 2, "memory-size": 262144, "model": "V29C51002T", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
         {"chip": "V29C51002T", "hosts": ["V29C51002T"]}
+      ]
+    },
+    {
+      "id": "chip_id:V29C51004B",
+      "protocol": 6,
+      "operation": "chip_id",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 16547, "flags": 2, "memory-size": 524288, "model": "V29C51004B", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "V29C51004B", "hosts": ["V29C51004B"]}
+      ]
+    },
+    {
+      "id": "chip_id:V29C51004T",
+      "protocol": 6,
+      "operation": "chip_id",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 16387, "flags": 2, "memory-size": 524288, "model": "V29C51004T", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "V29C51004T", "hosts": ["V29C51004T"]}
       ]
     },
     {
@@ -4333,47 +4557,18 @@
       "id": "lock_status:A290011T",
       "protocol": 6,
       "operation": "lock_status",
-      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "flags": 2, "memory-size": 131072, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "flags": 2, "memory-size": 131072, "model": "A290011T", "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "A290011T"},
-        {"chip": "A290011U"},
-        {"chip": "AM29F010"},
-        {"chip": "AT49BV001AN"},
-        {"chip": "AT49BV001ANT"},
-        {"chip": "AT49BV001N"},
-        {"chip": "AT49BV001NT"},
-        {"chip": "AT49BV010"},
-        {"chip": "AT49F001AN"},
-        {"chip": "AT49F001ANT"},
-        {"chip": "AT49F001N"},
-        {"chip": "AT49F001NT"},
-        {"chip": "AT49F010"},
-        {"chip": "AT49HBV010"},
-        {"chip": "AT49HF010"},
-        {"chip": "AT49HLV010"},
-        {"chip": "AT49LV001N"},
-        {"chip": "AT49LV001NT"},
-        {"chip": "AT49LV010"},
-        {"chip": "F29C51001B"},
-        {"chip": "F29C51001T"},
-        {"chip": "F29LC51001"},
-        {"chip": "IM29F001B"},
-        {"chip": "IM29F001T"},
-        {"chip": "LST28001"},
-        {"chip": "S29C31001B"},
-        {"chip": "S29C31001T"},
-        {"chip": "S29C51001B"},
-        {"chip": "S29C51001T"},
-        {"chip": "SST29VF010"},
-        {"chip": "SST39LH010"},
-        {"chip": "SST39SF010"},
-        {"chip": "SST39SF010A"},
-        {"chip": "SST39VF010"},
-        {"chip": "V29C31001B"},
-        {"chip": "V29C31001T"},
-        {"chip": "V29C51001B"},
-        {"chip": "V29C51001T"},
-        {"chip": "V29LC51001"}
+        {"chip": "A290011T", "hosts": ["A290011T"]}
+      ]
+    },
+    {
+      "id": "lock_status:A290011U",
+      "protocol": 6,
+      "operation": "lock_status",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "flags": 2, "memory-size": 131072, "model": "A290011U", "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "A290011U", "hosts": ["A290011U"]}
       ]
     },
     {
@@ -4465,15 +4660,12 @@
         {"chip": "AT49BV040B"},
         {"chip": "AT49BV040T"},
         {"chip": "AT49F040A"},
-        {"chip": "AT49F040T"},
         {"chip": "AT49LV040"},
         {"chip": "AT49LV040T"},
         {"chip": "EN29F040A"},
         {"chip": "EN29LV040A"},
         {"chip": "F29C31004B"},
         {"chip": "F29C31004T"},
-        {"chip": "F29C51004B"},
-        {"chip": "F29C51004T"},
         {"chip": "HY29F040"},
         {"chip": "HY29F040T"},
         {"chip": "IM29LV004B"},
@@ -4489,16 +4681,12 @@
         {"chip": "PM29F004T"},
         {"chip": "S29C31004B"},
         {"chip": "S29C31004T"},
-        {"chip": "S29C51004B"},
-        {"chip": "S29C51004T"},
         {"chip": "SST29VF040"},
         {"chip": "SST39LH040"},
         {"chip": "SST39VF040"},
         {"chip": "SST39VF040A"},
         {"chip": "V29C31004B"},
         {"chip": "V29C31004T"},
-        {"chip": "V29C51004B"},
-        {"chip": "V29C51004T"},
         {"chip": "W39L040A"}
       ]
     },
@@ -4539,7 +4727,6 @@
       "members": [
         {"chip": "AE49F2008"},
         {"chip": "AM29F002B"},
-        {"chip": "AM29F002BB"},
         {"chip": "AM29F002T"},
         {"chip": "AT49BV002"},
         {"chip": "AT49BV002A"},
@@ -4565,6 +4752,15 @@
       ]
     },
     {
+      "id": "lock_status:AM29F002BB",
+      "protocol": 6,
+      "operation": "lock_status",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22, "static-high": [21]}, "flags": 2, "memory-size": 262144, "model": "AM29F002BB", "pin-count": 32, "pinout": "DIP32_29F002", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "AM29F002BB", "hosts": ["AM29F002BB"]}
+      ]
+    },
+    {
       "id": "lock_status:AM29F002BT",
       "protocol": 6,
       "operation": "lock_status",
@@ -4580,7 +4776,6 @@
       "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22}, "flags": 2, "memory-size": 262144, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
         {"chip": "AM29F002NB"},
-        {"chip": "AM29F002NBB"},
         {"chip": "AM29F002NT"},
         {"chip": "AT49BV002AN"},
         {"chip": "AT49BV002ANT"},
@@ -4610,12 +4805,20 @@
         {"chip": "SST29VF020"},
         {"chip": "SST39LH020"},
         {"chip": "SST39SF020"},
-        {"chip": "SST39SF020A"},
         {"chip": "SST39VF020"},
         {"chip": "V29C31002B"},
         {"chip": "V29C31002T"},
         {"chip": "V29LC51002"},
         {"chip": "W49F020"}
+      ]
+    },
+    {
+      "id": "lock_status:AM29F002NBB",
+      "protocol": 6,
+      "operation": "lock_status",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22}, "flags": 2, "memory-size": 262144, "model": "AM29F002NBB", "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "AM29F002NBB", "hosts": ["AM29F002NBB"]}
       ]
     },
     {
@@ -4625,6 +4828,44 @@
       "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22}, "flags": 2, "memory-size": 262144, "model": "AM29F002NBT", "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
         {"chip": "AM29F002NBT", "hosts": ["AM29F002NBT"]}
+      ]
+    },
+    {
+      "id": "lock_status:AM29F010",
+      "protocol": 6,
+      "operation": "lock_status",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "flags": 2, "memory-size": 131072, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "AM29F010"},
+        {"chip": "AT49BV001AN"},
+        {"chip": "AT49BV001ANT"},
+        {"chip": "AT49BV001N"},
+        {"chip": "AT49BV001NT"},
+        {"chip": "AT49BV010"},
+        {"chip": "AT49F001AN"},
+        {"chip": "AT49F001ANT"},
+        {"chip": "AT49F001N"},
+        {"chip": "AT49F001NT"},
+        {"chip": "AT49F010"},
+        {"chip": "AT49HBV010"},
+        {"chip": "AT49HF010"},
+        {"chip": "AT49HLV010"},
+        {"chip": "AT49LV001N"},
+        {"chip": "AT49LV001NT"},
+        {"chip": "AT49LV010"},
+        {"chip": "F29LC51001"},
+        {"chip": "IM29F001B"},
+        {"chip": "IM29F001T"},
+        {"chip": "LST28001"},
+        {"chip": "S29C31001B"},
+        {"chip": "S29C31001T"},
+        {"chip": "SST29VF010"},
+        {"chip": "SST39LH010"},
+        {"chip": "SST39SF010"},
+        {"chip": "SST39VF010"},
+        {"chip": "V29C31001B"},
+        {"chip": "V29C31001T"},
+        {"chip": "V29LC51001"}
       ]
     },
     {
@@ -4795,6 +5036,15 @@
       ]
     },
     {
+      "id": "lock_status:AT49F040T",
+      "protocol": 6,
+      "operation": "lock_status",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "flags": 2, "memory-size": 524288, "model": "AT49F040T", "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "AT49F040T", "hosts": ["AT49F040T"]}
+      ]
+    },
+    {
       "id": "lock_status:EN29F010",
       "protocol": 6,
       "operation": "lock_status",
@@ -4819,6 +5069,42 @@
       "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], "rw-pin": 22}, "flags": 2, "memory-size": 65536, "model": "EN29F512", "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
         {"chip": "EN29F512", "hosts": ["EN29F512"]}
+      ]
+    },
+    {
+      "id": "lock_status:F29C51001B",
+      "protocol": 6,
+      "operation": "lock_status",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "flags": 2, "memory-size": 131072, "model": "F29C51001B", "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "F29C51001B", "hosts": ["F29C51001B"]}
+      ]
+    },
+    {
+      "id": "lock_status:F29C51001T",
+      "protocol": 6,
+      "operation": "lock_status",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "flags": 2, "memory-size": 131072, "model": "F29C51001T", "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "F29C51001T", "hosts": ["F29C51001T"]}
+      ]
+    },
+    {
+      "id": "lock_status:F29C51004B",
+      "protocol": 6,
+      "operation": "lock_status",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "flags": 2, "memory-size": 524288, "model": "F29C51004B", "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "F29C51004B", "hosts": ["F29C51004B"]}
+      ]
+    },
+    {
+      "id": "lock_status:F29C51004T",
+      "protocol": 6,
+      "operation": "lock_status",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "flags": 2, "memory-size": 524288, "model": "F29C51004T", "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "F29C51004T", "hosts": ["F29C51004T"]}
       ]
     },
     {
@@ -5074,6 +5360,24 @@
       ]
     },
     {
+      "id": "lock_status:S29C51001B",
+      "protocol": 6,
+      "operation": "lock_status",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "flags": 2, "memory-size": 131072, "model": "S29C51001B", "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "S29C51001B", "hosts": ["S29C51001B"]}
+      ]
+    },
+    {
+      "id": "lock_status:S29C51001T",
+      "protocol": 6,
+      "operation": "lock_status",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "flags": 2, "memory-size": 131072, "model": "S29C51001T", "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "S29C51001T", "hosts": ["S29C51001T"]}
+      ]
+    },
+    {
       "id": "lock_status:S29C51002B",
       "protocol": 6,
       "operation": "lock_status",
@@ -5089,6 +5393,24 @@
       "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22}, "flags": 2, "memory-size": 262144, "model": "S29C51002T", "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
         {"chip": "S29C51002T", "hosts": ["S29C51002T"]}
+      ]
+    },
+    {
+      "id": "lock_status:S29C51004B",
+      "protocol": 6,
+      "operation": "lock_status",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "flags": 2, "memory-size": 524288, "model": "S29C51004B", "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "S29C51004B", "hosts": ["S29C51004B"]}
+      ]
+    },
+    {
+      "id": "lock_status:S29C51004T",
+      "protocol": 6,
+      "operation": "lock_status",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "flags": 2, "memory-size": 524288, "model": "S29C51004T", "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "S29C51004T", "hosts": ["S29C51004T"]}
       ]
     },
     {
@@ -5128,12 +5450,48 @@
       ]
     },
     {
+      "id": "lock_status:SST39SF010A",
+      "protocol": 6,
+      "operation": "lock_status",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "flags": 2, "memory-size": 131072, "model": "SST39SF010A", "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "SST39SF010A", "hosts": ["SST39SF010A"]}
+      ]
+    },
+    {
+      "id": "lock_status:SST39SF020A",
+      "protocol": 6,
+      "operation": "lock_status",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22}, "flags": 2, "memory-size": 262144, "model": "SST39SF020A", "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "SST39SF020A", "hosts": ["SST39SF020A"]}
+      ]
+    },
+    {
       "id": "lock_status:SST39SF040",
       "protocol": 6,
       "operation": "lock_status",
       "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "flags": 2, "memory-size": 524288, "model": "SST39SF040", "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
         {"chip": "SST39SF040", "hosts": ["SST39SF040"]}
+      ]
+    },
+    {
+      "id": "lock_status:V29C51001B",
+      "protocol": 6,
+      "operation": "lock_status",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "flags": 2, "memory-size": 131072, "model": "V29C51001B", "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "V29C51001B", "hosts": ["V29C51001B"]}
+      ]
+    },
+    {
+      "id": "lock_status:V29C51001T",
+      "protocol": 6,
+      "operation": "lock_status",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "flags": 2, "memory-size": 131072, "model": "V29C51001T", "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "V29C51001T", "hosts": ["V29C51001T"]}
       ]
     },
     {
@@ -5152,6 +5510,24 @@
       "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22}, "flags": 2, "memory-size": 262144, "model": "V29C51002T", "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
         {"chip": "V29C51002T", "hosts": ["V29C51002T"]}
+      ]
+    },
+    {
+      "id": "lock_status:V29C51004B",
+      "protocol": 6,
+      "operation": "lock_status",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "flags": 2, "memory-size": 524288, "model": "V29C51004B", "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "V29C51004B", "hosts": ["V29C51004B"]}
+      ]
+    },
+    {
+      "id": "lock_status:V29C51004T",
+      "protocol": 6,
+      "operation": "lock_status",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "flags": 2, "memory-size": 524288, "model": "V29C51004T", "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "V29C51004T", "hosts": ["V29C51004T"]}
       ]
     },
     {
@@ -5176,18 +5552,18 @@
       "id": "read:A290011T",
       "protocol": 6,
       "operation": "read",
-      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 14241, "memory-size": 131072, "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040"},
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 14241, "memory-size": 131072, "model": "A290011T", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040"},
       "members": [
-        {"chip": "A290011T"}
+        {"chip": "A290011T", "hosts": ["A290011T"]}
       ]
     },
     {
       "id": "read:A290011U",
       "protocol": 6,
       "operation": "read",
-      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 14156, "memory-size": 131072, "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040"},
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 14156, "memory-size": 131072, "model": "A290011U", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040"},
       "members": [
-        {"chip": "A290011U"}
+        {"chip": "A290011U", "hosts": ["A290011U"]}
       ]
     },
     {
@@ -5319,8 +5695,16 @@
       "operation": "read",
       "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22, "static-high": [21]}, "chip-id": 308, "memory-size": 262144, "needs-force": false, "pin-count": 32, "pinout": "DIP32_29F002"},
       "members": [
-        {"chip": "AM29F002B"},
-        {"chip": "AM29F002BB"}
+        {"chip": "AM29F002B"}
+      ]
+    },
+    {
+      "id": "read:AM29F002BB",
+      "protocol": 6,
+      "operation": "read",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22, "static-high": [21]}, "chip-id": 308, "memory-size": 262144, "model": "AM29F002BB", "needs-force": false, "pin-count": 32, "pinout": "DIP32_29F002"},
+      "members": [
+        {"chip": "AM29F002BB", "hosts": ["AM29F002BB"]}
       ]
     },
     {
@@ -5338,8 +5722,16 @@
       "operation": "read",
       "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22}, "chip-id": 308, "memory-size": 262144, "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040"},
       "members": [
-        {"chip": "AM29F002NB"},
-        {"chip": "AM29F002NBB"}
+        {"chip": "AM29F002NB"}
+      ]
+    },
+    {
+      "id": "read:AM29F002NBB",
+      "protocol": 6,
+      "operation": "read",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22}, "chip-id": 308, "memory-size": 262144, "model": "AM29F002NBB", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040"},
+      "members": [
+        {"chip": "AM29F002NBB", "hosts": ["AM29F002NBB"]}
       ]
     },
     {
@@ -5734,9 +6126,9 @@
       "id": "read:AT49F040T",
       "protocol": 6,
       "operation": "read",
-      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 7954, "memory-size": 524288, "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040"},
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 7954, "memory-size": 524288, "model": "AT49F040T", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040"},
       "members": [
-        {"chip": "AT49F040T"}
+        {"chip": "AT49F040T", "hosts": ["AT49F040T"]}
       ]
     },
     {
@@ -5847,23 +6239,18 @@
       "id": "read:F29C51001B",
       "protocol": 6,
       "operation": "read",
-      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 16545, "memory-size": 131072, "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040"},
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 16545, "memory-size": 131072, "model": "F29C51001B", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040"},
       "members": [
-        {"chip": "F29C51001B"},
-        {"chip": "S29C51001B"},
-        {"chip": "V29C51001B"}
+        {"chip": "F29C51001B", "hosts": ["F29C51001B"]}
       ]
     },
     {
       "id": "read:F29C51001T",
       "protocol": 6,
       "operation": "read",
-      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 16385, "memory-size": 131072, "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040"},
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 16385, "memory-size": 131072, "model": "F29C51001T", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040"},
       "members": [
-        {"chip": "F29C51001T"},
-        {"chip": "LST28001"},
-        {"chip": "S29C51001T"},
-        {"chip": "V29C51001T"}
+        {"chip": "F29C51001T", "hosts": ["F29C51001T"]}
       ]
     },
     {
@@ -5889,23 +6276,18 @@
       "id": "read:F29C51004B",
       "protocol": 6,
       "operation": "read",
-      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 16547, "memory-size": 524288, "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040"},
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 16547, "memory-size": 524288, "model": "F29C51004B", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040"},
       "members": [
-        {"chip": "F29C51004B"},
-        {"chip": "S29C51004B"},
-        {"chip": "V29C51004B"}
+        {"chip": "F29C51004B", "hosts": ["F29C51004B"]}
       ]
     },
     {
       "id": "read:F29C51004T",
       "protocol": 6,
       "operation": "read",
-      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 16387, "memory-size": 524288, "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040"},
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 16387, "memory-size": 524288, "model": "F29C51004T", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040"},
       "members": [
-        {"chip": "F29C51004T"},
-        {"chip": "LST28004"},
-        {"chip": "S29C51004T"},
-        {"chip": "V29C51004T"}
+        {"chip": "F29C51004T", "hosts": ["F29C51004T"]}
       ]
     },
     {
@@ -6035,6 +6417,24 @@
       "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 32679, "memory-size": 524288, "needs-force": true, "pin-count": 32, "pinout": "DIP32_SST39SF040"},
       "members": [
         {"chip": "IM29LV004T"}
+      ]
+    },
+    {
+      "id": "read:LST28001",
+      "protocol": 6,
+      "operation": "read",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 16385, "memory-size": 131072, "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040"},
+      "members": [
+        {"chip": "LST28001"}
+      ]
+    },
+    {
+      "id": "read:LST28004",
+      "protocol": 6,
+      "operation": "read",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 16387, "memory-size": 524288, "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040"},
+      "members": [
+        {"chip": "LST28004"}
       ]
     },
     {
@@ -6432,6 +6832,24 @@
       ]
     },
     {
+      "id": "read:S29C51001B",
+      "protocol": 6,
+      "operation": "read",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 16545, "memory-size": 131072, "model": "S29C51001B", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040"},
+      "members": [
+        {"chip": "S29C51001B", "hosts": ["S29C51001B"]}
+      ]
+    },
+    {
+      "id": "read:S29C51001T",
+      "protocol": 6,
+      "operation": "read",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 16385, "memory-size": 131072, "model": "S29C51001T", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040"},
+      "members": [
+        {"chip": "S29C51001T", "hosts": ["S29C51001T"]}
+      ]
+    },
+    {
       "id": "read:S29C51002B",
       "protocol": 6,
       "operation": "read",
@@ -6447,6 +6865,24 @@
       "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22}, "chip-id": 16386, "memory-size": 262144, "model": "S29C51002T", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040"},
       "members": [
         {"chip": "S29C51002T", "hosts": ["S29C51002T"]}
+      ]
+    },
+    {
+      "id": "read:S29C51004B",
+      "protocol": 6,
+      "operation": "read",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 16547, "memory-size": 524288, "model": "S29C51004B", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040"},
+      "members": [
+        {"chip": "S29C51004B", "hosts": ["S29C51004B"]}
+      ]
+    },
+    {
+      "id": "read:S29C51004T",
+      "protocol": 6,
+      "operation": "read",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 16387, "memory-size": 524288, "model": "S29C51004T", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040"},
+      "members": [
+        {"chip": "S29C51004T", "hosts": ["S29C51004T"]}
       ]
     },
     {
@@ -6568,8 +7004,16 @@
       "operation": "read",
       "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 49077, "memory-size": 131072, "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040"},
       "members": [
-        {"chip": "SST39SF010"},
-        {"chip": "SST39SF010A"}
+        {"chip": "SST39SF010"}
+      ]
+    },
+    {
+      "id": "read:SST39SF010A",
+      "protocol": 6,
+      "operation": "read",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 49077, "memory-size": 131072, "model": "SST39SF010A", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040"},
+      "members": [
+        {"chip": "SST39SF010A", "hosts": ["SST39SF010A"]}
       ]
     },
     {
@@ -6578,8 +7022,16 @@
       "operation": "read",
       "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22}, "chip-id": 49078, "memory-size": 262144, "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040"},
       "members": [
-        {"chip": "SST39SF020"},
-        {"chip": "SST39SF020A"}
+        {"chip": "SST39SF020"}
+      ]
+    },
+    {
+      "id": "read:SST39SF020A",
+      "protocol": 6,
+      "operation": "read",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22}, "chip-id": 49078, "memory-size": 262144, "model": "SST39SF020A", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040"},
+      "members": [
+        {"chip": "SST39SF020A", "hosts": ["SST39SF020A"]}
       ]
     },
     {
@@ -6602,6 +7054,24 @@
       ]
     },
     {
+      "id": "read:V29C51001B",
+      "protocol": 6,
+      "operation": "read",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 16545, "memory-size": 131072, "model": "V29C51001B", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040"},
+      "members": [
+        {"chip": "V29C51001B", "hosts": ["V29C51001B"]}
+      ]
+    },
+    {
+      "id": "read:V29C51001T",
+      "protocol": 6,
+      "operation": "read",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 16385, "memory-size": 131072, "model": "V29C51001T", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040"},
+      "members": [
+        {"chip": "V29C51001T", "hosts": ["V29C51001T"]}
+      ]
+    },
+    {
       "id": "read:V29C51002B",
       "protocol": 6,
       "operation": "read",
@@ -6617,6 +7087,24 @@
       "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22}, "chip-id": 16386, "memory-size": 262144, "model": "V29C51002T", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040"},
       "members": [
         {"chip": "V29C51002T", "hosts": ["V29C51002T"]}
+      ]
+    },
+    {
+      "id": "read:V29C51004B",
+      "protocol": 6,
+      "operation": "read",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 16547, "memory-size": 524288, "model": "V29C51004B", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040"},
+      "members": [
+        {"chip": "V29C51004B", "hosts": ["V29C51004B"]}
+      ]
+    },
+    {
+      "id": "read:V29C51004T",
+      "protocol": 6,
+      "operation": "read",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 16387, "memory-size": 524288, "model": "V29C51004T", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040"},
+      "members": [
+        {"chip": "V29C51004T", "hosts": ["V29C51004T"]}
       ]
     },
     {
@@ -6659,18 +7147,18 @@
       "id": "sector_erase:A290011T",
       "protocol": 6,
       "operation": "sector_erase",
-      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 14241, "flags": 2, "memory-size": 131072, "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 14241, "flags": 2, "memory-size": 131072, "model": "A290011T", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "A290011T"}
+        {"chip": "A290011T", "hosts": ["A290011T"]}
       ]
     },
     {
       "id": "sector_erase:A290011U",
       "protocol": 6,
       "operation": "sector_erase",
-      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 14156, "flags": 2, "memory-size": 131072, "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 14156, "flags": 2, "memory-size": 131072, "model": "A290011U", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "A290011U"}
+        {"chip": "A290011U", "hosts": ["A290011U"]}
       ]
     },
     {
@@ -6802,8 +7290,16 @@
       "operation": "sector_erase",
       "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22, "static-high": [21]}, "chip-id": 308, "flags": 2, "memory-size": 262144, "needs-force": false, "pin-count": 32, "pinout": "DIP32_29F002", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "AM29F002B"},
-        {"chip": "AM29F002BB"}
+        {"chip": "AM29F002B"}
+      ]
+    },
+    {
+      "id": "sector_erase:AM29F002BB",
+      "protocol": 6,
+      "operation": "sector_erase",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22, "static-high": [21]}, "chip-id": 308, "flags": 2, "memory-size": 262144, "model": "AM29F002BB", "needs-force": false, "pin-count": 32, "pinout": "DIP32_29F002", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "AM29F002BB", "hosts": ["AM29F002BB"]}
       ]
     },
     {
@@ -6821,8 +7317,16 @@
       "operation": "sector_erase",
       "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22}, "chip-id": 308, "flags": 2, "memory-size": 262144, "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "AM29F002NB"},
-        {"chip": "AM29F002NBB"}
+        {"chip": "AM29F002NB"}
+      ]
+    },
+    {
+      "id": "sector_erase:AM29F002NBB",
+      "protocol": 6,
+      "operation": "sector_erase",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22}, "chip-id": 308, "flags": 2, "memory-size": 262144, "model": "AM29F002NBB", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "AM29F002NBB", "hosts": ["AM29F002NBB"]}
       ]
     },
     {
@@ -7217,9 +7721,9 @@
       "id": "sector_erase:AT49F040T",
       "protocol": 6,
       "operation": "sector_erase",
-      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 7954, "flags": 2, "memory-size": 524288, "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 7954, "flags": 2, "memory-size": 524288, "model": "AT49F040T", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "AT49F040T"}
+        {"chip": "AT49F040T", "hosts": ["AT49F040T"]}
       ]
     },
     {
@@ -7330,23 +7834,18 @@
       "id": "sector_erase:F29C51001B",
       "protocol": 6,
       "operation": "sector_erase",
-      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 16545, "flags": 2, "memory-size": 131072, "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 16545, "flags": 2, "memory-size": 131072, "model": "F29C51001B", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "F29C51001B"},
-        {"chip": "S29C51001B"},
-        {"chip": "V29C51001B"}
+        {"chip": "F29C51001B", "hosts": ["F29C51001B"]}
       ]
     },
     {
       "id": "sector_erase:F29C51001T",
       "protocol": 6,
       "operation": "sector_erase",
-      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 16385, "flags": 2, "memory-size": 131072, "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 16385, "flags": 2, "memory-size": 131072, "model": "F29C51001T", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "F29C51001T"},
-        {"chip": "LST28001"},
-        {"chip": "S29C51001T"},
-        {"chip": "V29C51001T"}
+        {"chip": "F29C51001T", "hosts": ["F29C51001T"]}
       ]
     },
     {
@@ -7372,23 +7871,18 @@
       "id": "sector_erase:F29C51004B",
       "protocol": 6,
       "operation": "sector_erase",
-      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 16547, "flags": 2, "memory-size": 524288, "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 16547, "flags": 2, "memory-size": 524288, "model": "F29C51004B", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "F29C51004B"},
-        {"chip": "S29C51004B"},
-        {"chip": "V29C51004B"}
+        {"chip": "F29C51004B", "hosts": ["F29C51004B"]}
       ]
     },
     {
       "id": "sector_erase:F29C51004T",
       "protocol": 6,
       "operation": "sector_erase",
-      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 16387, "flags": 2, "memory-size": 524288, "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 16387, "flags": 2, "memory-size": 524288, "model": "F29C51004T", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "F29C51004T"},
-        {"chip": "LST28004"},
-        {"chip": "S29C51004T"},
-        {"chip": "V29C51004T"}
+        {"chip": "F29C51004T", "hosts": ["F29C51004T"]}
       ]
     },
     {
@@ -7518,6 +8012,24 @@
       "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 32679, "flags": 2, "memory-size": 524288, "needs-force": true, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
         {"chip": "IM29LV004T"}
+      ]
+    },
+    {
+      "id": "sector_erase:LST28001",
+      "protocol": 6,
+      "operation": "sector_erase",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 16385, "flags": 2, "memory-size": 131072, "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "LST28001"}
+      ]
+    },
+    {
+      "id": "sector_erase:LST28004",
+      "protocol": 6,
+      "operation": "sector_erase",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 16387, "flags": 2, "memory-size": 524288, "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "LST28004"}
       ]
     },
     {
@@ -7915,6 +8427,24 @@
       ]
     },
     {
+      "id": "sector_erase:S29C51001B",
+      "protocol": 6,
+      "operation": "sector_erase",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 16545, "flags": 2, "memory-size": 131072, "model": "S29C51001B", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "S29C51001B", "hosts": ["S29C51001B"]}
+      ]
+    },
+    {
+      "id": "sector_erase:S29C51001T",
+      "protocol": 6,
+      "operation": "sector_erase",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 16385, "flags": 2, "memory-size": 131072, "model": "S29C51001T", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "S29C51001T", "hosts": ["S29C51001T"]}
+      ]
+    },
+    {
       "id": "sector_erase:S29C51002B",
       "protocol": 6,
       "operation": "sector_erase",
@@ -7930,6 +8460,24 @@
       "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22}, "chip-id": 16386, "flags": 2, "memory-size": 262144, "model": "S29C51002T", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
         {"chip": "S29C51002T", "hosts": ["S29C51002T"]}
+      ]
+    },
+    {
+      "id": "sector_erase:S29C51004B",
+      "protocol": 6,
+      "operation": "sector_erase",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 16547, "flags": 2, "memory-size": 524288, "model": "S29C51004B", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "S29C51004B", "hosts": ["S29C51004B"]}
+      ]
+    },
+    {
+      "id": "sector_erase:S29C51004T",
+      "protocol": 6,
+      "operation": "sector_erase",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 16387, "flags": 2, "memory-size": 524288, "model": "S29C51004T", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "S29C51004T", "hosts": ["S29C51004T"]}
       ]
     },
     {
@@ -8051,8 +8599,16 @@
       "operation": "sector_erase",
       "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 49077, "flags": 2, "memory-size": 131072, "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "SST39SF010"},
-        {"chip": "SST39SF010A"}
+        {"chip": "SST39SF010"}
+      ]
+    },
+    {
+      "id": "sector_erase:SST39SF010A",
+      "protocol": 6,
+      "operation": "sector_erase",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 49077, "flags": 2, "memory-size": 131072, "model": "SST39SF010A", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "SST39SF010A", "hosts": ["SST39SF010A"]}
       ]
     },
     {
@@ -8061,8 +8617,16 @@
       "operation": "sector_erase",
       "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22}, "chip-id": 49078, "flags": 2, "memory-size": 262144, "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "SST39SF020"},
-        {"chip": "SST39SF020A"}
+        {"chip": "SST39SF020"}
+      ]
+    },
+    {
+      "id": "sector_erase:SST39SF020A",
+      "protocol": 6,
+      "operation": "sector_erase",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22}, "chip-id": 49078, "flags": 2, "memory-size": 262144, "model": "SST39SF020A", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "SST39SF020A", "hosts": ["SST39SF020A"]}
       ]
     },
     {
@@ -8085,6 +8649,24 @@
       ]
     },
     {
+      "id": "sector_erase:V29C51001B",
+      "protocol": 6,
+      "operation": "sector_erase",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 16545, "flags": 2, "memory-size": 131072, "model": "V29C51001B", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "V29C51001B", "hosts": ["V29C51001B"]}
+      ]
+    },
+    {
+      "id": "sector_erase:V29C51001T",
+      "protocol": 6,
+      "operation": "sector_erase",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 16385, "flags": 2, "memory-size": 131072, "model": "V29C51001T", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "V29C51001T", "hosts": ["V29C51001T"]}
+      ]
+    },
+    {
       "id": "sector_erase:V29C51002B",
       "protocol": 6,
       "operation": "sector_erase",
@@ -8100,6 +8682,24 @@
       "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22}, "chip-id": 16386, "flags": 2, "memory-size": 262144, "model": "V29C51002T", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
         {"chip": "V29C51002T", "hosts": ["V29C51002T"]}
+      ]
+    },
+    {
+      "id": "sector_erase:V29C51004B",
+      "protocol": 6,
+      "operation": "sector_erase",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 16547, "flags": 2, "memory-size": 524288, "model": "V29C51004B", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "V29C51004B", "hosts": ["V29C51004B"]}
+      ]
+    },
+    {
+      "id": "sector_erase:V29C51004T",
+      "protocol": 6,
+      "operation": "sector_erase",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 16387, "flags": 2, "memory-size": 524288, "model": "V29C51004T", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "V29C51004T", "hosts": ["V29C51004T"]}
       ]
     },
     {
@@ -8142,18 +8742,18 @@
       "id": "slow_chip_erase:A290011T",
       "protocol": 6,
       "operation": "slow_chip_erase",
-      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 14241, "flags": 2, "memory-size": 131072, "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 14241, "flags": 2, "memory-size": 131072, "model": "A290011T", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "A290011T"}
+        {"chip": "A290011T", "hosts": ["A290011T"]}
       ]
     },
     {
       "id": "slow_chip_erase:A290011U",
       "protocol": 6,
       "operation": "slow_chip_erase",
-      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 14156, "flags": 2, "memory-size": 131072, "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 14156, "flags": 2, "memory-size": 131072, "model": "A290011U", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "A290011U"}
+        {"chip": "A290011U", "hosts": ["A290011U"]}
       ]
     },
     {
@@ -8285,8 +8885,16 @@
       "operation": "slow_chip_erase",
       "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22, "static-high": [21]}, "chip-id": 308, "flags": 2, "memory-size": 262144, "needs-force": false, "pin-count": 32, "pinout": "DIP32_29F002", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "AM29F002B"},
-        {"chip": "AM29F002BB"}
+        {"chip": "AM29F002B"}
+      ]
+    },
+    {
+      "id": "slow_chip_erase:AM29F002BB",
+      "protocol": 6,
+      "operation": "slow_chip_erase",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22, "static-high": [21]}, "chip-id": 308, "flags": 2, "memory-size": 262144, "model": "AM29F002BB", "needs-force": false, "pin-count": 32, "pinout": "DIP32_29F002", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "AM29F002BB", "hosts": ["AM29F002BB"]}
       ]
     },
     {
@@ -8304,8 +8912,16 @@
       "operation": "slow_chip_erase",
       "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22}, "chip-id": 308, "flags": 2, "memory-size": 262144, "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "AM29F002NB"},
-        {"chip": "AM29F002NBB"}
+        {"chip": "AM29F002NB"}
+      ]
+    },
+    {
+      "id": "slow_chip_erase:AM29F002NBB",
+      "protocol": 6,
+      "operation": "slow_chip_erase",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22}, "chip-id": 308, "flags": 2, "memory-size": 262144, "model": "AM29F002NBB", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "AM29F002NBB", "hosts": ["AM29F002NBB"]}
       ]
     },
     {
@@ -8700,9 +9316,9 @@
       "id": "slow_chip_erase:AT49F040T",
       "protocol": 6,
       "operation": "slow_chip_erase",
-      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 7954, "flags": 2, "memory-size": 524288, "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 7954, "flags": 2, "memory-size": 524288, "model": "AT49F040T", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "AT49F040T"}
+        {"chip": "AT49F040T", "hosts": ["AT49F040T"]}
       ]
     },
     {
@@ -8813,23 +9429,18 @@
       "id": "slow_chip_erase:F29C51001B",
       "protocol": 6,
       "operation": "slow_chip_erase",
-      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 16545, "flags": 2, "memory-size": 131072, "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 16545, "flags": 2, "memory-size": 131072, "model": "F29C51001B", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "F29C51001B"},
-        {"chip": "S29C51001B"},
-        {"chip": "V29C51001B"}
+        {"chip": "F29C51001B", "hosts": ["F29C51001B"]}
       ]
     },
     {
       "id": "slow_chip_erase:F29C51001T",
       "protocol": 6,
       "operation": "slow_chip_erase",
-      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 16385, "flags": 2, "memory-size": 131072, "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 16385, "flags": 2, "memory-size": 131072, "model": "F29C51001T", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "F29C51001T"},
-        {"chip": "LST28001"},
-        {"chip": "S29C51001T"},
-        {"chip": "V29C51001T"}
+        {"chip": "F29C51001T", "hosts": ["F29C51001T"]}
       ]
     },
     {
@@ -8855,23 +9466,18 @@
       "id": "slow_chip_erase:F29C51004B",
       "protocol": 6,
       "operation": "slow_chip_erase",
-      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 16547, "flags": 2, "memory-size": 524288, "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 16547, "flags": 2, "memory-size": 524288, "model": "F29C51004B", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "F29C51004B"},
-        {"chip": "S29C51004B"},
-        {"chip": "V29C51004B"}
+        {"chip": "F29C51004B", "hosts": ["F29C51004B"]}
       ]
     },
     {
       "id": "slow_chip_erase:F29C51004T",
       "protocol": 6,
       "operation": "slow_chip_erase",
-      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 16387, "flags": 2, "memory-size": 524288, "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 16387, "flags": 2, "memory-size": 524288, "model": "F29C51004T", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "F29C51004T"},
-        {"chip": "LST28004"},
-        {"chip": "S29C51004T"},
-        {"chip": "V29C51004T"}
+        {"chip": "F29C51004T", "hosts": ["F29C51004T"]}
       ]
     },
     {
@@ -9001,6 +9607,24 @@
       "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 32679, "flags": 2, "memory-size": 524288, "needs-force": true, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
         {"chip": "IM29LV004T"}
+      ]
+    },
+    {
+      "id": "slow_chip_erase:LST28001",
+      "protocol": 6,
+      "operation": "slow_chip_erase",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 16385, "flags": 2, "memory-size": 131072, "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "LST28001"}
+      ]
+    },
+    {
+      "id": "slow_chip_erase:LST28004",
+      "protocol": 6,
+      "operation": "slow_chip_erase",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 16387, "flags": 2, "memory-size": 524288, "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "LST28004"}
       ]
     },
     {
@@ -9398,6 +10022,24 @@
       ]
     },
     {
+      "id": "slow_chip_erase:S29C51001B",
+      "protocol": 6,
+      "operation": "slow_chip_erase",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 16545, "flags": 2, "memory-size": 131072, "model": "S29C51001B", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "S29C51001B", "hosts": ["S29C51001B"]}
+      ]
+    },
+    {
+      "id": "slow_chip_erase:S29C51001T",
+      "protocol": 6,
+      "operation": "slow_chip_erase",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 16385, "flags": 2, "memory-size": 131072, "model": "S29C51001T", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "S29C51001T", "hosts": ["S29C51001T"]}
+      ]
+    },
+    {
       "id": "slow_chip_erase:S29C51002B",
       "protocol": 6,
       "operation": "slow_chip_erase",
@@ -9413,6 +10055,24 @@
       "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22}, "chip-id": 16386, "flags": 2, "memory-size": 262144, "model": "S29C51002T", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
         {"chip": "S29C51002T", "hosts": ["S29C51002T"]}
+      ]
+    },
+    {
+      "id": "slow_chip_erase:S29C51004B",
+      "protocol": 6,
+      "operation": "slow_chip_erase",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 16547, "flags": 2, "memory-size": 524288, "model": "S29C51004B", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "S29C51004B", "hosts": ["S29C51004B"]}
+      ]
+    },
+    {
+      "id": "slow_chip_erase:S29C51004T",
+      "protocol": 6,
+      "operation": "slow_chip_erase",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 16387, "flags": 2, "memory-size": 524288, "model": "S29C51004T", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "S29C51004T", "hosts": ["S29C51004T"]}
       ]
     },
     {
@@ -9534,8 +10194,16 @@
       "operation": "slow_chip_erase",
       "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 49077, "flags": 2, "memory-size": 131072, "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "SST39SF010"},
-        {"chip": "SST39SF010A"}
+        {"chip": "SST39SF010"}
+      ]
+    },
+    {
+      "id": "slow_chip_erase:SST39SF010A",
+      "protocol": 6,
+      "operation": "slow_chip_erase",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 49077, "flags": 2, "memory-size": 131072, "model": "SST39SF010A", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "SST39SF010A", "hosts": ["SST39SF010A"]}
       ]
     },
     {
@@ -9544,8 +10212,16 @@
       "operation": "slow_chip_erase",
       "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22}, "chip-id": 49078, "flags": 2, "memory-size": 262144, "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "SST39SF020"},
-        {"chip": "SST39SF020A"}
+        {"chip": "SST39SF020"}
+      ]
+    },
+    {
+      "id": "slow_chip_erase:SST39SF020A",
+      "protocol": 6,
+      "operation": "slow_chip_erase",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22}, "chip-id": 49078, "flags": 2, "memory-size": 262144, "model": "SST39SF020A", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "SST39SF020A", "hosts": ["SST39SF020A"]}
       ]
     },
     {
@@ -9568,6 +10244,24 @@
       ]
     },
     {
+      "id": "slow_chip_erase:V29C51001B",
+      "protocol": 6,
+      "operation": "slow_chip_erase",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 16545, "flags": 2, "memory-size": 131072, "model": "V29C51001B", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "V29C51001B", "hosts": ["V29C51001B"]}
+      ]
+    },
+    {
+      "id": "slow_chip_erase:V29C51001T",
+      "protocol": 6,
+      "operation": "slow_chip_erase",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 16385, "flags": 2, "memory-size": 131072, "model": "V29C51001T", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "V29C51001T", "hosts": ["V29C51001T"]}
+      ]
+    },
+    {
       "id": "slow_chip_erase:V29C51002B",
       "protocol": 6,
       "operation": "slow_chip_erase",
@@ -9583,6 +10277,24 @@
       "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22}, "chip-id": 16386, "flags": 2, "memory-size": 262144, "model": "V29C51002T", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
         {"chip": "V29C51002T", "hosts": ["V29C51002T"]}
+      ]
+    },
+    {
+      "id": "slow_chip_erase:V29C51004B",
+      "protocol": 6,
+      "operation": "slow_chip_erase",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 16547, "flags": 2, "memory-size": 524288, "model": "V29C51004B", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "V29C51004B", "hosts": ["V29C51004B"]}
+      ]
+    },
+    {
+      "id": "slow_chip_erase:V29C51004T",
+      "protocol": 6,
+      "operation": "slow_chip_erase",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 16387, "flags": 2, "memory-size": 524288, "model": "V29C51004T", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "V29C51004T", "hosts": ["V29C51004T"]}
       ]
     },
     {
@@ -9625,18 +10337,18 @@
       "id": "write:A290011T",
       "protocol": 6,
       "operation": "write",
-      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 14241, "flags": 2, "memory-size": 131072, "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 14241, "flags": 2, "memory-size": 131072, "model": "A290011T", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "A290011T"}
+        {"chip": "A290011T", "hosts": ["A290011T"]}
       ]
     },
     {
       "id": "write:A290011U",
       "protocol": 6,
       "operation": "write",
-      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 14156, "flags": 2, "memory-size": 131072, "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 14156, "flags": 2, "memory-size": 131072, "model": "A290011U", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "A290011U"}
+        {"chip": "A290011U", "hosts": ["A290011U"]}
       ]
     },
     {
@@ -9768,8 +10480,16 @@
       "operation": "write",
       "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22, "static-high": [21]}, "chip-id": 308, "flags": 2, "memory-size": 262144, "needs-force": false, "pin-count": 32, "pinout": "DIP32_29F002", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "AM29F002B"},
-        {"chip": "AM29F002BB"}
+        {"chip": "AM29F002B"}
+      ]
+    },
+    {
+      "id": "write:AM29F002BB",
+      "protocol": 6,
+      "operation": "write",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22, "static-high": [21]}, "chip-id": 308, "flags": 2, "memory-size": 262144, "model": "AM29F002BB", "needs-force": false, "pin-count": 32, "pinout": "DIP32_29F002", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "AM29F002BB", "hosts": ["AM29F002BB"]}
       ]
     },
     {
@@ -9787,8 +10507,16 @@
       "operation": "write",
       "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22}, "chip-id": 308, "flags": 2, "memory-size": 262144, "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "AM29F002NB"},
-        {"chip": "AM29F002NBB"}
+        {"chip": "AM29F002NB"}
+      ]
+    },
+    {
+      "id": "write:AM29F002NBB",
+      "protocol": 6,
+      "operation": "write",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22}, "chip-id": 308, "flags": 2, "memory-size": 262144, "model": "AM29F002NBB", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "AM29F002NBB", "hosts": ["AM29F002NBB"]}
       ]
     },
     {
@@ -10183,9 +10911,9 @@
       "id": "write:AT49F040T",
       "protocol": 6,
       "operation": "write",
-      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 7954, "flags": 2, "memory-size": 524288, "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 7954, "flags": 2, "memory-size": 524288, "model": "AT49F040T", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "AT49F040T"}
+        {"chip": "AT49F040T", "hosts": ["AT49F040T"]}
       ]
     },
     {
@@ -10296,23 +11024,18 @@
       "id": "write:F29C51001B",
       "protocol": 6,
       "operation": "write",
-      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 16545, "flags": 2, "memory-size": 131072, "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 16545, "flags": 2, "memory-size": 131072, "model": "F29C51001B", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "F29C51001B"},
-        {"chip": "S29C51001B"},
-        {"chip": "V29C51001B"}
+        {"chip": "F29C51001B", "hosts": ["F29C51001B"]}
       ]
     },
     {
       "id": "write:F29C51001T",
       "protocol": 6,
       "operation": "write",
-      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 16385, "flags": 2, "memory-size": 131072, "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 16385, "flags": 2, "memory-size": 131072, "model": "F29C51001T", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "F29C51001T"},
-        {"chip": "LST28001"},
-        {"chip": "S29C51001T"},
-        {"chip": "V29C51001T"}
+        {"chip": "F29C51001T", "hosts": ["F29C51001T"]}
       ]
     },
     {
@@ -10338,23 +11061,18 @@
       "id": "write:F29C51004B",
       "protocol": 6,
       "operation": "write",
-      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 16547, "flags": 2, "memory-size": 524288, "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 16547, "flags": 2, "memory-size": 524288, "model": "F29C51004B", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "F29C51004B"},
-        {"chip": "S29C51004B"},
-        {"chip": "V29C51004B"}
+        {"chip": "F29C51004B", "hosts": ["F29C51004B"]}
       ]
     },
     {
       "id": "write:F29C51004T",
       "protocol": 6,
       "operation": "write",
-      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 16387, "flags": 2, "memory-size": 524288, "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 16387, "flags": 2, "memory-size": 524288, "model": "F29C51004T", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "F29C51004T"},
-        {"chip": "LST28004"},
-        {"chip": "S29C51004T"},
-        {"chip": "V29C51004T"}
+        {"chip": "F29C51004T", "hosts": ["F29C51004T"]}
       ]
     },
     {
@@ -10484,6 +11202,24 @@
       "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 32679, "flags": 2, "memory-size": 524288, "needs-force": true, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
         {"chip": "IM29LV004T"}
+      ]
+    },
+    {
+      "id": "write:LST28001",
+      "protocol": 6,
+      "operation": "write",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 16385, "flags": 2, "memory-size": 131072, "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "LST28001"}
+      ]
+    },
+    {
+      "id": "write:LST28004",
+      "protocol": 6,
+      "operation": "write",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 16387, "flags": 2, "memory-size": 524288, "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "LST28004"}
       ]
     },
     {
@@ -10881,6 +11617,24 @@
       ]
     },
     {
+      "id": "write:S29C51001B",
+      "protocol": 6,
+      "operation": "write",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 16545, "flags": 2, "memory-size": 131072, "model": "S29C51001B", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "S29C51001B", "hosts": ["S29C51001B"]}
+      ]
+    },
+    {
+      "id": "write:S29C51001T",
+      "protocol": 6,
+      "operation": "write",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 16385, "flags": 2, "memory-size": 131072, "model": "S29C51001T", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "S29C51001T", "hosts": ["S29C51001T"]}
+      ]
+    },
+    {
       "id": "write:S29C51002B",
       "protocol": 6,
       "operation": "write",
@@ -10896,6 +11650,24 @@
       "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22}, "chip-id": 16386, "flags": 2, "memory-size": 262144, "model": "S29C51002T", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
         {"chip": "S29C51002T", "hosts": ["S29C51002T"]}
+      ]
+    },
+    {
+      "id": "write:S29C51004B",
+      "protocol": 6,
+      "operation": "write",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 16547, "flags": 2, "memory-size": 524288, "model": "S29C51004B", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "S29C51004B", "hosts": ["S29C51004B"]}
+      ]
+    },
+    {
+      "id": "write:S29C51004T",
+      "protocol": 6,
+      "operation": "write",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 16387, "flags": 2, "memory-size": 524288, "model": "S29C51004T", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "S29C51004T", "hosts": ["S29C51004T"]}
       ]
     },
     {
@@ -11017,8 +11789,16 @@
       "operation": "write",
       "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 49077, "flags": 2, "memory-size": 131072, "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "SST39SF010"},
-        {"chip": "SST39SF010A"}
+        {"chip": "SST39SF010"}
+      ]
+    },
+    {
+      "id": "write:SST39SF010A",
+      "protocol": 6,
+      "operation": "write",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 49077, "flags": 2, "memory-size": 131072, "model": "SST39SF010A", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "SST39SF010A", "hosts": ["SST39SF010A"]}
       ]
     },
     {
@@ -11027,8 +11807,16 @@
       "operation": "write",
       "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22}, "chip-id": 49078, "flags": 2, "memory-size": 262144, "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "SST39SF020"},
-        {"chip": "SST39SF020A"}
+        {"chip": "SST39SF020"}
+      ]
+    },
+    {
+      "id": "write:SST39SF020A",
+      "protocol": 6,
+      "operation": "write",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22}, "chip-id": 49078, "flags": 2, "memory-size": 262144, "model": "SST39SF020A", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "SST39SF020A", "hosts": ["SST39SF020A"]}
       ]
     },
     {
@@ -11051,6 +11839,24 @@
       ]
     },
     {
+      "id": "write:V29C51001B",
+      "protocol": 6,
+      "operation": "write",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 16545, "flags": 2, "memory-size": 131072, "model": "V29C51001B", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "V29C51001B", "hosts": ["V29C51001B"]}
+      ]
+    },
+    {
+      "id": "write:V29C51001T",
+      "protocol": 6,
+      "operation": "write",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 16385, "flags": 2, "memory-size": 131072, "model": "V29C51001T", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "V29C51001T", "hosts": ["V29C51001T"]}
+      ]
+    },
+    {
       "id": "write:V29C51002B",
       "protocol": 6,
       "operation": "write",
@@ -11066,6 +11872,24 @@
       "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22}, "chip-id": 16386, "flags": 2, "memory-size": 262144, "model": "V29C51002T", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
         {"chip": "V29C51002T", "hosts": ["V29C51002T"]}
+      ]
+    },
+    {
+      "id": "write:V29C51004B",
+      "protocol": 6,
+      "operation": "write",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 16547, "flags": 2, "memory-size": 524288, "model": "V29C51004B", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "V29C51004B", "hosts": ["V29C51004B"]}
+      ]
+    },
+    {
+      "id": "write:V29C51004T",
+      "protocol": 6,
+      "operation": "write",
+      "key": {"algorithm": 6, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 16387, "flags": 2, "memory-size": 524288, "model": "V29C51004T", "needs-force": false, "pin-count": 32, "pinout": "DIP32_SST39SF040", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "V29C51004T", "hosts": ["V29C51004T"]}
       ]
     },
     {
