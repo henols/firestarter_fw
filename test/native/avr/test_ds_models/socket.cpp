@@ -748,6 +748,24 @@ void test_socket_violation_categories(void) {
     TEST_ASSERT_TRUE(chip.violations_text(FIRMWARE).find("p.2") == std::string::npos);
 }
 
+/* An assertion message names the rule key of each violation, also of the
+ * violations after the sixth. */
+void test_socket_violations_text_names_each_key(void) {
+    Spy chip;
+    const char* keys[] = {"k1", "k2", "k3", "k4", "k5", "k6", "k7", "k8"};
+    for (int i = 0; i < 8; i++) {
+        chip.record(i, FIRMWARE, keys[i], "rule [x.pdf p.1]");
+    }
+    chip.record(9, HARDWARE, "h", "rule h [x.pdf p.2]");
+    const std::string text = chip.violations_text(FIRMWARE);
+    TEST_ASSERT_TRUE(text.find("[t=0 us] {k1} rule [x.pdf p.1]; ") == 0);
+    TEST_ASSERT_TRUE(text.find("[t=5 us] {k6} rule") != std::string::npos);
+    TEST_ASSERT_TRUE(text.find("[t=6 us]") == std::string::npos);
+    TEST_ASSERT_TRUE(text.find("... more: {k7} {k8}") != std::string::npos);
+    TEST_ASSERT_TRUE(text.find("{h}") == std::string::npos);
+    TEST_ASSERT_EQUAL_STRING("[t=9 us] {h} rule h [x.pdf p.2]; ", chip.violations_text(HARDWARE).c_str());
+}
+
 void run_socket_tests(void) {
     RUN_TEST(test_socket_address_lines_from_the_control_latch);
     RUN_TEST(test_socket_rail_levels);
@@ -791,4 +809,5 @@ void run_socket_tests(void) {
     RUN_TEST(test_run_sets_the_rail_reading_and_calls_finish);
     RUN_TEST(test_socket_rule_records_a_key_once);
     RUN_TEST(test_socket_violation_categories);
+    RUN_TEST(test_socket_violations_text_names_each_key);
 }

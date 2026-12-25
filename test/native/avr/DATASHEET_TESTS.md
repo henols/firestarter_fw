@@ -148,7 +148,9 @@ groups").
    also checks for a stray high voltage.
 5. `_shared/ds_models/*.h` holds one model per family. A model records each
    break of a datasheet rule as a violation with a rule key, a citation and a
-   category (`Chip::rule()`, one record for each key).
+   category (`Chip::rule()`, one record for each key). The assertion
+   message gives each violation as `[t=<time> us] {<rule key>} <rule>`. After
+   six violations it gives only the keys of the others, after `... more:`.
 6. `_shared/ds_harness.h` puts `delay()`, `delayMicroseconds()`, `millis()`
    and `micros()` on one virtual clock (`DsClock`). The clock calls do not
    go through fakeit, so a long poll loop does not record millions of calls.
@@ -776,6 +778,54 @@ remove its row. When a new rule fails, open an issue and add a row.
 | [#409](https://github.com/henols/firestarter/issues/409) | database | none: no suite is written for this row | the MBM27C1001 row has ID 0x04E5; the datasheet signature is 04h E6h |
 | [#410](https://github.com/henols/firestarter/issues/410) | database | none: no suite is written for these rows | UPD27C1001A/2001/4001, HN27C101G, HN27C4001G and PT28C020 have programming values that differ from the datasheets |
 | [#411](https://github.com/henols/firestarter/issues/411) | firmware | none: the model has no Data Latch row | MBM27C4001 programs the data that /OE low with /CE high latches; the 27C write path has no latch step |
+
+### Rule keys of the 0x08 parts from folder 47
+
+The table below gives the finding of each rule key that the failing
+`test_ds_eprom` tests of the 0x08 parts from `Memory_Datasheets/47` print.
+Each key has one finding. A test that prints keys of more than one finding is
+in the row of each of these findings in the table above, and in no other row.
+
+| Rule key | Finding |
+|---|---|
+| `tDH`, `tVR` | [#347](https://github.com/henols/firestarter/issues/347) |
+| `tCES`, `verify_mode` | [#348](https://github.com/henols/firestarter/issues/348) |
+| `erase_pins`, `erase_verify`, `erase_verify_mode` | [#349](https://github.com/henols/firestarter/issues/349) |
+| `max_pulses` | [#365](https://github.com/henols/firestarter/issues/365) |
+| `bus_contention` | [#367](https://github.com/henols/firestarter/issues/367) |
+| `vpp_level` | [#368](https://github.com/henols/firestarter/issues/368) |
+
+The rule keys that each of these tests prints (the same on both shields):
+
+| Test | Rule keys |
+|---|---|
+| `test_am27c010_write` | `verify_mode` |
+| `test_am27c040_write` | `bus_contention`, `verify_mode` |
+| `test_am27h010_write` | `verify_mode`, `vpp_level` |
+| `test_at27c010_write` | `tCES`, `tDH`, `verify_mode`, `max_pulses` |
+| `test_at27c020_write` | `tCES`, `tDH`, `verify_mode`, `max_pulses` |
+| `test_at27c040_write` | `bus_contention`, `tDH`, `verify_mode` |
+| `test_at27c080_write` | `tDH` |
+| `test_i27c010_write` | `tCES`, `tDH`, `verify_mode`, `vpp_level` |
+| `test_m27c2001_write` | `tCES`, `tDH`, `verify_mode` |
+| `test_m27c4001_write` | `bus_contention`, `tDH`, `verify_mode` |
+| `test_mx27c1000_write` | `tDH`, `verify_mode`, `vpp_level` |
+| `test_mx27c2000_write` | `tDH`, `verify_mode`, `vpp_level` |
+| `test_mx27c2000a_write` | `tCES`, `tDH`, `verify_mode`, `vpp_level` |
+| `test_mx27c4000_write` | `bus_contention`, `tDH`, `verify_mode`, `vpp_level` |
+| `test_mx27c8000_write` | `tDH`, `tVR` |
+| `test_mx27c8000a_write` | `tDH`, `tVR` |
+| `test_nm27c010_write` | `tCES`, `tDH`, `verify_mode`, `max_pulses` |
+| `test_nm27c040_write` | `bus_contention`, `tDH`, `verify_mode` |
+| `test_tms27c010a_write` | `tCES`, `tDH`, `verify_mode`, `max_pulses`, `vpp_level` |
+| `test_tms27c020_write` | `tCES`, `tDH`, `verify_mode`, `max_pulses` |
+| `test_tms27c040_write` | `bus_contention`, `tDH`, `verify_mode` |
+| `test_w27c010_erase` | `tCES`, `erase_pins`, `erase_verify` |
+| `test_w27c010_write` | `tCES`, `erase_pins`, `erase_verify_mode`, `tDH`, `verify_mode`, `erase_verify`, `vpp_level` |
+| `test_w27c020_erase` | `tCES`, `erase_pins`, `erase_verify` |
+| `test_w27c020_write` | `tCES`, `erase_pins`, `erase_verify_mode`, `tDH`, `verify_mode`, `erase_verify`, `vpp_level` |
+| `test_w27e040_erase` | `erase_pins`, `erase_verify` |
+| `test_w27e040_write` | `erase_pins`, `erase_verify_mode`, `bus_contention`, `tDH`, `verify_mode`, `erase_verify`, `vpp_level` |
 
 ## Findings outside the firmware
 
