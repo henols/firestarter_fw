@@ -2309,7 +2309,7 @@ inline const EpromSpec& at27c040() {
     return s;
 }
 
-/* W27C020.pdf (Winbond, Preliminary, Revision A1,
+/* Memory_Datasheets/47/W27C020.pdf (Winbond, Preliminary, Revision A1,
  * September 1998). An electrically erasable EPROM: /PGM on pin 31, VPP on
  * pin 1. Program at VPP 12 V with a 100 us pulse on /PGM, at most 25 (p.10).
  * Erase (p.2, p.11): VPP and A9 at 14 V, A0 and the other address pins low,
@@ -2320,15 +2320,15 @@ inline const EpromSpec& w27c020() {
         e.part = "W27C020";
         e.size = 0x40000;
         e.kind = PGM_LOW;
-        e.cite_modes = "W27C020.pdf p.3 Table of Operating Modes";
-        e.cite_flow = "W27C020.pdf p.10 Smart Programming";
-        e.cite_dc = "W27C020.pdf p.7 DC Programming";
-        e.cite_ac = "W27C020.pdf p.7 AC Programming/Erase";
-        e.cite_read = "W27C020.pdf p.6 Read AC";
-        e.cite_vcc_seq = "W27C020.pdf p.7 note";
-        e.cite_id = "W27C020.pdf p.3";
-        e.cite_verify = "W27C020.pdf p.2 Program Verify Mode";
-        e.cite_erase = "W27C020.pdf p.2 Erase Mode, p.11 Smart Erase";
+        e.cite_modes = "Memory_Datasheets/47/W27C020.pdf p.3 Table of Operating Modes";
+        e.cite_flow = "Memory_Datasheets/47/W27C020.pdf p.10 Smart Programming";
+        e.cite_dc = "Memory_Datasheets/47/W27C020.pdf p.7 DC Programming";
+        e.cite_ac = "Memory_Datasheets/47/W27C020.pdf p.7 AC Programming/Erase";
+        e.cite_read = "Memory_Datasheets/47/W27C020.pdf p.6 Read AC";
+        e.cite_vcc_seq = "Memory_Datasheets/47/W27C020.pdf p.7 note";
+        e.cite_id = "Memory_Datasheets/47/W27C020.pdf p.3";
+        e.cite_verify = "Memory_Datasheets/47/W27C020.pdf p.2 Program Verify Mode";
+        e.cite_erase = "Memory_Datasheets/47/W27C020.pdf p.2 Erase Mode, p.11 Smart Erase";
         e.has_vid = true;                /* p.7: VID 11.5-12.5 V */
         e.tpw_min_us = 95;               /* p.7: TPWP 95-105 us */
         e.tpw_max_us = 105;
@@ -2353,7 +2353,7 @@ inline const EpromSpec& w27c020() {
         e.erase_verify_vpe = true;  /* p.2 Erase Verify Mode: VPP = VPE */
         e.t_ahc_us = 2;                  /* p.7: TAHE */
         using namespace tt27;
-        e.truth = {"W27C020.pdf p.3 Table of Operating Modes",
+        e.truth = {"Memory_Datasheets/47/W27C020.pdf p.3 Table of Operating Modes",
                    {
                        row("Read", L, L, X, H, X, X, Mode::READ),
                        row("Output Disable", L, H, X, H, X, X, Mode::OUTPUT_DISABLE),

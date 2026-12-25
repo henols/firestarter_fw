@@ -299,8 +299,8 @@ static const EpromPart kEpromParts[] = {
      * Memory_Datasheets/47/AT27C040.pdf p.2 32-lead PDIP */
     {"at27c040", E27(at27c040), ROW(PROTO_EPROM_32PIN, &HOST_AT27C040, 13000, 100, 0x7FF00, DB_FLAGS_NONE),
      OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0x1E0B},
-    /* W27C020.pdf p.10 Smart Programming, p.11 Smart Erase, p.3 Table of Operating Modes, p.7 TPWP and TPWE.
-     * Chip ID: W27C020.pdf p.3: A9 at VHH, codes DAh 85h. Pin map: W27C020.pdf p.1 Pin Configurations (32-pin DIP) */
+    /* Memory_Datasheets/47/W27C020.pdf p.10 Smart Programming, p.11 Smart Erase, p.3 Table of Operating Modes, p.7 TPWP and TPWE.
+     * Chip ID: Memory_Datasheets/47/W27C020.pdf p.3: A9 at VHH, codes DAh 85h. Pin map: Memory_Datasheets/47/W27C020.pdf p.1 Pin Configurations (32-pin DIP) */
     {"w27c020", E27(w27c020), ROW(PROTO_EPROM_32PIN, &HOST_W27C020, 12000, 100, 0x3FF00, DB_FLAGS_ERASABLE),
      OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_ERASE, OP_READ), 0xDA85},
     /* Memory_Datasheets/47/TMS27C010A.pdf p.4 Figure 1 SNAP! Pulse programming (one pulse, then at most 10 with a verify), p.2 Table 2, p.8 tw(PGM).

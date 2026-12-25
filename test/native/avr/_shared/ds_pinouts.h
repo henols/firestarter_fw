@@ -222,9 +222,9 @@ inline Pinout PINOUT_AM27C64() {
             0};
 }
 
-/* Memory_Datasheets/47/AM27H010.pdf p.2 CONNECTION DIAGRAMS (DIP) */
+/* Memory_Datasheets/47/AM27H010.pdf p.2 CONNECTION DIAGRAMS (DIP; pin 6 from the PLCC drawing) */
 inline Pinout PINOUT_AM27H010() {
-    return {"Memory_Datasheets/47/AM27H010.pdf p.2 CONNECTION DIAGRAMS (DIP)",
+    return {"Memory_Datasheets/47/AM27H010.pdf p.2 CONNECTION DIAGRAMS (DIP; pin 6 from the PLCC drawing)",
             32,
             {
                 "VPP", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0",
@@ -2002,9 +2002,9 @@ inline Pinout PINOUT_W27C010() {
             0};
 }
 
-/* W27C020.pdf p.1 Pin Configurations (32-pin DIP) */
+/* Memory_Datasheets/47/W27C020.pdf p.1 Pin Configurations (32-pin DIP) */
 inline Pinout PINOUT_W27C020() {
-    return {"W27C020.pdf p.1 Pin Configurations (32-pin DIP)",
+    return {"Memory_Datasheets/47/W27C020.pdf p.1 Pin Configurations (32-pin DIP)",
             32,
             {
                 "VPP", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0",

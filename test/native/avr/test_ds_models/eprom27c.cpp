@@ -48,7 +48,7 @@ using namespace ds::b27;
     X(at27c010, at27c010(), "Memory_Datasheets/47/AT27C010.pdf p.7") \
     X(at27c020, at27c020(), "Memory_Datasheets/47/AT27C020.pdf p.9") \
     X(at27c040, at27c040(), "Memory_Datasheets/47/AT27C040.pdf p.8") \
-    X(w27c020, w27c020(), "W27C020.pdf p.10") \
+    X(w27c020, w27c020(), "Memory_Datasheets/47/W27C020.pdf p.10") \
     X(tms27c010a, tms27c010a(), "Memory_Datasheets/47/TMS27C010A.pdf p.4") \
     X(tms27c020, tms27c020(), "Memory_Datasheets/47/TMS27C020.pdf p.5") \
     X(tms27c040, tms27c040(), "Memory_Datasheets/47/TMS27C040.pdf p.4") \
@@ -320,7 +320,7 @@ void test_mx27c1000_pulse_limit(void) { part_pulse_limit(mx27c1000(), "Memory_Da
 void test_at27c010_pulse_limit(void) { part_pulse_limit(at27c010(), "Memory_Datasheets/47/AT27C010.pdf p.7"); }
 void test_at27c020_pulse_limit(void) { part_pulse_limit(at27c020(), "Memory_Datasheets/47/AT27C020.pdf p.9"); }
 void test_at27c040_pulse_limit(void) { part_pulse_limit(at27c040(), "Memory_Datasheets/47/AT27C040.pdf p.8"); }
-void test_w27c020_pulse_limit(void) { part_pulse_limit(w27c020(), "W27C020.pdf p.10"); }
+void test_w27c020_pulse_limit(void) { part_pulse_limit(w27c020(), "Memory_Datasheets/47/W27C020.pdf p.10"); }
 void test_tms27c010a_pulse_limit(void) { part_pulse_limit(tms27c010a(), "Memory_Datasheets/47/TMS27C010A.pdf p.4"); }
 void test_tms27c020_pulse_limit(void) { part_pulse_limit(tms27c020(), "Memory_Datasheets/47/TMS27C020.pdf p.5"); }
 void test_tms27c040_pulse_limit(void) { part_pulse_limit(tms27c040(), "Memory_Datasheets/47/TMS27C040.pdf p.4"); }
@@ -792,7 +792,7 @@ void test_at27c040_truth_table(void) {
     t27::check(at27c040(), w);
 }
 
-/* W27C020.pdf p.2 Erase Mode and Erase Verify Mode, p.11 Smart Erase: VPP
+/* Memory_Datasheets/47/W27C020.pdf p.2 Erase Mode and Erase Verify Mode, p.11 Smart Erase: VPP
  * and A9 at VPE, /CE low, /OE high, A0 and the other address pins low, data
  * pins high, one /PGM low pulse of 100 ms; then the erase verify of every
  * byte with VPP at VPE, /CE and /OE low, /PGM high. */
@@ -849,7 +849,7 @@ void test_w27c020_erase_verify_with_vpp_at_vcc(void) {
     std::fill(b.c.mem.begin(), b.c.mem.end(), 0x00);
     w020_erase(b, LOGIC_HIGH);
     b.c.finish(b.d.t);
-    ASSERT_ONLY_RULE(b.c, "erase_verify_mode", "W27C020.pdf p.2");
+    ASSERT_ONLY_RULE(b.c, "erase_verify_mode", "Memory_Datasheets/47/W27C020.pdf p.2");
 }
 
 void test_w27c020_truth_table(void) {
