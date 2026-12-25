@@ -119,6 +119,10 @@ static const Eprom24Part kEprom24Parts[] = {
      * per byte (tOPW 1.9-55 ms), a verify of all bytes at 5 V.
      * Memory_Datasheets/29/AM2716B-AM2732B.pdf p.2 CONNECTION DIAGRAMS (DIP, notes 1 and 2). */
     {"am2716b", am2716b, &HOST_AM2716B, WRITE(0x100, 13000, 500), nullptr},
+    /* ST M2716 row (25 V, 1000 us). Memory_Datasheets/47/M2716.pdf p.3, p.6: one
+     * 45-55 ms high pulse on EP with G high and VPP at 25 V.
+     * Memory_Datasheets/47/M2716.pdf p.2 Figure 2 DIP Pin Connections. */
+    {"m2716", m2716, &HOST_M2716_ST, WRITE(0x100, 25000, 1000), nullptr},
     /* TI TMS2716 row (18 V, 1000 us). Memory_Datasheets/28/TMS2716.pdf p.1-3: a
      * three-supply part (VBB -5 V on pin 21, VDD +12 V on pin 19). The shield
      * cannot supply the part, so every rule of the model is HARDWARE and the test
@@ -147,6 +151,20 @@ static const Eprom24Part kEprom24Parts[] = {
      * p.6: tPW 45-55 ms.
      * Memory_Datasheets/30/MBM2732.pdf p.1 PIN ASSIGNMENT. */
     {"mbm2732", mbm2732, &HOST_MBM2732, WRITE(0x200, 18000, 200), nullptr},
+    /* INTEL M2732A row (25 V, 500 us). Memory_Datasheets/47/M2732A_INTEL.pdf
+     * p.4, p.6: one 45-55 ms /CE low pulse with OE/VPP at 21 V.
+     * Memory_Datasheets/47/M2732A_INTEL.pdf p.1 Figure 2 Configuration. */
+    {"m2732a_intel", m2732a_intel, &HOST_M2732A_INTEL, WRITE(0x200, 25000, 500), nullptr},
+    /* FUJITSU MBM2732A row (18 V, 200 us). Memory_Datasheets/47/MBM2732A.pdf
+     * p.4, p.5: one 45-55 ms /CE low pulse with OE/VPP at 21 V.
+     * Memory_Datasheets/47/MBM2732A.pdf p.1 PIN ASSIGNMENT. */
+    {"mbm2732a", mbm2732a, &HOST_MBM2732A, WRITE(0x200, 18000, 200), nullptr},
+    /* FAIRCHILD NMC2732 row (13 V, 500 us). Memory_Datasheets/47/NMC2732.pdf
+     * p.4, p.5: one 45-55 ms /CE low pulse with OE/VPP at 25 V.
+     * Memory_Datasheets/47/NMC2732.pdf p.1 Dual-In-Line Package. */
+    {"nmc2732", nmc2732, &HOST_NMC2732_FAIRCHILD, WRITE(0x200, 13000, 500), nullptr},
+    /* NSC NMC2732 row (12 V, 500 us). The same datasheet. */
+    {"nmc2732_nsc", nmc2732, &HOST_NMC2732_NSC, WRITE(0x200, 12000, 500), nullptr},
     /* TI TMS2732A row (18 V, 1000 us). Memory_Datasheets/30/TMS2732A.pdf p.2,
      * p.5: tPW 9-11 ms.
      * Memory_Datasheets/30/TMS2732A.pdf p.1 J package (top view). */
@@ -159,6 +177,13 @@ static const Eprom24Part kEprom24Parts[] = {
      * p.5-7: 100 us pulses, up to 25, then a verify of all bytes at VCC 5 V.
      * Memory_Datasheets/30/NMC27C32B.pdf p.2 Connection Diagram. */
     {"nmc27c32b", nmc27c32b, &HOST_NMC27C32B, WRITE(0x200, 13000, 200), nullptr},
+    /* NMC27C32 row (18 V, 200 us). Memory_Datasheets/47/NMC27C32.pdf p.5, p.7:
+     * one 45-55 ms /CE low pulse with OE/VPP at 25 V.
+     * Memory_Datasheets/47/NMC27C32.pdf p.2 Connection Diagram. */
+    {"nmc27c32", nmc27c32, &HOST_NMC27C32, WRITE(0x200, 18000, 200), nullptr},
+    /* NMC27C32H row (18 V, 200 us). Memory_Datasheets/47/NMC27C32.pdf p.5, p.7:
+     * one 9-11 ms /CE low pulse with OE/VPP at 25 V. */
+    {"nmc27c32h", nmc27c32h, &HOST_NMC27C32H, WRITE(0x200, 18000, 200), nullptr},
     /* AMD AM2732B row (13 V, 500 us). Memory_Datasheets/29/AM2716B-AM2732B.pdf
      * p.5, p.11-12: 1 ms /CE low pulses with OE/VPP at VPP, up to 15, one
      * overprogram pulse per byte (tOPW 1.9-55 ms), a verify of all bytes at 5 V.
