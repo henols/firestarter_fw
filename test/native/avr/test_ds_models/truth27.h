@@ -46,7 +46,10 @@ inline TruthAdapter adapter(const EpromSpec& s, const TruthRow& r, const Widths&
     TruthAdapter a;
     const EpromSpec* sp = &s;
     const bool preprogrammed = r.mode == Mode::ERASE && s.erase_preprogram;
-    a.make = [sp, preprogrammed] {
+    /* W27C020 p.2: the Erase Verify row (VPP at VPE) reads after an erase
+     * pulse. The row runs in that state. */
+    const bool after_erase = s.erase_verify_vpe && r.name == std::string("Erase Verify");
+    a.make = [sp, preprogrammed, after_erase] {
         RowEprom* c = new RowEprom(*sp);
         /* M27C512 Figure 4, M27C801 Figure 8: SET MARGIN MODE comes before
          * the first program pulse. The rows run in that state. */
@@ -54,6 +57,9 @@ inline TruthAdapter adapter(const EpromSpec& s, const TruthRow& r, const Widths&
         /* MX26C1000A p.6 Figure 3: PROGRAM ALL 0 comes before the erase. */
         if (preprogrammed) {
             std::fill(c->mem.begin(), c->mem.end(), 0x00);
+        }
+        if (after_erase) {
+            c->after_erase_pulse();
         }
         return std::unique_ptr<Chip>(c);
     };
