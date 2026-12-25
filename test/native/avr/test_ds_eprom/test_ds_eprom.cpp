@@ -17,7 +17,7 @@
  * AM27H010, AM27C040; Macronix MX27C1000, MX27C2000, MX27C4000, MX27C2000A,
  * MX27C8000, MX27C8000A; Atmel AT27C010, AT27C020, AT27C040, AT27C080; TI
  * TMS27C010A, TMS27C020, TMS27C040; National NM27C010, NM27C040; Intel
- * 27C010; Winbond W27C010, W27C020, W27E040).
+ * 27C010; Winbond W27C010, W27C020, W27E040; Hitachi HN482764G).
  *
  * Each test runs the real handler through the virtual socket and asserts what
  * the datasheet requires. Every voltage is correct: a pin is at LOGIC_LOW,
@@ -250,6 +250,11 @@ static const EpromPart kEpromParts[] = {
     /* Memory_Datasheets/21/UPD2764.pdf p.1, p.3: VPP 21 V, high-speed mode at VCC 6 V. No identifier:
      * no chip ID test. Pin map: Memory_Datasheets/21/UPD2764.pdf p.1 Pin Configuration. */
     {"upd2764", E27(upd2764), ROW(PROTO_EPROM_28PIN, &HOST_UPD2764, 18000, 1000, 0x1F00, DB_FLAGS_NONE),
+     OPS(OP_WRITE, OP_READ)},
+    /* Memory_Datasheets/47/HN482764G.pdf p.1, p.4: VPP 21 V, high performance programming at
+     * VCC 6 V. No identifier: no chip ID test. Pin map: Memory_Datasheets/47/HN482764G.pdf p.1 Pin
+     * Arrangement. */
+    {"hn482764g", E27(hn482764g), ROW(PROTO_EPROM_28PIN, &HOST_HN482764G, 21000, 1000, 0x1F00, DB_FLAGS_NONE),
      OPS(OP_WRITE, OP_READ)},
     /* Memory_Datasheets/23/AM27C080.pdf p.6, p.7: 100 us /CE pulses with OE/VPP at 12.75 V, the verify
      * with OE/VPP at VIL. The write is at the top of the part (A19 = 1). A19 is on chip pin 1 and VPP

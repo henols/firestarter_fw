@@ -5,7 +5,7 @@
  * Permission is hereby granted under MIT license.
  *
  * Self-tests of the 27C parts from Memory_Datasheets/ (folders 18, 20, 21,
- * 23, 24 and 26): the EPROM model (_shared/ds_models/eprom27.h) with the
+ * 23, 24, 26 and 47): the EPROM model (_shared/ds_models/eprom27.h) with the
  * specs of eprom27_parts.h.
  *
  * A reference test does the function as the datasheet shows it: no
@@ -65,7 +65,8 @@ using namespace ds::b27;
     X(mx27c4000a, mx27c4000a(), "Memory_Datasheets/26/MX27C4000A.pdf p.4") \
     X(i2764, i2764(), "Memory_Datasheets/21/2764.pdf p.7")                 \
     X(i27128, i27128(), "Memory_Datasheets/21/27128.pdf p.7")              \
-    X(upd2764, upd2764(), "Memory_Datasheets/21/UPD2764.pdf p.3")
+    X(upd2764, upd2764(), "Memory_Datasheets/21/UPD2764.pdf p.3")       \
+    X(hn482764g, hn482764g(), "Memory_Datasheets/47/HN482764G.pdf p.4")
 
 #define EPROM27C_TESTS(name, spec, flow)                                         \
     void test_##name##_algorithm(void) { part_algorithm(spec); }                 \
@@ -308,6 +309,15 @@ void test_upd2764_has_no_identifier(void) {
     b.d.wait(2);
     read_at(b, 0);
     ASSERT_ONLY_RULE(b.c, "no_id", "Memory_Datasheets/21/UPD2764.pdf p.1");
+}
+
+/* Memory_Datasheets/47/HN482764G.pdf p.1: no identifier row. */
+void test_hn482764g_has_no_identifier(void) {
+    Bench b(hn482764g());
+    b.d.a9(VPE);
+    b.d.wait(2);
+    read_at(b, 0);
+    ASSERT_ONLY_RULE(b.c, "no_id", "Memory_Datasheets/47/HN482764G.pdf p.1");
 }
 
 /* ---- The pulse limits of the parts that give one ---------------------- */
@@ -663,6 +673,126 @@ void test_2764_no_overprogram_pulse(void) {
 /* Memory_Datasheets/21/UPD2764.pdf: no VCC sequence note. VPP before VCC breaks no rule. */
 void test_upd2764_vpp_before_vcc_has_no_rule_in_the_datasheet(void) {
     Bench b(upd2764());
+    b.d.vcc(LOGIC_LOW);
+    b.d.vpp(VPP);
+    b.d.wait(2);
+    b.d.vcc(LOGIC_HIGH);
+    ASSERT_CLEAN(b.c);
+}
+
+/* Memory_Datasheets/47/HN482764G.pdf p.4: a byte that needs 16 pulses fails 15 verifies
+ * (S = 15), gets the 4n ms overprogram pulse, and verifies. */
+void test_hn482764g_overprogram_after_15_pulses(void) {
+    Bench b(hn482764g());
+    b.c.pulses_needed[0x100] = 16;
+    TEST_ASSERT_TRUE(algorithm(b, 0x100, 1));
+    b.c.finish(b.d.t);
+    ASSERT_CLEAN(b.c);
+    TEST_ASSERT_EQUAL_HEX8(DATA[0], b.c.mem[0x100]);
+}
+
+/* Memory_Datasheets/47/HN482764G.pdf p.4: at n = S = 15 the overprogram pulse is
+ * 4n = 60 ms. A 4 ms pulse there breaks tOPW. */
+void test_hn482764g_overprogram_of_4ms_after_15_pulses(void) {
+    Bench b(hn482764g());
+    b.c.pulses_needed[0x100] = 16;
+    Algo o;
+    o.limit_opw_us = 4000;
+    algorithm(b, 0x100, 1, o);
+    ASSERT_RULE(b.c, "tOPW", "Memory_Datasheets/47/HN482764G.pdf p.4");
+}
+
+/* Memory_Datasheets/47/HN482764G.pdf p.4: at n = S = 15 the overprogram pulse is
+ * 4n = 60 ms. A 60 ms pulse there programs the byte. */
+void test_hn482764g_overprogram_of_60ms_after_15_pulses(void) {
+    Bench b(hn482764g());
+    b.c.pulses_needed[0x100] = 16;
+    Algo o;
+    o.limit_opw_us = 60000;
+    TEST_ASSERT_TRUE(algorithm(b, 0x100, 1, o));
+    b.c.finish(b.d.t);
+    ASSERT_CLEAN(b.c);
+    TEST_ASSERT_EQUAL_HEX8(DATA[0], b.c.mem[0x100]);
+}
+
+/* Memory_Datasheets/47/HN482764G.pdf p.4: the verify after the overprogram pulse at
+ * n = S fails: FAIL, and no read of all addresses follows. */
+void test_hn482764g_device_failed_after_the_overprogram_pulse(void) {
+    Bench b(hn482764g());
+    b.c.pulses_needed[0x100] = 1000;
+    TEST_ASSERT_FALSE(algorithm(b, 0x100, 1));
+    b.c.finish(b.d.t);
+    ASSERT_CLEAN(b.c);
+}
+
+/* Memory_Datasheets/47/HN482764G.pdf p.4: after a verify GO at n < S, one 4n ms pulse. */
+void test_hn482764g_no_overprogram_pulse(void) {
+    Bench b(hn482764g());
+    Algo o;
+    o.overprogram = false;
+    algorithm(b, 0x100, 2, o);
+    b.c.finish(b.d.t);
+    ASSERT_RULE(b.c, "overprogram", "Memory_Datasheets/47/HN482764G.pdf p.4");
+}
+
+/* Memory_Datasheets/47/HN482764G.pdf p.4: tVCS 2 us. */
+void test_hn482764g_pulse_right_after_vcc(void) {
+    Bench b(hn482764g());
+    PinDriver& d = b.d;
+    d.vcc(LOGIC_LOW);
+    d.oe(false);
+    d.address(0x100);
+    d.data(0x00);
+    d.wait(2);
+    d.vcc(LOGIC_HIGH);
+    d.vpp(VPP);
+    d.ce(true);
+    d.pgm(true);
+    ASSERT_RULE(b.c, "tVCS", "Memory_Datasheets/47/HN482764G.pdf p.3, p.4");
+}
+
+/* Memory_Datasheets/47/HN482764G.pdf p.1: the Program row has OE X. A 1 ms pulse
+ * with OE low programs the byte. */
+void test_hn482764g_pulse_with_oe_low(void) {
+    Bench b(hn482764g());
+    PinDriver& d = b.d;
+    d.vpp(VPP);
+    d.address(0x100);
+    d.data(0x00);
+    d.wait(2);
+    d.ce(true);
+    d.oe(true);
+    d.wait(2);
+    d.pgm(true);
+    d.wait(1000);
+    d.pgm(false);
+    TEST_ASSERT_TRUE_MESSAGE(b.c.violations_text(FIRMWARE).empty(), all_text(b.c).c_str());
+    TEST_ASSERT_EQUAL_HEX8(0x00, b.c.mem[0x100]);
+}
+
+/* Memory_Datasheets/47/HN482764G.pdf p.3: the standard 50 ms pulse at VCC 5 V. */
+void test_hn482764g_standard_programming(void) {
+    Bench b(hn482764g());
+    PinDriver& d = b.d;
+    d.vpp(VPP);
+    d.wait(2);
+    for (int i = 0; i < 4; i++) {
+        pulse(b, 0x100 + (uint32_t)i, DATA[i], 50000);
+    }
+    for (int i = 0; i < 4; i++) {
+        d.address(0x100 + (uint32_t)i);
+        d.wait(2);
+        TEST_ASSERT_EQUAL_HEX8(DATA[i], verify(b));
+    }
+    d.vpp(LOGIC_HIGH);
+    b.c.finish(d.t);
+    ASSERT_CLEAN(b.c);
+    assert_mem(b.c, 0x100, DATA, 4);
+}
+
+/* Memory_Datasheets/47/HN482764G.pdf: no VCC sequence note. VPP before VCC breaks no rule. */
+void test_hn482764g_vpp_before_vcc_has_no_rule_in_the_datasheet(void) {
+    Bench b(hn482764g());
     b.d.vcc(LOGIC_LOW);
     b.d.vpp(VPP);
     b.d.wait(2);
@@ -1114,10 +1244,18 @@ void test_upd2764_truth_table(void) {
     t27::check(upd2764(), w);
 }
 
+/* Memory_Datasheets/47/HN482764G.pdf p.1 Mode Selection: every row. p.4: the 1 ms
+ * high performance pulse. p.3: the standard 50 ms pulse. */
+void test_hn482764g_truth_table(void) {
+    t27::Widths w;
+    w.program_us = 1000;
+    t27::check(hn482764g(), w);
+}
+
 /* The spec fields that name a pin agree with the DIP pinout of each
  * datasheet (pinout27.h). */
 void test_eprom27c_pinouts(void) {
-    p27::assert_spec_pins({&am27c256(), &am27c128(), &am27c64(), &am27c020(), &am27c010(), &am27h010(), &am27c040(), &am27c080(), &m27c256b(), &m27c801(), &m27c2001(), &m27c4001(), &mx27c1000(), &mx27c2000(), &mx27c4000(), &at27c010(), &at27c020(), &at27c040(), &w27c020(), &tms27c010a(), &tms27c020(), &tms27c040(), &nm27c010(), &nm27c040(), &at27c080(), &w27c010(), &w27e040(), &mx27c8000(), &i27c010(), &mx27c2000a(), &mx27c8000a(), &mx27c1000a(), &mx27c4000a(), &i2764(), &i27128(), &upd2764()});
+    p27::assert_spec_pins({&am27c256(), &am27c128(), &am27c64(), &am27c020(), &am27c010(), &am27h010(), &am27c040(), &am27c080(), &m27c256b(), &m27c801(), &m27c2001(), &m27c4001(), &mx27c1000(), &mx27c2000(), &mx27c4000(), &at27c010(), &at27c020(), &at27c040(), &w27c020(), &tms27c010a(), &tms27c020(), &tms27c040(), &nm27c010(), &nm27c040(), &at27c080(), &w27c010(), &w27e040(), &mx27c8000(), &i27c010(), &mx27c2000a(), &mx27c8000a(), &mx27c1000a(), &mx27c4000a(), &i2764(), &i27128(), &upd2764(), &hn482764g()});
 }
 
 void run_eprom27c_tests(void) {
@@ -1166,6 +1304,7 @@ void run_eprom27c_tests(void) {
     RUN_TEST(test_mx27c4000a_identifier);
     RUN_TEST(test_2764_identifier);
     RUN_TEST(test_upd2764_has_no_identifier);
+    RUN_TEST(test_hn482764g_has_no_identifier);
     RUN_TEST(test_m27c256b_pulse_limit);
     RUN_TEST(test_m27c801_pulse_limit);
     RUN_TEST(test_m27c2001_pulse_limit);
@@ -1213,6 +1352,15 @@ void run_eprom27c_tests(void) {
     RUN_TEST(test_2764_pulse_right_after_vcc);
     RUN_TEST(test_2764_no_overprogram_pulse);
     RUN_TEST(test_upd2764_vpp_before_vcc_has_no_rule_in_the_datasheet);
+    RUN_TEST(test_hn482764g_overprogram_after_15_pulses);
+    RUN_TEST(test_hn482764g_overprogram_of_4ms_after_15_pulses);
+    RUN_TEST(test_hn482764g_overprogram_of_60ms_after_15_pulses);
+    RUN_TEST(test_hn482764g_device_failed_after_the_overprogram_pulse);
+    RUN_TEST(test_hn482764g_no_overprogram_pulse);
+    RUN_TEST(test_hn482764g_pulse_right_after_vcc);
+    RUN_TEST(test_hn482764g_pulse_with_oe_low);
+    RUN_TEST(test_hn482764g_standard_programming);
+    RUN_TEST(test_hn482764g_vpp_before_vcc_has_no_rule_in_the_datasheet);
     RUN_TEST(test_2764_vpp_before_vcc);
     RUN_TEST(test_am27c256_truth_table);
     RUN_TEST(test_am27c128_truth_table);
@@ -1263,5 +1411,6 @@ void run_eprom27c_tests(void) {
     RUN_TEST(test_2764_truth_table);
     RUN_TEST(test_27128_truth_table);
     RUN_TEST(test_upd2764_truth_table);
+    RUN_TEST(test_hn482764g_truth_table);
     RUN_TEST(test_eprom27c_pinouts);
 }
