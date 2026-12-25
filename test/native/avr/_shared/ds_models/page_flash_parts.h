@@ -299,6 +299,87 @@
  *                                                              w29c512a_software_product_id -
  *   Hardware product ID        p.5, p.9            vh_level hw_id_address
  *                                                              w29c512a_hardware_product_id -
+ *
+ * AT29C257 (Memory_Datasheets/08/AT29C257.pdf, Atmel 0012K, 32 KB, 64-byte page). PLCC only: no
+ * DIP drawing, so the row bus gives the pins.
+ *   Page write (A6-A14, tBLC 150 us, tWC 10 ms); bytes not loaded are indeterminate
+ *                              p.2, p.7             t_wc_write page_leave
+ *                                                              at29c257_page_write
+ *   SDP shipped off; protected write for tWC; SDP disable with 64 bytes of data
+ *                              p.2, p.8             t_wc_write disable_data
+ *                                                              at29c257_sdp_enable_and_protected_write at29c257_sdp_disable
+ *   Chip erase 10 ms; software product ID (Pause 10 mS, 1F/DC); hardware product ID (A9 at VH)
+ *                              p.1, p.4, p.10       t_wc_write id_pause id_address vh_level hw_id_address
+ *                                                              at29c257_chip_erase at29c257_software_product_id
+ *
+ * W29C011A (Memory_Datasheets/47/W29C011A.pdf, Winbond Revision A1, December 1997). 128 KB, 128-byte page.
+ *   Page write (A7-A16, tBLC 200 us, tBLCO 300 us); SDP shipped on; enable and protected write
+ *                              p.3, p.6, p.11      t_wc_write t_blc
+ *                                                              w29c011a_page_write w29c011a_sdp_enable_and_protected_write
+ *   No SDP disable: the SDP page has the enable sequence only
+ *                              p.6                 no_sdp_disable
+ *                                                              w29c011a_no_sdp_disable
+ *   Chip erase (6-byte, Pause 50 mS); software product ID (6-byte entry only, Pause 10 uS, DA/C1)
+ *                              p.7, p.8            t_wc_write id_entry_short id_pause
+ *                                                              w29c011a_chip_erase w29c011a_software_product_id
+ *   Hardware product ID (VHH 12 V on A9)
+ *                              p.5                 vh_level hw_id_address
+ *                                                              w29c011a_hardware_product_id
+ *
+ * W29EE012 (Memory_Datasheets/47/W29EE012.pdf, Winbond Revision A3, March 26 2002). 128 KB, 128-byte page.
+ *   Shipped with SDP disabled (p.3); page write, enable and protected write, SDP disable
+ *                              p.3, p.6            t_wc_write disable_data
+ *                                                              w29ee012_page_write w29ee012_sdp_enable_and_protected_write w29ee012_sdp_disable
+ *   Chip erase (Pause 50 mS); software product ID (6-byte, Pause 10 uS, DA/C1); hardware product ID
+ *                              p.5, p.7, p.8       id_entry_short id_pause vh_level
+ *                                                              w29ee012_chip_erase w29ee012_software_product_id w29ee012_hardware_product_id
+ *
+ * W29C020 (Memory_Datasheets/47/W29C020.pdf, Winbond Revision A3, February 1998). 256 KB, 128-byte page.
+ *   Page write (A7-A17, tBLC 200 us: the model takes the text value, p.3); SDP shipped on
+ *                              p.3, p.6, p.12     t_wc_write t_blc
+ *                                                              w29c020_page_write w29c020_sdp_enable_and_protected_write
+ *   SDP disable; chip erase (Pause 50 mS); product ID (Pause 10 uS, DA/45, A1-A16 low)
+ *                              p.6, p.7, p.8       disable_data t_wc_write id_pause id_address
+ *                                                              w29c020_sdp_disable w29c020_chip_erase w29c020_software_product_id
+ *   Boot block lockout (two 8K blocks), Pause 10 mS; hardware product ID (VHH 12 V)
+ *                              p.5, p.9            lockout_pause vh_level hw_id_address
+ *                                                              w29c020_boot_block_lockout w29c020_hardware_product_id
+ *
+ * W29C022 (Memory_Datasheets/47/W29C022.pdf, Winbond Revision A3, March 26 2002). 256 KB, 128-byte page.
+ *   Shipped with SDP disabled (p.3). Product ID Pause 10 mS (p.8). Byte load tBLC 200 us (text, p.3).
+ *   Page write, SDP, chip erase, product ID and boot block lockout as W29C020, with these values.
+ *                              p.3, p.6, p.7, p.8, p.9
+ *                                                              w29c022_page_write w29c022_sdp_enable_and_protected_write
+ *                                                              w29c022_sdp_disable w29c022_chip_erase
+ *                                                              w29c022_software_product_id w29c022_boot_block_lockout
+ *                                                              w29c022_hardware_product_id
+ *
+ * W29C042 (Memory_Datasheets/47/W29C042.pdf, Winbond Revision A2). 512 KB, 256-byte page.
+ *   Page write (A8-A18, tBLC 200 us, tWC 10 ms, TPU.WRITE 10 mS); SDP shipped on; no chip erase row
+ *                              p.3, p.6, p.13      t_wc_write t_blc disable_data
+ *                                                              w29c042_page_write w29c042_sdp_enable_and_protected_write
+ *                                                              w29c042_sdp_disable
+ *   Boot block lockout (two 16K blocks; the last at 7FFFFH on p.9), Pause 10 mS
+ *                              p.9                 lockout_pause
+ *                                                              w29c042_boot_block_lockout
+ *   Software product ID (Pause 10 uS, DA/46); hardware product ID (VHH 12 V)
+ *                              p.5, p.7, p.8       id_pause id_address vh_level hw_id_address
+ *                                                              w29c042_software_product_id w29c042_hardware_product_id
+ *
+ * W29EE512 (Memory_Datasheets/47/W29EE512.pdf, Winbond Revision A5). 64 KB, 128-byte page.
+ *   Same rules as W29C512A, cited to this sheet: no pinout (PLCC and TSOP only); the row bus gives the pins.
+ *   Page write, SDP, chip erase, product ID and hardware product ID as W29C512A.
+ *                              p.3, p.5, p.6, p.7, p.8, p.10, p.11
+ *                                                              w29ee512_page_write w29ee512_sdp_enable_and_protected_write
+ *                                                              w29ee512_sdp_disable w29ee512_chip_erase
+ *                                                              w29ee512_software_product_id w29ee512_hardware_product_id
+ *
+ * SST29EE020 (Memory_Datasheets/47/SST29EE020.pdf, SST 307 6/01). 256 KB, 128-byte page. Shipped with SDP disabled.
+ *   Write, SDP, chip erase (TSCE 20 ms) and software product ID as SST29EE010, with its own pages.
+ *   No hardware product ID.
+ *
+ * SST29EE512 (Memory_Datasheets/47/SST29EE512.pdf, SST 301 6/01). 64 KB, 128-byte page. Shipped with SDP disabled.
+ *   As SST29EE020, with product ID 5DH and 16 address lines. No hardware product ID.
  */
 
 #pragma once
@@ -496,7 +577,7 @@ inline const PageFlashSpec& sst29ee010() {
         e.page_from_last_byte = true;  /* p.2 */
         e.polls_during_load = true;    /* p.2: during the write operation (load and cycle) */
         e.t_protected_us = 300;        /* p.3: "non-accessible state for ~300 us" */
-        e.t_ida_us = 10;               /* p.11 Table 13 TIDA, p.21 Figure 17 */
+        e.t_ida_us = 10;               /* p.11 Table 13 TIDA, p.21 Figure 18 */
         e.alt_id_entry = true;         /* p.6 Table 4 note 3 */
         e.id_mask = 0x7FFE;            /* p.6 Table 4 note 1: A14-A1 = 0 */
         e.manufacturer_id = 0xBF;      /* p.4 Table 1 */
@@ -862,5 +943,346 @@ inline const PageFlashSpec& w29c512a() {
     }();
     return s;
 }
+
+/* Memory_Datasheets/08/AT29C257.pdf: Atmel 0012K. PLCC only: no DIP drawing. */
+inline const PageFlashSpec& at29c257() {
+    static PageFlashSpec s = [] {
+        PageFlashSpec e{};
+        e.part = "AT29C257";
+        e.cite_page = "Memory_Datasheets/08/AT29C257.pdf p.2, p.7";
+        e.cite_sdp = "Memory_Datasheets/08/AT29C257.pdf p.8";
+        e.cite_id = "Memory_Datasheets/08/AT29C257.pdf p.10";
+        e.cite_erase = "Memory_Datasheets/08/AT29C257.pdf p.1, p.4, " NOTE_0550B " p.1";
+        e.cite_hw_id = "Memory_Datasheets/08/AT29C257.pdf p.4";
+        e.cite_hv_erase = "Memory_Datasheets/08/AT29C257.pdf p.4 Operating Modes";
+        e.size = 0x8000;
+        e.page_size = 64;              /* p.2: A6-A14 */
+        e.t_wc_us = 10000;             /* p.7 */
+        e.t_blc_us = 150;              /* p.2, p.7 */
+        e.t_load_end_us = 150;         /* p.2 */
+        e.full_sector_required = true; /* p.2: bytes not loaded are indeterminate */
+        e.t_protected_us = 10000;      /* p.2: a read for the duration of tWC */
+        e.disable_takes_data = true;   /* p.8 note 4: 64 bytes after the code */
+        e.t_ida_us = 10000;            /* p.10: PAUSE 10 mS */
+        e.id_mask = 0x7FFE;            /* p.10 note 2: A1-A14 = VIL */
+        e.manufacturer_id = 0x1F;      /* p.4 note 4, p.10 */
+        e.device_id = 0xDC;
+        e.t_erase_us = 10000;          /* p.1: Chip Erase Time 10 ms */
+        e.has_vh = true;               /* p.4 note 3: 12.0 V +-0.5 V */
+        e.hv_erase = true;             /* p.4: CE VIL, OE VH, WE VIL */
+        e.t_puw_us = 5000;             /* p.3: VCC power on delay 5 ms (typical) */
+        e.cite_pu = "Memory_Datasheets/08/AT29C257.pdf p.3 VCC power on delay, 5 ms (typical)";
+        e.truth = at29_truth("Memory_Datasheets/08/AT29C257.pdf p.4 Operating Modes", true, true, "Write Inhibit");
+        /* p.1 shows only the PLCC top view. No DIP drawing: the row bus gives the pins. */
+        e.pinout = {nullptr, 0, {}};
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/47/W29C011A.pdf: Winbond Revision A1, December 1997 (preliminary). */
+inline const PageFlashSpec& w29c011a() {
+    static PageFlashSpec s = [] {
+        PageFlashSpec e = winbond_128k(
+            "W29C011A", "Memory_Datasheets/47/W29C011A.pdf p.3, p.11", "Memory_Datasheets/47/W29C011A.pdf p.6",
+            "Memory_Datasheets/47/W29C011A.pdf p.8", "Memory_Datasheets/47/W29C011A.pdf p.7",
+            "Memory_Datasheets/47/W29C011A.pdf p.5", "Memory_Datasheets/47/W29C011A.pdf p.9",
+            "Memory_Datasheets/47/W29C011A.pdf p.9");
+        e.no_sdp_disable = true;       /* p.6: the SDP page has the enable sequence only */
+        e.t_pur_us = 100;
+        e.t_puw_us = 5000;
+        e.cite_pu = "Memory_Datasheets/47/W29C011A.pdf p.9 TPU.READ, TPU.WRITE";
+        e.truth = winbond_truth("Memory_Datasheets/47/W29C011A.pdf p.5 Table of Operating Modes", true);
+        e.pinout = PINOUT_W29C011A();
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/47/W29EE012.pdf: Winbond Revision A3, March 26 2002. */
+inline const PageFlashSpec& w29ee012() {
+    static PageFlashSpec s = [] {
+        PageFlashSpec e = winbond_128k(
+            "W29EE012", "Memory_Datasheets/47/W29EE012.pdf p.3, p.11", "Memory_Datasheets/47/W29EE012.pdf p.6",
+            "Memory_Datasheets/47/W29EE012.pdf p.8", "Memory_Datasheets/47/W29EE012.pdf p.7",
+            "Memory_Datasheets/47/W29EE012.pdf p.5", "Memory_Datasheets/47/W29EE012.pdf p.9",
+            "Memory_Datasheets/47/W29EE012.pdf p.9");
+        e.shipped_with_sdp = false;    /* p.3: shipped with the software data unprotection enabled */
+        /* p.4: the chip erase completes in 50 mS. p.7 gives the codes only. */
+        e.cite_erase = "Memory_Datasheets/47/W29EE012.pdf p.4, p.7";
+        e.t_pur_us = 100;
+        e.t_puw_us = 5000;
+        e.cite_pu = "Memory_Datasheets/47/W29EE012.pdf p.9 TPU.READ, TPU.WRITE";
+        e.truth = winbond_truth("Memory_Datasheets/47/W29EE012.pdf p.5 Table of Operating Modes", true);
+        e.pinout = PINOUT_W29EE012();
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/47/W29C020.pdf: Winbond Revision A3, February 1998. */
+inline const PageFlashSpec& w29c020() {
+    static PageFlashSpec s = [] {
+        PageFlashSpec e{};
+        e.part = "W29C020";
+        e.cite_page = "Memory_Datasheets/47/W29C020.pdf p.3, p.12";
+        e.cite_sdp = "Memory_Datasheets/47/W29C020.pdf p.3, p.6";
+        e.cite_id = "Memory_Datasheets/47/W29C020.pdf p.8";
+        e.cite_erase = "Memory_Datasheets/47/W29C020.pdf p.7";
+        e.cite_lockout = "Memory_Datasheets/47/W29C020.pdf p.9";
+        e.cite_hw_id = "Memory_Datasheets/47/W29C020.pdf p.5";
+        e.size = 0x40000;
+        e.page_size = 128;             /* p.3: A7-A17 */
+        e.t_wc_us = 10000;             /* p.12 */
+        /* p.12 gives TBLC 150 uS. The revision history of the same sheet raises
+         * it to 200 uS. The model takes 200 uS, as W29C020C does. */
+        e.t_blc_us = 200;
+        e.t_load_end_us = 200;
+        e.shipped_with_sdp = true;     /* p.3 */
+        e.t_protected_us = 0;          /* p.3 */
+        e.t_ida_us = 10;               /* p.8: Pause 10 uS */
+        e.alt_id_entry = true;         /* p.8 */
+        /* p.5 gives A1-A17 low, p.8 note (2) gives A1-A16. The model takes note (2), as W29C020C does. */
+        e.id_mask = 0x1FFFE;
+        e.manufacturer_id = 0xDA;      /* p.5, p.8 */
+        e.device_id = 0x45;
+        e.t_erase_us = 50000;          /* p.7: Pause 50 mS */
+        e.has_boot_blocks = true;      /* p.4: two 8K blocks */
+        e.boot_block_size = 0x2000;
+        e.t_lockout_us = 10000;        /* p.9: Pause 10 mS in the flow */
+        e.has_vh = true;               /* p.5: VHH = 12 V */
+        e.t_pur_us = 100;
+        e.t_puw_us = 5000;
+        e.cite_pu = "Memory_Datasheets/47/W29C020.pdf p.11 TPU.READ, TPU.WRITE";
+        e.truth = winbond_truth("Memory_Datasheets/47/W29C020.pdf p.5 Table of Operating Modes", true);
+        e.pinout = PINOUT_W29C020();
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/47/W29C022.pdf: Winbond Revision A3, March 26 2002. */
+inline const PageFlashSpec& w29c022() {
+    static PageFlashSpec s = [] {
+        PageFlashSpec e{};
+        e.part = "W29C022";
+        e.cite_page = "Memory_Datasheets/47/W29C022.pdf p.3, p.12";
+        e.cite_sdp = "Memory_Datasheets/47/W29C022.pdf p.3, p.6";
+        e.cite_id = "Memory_Datasheets/47/W29C022.pdf p.8";
+        e.cite_erase = "Memory_Datasheets/47/W29C022.pdf p.1, p.7";
+        e.cite_lockout = "Memory_Datasheets/47/W29C022.pdf p.9";
+        e.cite_hw_id = "Memory_Datasheets/47/W29C022.pdf p.5";
+        e.size = 0x40000;
+        e.page_size = 128;             /* p.3: A7-A17 */
+        e.t_wc_us = 10000;             /* p.12 */
+        /* p.12 gives TBLC 150 uS. The revision history of the same sheet raises
+         * it to 200 uS. The model takes 200 uS, as W29C020C does. */
+        e.t_blc_us = 200;
+        e.t_load_end_us = 200;
+        e.shipped_with_sdp = false;    /* p.3: shipped with the software data unprotection enabled */
+        e.t_protected_us = 0;          /* p.3 */
+        e.t_ida_us = 10000;            /* p.8: Pause 10 mS */
+        e.alt_id_entry = true;         /* p.8 */
+        /* p.5 gives A1-A17 low, p.8 note (2) gives A1-A16. The model takes note (2), as W29C020C does. */
+        e.id_mask = 0x1FFFE;
+        e.manufacturer_id = 0xDA;      /* p.5, p.8 */
+        e.device_id = 0x45;
+        e.t_erase_us = 50000;          /* p.1: fast chip-erase operation 50 mS; p.7 gives the codes only */
+        e.has_boot_blocks = true;      /* p.4: two 8K blocks */
+        e.boot_block_size = 0x2000;
+        e.t_lockout_us = 10000;        /* p.9: Pause 10 mS */
+        e.has_vh = true;               /* p.5: VHH = 12 V */
+        e.t_pur_us = 100;
+        e.t_puw_us = 5000;
+        e.cite_pu = "Memory_Datasheets/47/W29C022.pdf p.11 TPU.READ, TPU.WRITE";
+        e.truth = winbond_truth("Memory_Datasheets/47/W29C022.pdf p.5 Table of Operating Modes", true);
+        e.pinout = PINOUT_W29C022();
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/47/W29C042.pdf: Winbond Revision A2. */
+inline const PageFlashSpec& w29c042() {
+    static PageFlashSpec s = [] {
+        PageFlashSpec e{};
+        e.part = "W29C042";
+        e.cite_page = "Memory_Datasheets/47/W29C042.pdf p.3, p.13";
+        e.cite_sdp = "Memory_Datasheets/47/W29C042.pdf p.3, p.6";
+        e.cite_id = "Memory_Datasheets/47/W29C042.pdf p.8";
+        e.cite_erase = "Memory_Datasheets/47/W29C042.pdf p.1, p.7";
+        e.cite_lockout = "Memory_Datasheets/47/W29C042.pdf p.9";
+        e.cite_hw_id = "Memory_Datasheets/47/W29C042.pdf p.5";
+        e.size = 0x80000;
+        e.page_size = 256;             /* p.3: 256 bytes per page */
+        e.t_wc_us = 10000;             /* p.13 */
+        e.t_blc_us = 200;              /* p.3, p.13 */
+        e.t_load_end_us = 200;
+        e.shipped_with_sdp = true;     /* p.3 */
+        e.t_protected_us = 0;          /* p.3 */
+        e.t_ida_us = 10;               /* p.8: Pause 10 uS */
+        e.alt_id_entry = true;         /* p.8 */
+        e.id_mask = 0x7FFFE;           /* p.5: A1-A18 = VIL */
+        e.manufacturer_id = 0xDA;
+        e.device_id = 0x46;
+        e.t_erase_us = 50000;          /* p.1: fast chip-erase operation 50 mS; p.7 gives the codes only */
+        e.has_boot_blocks = true;      /* p.4: two 16K blocks */
+        e.boot_block_size = 0x4000;
+        /* p.9 locks the last 16K at 7FFFFH. The model has no second address. */
+        e.upper_lock_alt = 0;
+        e.t_lockout_us = 10000;        /* p.9: Pause 10 mS */
+        e.has_vh = true;               /* p.5: VHH = 12 V */
+        e.t_pur_us = 100;
+        e.t_puw_us = 10000;            /* p.12: TPU.WRITE 10 mS */
+        e.cite_pu = "Memory_Datasheets/47/W29C042.pdf p.12 TPU.READ, TPU.WRITE";
+        /* The table of operating modes has no chip erase row (p.5). */
+        e.truth = winbond_truth("Memory_Datasheets/47/W29C042.pdf p.5 Table of Operating Modes", false);
+        /* p.2: DIP32, pin 1 is A18. */
+        e.pinout = PINOUT_W29C042();
+        return e;
+    }();
+    return s;
+}
+
+inline const PageFlashSpec& w29ee512() {
+    static PageFlashSpec s = [] {
+        PageFlashSpec e{};
+        e.part = "W29EE512";
+        e.cite_page = "Memory_Datasheets/47/W29EE512.pdf p.3, p.11";
+        e.cite_sdp = "Memory_Datasheets/47/W29EE512.pdf p.6";
+        e.cite_id = "Memory_Datasheets/47/W29EE512.pdf p.5, p.8";
+        e.cite_erase = "Memory_Datasheets/47/W29EE512.pdf p.7";
+        e.cite_hw_id = "Memory_Datasheets/47/W29EE512.pdf p.5";
+        e.size = 0x10000;
+        e.page_size = 128;             /* p.3: A7-A15 */
+        e.t_wc_us = 10000;             /* p.11 */
+        e.t_blc_us = 150;              /* p.3, p.11 */
+        e.t_load_end_us = 150;
+        e.shipped_with_sdp = true;     /* p.3 */
+        e.t_protected_us = 0;          /* p.3 */
+        e.t_ida_us = 10;               /* p.8: Pause 10 uS */
+        e.alt_id_entry = true;         /* p.8 */
+        e.id_mask = 0xFFFE;            /* p.5: A1-A15 = VIL */
+        e.manufacturer_id = 0xDA;      /* p.4, p.8 */
+        e.device_id = 0xC8;
+        e.t_erase_us = 50000;          /* p.7: Pause 50 mS */
+        e.has_vh = true;               /* p.5: VHH = 12 V */
+        e.t_pur_us = 100;
+        e.t_puw_us = 5000;
+        e.cite_pu = "Memory_Datasheets/47/W29EE512.pdf p.10 TPU.READ, TPU.WRITE";
+        e.truth = winbond_truth("Memory_Datasheets/47/W29EE512.pdf p.5 Table of Operating Modes", true);
+        /* p.1: "Available packages: 32-pin PLCC and TSOP". No DIP: the row bus gives the pins. */
+        e.pinout = {nullptr, 0, {}};
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/47/SST29EE020.pdf: SST 307 S71062-06-000 (SST29EE020) / 301 S71060-06-000 (SST29EE512), 6/01. */
+inline const PageFlashSpec& sst29ee020() {
+    static PageFlashSpec s = [] {
+        PageFlashSpec e{};
+        e.part = "SST29EE020";
+        e.cite_page = "Memory_Datasheets/47/SST29EE020.pdf p.2 Write, p.11 Table 13";
+        e.cite_sdp = "Memory_Datasheets/47/SST29EE020.pdf p.3, p.20 Figure 17";
+        e.cite_id = "Memory_Datasheets/47/SST29EE020.pdf p.6 Table 4, p.11 Table 13";
+        e.cite_erase = "Memory_Datasheets/47/SST29EE020.pdf p.3, p.11 Table 13";
+        e.size = 0x40000;
+        e.page_size = 128;             /* p.2: A7-A17 */
+        e.t_wc_us = 10000;             /* p.11 Table 13 */
+        e.t_blc_us = 100;              /* p.2, p.11: TBLC max */
+        e.t_load_end_us = 200;         /* p.2, p.11: TBLCO */
+        e.page_from_last_byte = true;  /* p.2 */
+        e.polls_during_load = true;    /* p.2: during the write operation (load and cycle) */
+        e.t_protected_us = 300;        /* p.3: "non-accessible state for ~300 us" */
+        e.t_ida_us = 10;               /* p.11 Table 13 TIDA, p.21 Figure 18 */
+        e.alt_id_entry = true;         /* p.6 Table 4 note 3 */
+        e.id_mask = 0x7FFE;            /* p.6 Table 4 note 1: A14-A1 = 0 */
+        e.manufacturer_id = 0xBF;      /* p.4 Table 1 */
+        e.device_id = 0x10;
+        e.t_erase_us = 20000;          /* p.11 Table 13 TSCE */
+        e.t_pur_us = 100;
+        e.t_puw_us = 5000;
+        e.cite_pu = "Memory_Datasheets/47/SST29EE020.pdf p.9 TPU-READ, TPU-WRITE";
+        /* p.6 Table 3. DQ of the two Write Inhibit rows is "High Z/ DOUT":
+         * WRITE_INHIBIT. The last four rows have the pin levels of one
+         * write cycle: each row is one bus cycle of a Table 4 code. The ID
+         * read after the entry code is not in the check. */
+        e.truth = {"Memory_Datasheets/47/SST29EE020.pdf p.6 Table 3 Operation Modes Selection",
+                   {
+                       {"Read", T::L, T::L, T::H, T::X, T::X, T::X, T::X, T::X, Mode::READ, Pulse::NONE},
+                       {"Page-Write", T::L, T::H, T::L, T::X, T::X, T::X, T::X, T::X, Mode::WRITE, Pulse::NONE},
+                       {"Standby", T::H, T::X, T::X, T::X, T::X, T::X, T::X, T::X, Mode::STANDBY, Pulse::NONE},
+                       {"Write Inhibit", T::X, T::L, T::X, T::X, T::X, T::X, T::X, T::X, Mode::WRITE_INHIBIT,
+                        Pulse::NONE},
+                       {"Write Inhibit", T::X, T::X, T::H, T::X, T::X, T::X, T::X, T::X, Mode::WRITE_INHIBIT,
+                        Pulse::NONE},
+                       {"Software Chip-Erase", T::L, T::H, T::L, T::X, T::X, T::X, T::X, T::X, Mode::WRITE,
+                        Pulse::NONE},
+                       {"Product Identification Software Mode", T::L, T::H, T::L, T::X, T::X, T::X, T::X, T::X,
+                        Mode::WRITE, Pulse::NONE},
+                       {"SDP Enable Mode", T::L, T::H, T::L, T::X, T::X, T::X, T::X, T::X, Mode::WRITE, Pulse::NONE},
+                       {"SDP Disable Mode", T::L, T::H, T::L, T::X, T::X, T::X, T::X, T::X, Mode::WRITE, Pulse::NONE},
+                   }};
+        /* VDD (the power supply, p.5 Table 2) is VCC, VSS is GND. */
+        e.pinout = PINOUT_SST29EE020();
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/47/SST29EE512.pdf: SST 301 S71060-06-000, 6/01. */
+inline const PageFlashSpec& sst29ee512() {
+    static PageFlashSpec s = [] {
+        PageFlashSpec e{};
+        e.part = "SST29EE512";
+        e.cite_page = "Memory_Datasheets/47/SST29EE512.pdf p.2 Write, p.11 Table 13";
+        e.cite_sdp = "Memory_Datasheets/47/SST29EE512.pdf p.3, p.20 Figure 17";
+        e.cite_id = "Memory_Datasheets/47/SST29EE512.pdf p.6 Table 4, p.11 Table 13";
+        e.cite_erase = "Memory_Datasheets/47/SST29EE512.pdf p.3, p.11 Table 13";
+        e.size = 0x10000;
+        e.page_size = 128;             /* p.2: A7-A15 */
+        e.t_wc_us = 10000;             /* p.11 Table 13 */
+        e.t_blc_us = 100;              /* p.2, p.11: TBLC max */
+        e.t_load_end_us = 200;         /* p.2, p.11: TBLCO */
+        e.page_from_last_byte = true;  /* p.2 */
+        e.polls_during_load = true;    /* p.2: during the write operation (load and cycle) */
+        e.t_protected_us = 300;        /* p.3: "non-accessible state for ~300 us" */
+        e.t_ida_us = 10;               /* p.11 Table 13 TIDA, p.21 Figure 18 */
+        e.alt_id_entry = true;         /* p.6 Table 4 note 3 */
+        e.id_mask = 0x7FFE;            /* p.6 Table 4 note 1: A14-A1 = 0 */
+        e.manufacturer_id = 0xBF;      /* p.4 Table 1 */
+        e.device_id = 0x5D;
+        e.t_erase_us = 20000;          /* p.11 Table 13 TSCE */
+        e.t_pur_us = 100;
+        e.t_puw_us = 5000;
+        e.cite_pu = "Memory_Datasheets/47/SST29EE512.pdf p.9 TPU-READ, TPU-WRITE";
+        /* p.6 Table 3. DQ of the two Write Inhibit rows is "High Z/ DOUT":
+         * WRITE_INHIBIT. The last four rows have the pin levels of one
+         * write cycle: each row is one bus cycle of a Table 4 code. The ID
+         * read after the entry code is not in the check. */
+        e.truth = {"Memory_Datasheets/47/SST29EE512.pdf p.6 Table 3 Operation Modes Selection",
+                   {
+                       {"Read", T::L, T::L, T::H, T::X, T::X, T::X, T::X, T::X, Mode::READ, Pulse::NONE},
+                       {"Page-Write", T::L, T::H, T::L, T::X, T::X, T::X, T::X, T::X, Mode::WRITE, Pulse::NONE},
+                       {"Standby", T::H, T::X, T::X, T::X, T::X, T::X, T::X, T::X, Mode::STANDBY, Pulse::NONE},
+                       {"Write Inhibit", T::X, T::L, T::X, T::X, T::X, T::X, T::X, T::X, Mode::WRITE_INHIBIT,
+                        Pulse::NONE},
+                       {"Write Inhibit", T::X, T::X, T::H, T::X, T::X, T::X, T::X, T::X, Mode::WRITE_INHIBIT,
+                        Pulse::NONE},
+                       {"Software Chip-Erase", T::L, T::H, T::L, T::X, T::X, T::X, T::X, T::X, Mode::WRITE,
+                        Pulse::NONE},
+                       {"Product Identification Software Mode", T::L, T::H, T::L, T::X, T::X, T::X, T::X, T::X,
+                        Mode::WRITE, Pulse::NONE},
+                       {"SDP Enable Mode", T::L, T::H, T::L, T::X, T::X, T::X, T::X, T::X, Mode::WRITE, Pulse::NONE},
+                       {"SDP Disable Mode", T::L, T::H, T::L, T::X, T::X, T::X, T::X, T::X, Mode::WRITE, Pulse::NONE},
+                   }};
+        /* VDD (the power supply, p.5 Table 2) is VCC, VSS is GND. */
+        e.pinout = PINOUT_SST29EE512();
+        return e;
+    }();
+    return s;
+}
+
 
 }  // namespace ds
