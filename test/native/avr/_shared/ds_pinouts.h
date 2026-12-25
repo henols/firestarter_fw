@@ -150,6 +150,18 @@ inline Pinout PINOUT_AM2732B() {
             0};
 }
 
+/* Memory_Datasheets/47/AM27C010.pdf p.2 CONNECTION DIAGRAMS (DIP) */
+inline Pinout PINOUT_AM27C010() {
+    return {"Memory_Datasheets/47/AM27C010.pdf p.2 CONNECTION DIAGRAMS (DIP)",
+            32,
+            {
+                "VPP", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0",
+                "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11",
+                "A9", "A8", "A13", "A14", "NC", "PGM", "VCC",
+            },
+            0};
+}
+
 /* Memory_Datasheets/24/AM27C020.pdf p.2 CONNECTION DIAGRAMS (DIP) */
 inline Pinout PINOUT_AM27C020() {
     return {"Memory_Datasheets/24/AM27C020.pdf p.2 CONNECTION DIAGRAMS (DIP)",
@@ -158,6 +170,18 @@ inline Pinout PINOUT_AM27C020() {
                 "VPP", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0",
                 "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11",
                 "A9", "A8", "A13", "A14", "A17", "PGM", "VCC",
+            },
+            0};
+}
+
+/* Memory_Datasheets/47/AM27C040.pdf p.2 CONNECTION DIAGRAMS (DIP) */
+inline Pinout PINOUT_AM27C040() {
+    return {"Memory_Datasheets/47/AM27C040.pdf p.2 CONNECTION DIAGRAMS (DIP)",
+            32,
+            {
+                "VPP", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0",
+                "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE/PGM", "A10", "OE",
+                "A11", "A9", "A8", "A13", "A14", "A17", "A18", "VCC",
             },
             0};
 }
@@ -206,6 +230,18 @@ inline Pinout PINOUT_AM27C64() {
                 "VPP", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2",
                 "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8",
                 "NC", "PGM", "VCC",
+            },
+            0};
+}
+
+/* Memory_Datasheets/47/AM27H010.pdf p.2 CONNECTION DIAGRAMS (DIP; pin 6 from the PLCC drawing) */
+inline Pinout PINOUT_AM27H010() {
+    return {"Memory_Datasheets/47/AM27H010.pdf p.2 CONNECTION DIAGRAMS (DIP; pin 6 from the PLCC drawing)",
+            32,
+            {
+                "VPP", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0",
+                "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11",
+                "A9", "A8", "A13", "A14", "NC", "PGM", "VCC",
             },
             0};
 }
@@ -342,6 +378,18 @@ inline Pinout PINOUT_AS29F002T() {
             0};
 }
 
+/* Memory_Datasheets/47/AT27C010.pdf p.1 Pin Configurations (PDIP Top View) */
+inline Pinout PINOUT_AT27C010() {
+    return {"Memory_Datasheets/47/AT27C010.pdf p.1 Pin Configurations (PDIP Top View)",
+            32,
+            {
+                "VPP", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0",
+                "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11",
+                "A9", "A8", "A13", "A14", "NC", "PGM", "VCC",
+            },
+            0};
+}
+
 /* Memory_Datasheets/19/AT27C011.pdf p.1 Pin Configurations (DIP) */
 inline Pinout PINOUT_AT27C011() {
     return {"Memory_Datasheets/19/AT27C011.pdf p.1 Pin Configurations (DIP)",
@@ -352,6 +400,42 @@ inline Pinout PINOUT_AT27C011() {
                 "A8", "A13", "PGM/WE", "VCC",
             },
             16384};
+}
+
+/* Memory_Datasheets/47/AT27C020.pdf p.2 2.2 32-lead PDIP Top View */
+inline Pinout PINOUT_AT27C020() {
+    return {"Memory_Datasheets/47/AT27C020.pdf p.2 2.2 32-lead PDIP Top View",
+            32,
+            {
+                "VPP", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0",
+                "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11",
+                "A9", "A8", "A13", "A14", "A17", "PGM", "VCC",
+            },
+            0};
+}
+
+/* Memory_Datasheets/47/AT27C040.pdf p.2 32-lead PDIP */
+inline Pinout PINOUT_AT27C040() {
+    return {"Memory_Datasheets/47/AT27C040.pdf p.2 32-lead PDIP",
+            32,
+            {
+                "VPP", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0",
+                "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11",
+                "A9", "A8", "A13", "A14", "A17", "A18", "VCC",
+            },
+            0};
+}
+
+/* Memory_Datasheets/47/AT27C080.pdf p.1 PDIP Top View */
+inline Pinout PINOUT_AT27C080() {
+    return {"Memory_Datasheets/47/AT27C080.pdf p.1 PDIP Top View",
+            32,
+            {
+                "A19", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0",
+                "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE/VPP",
+                "A11", "A9", "A8", "A13", "A14", "A17", "A18", "VCC",
+            },
+            0};
 }
 
 /* Memory_Datasheets/31/AT28C010.pdf p.1 Pin Configurations (PDIP) */
@@ -994,6 +1078,18 @@ inline Pinout PINOUT_I2764A() {
             0};
 }
 
+/* Memory_Datasheets/47/I27C010.pdf p.2 Figure 2 DIP Pin Configuration */
+inline Pinout PINOUT_I27C010() {
+    return {"Memory_Datasheets/47/I27C010.pdf p.2 Figure 2 DIP Pin Configuration",
+            32,
+            {
+                "VPP", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0",
+                "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11",
+                "A9", "A8", "A13", "A14", "NC", "PGM", "VCC",
+            },
+            0};
+}
+
 /* Memory_Datasheets/37/IS28F010.pdf p.2 Pin Configurations (32-Pin DIP) */
 inline Pinout PINOUT_IS28F010() {
     return {"Memory_Datasheets/37/IS28F010.pdf p.2 Pin Configurations (32-Pin DIP)",
@@ -1029,6 +1125,18 @@ inline Pinout PINOUT_M27C1001() {
             0};
 }
 
+/* Memory_Datasheets/47/M27C2001.pdf p.6 Figure 2 DIP Connections */
+inline Pinout PINOUT_M27C2001() {
+    return {"Memory_Datasheets/47/M27C2001.pdf p.6 Figure 2 DIP Connections",
+            32,
+            {
+                "VPP", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0",
+                "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11",
+                "A9", "A8", "A13", "A14", "A17", "PGM", "VCC",
+            },
+            0};
+}
+
 /* Memory_Datasheets/18/M27C256B.pdf p.6 Figure 2 DIP connections */
 inline Pinout PINOUT_M27C256B() {
     return {"Memory_Datasheets/18/M27C256B.pdf p.6 Figure 2 DIP connections",
@@ -1037,6 +1145,18 @@ inline Pinout PINOUT_M27C256B() {
                 "VPP", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2",
                 "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8",
                 "A13", "A14", "VCC",
+            },
+            0};
+}
+
+/* Memory_Datasheets/47/M27C4001.pdf p.2 Figure 2A DIP Pin Connections */
+inline Pinout PINOUT_M27C4001() {
+    return {"Memory_Datasheets/47/M27C4001.pdf p.2 Figure 2A DIP Pin Connections",
+            32,
+            {
+                "VPP", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0",
+                "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11",
+                "A9", "A8", "A13", "A14", "A17", "A18", "VCC",
             },
             0};
 }
@@ -1288,6 +1408,18 @@ inline Pinout PINOUT_MX26C4000B() {
             0};
 }
 
+/* Memory_Datasheets/47/MX27C1000.pdf p.1 PIN CONFIGURATIONS CDIP/PDIP (MX27C1000) */
+inline Pinout PINOUT_MX27C1000() {
+    return {"Memory_Datasheets/47/MX27C1000.pdf p.1 PIN CONFIGURATIONS CDIP/PDIP (MX27C1000)",
+            32,
+            {
+                "VPP", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0",
+                "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11",
+                "A9", "A8", "A13", "A14", "NC", "PGM", "VCC",
+            },
+            0};
+}
+
 /* Memory_Datasheets/26/MX27C1000A.pdf p.1 PIN CONFIGURATIONS (32 PDIP/SOP) */
 inline Pinout PINOUT_MX27C1000A() {
     return {"Memory_Datasheets/26/MX27C1000A.pdf p.1 PIN CONFIGURATIONS (32 PDIP/SOP)",
@@ -1300,6 +1432,42 @@ inline Pinout PINOUT_MX27C1000A() {
             0};
 }
 
+/* Memory_Datasheets/47/MX27C2000.pdf p.1 PIN CONFIGURATIONS 32 CDIP/PDIP (MX27C2000) */
+inline Pinout PINOUT_MX27C2000() {
+    return {"Memory_Datasheets/47/MX27C2000.pdf p.1 PIN CONFIGURATIONS 32 CDIP/PDIP (MX27C2000)",
+            32,
+            {
+                "VPP", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0",
+                "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11",
+                "A9", "A8", "A13", "A14", "A17", "PGM", "VCC",
+            },
+            0};
+}
+
+/* Memory_Datasheets/47/MX27C2000A.pdf p.1 Pin Configurations (32 PDIP/SOP) */
+inline Pinout PINOUT_MX27C2000A() {
+    return {"Memory_Datasheets/47/MX27C2000A.pdf p.1 Pin Configurations (32 PDIP/SOP)",
+            32,
+            {
+                "VPP", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0",
+                "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11",
+                "A9", "A8", "A13", "A14", "A17", "PGM", "VCC",
+            },
+            0};
+}
+
+/* Memory_Datasheets/47/MX27C4000.pdf p.1 PIN CONFIGURATIONS 32 CDIP/PDIP (MX27C4000) */
+inline Pinout PINOUT_MX27C4000() {
+    return {"Memory_Datasheets/47/MX27C4000.pdf p.1 PIN CONFIGURATIONS 32 CDIP/PDIP (MX27C4000)",
+            32,
+            {
+                "VPP", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0",
+                "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11",
+                "A9", "A8", "A13", "A14", "A17", "A18", "VCC",
+            },
+            0};
+}
+
 /* Memory_Datasheets/26/MX27C4000A.pdf p.1 PIN CONFIGURATIONS (32 PDIP/SOP) */
 inline Pinout PINOUT_MX27C4000A() {
     return {"Memory_Datasheets/26/MX27C4000A.pdf p.1 PIN CONFIGURATIONS (32 PDIP/SOP)",
@@ -1308,6 +1476,30 @@ inline Pinout PINOUT_MX27C4000A() {
                 "VPP", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0",
                 "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11",
                 "A9", "A8", "A13", "A14", "A17", "A18", "VCC",
+            },
+            0};
+}
+
+/* Memory_Datasheets/47/MX27C8000.pdf p.1 Pin Configurations (32 PDIP) */
+inline Pinout PINOUT_MX27C8000() {
+    return {"Memory_Datasheets/47/MX27C8000.pdf p.1 Pin Configurations (32 PDIP)",
+            32,
+            {
+                "A19", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0",
+                "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE/VPP",
+                "A11", "A9", "A8", "A13", "A14", "A17", "A18", "VCC",
+            },
+            0};
+}
+
+/* Memory_Datasheets/47/MX27C8000A.pdf p.1 Pin Configurations (32 PDIP/SOP) */
+inline Pinout PINOUT_MX27C8000A() {
+    return {"Memory_Datasheets/47/MX27C8000A.pdf p.1 Pin Configurations (32 PDIP/SOP)",
+            32,
+            {
+                "A19", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0",
+                "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE/VPP",
+                "A11", "A9", "A8", "A13", "A14", "A17", "A18", "VCC",
             },
             0};
 }
@@ -1416,6 +1608,30 @@ inline Pinout PINOUT_MX29F022T() {
                 "RESET", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0",
                 "DQ0", "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE",
                 "A11", "A9", "A8", "A13", "A14", "A17", "WE", "VCC",
+            },
+            0};
+}
+
+/* Memory_Datasheets/47/NM27C010.pdf p.2 DIP pin configurations */
+inline Pinout PINOUT_NM27C010() {
+    return {"Memory_Datasheets/47/NM27C010.pdf p.2 DIP pin configurations",
+            32,
+            {
+                "VPP", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0",
+                "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11",
+                "A9", "A8", "A13", "A14", "NC", "PGM", "VCC",
+            },
+            0};
+}
+
+/* Memory_Datasheets/47/NM27C040.pdf p.2 DIP pin configurations */
+inline Pinout PINOUT_NM27C040() {
+    return {"Memory_Datasheets/47/NM27C040.pdf p.2 DIP pin configurations",
+            32,
+            {
+                "VPP", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0",
+                "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11",
+                "A9", "A8", "A13", "A14", "A17", "A18", "VCC",
             },
             0};
 }
@@ -1834,6 +2050,42 @@ inline Pinout PINOUT_TMS2732A() {
             0};
 }
 
+/* Memory_Datasheets/47/TMS27C010A.pdf p.1 J package top view */
+inline Pinout PINOUT_TMS27C010A() {
+    return {"Memory_Datasheets/47/TMS27C010A.pdf p.1 J package top view",
+            32,
+            {
+                "VPP", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0",
+                "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11",
+                "A9", "A8", "A13", "A14", "NC", "PGM", "VCC",
+            },
+            0};
+}
+
+/* Memory_Datasheets/47/TMS27C020.pdf p.1 J package top view */
+inline Pinout PINOUT_TMS27C020() {
+    return {"Memory_Datasheets/47/TMS27C020.pdf p.1 J package top view",
+            32,
+            {
+                "VPP", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0",
+                "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11",
+                "A9", "A8", "A13", "A14", "A17", "PGM", "VCC",
+            },
+            0};
+}
+
+/* Memory_Datasheets/47/TMS27C040.pdf p.1 J package top view */
+inline Pinout PINOUT_TMS27C040() {
+    return {"Memory_Datasheets/47/TMS27C040.pdf p.1 J package top view",
+            32,
+            {
+                "VPP", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0",
+                "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11",
+                "A9", "A8", "A13", "A14", "A17", "A18", "VCC",
+            },
+            0};
+}
+
 /* Memory_Datasheets/37/TMS28F010A.pdf p.1 N Package (Top View) */
 inline Pinout PINOUT_TMS28F010A() {
     return {"Memory_Datasheets/37/TMS28F010A.pdf p.1 N Package (Top View)",
@@ -1882,6 +2134,30 @@ inline Pinout PINOUT_V29C51002T() {
             0};
 }
 
+/* Memory_Datasheets/47/W27C010.pdf p.1 Pin Configurations (32-pin DIP) */
+inline Pinout PINOUT_W27C010() {
+    return {"Memory_Datasheets/47/W27C010.pdf p.1 Pin Configurations (32-pin DIP)",
+            32,
+            {
+                "VPP", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0",
+                "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11",
+                "A9", "A8", "A13", "A14", "NC", "PGM", "VCC",
+            },
+            0};
+}
+
+/* Memory_Datasheets/47/W27C020.pdf p.1 Pin Configurations (32-pin DIP) */
+inline Pinout PINOUT_W27C020() {
+    return {"Memory_Datasheets/47/W27C020.pdf p.1 Pin Configurations (32-pin DIP)",
+            32,
+            {
+                "VPP", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0",
+                "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11",
+                "A9", "A8", "A13", "A14", "A17", "PGM", "VCC",
+            },
+            0};
+}
+
 /* W27C512.pdf p.1 PIN CONFIGURATIONS (28-pin DIP) */
 inline Pinout PINOUT_W27C512() {
     return {"W27C512.pdf p.1 PIN CONFIGURATIONS (28-pin DIP)",
@@ -1890,6 +2166,18 @@ inline Pinout PINOUT_W27C512() {
                 "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2",
                 "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE/VPP", "A11", "A9", "A8",
                 "A13", "A14", "VCC",
+            },
+            0};
+}
+
+/* Memory_Datasheets/47/W27E040.pdf p.1 Pin Configurations (32-pin DIP) */
+inline Pinout PINOUT_W27E040() {
+    return {"Memory_Datasheets/47/W27E040.pdf p.1 Pin Configurations (32-pin DIP)",
+            32,
+            {
+                "VPP", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0",
+                "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11",
+                "A9", "A8", "A13", "A14", "A17", "A18", "VCC",
             },
             0};
 }
