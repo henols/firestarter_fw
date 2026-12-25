@@ -261,10 +261,10 @@ static void part_test(const Eprom24Part& p, int op) {
 
 /* The TI 2532 in the socket. Memory_Datasheets/27/TMS2532.pdf p.1: pin 18 is
  * A11 and pin 20 is PD/PGM. The shield drives socket pin 18 as /CE and socket
- * pin 20 as /OE, not as bus lines. p.2: the part has no chip select, and
- * PD/PGM low is the read mode. The shield loads its address latches on D0-D7
- * with /CE high, which deselects a part with a chip select on pin 18. This
- * part drives D0-D7 then. Both are HARDWARE rules. */
+ * pin 20 as /OE, not as bus lines. p.6 (read cycle note): the part has no
+ * chip select. p.2: PD/PGM low is the read mode. The shield loads its address
+ * latches on D0-D7 with /CE high, which deselects a part with a chip select on
+ * pin 18. This part drives D0-D7 then. Both are HARDWARE rules. */
 class Tms2532OnShield : public Eprom27 {
 public:
     Tms2532OnShield() : Eprom27(tms2532()) {}
@@ -283,7 +283,7 @@ public:
         if (p.data_driven && !p.ce_low && Eprom27::outputs_enabled(p)) {
             rule(t, HARDWARE, "no_chip_select",
                  "the shield drives D0-D7 (%02Xh) with /CE high and PD/PGM low; the part has no chip select, so "
-                 "it drives D0-D7 too [Memory_Datasheets/27/TMS2532.pdf p.2]",
+                 "it drives D0-D7 too [Memory_Datasheets/27/TMS2532.pdf p.6]",
                  (unsigned)p.data);
         }
         Eprom27::pins(p, t);
