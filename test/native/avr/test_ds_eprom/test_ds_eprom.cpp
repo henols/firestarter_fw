@@ -8,12 +8,12 @@
  * against the datasheet models (_shared/ds_models/eprom27.h, specs and
  * feature matrix in eprom27_parts.h) of the ST M27C512 and M27C1001, the
  * Intel 2764A and the Winbond W27C512, and of the parts of
- * Memory_Datasheets/ folders 18, 20, 21, 23, 24 and 26 (AMD AM27C64,
+ * Memory_Datasheets/ folders 18, 20, 21, 23, 24, 26 and 47 (AMD AM27C64,
  * AM27C128, AM27C256, AM27C020, AM27C080; ST M27C256B, M27C801; Macronix
- * MX27C1000A, MX27C4000A; Intel 2764, 27128; NEC uPD2764), and folders 19,
- * 22 and 25 (Intel 27011, Atmel AT27C011; SST27SF256/512/010/020; Macronix
- * MX26C1000A, MX26C4000B, and the MX26C2000B on the command-register model
- * of intel28f.h).
+ * MX27C1000A, MX27C4000A; Intel 2764, 27128; NEC uPD2764; Hitachi
+ * HN482764G), and folders 19, 22 and 25 (Intel 27011, Atmel AT27C011;
+ * SST27SF256/512/010/020; Macronix MX26C1000A, MX26C4000B, and the
+ * MX26C2000B on the command-register model of intel28f.h).
  *
  * Each test runs the real handler through the virtual socket and asserts what
  * the datasheet requires. Every voltage is correct: a pin is at LOGIC_LOW,
@@ -231,6 +231,11 @@ static const EpromPart kEpromParts[] = {
     /* Memory_Datasheets/21/UPD2764.pdf p.1, p.3: VPP 21 V, high-speed mode at VCC 6 V. No identifier:
      * no chip ID test. Pin map: Memory_Datasheets/21/UPD2764.pdf p.1 Pin Configuration. */
     {"upd2764", E27(upd2764), ROW(PROTO_EPROM_28PIN, &HOST_UPD2764, 18000, 1000, 0x1F00, DB_FLAGS_NONE),
+     OPS(OP_WRITE, OP_READ)},
+    /* Memory_Datasheets/47/HN482764G.pdf p.1, p.4: VPP 21 V, high performance programming at
+     * VCC 6 V. No identifier: no chip ID test. Pin map: Memory_Datasheets/47/HN482764G.pdf p.1 Pin
+     * Arrangement. */
+    {"hn482764g", E27(hn482764g), ROW(PROTO_EPROM_28PIN, &HOST_HN482764G, 21000, 1000, 0x1F00, DB_FLAGS_NONE),
      OPS(OP_WRITE, OP_READ)},
     /* Memory_Datasheets/23/AM27C080.pdf p.6, p.7: 100 us /CE pulses with OE/VPP at 12.75 V, the verify
      * with OE/VPP at VIL. The write is at the top of the part (A19 = 1). A19 is on chip pin 1 and VPP

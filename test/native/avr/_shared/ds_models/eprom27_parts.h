@@ -298,6 +298,31 @@
  *   No identifier              uPD2764 p.1       no_id
  *                                                            upd2764_has_no_identifier
  *
+ * HN482764G (Hitachi, NMOS, VPP 21 V)
+ *   Read (PGM H, VPP = VCC)    HN482764G p.1, p.2
+ *                                                read_pgm vpp_level
+ *                                                            hn482764g_read          hn482764g_read
+ *   Standard programming (50 ms)
+ *                              HN482764G p.3     tPW         hn482764g_standard_programming
+ *   High performance programming (1 ms, S = 10 ... 15, 4n ms)
+ *                              HN482764G p.4     tPW tCES tVCS overprogram tOPW max_pulses after_verify final_check
+ *                                                            hn482764g_algorithm
+ *                                                            hn482764g_two_pulses_without_a_verify
+ *                                                            hn482764g_no_final_check
+ *                                                            hn482764g_overprogram_after_15_pulses
+ *                                                            hn482764g_overprogram_of_4ms_after_15_pulses
+ *                                                            hn482764g_overprogram_of_60ms_after_15_pulses
+ *                                                            hn482764g_device_failed_after_the_overprogram_pulse
+ *                                                            hn482764g_no_overprogram_pulse
+ *                                                            hn482764g_pulse_right_after_vcc
+ *                                                                                    hn482764g_write*
+ *   Program, OE X              HN482764G p.1     -           hn482764g_pulse_with_oe_low
+ *                                                            hn482764g_truth_table
+ *   Program inhibit            HN482764G p.1     -           hn482764g_program_inhibit
+ *   VCC sequence               HN482764G: no note
+ *                                                            hn482764g_vpp_before_vcc_has_no_rule_in_the_datasheet
+ *   No identifier              HN482764G p.1     no_id       hn482764g_has_no_identifier
+ *
  * Memory_Datasheets/ folders 19, 22 and 25. The self-tests are in
  * test_ds_models/eprom27e.cpp. Every part also has the reference tests
  * <part>_read, _program_inhibit, _no_final_check and _identifier (rules
@@ -2003,6 +2028,42 @@ inline const EpromSpec& upd2764() {
                        row("Program Inhibit", H, X, X, VP, X, X, Mode::PROGRAM_INHIBIT),
                    }};
         e.pinout = PINOUT_UPD2764(); /* 25-28 */
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/47/HN482764G.pdf (Hitachi, HN482764G-2, HN482764G,
+ * HN482764G-3). No identifier (no A9 row). High performance programming
+ * (p.4): 1 ms pulses up to n = S, S = 10 ... 15, then a 4n ms overprogram
+ * pulse; at n = S a 4n ms pulse, then a verify (FAIL if it fails). The
+ * model takes S = 15, the largest value the flowchart allows. Program row:
+ * OE X. No output disable row and no VCC sequence note. */
+inline const EpromSpec& hn482764g() {
+    static EpromSpec s = [] {
+        EpromSpec e = nmos2764("HN482764G", 0x2000);
+        e.cite_modes = "Memory_Datasheets/47/HN482764G.pdf p.1";
+        e.cite_flow = "Memory_Datasheets/47/HN482764G.pdf p.4";
+        e.cite_dc = "Memory_Datasheets/47/HN482764G.pdf p.3, p.4";
+        e.cite_ac = "Memory_Datasheets/47/HN482764G.pdf p.3, p.4";
+        e.cite_read = "Memory_Datasheets/47/HN482764G.pdf p.2";
+        e.cite_vcc_seq = nullptr;
+        e.cite_id = "Memory_Datasheets/47/HN482764G.pdf p.1";
+        e.cite_verify = "Memory_Datasheets/47/HN482764G.pdf p.1, p.4";
+        e.has_vid = false;               /* no identifier */
+        e.pgm_oe_any = true;             /* p.1: Program OE X */
+        e.t_vcs_us = 2;                  /* p.4: tVCS */
+        using namespace tt27;
+        e.truth = {"Memory_Datasheets/47/HN482764G.pdf p.1 Mode Selection",
+                   {
+                       row("Read", L, L, H, H, X, X, Mode::READ),
+                       row("Stand-by", H, X, X, H, X, X, Mode::STANDBY),
+                       /* the pulse on PGM */
+                       row("Program", L, X, L, VP, X, X, Mode::PROGRAM, Pulse::WE),
+                       row("Program Verify", L, L, H, VP, X, X, Mode::VERIFY),
+                       row("Program Inhibit", H, X, X, VP, X, X, Mode::PROGRAM_INHIBIT),
+                   }};
+        e.pinout = PINOUT_HN482764G(); /* 25-28 */
         return e;
     }();
     return s;

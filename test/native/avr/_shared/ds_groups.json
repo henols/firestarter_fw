@@ -12602,11 +12602,19 @@
         {"chip": "HN482764"},
         {"chip": "HN482764-3"},
         {"chip": "HN482764-4"},
-        {"chip": "HN482764G"},
         {"chip": "HN482764G-3"},
         {"chip": "HN482764G-4"},
         {"chip": "M5L2764K"},
         {"chip": "M5L2764K-2"}
+      ]
+    },
+    {
+      "id": "check_chip_id:HN482764G",
+      "protocol": 7,
+      "operation": "check_chip_id",
+      "key": {"algorithm": 7, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14, "vpp-pin": 15}, "chip-id": 0, "flags": 0, "memory-size": 8192, "model": "HN482764G", "needs-force": false, "pin-count": 28, "pinout": "DIP28_2764", "pulse-delay": 1000, "vpp_mv": 21000},
+      "members": [
+        {"chip": "HN482764G", "hosts": ["HN482764G"]}
       ]
     },
     {
@@ -13792,11 +13800,19 @@
         {"chip": "HN482764"},
         {"chip": "HN482764-3"},
         {"chip": "HN482764-4"},
-        {"chip": "HN482764G"},
         {"chip": "HN482764G-3"},
         {"chip": "HN482764G-4"},
         {"chip": "M5L2764K"},
         {"chip": "M5L2764K-2"}
+      ]
+    },
+    {
+      "id": "erase:HN482764G",
+      "protocol": 7,
+      "operation": "erase",
+      "key": {"algorithm": 7, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14, "vpp-pin": 15}, "chip-id": 0, "flags": 0, "memory-size": 8192, "model": "HN482764G", "needs-force": false, "pin-count": 28, "pinout": "DIP28_2764", "pulse-delay": 1000, "vpp_mv": 21000},
+      "members": [
+        {"chip": "HN482764G", "hosts": ["HN482764G"]}
       ]
     },
     {
@@ -14541,8 +14557,6 @@
         {"chip": "HN482764"},
         {"chip": "HN482764-3"},
         {"chip": "HN482764-4"},
-        {"chip": "HN482764G"},
-        {"chip": "HN482764G-3"},
         {"chip": "HN482764G-4"},
         {"chip": "HY27C64"},
         {"chip": "M2764A"},
@@ -14616,6 +14630,16 @@
       "key": {"algorithm": 7, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13], "rw-pin": 14, "vpp-pin": 15}, "memory-size": 131072, "pin-count": 28, "pinout": "DIP28_27011"},
       "members": [
         {"chip": "D27C011"}
+      ]
+    },
+    {
+      "id": "read:HN482764G",
+      "protocol": 7,
+      "operation": "read",
+      "key": {"algorithm": 7, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14, "vpp-pin": 15}, "memory-size": 8192, "model": "HN482764G", "pin-count": 28, "pinout": "DIP28_2764"},
+      "members": [
+        {"chip": "HN482764G", "hosts": ["HN482764G"]},
+        {"chip": "HN482764G-3"}
       ]
     },
     {
@@ -15355,11 +15379,19 @@
         {"chip": "HN482764"},
         {"chip": "HN482764-3"},
         {"chip": "HN482764-4"},
-        {"chip": "HN482764G"},
-        {"chip": "HN482764G-3"},
         {"chip": "HN482764G-4"},
         {"chip": "M5L2764K"},
         {"chip": "M5L2764K-2"}
+      ]
+    },
+    {
+      "id": "write:HN482764G",
+      "protocol": 7,
+      "operation": "write",
+      "key": {"algorithm": 7, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14, "vpp-pin": 15}, "chip-id": 0, "flags": 0, "memory-size": 8192, "model": "HN482764G", "needs-force": false, "pin-count": 28, "pinout": "DIP28_2764", "pulse-delay": 1000, "vpp_mv": 21000},
+      "members": [
+        {"chip": "HN482764G", "hosts": ["HN482764G"]},
+        {"chip": "HN482764G-3"}
       ]
     },
     {
@@ -16545,11 +16577,19 @@
         {"chip": "HN482764"},
         {"chip": "HN482764-3"},
         {"chip": "HN482764-4"},
-        {"chip": "HN482764G"},
         {"chip": "HN482764G-3"},
         {"chip": "HN482764G-4"},
         {"chip": "M5L2764K"},
         {"chip": "M5L2764K-2"}
+      ]
+    },
+    {
+      "id": "write_at_25us:HN482764G",
+      "protocol": 7,
+      "operation": "write_at_25us",
+      "key": {"algorithm": 7, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14, "vpp-pin": 15}, "chip-id": 0, "flags": 0, "memory-size": 8192, "model": "HN482764G", "needs-force": false, "pin-count": 28, "pinout": "DIP28_2764", "pulse-delay": 1000, "vpp_mv": 21000},
+      "members": [
+        {"chip": "HN482764G", "hosts": ["HN482764G"]}
       ]
     },
     {
@@ -17735,11 +17775,19 @@
         {"chip": "HN482764"},
         {"chip": "HN482764-3"},
         {"chip": "HN482764-4"},
-        {"chip": "HN482764G"},
         {"chip": "HN482764G-3"},
         {"chip": "HN482764G-4"},
         {"chip": "M5L2764K"},
         {"chip": "M5L2764K-2"}
+      ]
+    },
+    {
+      "id": "write_in_page_7:HN482764G",
+      "protocol": 7,
+      "operation": "write_in_page_7",
+      "key": {"algorithm": 7, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14, "vpp-pin": 15}, "chip-id": 0, "flags": 0, "memory-size": 8192, "model": "HN482764G", "needs-force": false, "pin-count": 28, "pinout": "DIP28_2764", "pulse-delay": 1000, "vpp_mv": 21000},
+      "members": [
+        {"chip": "HN482764G", "hosts": ["HN482764G"]}
       ]
     },
     {
