@@ -58,10 +58,9 @@ void tearDown(void) {}
  * The part table. Each part gets one test for each operation that the
  * table gives it, test_<part>_<operation>:
  *   write    a write of 4 bytes of pattern() at `start`, as the host sends
- *            it for the row: the database VPP and pulse (base_write). The
- *            model sees no break of a rule, the firmware reports no error,
- *            and the part holds the bytes. A part whose row VPP is not the
- *            VPP of its datasheet has no write test (READ_ONLY).
+ *            it for the row: the VPP of the table and the database pulse
+ *            (base_write). The model sees no break of a rule, the firmware
+ *            reports no error, and the part holds the bytes.
  *   read     the read row of the mode table (spec.cite_modes): the part holds
  *            address_pattern(), the host reads the whole row, and each byte
  *            must be the byte at its address (base_read). The TMS2716 has no
@@ -78,13 +77,12 @@ struct Eprom24Part {
     const EpromSpec& (*spec)(); /* nullptr: the TMS2716 (tms2716.h), which has no EpromSpec */
     const HostRow* row;         /* the part's database row */
     uint32_t start;             /* the first address of the write */
-    uint16_t vpp_mv;            /* the database VPP of the row */
-    uint32_t pulse_us;          /* the database pulse of the row (0: no write test) */
+    uint16_t vpp_mv;            /* the VPP of the command */
+    uint32_t pulse_us;          /* the database pulse of the row (0: the table gives no write) */
     const char* hw;             /* the shield issue of the HARDWARE rules of the part (nullptr: none) */
 };
 
 #define WRITE(start, vpp_mv, pulse_us) start, vpp_mv, pulse_us
-#define READ_ONLY(vpp_mv) 0, vpp_mv, 0
 
 static const Eprom24Part kEprom24Parts[] = {
     /* INTEL M2716 row (25 V, 500 us). 2716.pdf p.2: one 45-55 ms active-high
@@ -153,26 +151,26 @@ static const Eprom24Part kEprom24Parts[] = {
      * p.6: tPW 45-55 ms.
      * Memory_Datasheets/30/MBM2732.pdf p.1 PIN ASSIGNMENT. */
     {"mbm2732", mbm2732, &HOST_MBM2732, WRITE(0x200, 18000, 200), nullptr},
-    /* INTEL M2732A row (25 V, 500 us). Memory_Datasheets/47/M2732A_INTEL.pdf
-     * p.4, p.6: one 45-55 ms /CE low pulse with OE/VPP at 21 V. The row VPP
-     * is not the datasheet VPP, so the part has no write test.
+    /* INTEL M2732A row (500 us). Memory_Datasheets/47/M2732A_INTEL.pdf p.4,
+     * p.6: one 45-55 ms /CE low pulse with OE/VPP at 21 V. The command sends
+     * the datasheet VPP, 21 V (p.4).
      * Memory_Datasheets/47/M2732A_INTEL.pdf p.1 Figure 2 Configuration. */
-    {"m2732a_intel", m2732a_intel, &HOST_M2732A_INTEL, READ_ONLY(25000), nullptr},
-    /* FUJITSU MBM2732A row (18 V, 200 us). Memory_Datasheets/47/MBM2732A.pdf
-     * p.4, p.5: one 45-55 ms /CE low pulse with OE/VPP at 21 V. The row VPP
-     * is not the datasheet VPP, so the part has no write test.
+    {"m2732a_intel", m2732a_intel, &HOST_M2732A_INTEL, WRITE(0x200, 21000, 500), nullptr},
+    /* FUJITSU MBM2732A row (200 us). Memory_Datasheets/47/MBM2732A.pdf p.4,
+     * p.5: one 45-55 ms /CE low pulse with OE/VPP at 21 V. The command sends
+     * the datasheet VPP, 21 V (p.4-5; 25 V is for the -35 and -35X only).
      * Memory_Datasheets/47/MBM2732A.pdf p.1 PIN ASSIGNMENT. */
-    {"mbm2732a", mbm2732a, &HOST_MBM2732A, READ_ONLY(18000), nullptr},
-    /* FAIRCHILD NMC2732 row (13 V, 500 us). Memory_Datasheets/47/NMC2732.pdf
-     * p.4, p.5: one 45-55 ms /CE low pulse with OE/VPP at 25 V. The row VPP
-     * is not the datasheet VPP, so the part has no write test.
+    {"mbm2732a", mbm2732a, &HOST_MBM2732A, WRITE(0x200, 21000, 200), nullptr},
+    /* FAIRCHILD NMC2732 row (500 us). Memory_Datasheets/47/NMC2732.pdf p.4,
+     * p.5: one 45-55 ms /CE low pulse with OE/VPP at 25 V. The command sends
+     * the datasheet VPP, 25 V (p.4-5).
      * Memory_Datasheets/47/NMC2732.pdf p.1 Dual-In-Line Package. */
-    {"nmc2732", nmc2732, &HOST_NMC2732_FAIRCHILD, READ_ONLY(13000), nullptr},
-    /* NSC NMC2732 row (12 V, 500 us). Memory_Datasheets/47/NMC2732.pdf p.4,
-     * p.5: one 45-55 ms /CE low pulse with OE/VPP at 25 V. The row VPP is not
-     * the datasheet VPP, so the part has no write test.
+    {"nmc2732", nmc2732, &HOST_NMC2732_FAIRCHILD, WRITE(0x200, 25000, 500), nullptr},
+    /* NSC NMC2732 row (500 us). Memory_Datasheets/47/NMC2732.pdf p.4, p.5:
+     * one 45-55 ms /CE low pulse with OE/VPP at 25 V. The command sends the
+     * datasheet VPP, 25 V (p.4-5).
      * Memory_Datasheets/47/NMC2732.pdf p.1 Dual-In-Line Package. */
-    {"nmc2732_nsc", nmc2732, &HOST_NMC2732_NSC, READ_ONLY(12000), nullptr},
+    {"nmc2732_nsc", nmc2732, &HOST_NMC2732_NSC, WRITE(0x200, 25000, 500), nullptr},
     /* TI TMS2732A row (18 V, 1000 us). Memory_Datasheets/30/TMS2732A.pdf p.2,
      * p.5: tPW 9-11 ms.
      * Memory_Datasheets/30/TMS2732A.pdf p.1 J package (top view). */
@@ -185,16 +183,16 @@ static const Eprom24Part kEprom24Parts[] = {
      * p.5-7: 100 us pulses, up to 25, then a verify of all bytes at VCC 5 V.
      * Memory_Datasheets/30/NMC27C32B.pdf p.2 Connection Diagram. */
     {"nmc27c32b", nmc27c32b, &HOST_NMC27C32B, WRITE(0x200, 13000, 200), nullptr},
-    /* NMC27C32 row (18 V, 200 us). Memory_Datasheets/47/NMC27C32.pdf p.5, p.7:
-     * one 45-55 ms /CE low pulse with OE/VPP at 25 V. The row VPP is not the
-     * datasheet VPP, so the part has no write test.
+    /* NMC27C32 row (200 us). Memory_Datasheets/47/NMC27C32.pdf p.5, p.7: one
+     * 45-55 ms /CE low pulse with OE/VPP at 25 V. The command sends the
+     * datasheet VPP, 25 V (p.5).
      * Memory_Datasheets/47/NMC27C32.pdf p.2 Connection Diagram. */
-    {"nmc27c32", nmc27c32, &HOST_NMC27C32, READ_ONLY(18000), nullptr},
-    /* NMC27C32H row (18 V, 200 us). Memory_Datasheets/47/NMC27C32.pdf p.5, p.7:
-     * one 9-11 ms /CE low pulse with OE/VPP at 25 V. The row VPP is not the
-     * datasheet VPP, so the part has no write test.
+    {"nmc27c32", nmc27c32, &HOST_NMC27C32, WRITE(0x200, 25000, 200), nullptr},
+    /* NMC27C32H row (200 us). Memory_Datasheets/47/NMC27C32.pdf p.5, p.7: one
+     * 9-11 ms /CE low pulse with OE/VPP at 25 V. The command sends the
+     * datasheet VPP, 25 V (p.5).
      * Memory_Datasheets/47/NMC27C32.pdf p.2 Connection Diagram. */
-    {"nmc27c32h", nmc27c32h, &HOST_NMC27C32H, READ_ONLY(18000), nullptr},
+    {"nmc27c32h", nmc27c32h, &HOST_NMC27C32H, WRITE(0x200, 25000, 200), nullptr},
     /* AMD AM2732B row (13 V, 500 us). Memory_Datasheets/29/AM2716B-AM2732B.pdf
      * p.5, p.11-12: 1 ms /CE low pulses with OE/VPP at VPP, up to 15, one
      * overprogram pulse per byte (tOPW 1.9-55 ms), a verify of all bytes at 5 V.
@@ -203,7 +201,6 @@ static const Eprom24Part kEprom24Parts[] = {
 };
 
 #undef WRITE
-#undef READ_ONLY
 
 /* The part table gives the part the operation. */
 static bool has_op(const Eprom24Part& p, int op) {
@@ -216,7 +213,7 @@ static bus_config_t part_wiring(const Eprom24Part& p) {
     return p.spec ? wiring(p.spec(), *p.row) : wiring(tms2716_spec(), *p.row);
 }
 
-/* The command of the row: the pin map, the database VPP and pulse, and the
+/* The command of the row: the pin map, the VPP, the database pulse, and the
  * model wired as the datasheet pinout shows. */
 static Target row_of(const Eprom24Part& p) {
     return row_target(PROTO_EPROM_24PIN, *p.row, DB_FLAGS_NONE).vpp(p.vpp_mv).pulse(p.pulse_us).wired(part_wiring(p));
