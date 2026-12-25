@@ -649,7 +649,7 @@ stricter than its datasheet. A row that the file does not give completely
 | Protocol | Suite | Parts and datasheets | What the model checks |
 |---|---|---|---|
 | models | `test_ds_models` | the socket and every model | Self-tests (see above) |
-| 0x06 | `test_ds_flash_nor_unlock` | Am29F040B, Am29F002BT, Am29F002NBT, HY29F040A, SST39SF040. From `Memory_Datasheets/` 12-17: AT49F001(T), AT49F001A(T), AT49F002(N)(T), AT49F002A(N)(T), AT49F040, W49F002U, SST29SF512-040, Am29F010B. AMIC A29001T/U, A29002T/U, A290021T/U, A29010, A29512, A29040. AS29F002T/B, F49B002UA, HY29F002T, M29F002T/B/NT, MBM29F002T/B, PM29F002T/B. MX29F001T/B, MX29F002(N)T/B, MX29F004T/B, MX29F022(N)T/B. EN29F010, EN29F512, EN29F040, M29F040B, M29F010B, NX29F010. PM39F010-040, S29C51002T/B, V29C51002T/B, W39F010. From `Memory_Datasheets/` 47: S29C51001T/B, F29C51001T/B, V29C51001T/B, S29C51004T/B, F29C51004T/B, V29C51004T/B, AT49F040T. From the files above: A290011T/U (`A29001.pdf`), Am29F002BB and Am29F002NBB (`AM29F002B.pdf`), SST39SF010A and SST39SF020A (`SST39SF0x0A.pdf`). The specs are in `nor_flash_parts.h`. | Unlock and command decode on the address bits that the part decodes. Program, chip erase and sector erase. The sector erase time-out window and erase suspend. Data# polling, DQ5 and the reset. Commands in a running HY29F040A erase. Sector protect verify and boot sectors. In the part table, each part with a row has seven operations. They are a write, a read, a chip erase, a slow chip erase, a sector erase, the chip ID and the lock status. They use the bus that the host sends. The Am29F002NBT, Am29F040B, HY29F040A and SST39SF040 have their own tests, so the table gives them only the read. |
+| 0x06 | `test_ds_flash_nor_unlock` | Am29F040B, Am29F002BT, Am29F002NBT, HY29F040A, SST39SF040. From `Memory_Datasheets/` 12-17: AT49F001(T), AT49F001A(T), AT49F002(N)(T), AT49F002A(N)(T), AT49F040, W49F002U, SST29SF512-040, Am29F010B. AMIC A29001T/U, A29002T/U, A290021T/U, A29010, A29512, A29040. AS29F002T/B, F49B002UA, HY29F002T, M29F002T/B/NT, MBM29F002T/B, PM29F002T/B. MX29F001T/B, MX29F002(N)T/B, MX29F004T/B, MX29F022(N)T/B. EN29F010, EN29F512, EN29F040, M29F040B, M29F010B, NX29F010. PM39F010-040, S29C51002T/B, V29C51002T/B, W39F010. From `Memory_Datasheets/` 47: S29C51001T/B, F29C51001T/B, V29C51001T/B, S29C51004T/B, F29C51004T/B, V29C51004T/B, AT49F040T. From the files above: A290011T/U (`Memory_Datasheets/16/A29001.pdf`), Am29F002BB and Am29F002NBB (`AM29F002B.pdf`), SST39SF010A and SST39SF020A (`SST39SF0x0A.pdf`). The specs are in `nor_flash_parts.h`. | Unlock and command decode on the address bits that the part decodes. Program, chip erase and sector erase. The sector erase time-out window and erase suspend. Data# polling, DQ5 and the reset. Commands in a running HY29F040A erase. Sector protect verify and boot sectors. In the part table, each part with a row has seven operations. They are a write, a read, a chip erase, a slow chip erase, a sector erase, the chip ID and the lock status. They use the bus that the host sends. The Am29F002NBT, Am29F040B, HY29F040A and SST39SF040 have their own tests, so the table gives them only the read. |
 | 0x05 | `test_ds_flash_5v_page` | AT29C010A, W29C020C, SST29EE010. From `Memory_Datasheets/` 08-10: AT29C256, AT29C020, AT29C040A, AT29C512, W29C040, W29EE011 (specs in `page_flash_parts.h`) | The SDP code before each page. One page per load and full AT29 sectors. t_BLC and t_WC. SDP on and off. The chip erase and the boot block lockout. Product ID entry and exit with their pauses. A cycle that does not end. A read of each row. |
 | 0x10 | `test_ds_flash_intel` | 28F001BX-T, 28F010. From `Memory_Datasheets/` 35 and 37: 28F020, 28F256A, 28F512, Am28F010, Am28F020, Am28F256, Am28F512, IS28F010, TMS28F010A, MBM28F010, M28F101, M28F201, HN28F101, M5M28F101A, CAT28F001P-T and -B. Other algorithms (34, 36, 37): Am28F010A, Am28F020A, MX28F1000P, MX28F2000P, MX28F2000T, SST28SF040A (specs in `intel28f_parts.h`) | 28F001BX and CAT28F001P: write state machine, commands while it is busy, the status register and its latch, block erase, boot block. 28F010 kind: Quick Pulse Programming and Quick Erase with their pulse limits, the reset, commands with VPP low, the VPP switch. M5M28F101A: the internal timer and the auto operations. Am28F0x0A and MX28F: the embedded or auto algorithm, DQ7 and DQ6, the block erase. SST28SF040A: SDP and the SuperFlash commands. A read of each row, with the pin map that the host sends |
 | 0x0D | `test_ds_eeprom28c` | AT28C256, AT28C64B, CAT28C64B, X2864A, Atmel "Software Chip Erase" note. From `Memory_Datasheets/` 05, 06, 31-33 and 44: X2864A and AT28C256 (other revisions), CAT28C256, X28C256, AT28C010, AT28C040, 28C16A, AT28C16, X2816A, AT28C17, AT28C64, 28C04A and 28C04AF | SDP disable and enable sequences with and without data, the page of each load (the CAT28C64B takes the page of the last byte), t_WC, t_BLC (from the /WE fall on the X2864A), t_BLC min and tPLW, DATA polling and the toggle bit, software chip erase and t_EC, the identification bytes and the chip erase with /OE at VH. For 05, 06 and 31-33: the byte write, t_WP max and t_DV. Also t_WPH2 and t_DW, the protected write, RDY/BUSY and the parts with no DATA polling. In the part table, each part has a write, a read and an erase, and each SDP part a lock and an unlock. They use the bus that the host sends for the row. |
@@ -871,6 +871,14 @@ remove its row. When a new rule fails, open an issue and add a row.
   - The AT49F002A, HY29F002T, MBM29F002 and V29C51004 files give no DIP
     package. Their
     tests use the bus of the row (see "Pinouts and the socket").
+  - The `lock_status` tests of the SST39SF010A, SST39SF020A,
+    S/F/V29C51001T and S/F/V29C51004T fail with the
+    [#361](https://github.com/henols/firestarter/issues/361) rule: the
+    firmware reads 00002h. `SST39SF0x0A.pdf` p.8 Table 4-2 note 5 gives
+    codes only at 00000h and 00001h (AMS-A1 = 0), and no lock status. The
+    T parts give the boot block status with the upper address pins VIH
+    (p.11 Table 3, 3CXX2h in the text), not at 00002h. The V29C51001T
+    Table 3 gives the upper pins as don't care, so its test passes.
 - **NOR flash datasheet conflicts** (a rule takes the less strict value):
   - AT49F002A: p.7 note 1 gives A11-A0 for the command cycles, and note 2
     says that A11 is don't care. The model decodes A10-A0.
@@ -887,8 +895,11 @@ remove its row. When a new rule fails, open an issue and add a row.
     (bottom). The model takes Table 3. The V29C51001 Table 3 gives the upper
     pins as don't care. The 4 Mbit Table 3 does not name A18, so the model
     takes A18 as don't care.
-  - S/F/V29C51004: p.1 and p.9 give 512 sectors of 1 KB, and the p.9
-    drawing gives "16KB Boot Block = 32 Sectors". The model takes 1 KB.
+  - S/F/V29C51004: p.1 ("1K bytes per Sector, 512 Sectors") and the p.9
+    text give 512 sectors of 1 KB, so the 16 KB boot block is 16 sectors.
+    The p.9 drawing gives "16KB Boot Block = 32 Sectors", the label of the
+    S29C51002 drawing (512-byte sectors, `Memory_Datasheets/17/S29C51002.pdf`
+    p.9). The model takes 1 KB.
 - **NOR flash datasheet gaps** (no rule, or a value that the model must
   have):
   - The AS29F002 and MBM29F002 files give no chip erase time. The model
