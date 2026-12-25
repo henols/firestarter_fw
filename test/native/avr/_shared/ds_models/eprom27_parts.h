@@ -311,6 +311,7 @@
  *                                                            hn482764g_no_final_check
  *                                                            hn482764g_overprogram_after_15_pulses
  *                                                            hn482764g_overprogram_of_4ms_after_15_pulses
+ *                                                            hn482764g_overprogram_of_60ms_after_15_pulses
  *                                                            hn482764g_device_failed_after_the_overprogram_pulse
  *                                                            hn482764g_no_overprogram_pulse
  *                                                            hn482764g_pulse_right_after_vcc

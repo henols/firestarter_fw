@@ -485,6 +485,19 @@ void test_hn482764g_overprogram_of_4ms_after_15_pulses(void) {
     ASSERT_RULE(b.c, "tOPW", "Memory_Datasheets/47/HN482764G.pdf p.4");
 }
 
+/* Memory_Datasheets/47/HN482764G.pdf p.4: at n = S = 15 the overprogram pulse is
+ * 4n = 60 ms. A 60 ms pulse there programs the byte. */
+void test_hn482764g_overprogram_of_60ms_after_15_pulses(void) {
+    Bench b(hn482764g());
+    b.c.pulses_needed[0x100] = 16;
+    Algo o;
+    o.limit_opw_us = 60000;
+    TEST_ASSERT_TRUE(algorithm(b, 0x100, 1, o));
+    b.c.finish(b.d.t);
+    ASSERT_CLEAN(b.c);
+    TEST_ASSERT_EQUAL_HEX8(DATA[0], b.c.mem[0x100]);
+}
+
 /* Memory_Datasheets/47/HN482764G.pdf p.4: the verify after the overprogram pulse at
  * n = S fails: FAIL, and no read of all addresses follows. */
 void test_hn482764g_device_failed_after_the_overprogram_pulse(void) {
@@ -732,6 +745,7 @@ void run_eprom27c_tests(void) {
     RUN_TEST(test_upd2764_vpp_before_vcc_has_no_rule_in_the_datasheet);
     RUN_TEST(test_hn482764g_overprogram_after_15_pulses);
     RUN_TEST(test_hn482764g_overprogram_of_4ms_after_15_pulses);
+    RUN_TEST(test_hn482764g_overprogram_of_60ms_after_15_pulses);
     RUN_TEST(test_hn482764g_device_failed_after_the_overprogram_pulse);
     RUN_TEST(test_hn482764g_no_overprogram_pulse);
     RUN_TEST(test_hn482764g_pulse_right_after_vcc);
