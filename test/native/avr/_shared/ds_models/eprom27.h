@@ -349,6 +349,10 @@ public:
     /* UV erase: every bit to 1. */
     void uv_erase() { memset(mem.data(), 0xFF, mem.size()); }
 
+    /* The state after an erase pulse: the next reads are the erase verify.
+     * A truth-table row of the erase verify starts in this state. */
+    void after_erase_pulse() { erases_pending_verify = true; }
+
     void pins(const Pins& in, uint64_t t) override {
         const Pins p = adapt(in);
         if (!have) {
@@ -512,7 +516,9 @@ public:
         /* The VPP pin of a part with a separate VPP pin: the read level
          * (VCC), or VPP (program verify). */
         const bool vpp_prog = p.vpp == VPP;
-        const bool vpp_erase_verify = s.erase_verify_vpe && p.vpp == VPE;
+        /* W27C020 p.3: VPP at VPE is the Erase Verify row, which follows an
+         * erase pulse. A read at VPE with no erase before it is in no row. */
+        const bool vpp_erase_verify = s.erase_verify_vpe && p.vpp == VPE && erases_pending_verify;
         if (!s.vpp_on_oe && !s.vpp_read_any && !vpp_prog && !vpp_erase_verify && p.vpp != LOGIC_HIGH &&
             !(s.vpp_read_vss_ok && p.vpp == LOGIC_LOW) && !page_reset_read) {
             rule(t, FIRMWARE, "vpp_level", "%s: read with VPP at %s; VPP must be at VCC (LOGIC_HIGH)%s, or at VPP "

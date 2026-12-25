@@ -761,7 +761,7 @@ void test_m27c4001_truth_table(void) {
     t27::check(m27c4001(), w);
 }
 
-/* Memory_Datasheets/26/MX27C1000A.pdf p.3 MODE SELECT TABLE: every row. p.2: a 10 us pulse. */
+/* Memory_Datasheets/47/MX27C1000.pdf p.4 MODE SELECT TABLE: every row. p.10: tPW (fast) 95-105 us. */
 void test_mx27c1000_truth_table(void) {
     t27::Widths w;
     w.program_us = 100;
@@ -852,6 +852,37 @@ void test_w27c020_erase_verify_with_vpp_at_vcc(void) {
     ASSERT_ONLY_RULE(b.c, "erase_verify_mode", "Memory_Datasheets/47/W27C020.pdf p.2");
 }
 
+/* W27C020.pdf p.3 Table of Operating Modes: VPP at VPE is the Erase Verify
+ * row, after an erase pulse. The pins of that row with no erase before them
+ * are in no row: a read needs VPP at VCC. ce_low is the /CE level of the
+ * part's Erase Verify row. */
+void read_at_vpe_without_erase(Bench& b, bool ce_low) {
+    PinDriver& d = b.d;
+    std::fill(b.c.mem.begin(), b.c.mem.end(), 0xAA);
+    d.ce(false);
+    d.oe(false);
+    d.pgm(false);
+    d.address(0x100);
+    d.wait(2);
+    d.vpp(VPE);
+    d.wait(2);
+    d.ce(ce_low);
+    d.oe(true);
+    d.wait(1);
+    TEST_ASSERT_EQUAL_HEX8(0xAA, d.read());
+    d.ce(false);
+    d.oe(false);
+    d.vpp(LOGIC_HIGH);
+    d.wait(2);
+    b.c.finish(b.d.t);
+}
+
+void test_w27c020_read_at_vpe_without_erase(void) {
+    Bench b(w27c020());
+    read_at_vpe_without_erase(b, true);
+    ASSERT_ONLY_RULE(b.c, "vpp_level", "Memory_Datasheets/47/W27C020.pdf p.3");
+}
+
 void test_w27c020_truth_table(void) {
     t27::Widths w;
     w.program_us = 100;
@@ -911,6 +942,12 @@ void test_w27c010_erase_verify_with_vpp_at_vcc(void) {
     w020_erase(b, LOGIC_HIGH);
     b.c.finish(b.d.t);
     ASSERT_ONLY_RULE(b.c, "erase_verify_mode", "W27C010.pdf p.2");
+}
+
+void test_w27c010_read_at_vpe_without_erase(void) {
+    Bench b(w27c010());
+    read_at_vpe_without_erase(b, true);
+    ASSERT_ONLY_RULE(b.c, "vpp_level", "Memory_Datasheets/47/W27C010.pdf p.3");
 }
 
 void test_w27c010_truth_table(void) {
@@ -979,6 +1016,12 @@ void test_w27e040_erase_verify_with_vpp_at_vcc(void) {
     ASSERT_ONLY_RULE(b.c, "erase_verify_mode", "W27E040.pdf p.2");
 }
 
+void test_w27e040_read_at_vpe_without_erase(void) {
+    Bench b(w27e040());
+    read_at_vpe_without_erase(b, false);
+    ASSERT_ONLY_RULE(b.c, "vpp_level", "Memory_Datasheets/47/W27E040.pdf p.3");
+}
+
 void test_w27e040_truth_table(void) {
     t27::Widths w;
     w.program_us = 100;
@@ -1030,6 +1073,7 @@ void test_mx27c4000_truth_table(void) {
     t27::check(mx27c4000(), w);
 }
 
+/* Memory_Datasheets/26/MX27C1000A.pdf p.3 MODE SELECT TABLE: every row. p.2: a 10 us pulse. */
 void test_mx27c1000a_truth_table(void) {
     t27::Widths w;
     w.program_us = 10;
@@ -1185,6 +1229,7 @@ void run_eprom27c_tests(void) {
     RUN_TEST(test_at27c010_truth_table);
     RUN_TEST(test_at27c020_truth_table);
     RUN_TEST(test_at27c040_truth_table);
+    RUN_TEST(test_w27c020_read_at_vpe_without_erase);
     RUN_TEST(test_w27c020_truth_table);
     RUN_TEST(test_w27c020_erase);
     RUN_TEST(test_w27c020_erase_verify_with_vpp_at_vcc);
@@ -1194,9 +1239,11 @@ void run_eprom27c_tests(void) {
     RUN_TEST(test_nm27c010_truth_table);
     RUN_TEST(test_nm27c040_truth_table);
     RUN_TEST(test_at27c080_truth_table);
+    RUN_TEST(test_w27c010_read_at_vpe_without_erase);
     RUN_TEST(test_w27c010_truth_table);
     RUN_TEST(test_w27c010_erase);
     RUN_TEST(test_w27c010_erase_verify_with_vpp_at_vcc);
+    RUN_TEST(test_w27e040_read_at_vpe_without_erase);
     RUN_TEST(test_w27e040_truth_table);
     RUN_TEST(test_w27e040_erase);
     RUN_TEST(test_w27e040_erase_verify_with_vpp_at_vcc);
