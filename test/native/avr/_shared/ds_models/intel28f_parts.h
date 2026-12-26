@@ -56,7 +56,7 @@
  * The 28F010 kind in Memory_Datasheets/ folders 35, 37 and 48 (28F020,
  * 28F256A, 28F512, Am28F010/020/256/512, IS28F010, TMS28F010A, MBM28F010,
  * M28F101, M28F201, HN28F101, M5M28F101A, CAT28F010/020/512, IS28F020,
- * TMS28F010B, TMS28F020, M28F256 and M28F512 of ST, M28F256 of Intel). The
+ * M28F256 and M28F512 of ST, M28F256 of Intel). The
  * pages are in the spec of each part.
  * Each part also has the 28F010 rows above, in test_qp_<part>_algorithms.
  *   Function                   Keys                Self-tests                              Firmware tests
@@ -67,8 +67,7 @@
  *                                                  qp_m28f256_intel_80_erase_pulses
  *                                                  qp_m28f256_intel_rule_erase_pulses
  *   M28F256 (Intel) 80H only   reserved_command    qp_m28f256_intel_rule_90h_is_reserved   test_m28f256_intel_check_chip_id
- *   tVPEL (IS28F020, TMS28F010B, tVPEL             qp_tms28f010b_ce_low_right_after_vpp    -
- *     TMS28F020)
+ *   tVPEL (IS28F020)           tVPEL               qp_is28f020_ce_low_right_after_vpp      -
  *   Identifier VPP (A9 at VID) id_vpp              qp_am28f010_identifier_with_a9_at_vid   -
  *   80H identifier (AMD, M28F201, M5M) -           qp_am28f010_identifier_with_80h         -
  *                                                  qp_m28f201_identifier_with_80h
@@ -969,76 +968,6 @@ inline const QuickPulse28FSpec& is28f020() {
         e.truth = qp_intel_truth("Memory_Datasheets/48/IS28F020.pdf p.4 Table 1 IS28F020 Bus Operations",
                                  "ISSI Identifier Mfr", "ISSI Identifier Device", "Write", T::X);
         e.pinout = PINOUT_IS28F020();
-        return e;
-    }();
-    return s;
-}
-
-/* The TI Table 1 (Operation Modes) of the TMS28F010B and the TMS28F020:
- * VPP, E, G, A0, A9, W. VPPL is at most VCC + 2 V. */
-inline TruthTable tms28f_truth(const char* cite) {
-    return {cite,
-            {
-                {"Read", T::L, T::L, T::H, T::X, T::X, T::X, T::X, T::X, Mode::READ, Pulse::NONE},
-                {"Output Disable", T::L, T::H, T::H, T::X, T::X, T::X, T::X, T::X, Mode::OUTPUT_DISABLE, Pulse::NONE},
-                {"Read Standby and Write Inhibit", T::H, T::X, T::X, T::X, T::X, T::X, T::X, T::X, Mode::STANDBY,
-                 Pulse::NONE},
-                {"Algorithm-Selection Mode", T::L, T::L, T::H, T::X, T::X, T::VPE, T::L, T::X, Mode::ID, Pulse::NONE},
-                {"Algorithm-Selection Mode", T::L, T::L, T::H, T::X, T::X, T::VPE, T::H, T::X, Mode::ID, Pulse::NONE},
-                {"Read", T::L, T::L, T::H, T::X, T::VPP, T::X, T::X, T::X, Mode::READ, Pulse::NONE},
-                {"Read/Output Disable", T::L, T::H, T::H, T::X, T::VPP, T::X, T::X, T::X, Mode::OUTPUT_DISABLE,
-                 Pulse::NONE},
-                {"Write Standby and Write Inhibit", T::H, T::X, T::X, T::X, T::VPP, T::X, T::X, T::X, Mode::STANDBY,
-                 Pulse::NONE},
-                {"Write", T::L, T::H, T::L, T::X, T::VPP, T::X, T::X, T::X, Mode::WRITE, Pulse::NONE},
-            }};
-}
-
-/* Memory_Datasheets/48/TMS28F010B.pdf (TI SMJS824B, revised August 1997).
- * The Intel codes 89h and B4h (p.6 Table 2). Fastwrite: 10 us pulses up to
- * 25 per byte (p.10 Figure 1). Fasterase: 9.5 ms pulses up to 1000 (p.11
- * Figure 2). trec(W) 6 us and tsu(VPPEL) 1 us (p.16). The algorithm
- * selection with A9 at VID needs VPP = VPPL (p.6 Table 2). The datasheet
- * has no DIP package (FM, DD and DU only). */
-inline const QuickPulse28FSpec& tms28f010b() {
-    static QuickPulse28FSpec s = [] {
-        QuickPulse28FSpec e = qp_base("TMS28F010B", 0x20000, 0x89, 0xB4); /* p.6 Table 2 */
-        e.t_vpel_us = 1; /* p.16 tsu(VPPEL) */
-        e.id_vpp = ID_VPP_LOGIC;
-        e.cite_cmd = "Memory_Datasheets/48/TMS28F010B.pdf p.7 Table 3";
-        e.cite_program = "Memory_Datasheets/48/TMS28F010B.pdf p.10 Figure 1";
-        e.cite_erase = "Memory_Datasheets/48/TMS28F010B.pdf p.11 Figure 2";
-        e.cite_dc = "Memory_Datasheets/48/TMS28F010B.pdf p.14";
-        e.cite_ac = "Memory_Datasheets/48/TMS28F010B.pdf p.16";
-        e.cite_id = "Memory_Datasheets/48/TMS28F010B.pdf p.6 Table 2";
-        e.cite_id_vpp = "Memory_Datasheets/48/TMS28F010B.pdf p.6 Table 2";
-        e.cite_vpp_level = "Memory_Datasheets/48/TMS28F010B.pdf p.6 Table 1"; /* Write: VPP at VPPH */
-        e.truth = tms28f_truth("Memory_Datasheets/48/TMS28F010B.pdf p.6 Table 1 Operation Modes");
-        return e;
-    }();
-    return s;
-}
-
-/* Memory_Datasheets/48/TMS28F020.pdf (TI SMJS020C, revised January 1998).
- * The codes 89h and BDh (p.5 Table 1). Fastwrite: 10 us pulses up to 25
- * per byte (p.10 Figure 2). Fasterase: 9.5 ms pulses up to 1000 (p.9
- * Figure 1). trec(W) 6 us and tsu(VPPEL) 1 us (p.15). The algorithm
- * selection with A9 at VID needs VPP = VPPL (p.5 Table 1). The datasheet
- * has no DIP package (FM and DD only). */
-inline const QuickPulse28FSpec& tms28f020() {
-    static QuickPulse28FSpec s = [] {
-        QuickPulse28FSpec e = qp_base("TMS28F020", 0x40000, 0x89, 0xBD); /* p.5 Table 1 */
-        e.t_vpel_us = 1; /* p.15 tsu(VPPEL) */
-        e.id_vpp = ID_VPP_LOGIC;
-        e.cite_cmd = "Memory_Datasheets/48/TMS28F020.pdf p.6 Table 2";
-        e.cite_program = "Memory_Datasheets/48/TMS28F020.pdf p.10 Figure 2";
-        e.cite_erase = "Memory_Datasheets/48/TMS28F020.pdf p.9 Figure 1";
-        e.cite_dc = "Memory_Datasheets/48/TMS28F020.pdf p.13";
-        e.cite_ac = "Memory_Datasheets/48/TMS28F020.pdf p.15";
-        e.cite_id = "Memory_Datasheets/48/TMS28F020.pdf p.5 Table 1";
-        e.cite_id_vpp = "Memory_Datasheets/48/TMS28F020.pdf p.5 Table 1";
-        e.cite_vpp_level = "Memory_Datasheets/48/TMS28F020.pdf p.5 Table 1"; /* Write: VPP at VPPH */
-        e.truth = tms28f_truth("Memory_Datasheets/48/TMS28F020.pdf p.5 Table 1 Operation Modes");
         return e;
     }();
     return s;

@@ -26988,7 +26988,8 @@
       "operation": "boot_block_write",
       "key": {"algorithm": 16, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22, "vpp-pin": 21}, "chip-id": 35252, "flags": 2, "memory-size": 131072, "needs-force": false, "pin-count": 32, "pinout": "DIP32_28F020", "pulse-delay": 0, "vpp_mv": 12000},
       "members": [
-        {"chip": "TMS28F010"}
+        {"chip": "TMS28F010"},
+        {"chip": "TMS28F010B"}
       ]
     },
     {
@@ -27001,21 +27002,12 @@
       ]
     },
     {
-      "id": "boot_block_write:TMS28F010B",
-      "protocol": 16,
-      "operation": "boot_block_write",
-      "key": {"algorithm": 16, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22, "vpp-pin": 21}, "chip-id": 35252, "flags": 2, "memory-size": 131072, "model": "TMS28F010B", "needs-force": false, "pin-count": 32, "pinout": "DIP32_28F020", "pulse-delay": 0, "vpp_mv": 12000},
-      "members": [
-        {"chip": "TMS28F010B", "hosts": ["TMS28F010B"]}
-      ]
-    },
-    {
       "id": "boot_block_write:TMS28F020",
       "protocol": 16,
       "operation": "boot_block_write",
-      "key": {"algorithm": 16, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22, "vpp-pin": 21}, "chip-id": 35261, "flags": 2, "memory-size": 262144, "model": "TMS28F020", "needs-force": false, "pin-count": 32, "pinout": "DIP32_28F020", "pulse-delay": 0, "vpp_mv": 12000},
+      "key": {"algorithm": 16, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22, "vpp-pin": 21}, "chip-id": 35261, "flags": 2, "memory-size": 262144, "needs-force": false, "pin-count": 32, "pinout": "DIP32_28F020", "pulse-delay": 0, "vpp_mv": 12000},
       "members": [
-        {"chip": "TMS28F020", "hosts": ["TMS28F020"]}
+        {"chip": "TMS28F020"}
       ]
     },
     {
@@ -27346,7 +27338,8 @@
       "operation": "check_chip_id",
       "key": {"algorithm": 16, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22, "vpp-pin": 21}, "chip-id": 35252, "flags": 2, "memory-size": 131072, "needs-force": false, "pin-count": 32, "pinout": "DIP32_28F020", "pulse-delay": 0, "vpp_mv": 12000},
       "members": [
-        {"chip": "TMS28F010"}
+        {"chip": "TMS28F010"},
+        {"chip": "TMS28F010B"}
       ]
     },
     {
@@ -27359,21 +27352,12 @@
       ]
     },
     {
-      "id": "check_chip_id:TMS28F010B",
-      "protocol": 16,
-      "operation": "check_chip_id",
-      "key": {"algorithm": 16, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22, "vpp-pin": 21}, "chip-id": 35252, "flags": 2, "memory-size": 131072, "model": "TMS28F010B", "needs-force": false, "pin-count": 32, "pinout": "DIP32_28F020", "pulse-delay": 0, "vpp_mv": 12000},
-      "members": [
-        {"chip": "TMS28F010B", "hosts": ["TMS28F010B"]}
-      ]
-    },
-    {
       "id": "check_chip_id:TMS28F020",
       "protocol": 16,
       "operation": "check_chip_id",
-      "key": {"algorithm": 16, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22, "vpp-pin": 21}, "chip-id": 35261, "flags": 2, "memory-size": 262144, "model": "TMS28F020", "needs-force": false, "pin-count": 32, "pinout": "DIP32_28F020", "pulse-delay": 0, "vpp_mv": 12000},
+      "key": {"algorithm": 16, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22, "vpp-pin": 21}, "chip-id": 35261, "flags": 2, "memory-size": 262144, "needs-force": false, "pin-count": 32, "pinout": "DIP32_28F020", "pulse-delay": 0, "vpp_mv": 12000},
       "members": [
-        {"chip": "TMS28F020", "hosts": ["TMS28F020"]}
+        {"chip": "TMS28F020"}
       ]
     },
     {
@@ -27704,7 +27688,8 @@
       "operation": "erase",
       "key": {"algorithm": 16, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22, "vpp-pin": 21}, "chip-id": 35252, "flags": 2, "memory-size": 131072, "needs-force": false, "pin-count": 32, "pinout": "DIP32_28F020", "pulse-delay": 0, "vpp_mv": 12000},
       "members": [
-        {"chip": "TMS28F010"}
+        {"chip": "TMS28F010"},
+        {"chip": "TMS28F010B"}
       ]
     },
     {
@@ -27717,21 +27702,12 @@
       ]
     },
     {
-      "id": "erase:TMS28F010B",
-      "protocol": 16,
-      "operation": "erase",
-      "key": {"algorithm": 16, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22, "vpp-pin": 21}, "chip-id": 35252, "flags": 2, "memory-size": 131072, "model": "TMS28F010B", "needs-force": false, "pin-count": 32, "pinout": "DIP32_28F020", "pulse-delay": 0, "vpp_mv": 12000},
-      "members": [
-        {"chip": "TMS28F010B", "hosts": ["TMS28F010B"]}
-      ]
-    },
-    {
       "id": "erase:TMS28F020",
       "protocol": 16,
       "operation": "erase",
-      "key": {"algorithm": 16, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22, "vpp-pin": 21}, "chip-id": 35261, "flags": 2, "memory-size": 262144, "model": "TMS28F020", "needs-force": false, "pin-count": 32, "pinout": "DIP32_28F020", "pulse-delay": 0, "vpp_mv": 12000},
+      "key": {"algorithm": 16, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22, "vpp-pin": 21}, "chip-id": 35261, "flags": 2, "memory-size": 262144, "needs-force": false, "pin-count": 32, "pinout": "DIP32_28F020", "pulse-delay": 0, "vpp_mv": 12000},
       "members": [
-        {"chip": "TMS28F020", "hosts": ["TMS28F020"]}
+        {"chip": "TMS28F020"}
       ]
     },
     {
@@ -27933,7 +27909,8 @@
       "key": {"algorithm": 16, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22, "vpp-pin": 21}, "memory-size": 131072, "pin-count": 32, "pinout": "DIP32_28F020"},
       "members": [
         {"chip": "M5M28F101"},
-        {"chip": "TMS28F010"}
+        {"chip": "TMS28F010"},
+        {"chip": "TMS28F010B"}
       ]
     },
     {
@@ -28067,21 +28044,12 @@
       ]
     },
     {
-      "id": "read:TMS28F010B",
-      "protocol": 16,
-      "operation": "read",
-      "key": {"algorithm": 16, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22, "vpp-pin": 21}, "memory-size": 131072, "model": "TMS28F010B", "pin-count": 32, "pinout": "DIP32_28F020"},
-      "members": [
-        {"chip": "TMS28F010B", "hosts": ["TMS28F010B"]}
-      ]
-    },
-    {
       "id": "read:TMS28F020",
       "protocol": 16,
       "operation": "read",
-      "key": {"algorithm": 16, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22, "vpp-pin": 21}, "memory-size": 262144, "model": "TMS28F020", "pin-count": 32, "pinout": "DIP32_28F020"},
+      "key": {"algorithm": 16, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22, "vpp-pin": 21}, "memory-size": 262144, "pin-count": 32, "pinout": "DIP32_28F020"},
       "members": [
-        {"chip": "TMS28F020", "hosts": ["TMS28F020"]}
+        {"chip": "TMS28F020"}
       ]
     },
     {
@@ -28412,7 +28380,8 @@
       "operation": "write",
       "key": {"algorithm": 16, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22, "vpp-pin": 21}, "chip-id": 35252, "flags": 2, "memory-size": 131072, "needs-force": false, "pin-count": 32, "pinout": "DIP32_28F020", "pulse-delay": 0, "vpp_mv": 12000},
       "members": [
-        {"chip": "TMS28F010"}
+        {"chip": "TMS28F010"},
+        {"chip": "TMS28F010B"}
       ]
     },
     {
@@ -28425,21 +28394,12 @@
       ]
     },
     {
-      "id": "write:TMS28F010B",
-      "protocol": 16,
-      "operation": "write",
-      "key": {"algorithm": 16, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22, "vpp-pin": 21}, "chip-id": 35252, "flags": 2, "memory-size": 131072, "model": "TMS28F010B", "needs-force": false, "pin-count": 32, "pinout": "DIP32_28F020", "pulse-delay": 0, "vpp_mv": 12000},
-      "members": [
-        {"chip": "TMS28F010B", "hosts": ["TMS28F010B"]}
-      ]
-    },
-    {
       "id": "write:TMS28F020",
       "protocol": 16,
       "operation": "write",
-      "key": {"algorithm": 16, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22, "vpp-pin": 21}, "chip-id": 35261, "flags": 2, "memory-size": 262144, "model": "TMS28F020", "needs-force": false, "pin-count": 32, "pinout": "DIP32_28F020", "pulse-delay": 0, "vpp_mv": 12000},
+      "key": {"algorithm": 16, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22, "vpp-pin": 21}, "chip-id": 35261, "flags": 2, "memory-size": 262144, "needs-force": false, "pin-count": 32, "pinout": "DIP32_28F020", "pulse-delay": 0, "vpp_mv": 12000},
       "members": [
-        {"chip": "TMS28F020", "hosts": ["TMS28F020"]}
+        {"chip": "TMS28F020"}
       ]
     },
     {

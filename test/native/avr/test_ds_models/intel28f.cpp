@@ -664,12 +664,6 @@ void test_qp_cat28f512_algorithms(void) { qp_reference(cat28f512()); }
 /* Memory_Datasheets/48/IS28F020.pdf p.7 Figure 1 and p.8 Figure 2: the same algorithms. */
 void test_qp_is28f020_algorithms(void) { qp_reference(is28f020()); }
 
-/* Memory_Datasheets/48/TMS28F010B.pdf p.10 Figure 1 and p.11 Figure 2: the same algorithms. */
-void test_qp_tms28f010b_algorithms(void) { qp_reference(tms28f010b()); }
-
-/* Memory_Datasheets/48/TMS28F020.pdf p.10 Figure 2 and p.9 Figure 1: the same algorithms. */
-void test_qp_tms28f020_algorithms(void) { qp_reference(tms28f020()); }
-
 /* Memory_Datasheets/48/M28F256.pdf p.16 Figure 12 and Figure 13: the same algorithms. */
 void test_qp_m28f256_algorithms(void) { qp_reference(m28f256()); }
 
@@ -742,13 +736,13 @@ void test_qp_m28f256_intel_rule_90h_is_reserved(void) {
     ASSERT_ONLY_RULE(b.c, "reserved_command", "M28F256-INTEL.pdf p.6 Table 3");
 }
 
-/* Memory_Datasheets/48/TMS28F010B.pdf p.16 tsu(VPPEL) 1 us: /E low right after VPP reaches
+/* Memory_Datasheets/48/IS28F020.pdf p.13 tVPEL 1.0 us: /CE low right after VPP reaches
  * VPPH. */
-void test_qp_tms28f010b_ce_low_right_after_vpp(void) {
-    Qp b(tms28f010b());
+void test_qp_is28f020_ce_low_right_after_vpp(void) {
+    Qp b(is28f020());
     b.d.vpp(VPP);
     b.w(0, 0x00);
-    ASSERT_ONLY_RULE(b.c, "tVPEL", "TMS28F010B.pdf p.16");
+    ASSERT_ONLY_RULE(b.c, "tVPEL", "IS28F020.pdf p.13");
 }
 
 /* Memory_Datasheets/37/MBM28F010.pdf p.19: X = 3000. */
@@ -1233,16 +1227,6 @@ void test_is28f020_truth_table(void) {
     qp_truth_table(is28f020(), 0xD5, 0xB4);
 }
 
-/* Memory_Datasheets/48/TMS28F010B.pdf p.6 Table 1 and Table 2: 89h, B4h. */
-void test_tms28f010b_truth_table(void) {
-    qp_truth_table(tms28f010b(), 0x89, 0xB4);
-}
-
-/* Memory_Datasheets/48/TMS28F020.pdf p.5 Table 1: 89h, BDh. */
-void test_tms28f020_truth_table(void) {
-    qp_truth_table(tms28f020(), 0x89, 0xBD);
-}
-
 /* Memory_Datasheets/48/M28F256.pdf p.3 Table 3 and Table 4: 20h, A8h. */
 void test_m28f256_truth_table(void) {
     qp_truth_table(m28f256(), 0x20, 0xA8);
@@ -1329,8 +1313,7 @@ void test_wsm_pinouts_agree_with_the_specs(void) {
 }
 
 /* The pinout of each 28F010-kind spec: VPP on the VPP pin of the model, and
- * no RP# pin. M28F201.pdf, M5M28F101AFP.pdf, TMS28F010B.pdf and TMS28F020.pdf have no DIP
- * drawing. */
+ * no RP# pin. M28F201.pdf and M5M28F101AFP.pdf have no DIP drawing. */
 void test_qp_pinouts_agree_with_the_specs(void) {
     const QuickPulse28FSpec* specs[] = {&p28f010(),  &p28f020(),    &p28f256a(),  &p28f512(),   &am28f010(),
                                         &am28f020(), &am28f256(),   &am28f512(),  &is28f010(),  &tms28f010a(),
@@ -1341,7 +1324,7 @@ void test_qp_pinouts_agree_with_the_specs(void) {
         assert_pinout_agrees<QuickPulse28F>(*s);
         TEST_ASSERT_EQUAL_UINT8_MESSAGE(0, pin_with(s->pinout, "RP"), s->part);
     }
-    const QuickPulse28FSpec* no_dip[] = {&m28f201(), &m5m28f101a(), &tms28f010b(), &tms28f020()};
+    const QuickPulse28FSpec* no_dip[] = {&m28f201(), &m5m28f101a()};
     for (const QuickPulse28FSpec* s : no_dip) {
         TEST_ASSERT_NULL_MESSAGE(s->pinout.cite, s->part);
         TEST_ASSERT_EQUAL_UINT8_MESSAGE(0, s->pinout.pins, s->part);
@@ -1410,8 +1393,6 @@ void run_intel28f_tests(void) {
     RUN_TEST(test_qp_cat28f020_algorithms);
     RUN_TEST(test_qp_cat28f512_algorithms);
     RUN_TEST(test_qp_is28f020_algorithms);
-    RUN_TEST(test_qp_tms28f010b_algorithms);
-    RUN_TEST(test_qp_tms28f020_algorithms);
     RUN_TEST(test_qp_m28f256_algorithms);
     RUN_TEST(test_qp_m28f512_algorithms);
     RUN_TEST(test_qp_m28f256_intel_algorithms);
@@ -1422,7 +1403,7 @@ void run_intel28f_tests(void) {
     RUN_TEST(test_qp_m28f256_intel_80_erase_pulses);
     RUN_TEST(test_qp_m28f256_intel_rule_erase_pulses);
     RUN_TEST(test_qp_m28f256_intel_rule_90h_is_reserved);
-    RUN_TEST(test_qp_tms28f010b_ce_low_right_after_vpp);
+    RUN_TEST(test_qp_is28f020_ce_low_right_after_vpp);
     RUN_TEST(test_qp_am28f010_identifier_with_80h);
     RUN_TEST(test_qp_am28f010_reset);
     RUN_TEST(test_qp_am28f010_identifier_with_a9_at_vid);
@@ -1474,8 +1455,6 @@ void run_intel28f_tests(void) {
     RUN_TEST(test_cat28f020_truth_table);
     RUN_TEST(test_cat28f512_truth_table);
     RUN_TEST(test_is28f020_truth_table);
-    RUN_TEST(test_tms28f010b_truth_table);
-    RUN_TEST(test_tms28f020_truth_table);
     RUN_TEST(test_m28f256_truth_table);
     RUN_TEST(test_m28f512_truth_table);
     RUN_TEST(test_m28f256_intel_truth_table);

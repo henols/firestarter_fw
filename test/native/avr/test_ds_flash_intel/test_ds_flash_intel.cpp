@@ -15,7 +15,7 @@
  * they need the 28F010 algorithm.
  *
  * The parts of Memory_Datasheets/ folders 35, 37 and 48 that have a row
- * also have tests here: twenty-three 28F010-kind parts (intel28f_parts.h),
+ * also have tests here: twenty-one 28F010-kind parts (intel28f_parts.h),
  * the P28F001BX-B, and the CAT28F001P-T and -B (28F001BX kind).
  *
  * Each test runs the real handler through the virtual socket and asserts what
@@ -79,7 +79,7 @@ static Target row_of(const Spec& spec, const HostRow& row) {
  * The 28F001BX-kind parts (Wsm28F) have the status register algorithm:
  * 28F001BX.pdf p. 19 Figure 8 for the write, p. 15 4.5 for the erase.
  *
- * Twenty-three 28F010-kind parts (QuickPulse28F) have the tests of the 28F010:
+ * Twenty-one 28F010-kind parts (QuickPulse28F) have the tests of the 28F010:
  * Quick Pulse Programming, Quick Erase, and the identifier command (90H; 80H
  * on the Intel M28F256), which needs VPP high.
  *
@@ -252,8 +252,6 @@ static const IntelPart kIntelParts[] = {
     {"cat28f512", QP_SPEC(cat28f512), &HOST_CAT28F512, OPS_PROGRAM | OPS_READ, 12000, 0},
     /* Memory_Datasheets/48/IS28F020.pdf p.2 Pin Configurations (32-Pin DIP). */
     {"is28f020", QP_SPEC(is28f020), &HOST_IS28F020, OPS_PROGRAM | OPS_READ, 12000, 0},
-    {"tms28f010b", QP_SPEC(tms28f010b), &HOST_TMS28F010B, OPS_PROGRAM | OPS_READ, 12000, 0},
-    {"tms28f020", QP_SPEC(tms28f020), &HOST_TMS28F020, OPS_PROGRAM | OPS_READ, 12000, 0},
     /* Memory_Datasheets/48/M28F256.pdf p.2 Figure 2A DIP Pin Connections. */
     {"m28f256", QP_SPEC(m28f256), &HOST_M28F256, OPS_PROGRAM | OPS_READ, 12000, 0},
     /* Memory_Datasheets/48/M28F512.pdf p.2 Figure 2A DIP Pin Connections. */

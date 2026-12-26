@@ -969,14 +969,6 @@ static const HostRow HOST_TMS27C040 = {"TMS27C040", "DIP32_STD", 32, 0x80000,
 static const HostRow HOST_TMS28F010A = {"TMS28F010A", "DIP32_28F020", 32, 0x20000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}, 0x16, 0x15, 0x0u)};
 
-/* TMS28F010, TMS28F010A, TMS28F010B (TI): DIP32_28F020, 32 pins, 131072 bytes */
-static const HostRow HOST_TMS28F010B = {"TMS28F010B", "DIP32_28F020", 32, 0x20000,
-    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}, 0x16, 0x15, 0x0u)};
-
-/* TMS28F020 (TI): DIP32_28F020, 32 pins, 262144 bytes */
-static const HostRow HOST_TMS28F020 = {"TMS28F020", "DIP32_28F020", 32, 0x40000,
-    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20}, 0x16, 0x15, 0x0u)};
-
 /* UPD2764, UPD2764C, UPD2764D (NEC): DIP28_2764, 28 pins, 8192 bytes */
 static const HostRow HOST_UPD2764 = {"UPD2764", "DIP28_2764", 28, 0x2000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}, 0x0E, 0x0F, 0x0u)};
@@ -1322,8 +1314,6 @@ static const HostRowId kHostRows[] = {
     {"TMS27C020", &HOST_TMS27C020},
     {"TMS27C040", &HOST_TMS27C040},
     {"TMS28F010A", &HOST_TMS28F010A},
-    {"TMS28F010B", &HOST_TMS28F010B},
-    {"TMS28F020", &HOST_TMS28F020},
     {"UPD2764", &HOST_UPD2764},
     {"V29C51001B", &HOST_V29C51001B},
     {"V29C51001T", &HOST_V29C51001T},
