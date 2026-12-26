@@ -24903,12 +24903,18 @@
       "id": "erase:X2816B",
       "protocol": 13,
       "operation": "erase",
-      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], "rw-pin": 11, "static-high": [13]}, "chip-id": 0, "flags": 0, "memory-size": 2048, "needs-force": false, "page-size": 16, "pin-count": 24, "pinout": "DIP24_2816", "protect-on-after": false, "pulse-delay": 0, "vpp_mv": 0},
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], "rw-pin": 11, "static-high": [13]}, "chip-id": 0, "flags": 0, "memory-size": 2048, "model": "X2816B", "needs-force": false, "page-size": 16, "pin-count": 24, "pinout": "DIP24_2816", "protect-on-after": false, "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "X2816B"},
-        {"chip": "X2816C"},
-        {"chip": "XLE28C16B"},
-        {"chip": "XLS28C16B"}
+        {"chip": "X2816B", "hosts": ["X2816B"]}
+      ]
+    },
+    {
+      "id": "erase:X2816C",
+      "protocol": 13,
+      "operation": "erase",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], "rw-pin": 11, "static-high": [13]}, "chip-id": 0, "flags": 0, "memory-size": 2048, "model": "X2816C", "needs-force": false, "page-size": 16, "pin-count": 24, "pinout": "DIP24_2816", "protect-on-after": false, "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "X2816C", "hosts": ["X2816C"]}
       ]
     },
     {
@@ -24939,6 +24945,16 @@
       ]
     },
     {
+      "id": "erase:XLE28C16B",
+      "protocol": 13,
+      "operation": "erase",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], "rw-pin": 11, "static-high": [13]}, "chip-id": 0, "flags": 0, "memory-size": 2048, "needs-force": false, "page-size": 16, "pin-count": 24, "pinout": "DIP24_2816", "protect-on-after": false, "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "XLE28C16B"},
+        {"chip": "XLS28C16B"}
+      ]
+    },
+    {
       "id": "read:2804",
       "protocol": 13,
       "operation": "read",
@@ -24965,8 +24981,6 @@
         {"chip": "AT28HC16L"},
         {"chip": "CAT28C16A"},
         {"chip": "CAT28C16AI"},
-        {"chip": "X2816B"},
-        {"chip": "X2816C"},
         {"chip": "XL2816A"},
         {"chip": "XLE28C16A"},
         {"chip": "XLE28C16B"},
@@ -25351,6 +25365,24 @@
       "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], "rw-pin": 11, "static-high": [13]}, "memory-size": 2048, "model": "X2816A", "pin-count": 24, "pinout": "DIP24_2816"},
       "members": [
         {"chip": "X2816A", "hosts": ["X2816A"]}
+      ]
+    },
+    {
+      "id": "read:X2816B",
+      "protocol": 13,
+      "operation": "read",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], "rw-pin": 11, "static-high": [13]}, "memory-size": 2048, "model": "X2816B", "pin-count": 24, "pinout": "DIP24_2816"},
+      "members": [
+        {"chip": "X2816B", "hosts": ["X2816B"]}
+      ]
+    },
+    {
+      "id": "read:X2816C",
+      "protocol": 13,
+      "operation": "read",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], "rw-pin": 11, "static-high": [13]}, "memory-size": 2048, "model": "X2816C", "pin-count": 24, "pinout": "DIP24_2816"},
+      "members": [
+        {"chip": "X2816C", "hosts": ["X2816C"]}
       ]
     },
     {
@@ -25851,12 +25883,18 @@
       "id": "sdp_lock:X2816B",
       "protocol": 13,
       "operation": "sdp_lock",
-      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], "rw-pin": 11, "static-high": [13]}, "chip-id": 0, "flags": 0, "memory-size": 2048, "needs-force": false, "page-size": 16, "pin-count": 24, "pinout": "DIP24_2816", "protect-on-after": false, "pulse-delay": 0, "vpp_mv": 0},
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], "rw-pin": 11, "static-high": [13]}, "chip-id": 0, "flags": 0, "memory-size": 2048, "model": "X2816B", "needs-force": false, "page-size": 16, "pin-count": 24, "pinout": "DIP24_2816", "protect-on-after": false, "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "X2816B"},
-        {"chip": "X2816C"},
-        {"chip": "XLE28C16B"},
-        {"chip": "XLS28C16B"}
+        {"chip": "X2816B", "hosts": ["X2816B"]}
+      ]
+    },
+    {
+      "id": "sdp_lock:X2816C",
+      "protocol": 13,
+      "operation": "sdp_lock",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], "rw-pin": 11, "static-high": [13]}, "chip-id": 0, "flags": 0, "memory-size": 2048, "model": "X2816C", "needs-force": false, "page-size": 16, "pin-count": 24, "pinout": "DIP24_2816", "protect-on-after": false, "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "X2816C", "hosts": ["X2816C"]}
       ]
     },
     {
@@ -25884,6 +25922,16 @@
       "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14}, "chip-id": 0, "flags": 2, "memory-size": 8192, "model": "X28HC64", "needs-force": false, "pin-count": 28, "pinout": "DIP28_28C64", "protect-on-after": true, "pulse-delay": 0, "vpp_mv": 0},
       "members": [
         {"chip": "X28HC64", "hosts": ["X28HC64"]}
+      ]
+    },
+    {
+      "id": "sdp_lock:XLE28C16B",
+      "protocol": 13,
+      "operation": "sdp_lock",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], "rw-pin": 11, "static-high": [13]}, "chip-id": 0, "flags": 0, "memory-size": 2048, "needs-force": false, "page-size": 16, "pin-count": 24, "pinout": "DIP24_2816", "protect-on-after": false, "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "XLE28C16B"},
+        {"chip": "XLS28C16B"}
       ]
     },
     {
@@ -26357,12 +26405,18 @@
       "id": "sdp_unlock:X2816B",
       "protocol": 13,
       "operation": "sdp_unlock",
-      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], "rw-pin": 11, "static-high": [13]}, "chip-id": 0, "flags": 0, "memory-size": 2048, "needs-force": false, "page-size": 16, "pin-count": 24, "pinout": "DIP24_2816", "protect-on-after": false, "pulse-delay": 0, "vpp_mv": 0},
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], "rw-pin": 11, "static-high": [13]}, "chip-id": 0, "flags": 0, "memory-size": 2048, "model": "X2816B", "needs-force": false, "page-size": 16, "pin-count": 24, "pinout": "DIP24_2816", "protect-on-after": false, "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "X2816B"},
-        {"chip": "X2816C"},
-        {"chip": "XLE28C16B"},
-        {"chip": "XLS28C16B"}
+        {"chip": "X2816B", "hosts": ["X2816B"]}
+      ]
+    },
+    {
+      "id": "sdp_unlock:X2816C",
+      "protocol": 13,
+      "operation": "sdp_unlock",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], "rw-pin": 11, "static-high": [13]}, "chip-id": 0, "flags": 0, "memory-size": 2048, "model": "X2816C", "needs-force": false, "page-size": 16, "pin-count": 24, "pinout": "DIP24_2816", "protect-on-after": false, "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "X2816C", "hosts": ["X2816C"]}
       ]
     },
     {
@@ -26390,6 +26444,16 @@
       "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14}, "chip-id": 0, "flags": 2, "memory-size": 8192, "model": "X28HC64", "needs-force": false, "pin-count": 28, "pinout": "DIP28_28C64", "protect-on-after": true, "pulse-delay": 0, "vpp_mv": 0},
       "members": [
         {"chip": "X28HC64", "hosts": ["X28HC64"]}
+      ]
+    },
+    {
+      "id": "sdp_unlock:XLE28C16B",
+      "protocol": 13,
+      "operation": "sdp_unlock",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], "rw-pin": 11, "static-high": [13]}, "chip-id": 0, "flags": 0, "memory-size": 2048, "needs-force": false, "page-size": 16, "pin-count": 24, "pinout": "DIP24_2816", "protect-on-after": false, "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "XLE28C16B"},
+        {"chip": "XLS28C16B"}
       ]
     },
     {
@@ -26863,12 +26927,18 @@
       "id": "write:X2816B",
       "protocol": 13,
       "operation": "write",
-      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], "rw-pin": 11, "static-high": [13]}, "chip-id": 0, "flags": 0, "memory-size": 2048, "needs-force": false, "page-size": 16, "pin-count": 24, "pinout": "DIP24_2816", "protect-on-after": false, "pulse-delay": 0, "vpp_mv": 0},
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], "rw-pin": 11, "static-high": [13]}, "chip-id": 0, "flags": 0, "memory-size": 2048, "model": "X2816B", "needs-force": false, "page-size": 16, "pin-count": 24, "pinout": "DIP24_2816", "protect-on-after": false, "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "X2816B"},
-        {"chip": "X2816C"},
-        {"chip": "XLE28C16B"},
-        {"chip": "XLS28C16B"}
+        {"chip": "X2816B", "hosts": ["X2816B"]}
+      ]
+    },
+    {
+      "id": "write:X2816C",
+      "protocol": 13,
+      "operation": "write",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], "rw-pin": 11, "static-high": [13]}, "chip-id": 0, "flags": 0, "memory-size": 2048, "model": "X2816C", "needs-force": false, "page-size": 16, "pin-count": 24, "pinout": "DIP24_2816", "protect-on-after": false, "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "X2816C", "hosts": ["X2816C"]}
       ]
     },
     {
@@ -26896,6 +26966,16 @@
       "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14}, "chip-id": 0, "flags": 2, "memory-size": 8192, "model": "X28HC64", "needs-force": false, "pin-count": 28, "pinout": "DIP28_28C64", "protect-on-after": true, "pulse-delay": 0, "vpp_mv": 0},
       "members": [
         {"chip": "X28HC64", "hosts": ["X28HC64"]}
+      ]
+    },
+    {
+      "id": "write:XLE28C16B",
+      "protocol": 13,
+      "operation": "write",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], "rw-pin": 11, "static-high": [13]}, "chip-id": 0, "flags": 0, "memory-size": 2048, "needs-force": false, "page-size": 16, "pin-count": 24, "pinout": "DIP24_2816", "protect-on-after": false, "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "XLE28C16B"},
+        {"chip": "XLS28C16B"}
       ]
     },
     {

@@ -10,7 +10,8 @@
  * Memory_Datasheets folders 05, 06, 31-33, 44 and 48 (CAT28C256, X28C256, AT28C010,
  * AT28C040, 28C16A, 28C16AF, AT28C16, AT28C16E, X2816A, AT28C17, AT28C17E,
  * AT28C64, AT28C64E, AT28C256F, 28C04A, 28C04AF, UPD28C04, X2804A, CAT28C512,
- * WE128K8, WE256K8, WE512K8, 28C64A, 28C64AF, AT28HC64B, AT28HC64BF, X28HC64)
+ * WE128K8, WE256K8, WE512K8, 28C64A, 28C64AF, AT28HC64B, AT28HC64BF, X28HC64,
+ * X2816B, X2816C)
  * run the write, erase and SDP operations through one part table. The X2864A
  * runs its erase through it. All parts run the read and the pin map test
  * through it.
@@ -286,6 +287,13 @@ static const Ee28FwPart kEe28Parts[] = {
     {"at28c16", at28c16, &HOST_AT28C16, FIXTURE(1, FLAG_SKIP_SDP_UNLOCK)},
     /* X2816A.pdf p.1 Pin Configurations, DIP. */
     {"x2816a", x2816a, &HOST_X2816A, FIXTURE(1, FLAG_SKIP_SDP_UNLOCK)},
+    /* X2816B.pdf p.1 Pin Configuration, the 16-byte page (p.7). p.2 Mode
+     * Selection: no SDP, no software command decoder and no chip erase. */
+    {"x2816b", x2816b, &HOST_X2816B, 16, FLAG_SKIP_SDP_UNLOCK, false,
+     "X2816B.pdf p.2 Mode Selection: no chip erase. The firmware reported success"},
+    /* X2816C.pdf p.1 Pin Configuration. p.3 Mode Selection: no chip erase. */
+    {"x2816c", x2816c, &HOST_X2816C, 16, FLAG_SKIP_SDP_UNLOCK, false,
+     "X2816C.pdf p.3 Mode Selection: no chip erase. The firmware reported success"},
     /* AT28C17.pdf p.1 Pin Configurations, PDIP: RDY/BUSY on pin 1. */
     {"at28c17", at28c17, &HOST_AT28C17, FIXTURE(1, FLAG_SKIP_SDP_UNLOCK)},
     /* AT28C64.pdf p.1 Pin Configurations, PDIP: RDY/BUSY on pin 1. */

@@ -2452,6 +2452,28 @@ inline Pinout PINOUT_X2816A() {
             0};
 }
 
+/* Memory_Datasheets/48/X2816B.pdf p.1 Pin Configurations (DIP) */
+inline Pinout PINOUT_X2816B() {
+    return {"Memory_Datasheets/48/X2816B.pdf p.1 Pin Configurations (DIP)",
+            24,
+            {
+                "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND", "DQ3",
+                "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "WE", "A9", "A8", "VCC",
+            },
+            0};
+}
+
+/* Memory_Datasheets/48/X2816C.pdf p.1 Pin Configurations (DIP) */
+inline Pinout PINOUT_X2816C() {
+    return {"Memory_Datasheets/48/X2816C.pdf p.1 Pin Configurations (DIP)",
+            24,
+            {
+                "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND", "DQ3",
+                "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "WE", "A9", "A8", "VCC",
+            },
+            0};
+}
+
 /* X2864A.pdf p.1 (3-41) Pin Configurations (DIP) */
 inline Pinout PINOUT_X2864A() {
     return {"X2864A.pdf p.1 (3-41) Pin Configurations (DIP)",

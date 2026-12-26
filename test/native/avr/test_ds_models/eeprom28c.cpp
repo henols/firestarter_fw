@@ -1880,13 +1880,219 @@ void test_x28hc64_truth_table(void) {
     check_28c_truth(x28hc64());
 }
 
+/* ------------------------------------------------------- X2816B, X2816C */
+
+/* X2816B.pdf and X2816C.pdf p.7 Page Write Operation: up to 16 bytes with the
+ * same A4-A10, each within 3-20 us of the fall of the preceding /WE (p.4
+ * tBLC). DATA polling on I/O7 (p.7). */
+static void xicor2816_page_write(const Eeprom28Spec& spec) {
+    Bench b(spec);
+    for (uint32_t i = 0; i < 16; i++) {
+        b.byte(0x0230 + i, (uint8_t)(0x20 + i));
+        b.d.wait(3); /* /CE falls 5 us apart */
+    }
+    TEST_ASSERT_EQUAL_HEX8(0x80, b.read(0x023F) & 0x80);
+    b.wait_cycle();
+    TEST_ASSERT_EQUAL_UINT32(1, b.c.write_cycles);
+    TEST_ASSERT_EQUAL_HEX8(0x2F, b.read(0x023F));
+    ASSERT_CLEAN(b.c);
+}
+
+void test_x2816b_page_write(void) {
+    xicor2816_page_write(x2816b());
+}
+
+void test_x2816c_page_write(void) {
+    xicor2816_page_write(x2816c());
+}
+
+/* p.7: "the page write window is infinitely wide" while each byte comes within
+ * 20 us of the preceding /WE fall. 16 bytes 12 us apart (180 us) is one page
+ * load: the parts have no tPLW. */
+static void xicor2816_long_page_load(const Eeprom28Spec& spec) {
+    Bench b(spec);
+    for (uint32_t i = 0; i < 16; i++) {
+        b.byte(i, (uint8_t)i);
+        b.d.wait(10);
+    }
+    b.wait_cycle();
+    TEST_ASSERT_EQUAL_UINT32(1, b.c.write_cycles);
+    TEST_ASSERT_EQUAL_HEX8(0x0F, b.c.mem[0x000F]);
+    ASSERT_CLEAN(b.c);
+}
+
+void test_x2816b_page_load_has_no_t_plw(void) {
+    xicor2816_long_page_load(x2816b());
+}
+
+void test_x2816c_page_load_has_no_t_plw(void) {
+    xicor2816_long_page_load(x2816c());
+}
+
+/* p.7: a byte 21 us after the preceding /WE fall comes after the load ended. */
+static void xicor2816_byte_after_t_blc(Bench& b) {
+    b.we_byte(0x0000, 0x01, 15);
+    b.d.wait(5); /* 21 us after the fall */
+    b.we_byte(0x0001, 0x02);
+}
+
+static void xicor2816_only_the_first_byte_stored(Bench& b) {
+    b.wait_cycle();
+    TEST_ASSERT_EQUAL_HEX8(0x01, b.c.mem[0x0000]);
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x0001]);
+}
+
+void test_x2816b_t_blc_from_the_fall(void) {
+    Bench b(x2816b());
+    xicor2816_byte_after_t_blc(b);
+    ASSERT_ONLY_RULE(b.c, "t_wc_write", "X2816B.pdf p.4 tBLC, p.7");
+    xicor2816_only_the_first_byte_stored(b);
+}
+
+void test_x2816c_t_blc_from_the_fall(void) {
+    Bench b(x2816c());
+    xicor2816_byte_after_t_blc(b);
+    ASSERT_ONLY_RULE(b.c, "t_wc_write", "X2816C.pdf p.4 tBLC, p.7");
+    xicor2816_only_the_first_byte_stored(b);
+}
+
+void test_x2816b_bytes_closer_than_t_blc_min(void) {
+    Bench b(x2816b());
+    b.byte(0x0000, 0x01);
+    b.byte(0x0001, 0x02); /* /CE falls 2 us apart */
+    ASSERT_ONLY_RULE(b.c, "t_blc_min", "X2816B.pdf p.4 tBLC");
+}
+
+void test_x2816c_bytes_closer_than_t_blc_min(void) {
+    Bench b(x2816c());
+    b.byte(0x0000, 0x01);
+    b.byte(0x0001, 0x02);
+    ASSERT_ONLY_RULE(b.c, "t_blc_min", "X2816C.pdf p.4 tBLC");
+}
+
+/* p.7 DATA Polling: I/O7 only, no toggle bit. */
+static void xicor2816_no_toggle_bit(const Eeprom28Spec& spec) {
+    Bench b(spec);
+    b.byte(0x0000, 0x00);
+    TEST_ASSERT_EQUAL_HEX8(b.read(0x0000), b.read(0x0000));
+    ASSERT_CLEAN(b.c);
+}
+
+void test_x2816b_has_no_toggle_bit(void) {
+    xicor2816_no_toggle_bit(x2816b());
+}
+
+void test_x2816c_has_no_toggle_bit(void) {
+    xicor2816_no_toggle_bit(x2816c());
+}
+
+/* p.7 Write Protection: noise protection, VCC sense and write inhibit. The
+ * parts have no command decoder: AA at 555H is data. */
+static void xicor2816_no_command_decoder(const Eeprom28Spec& spec) {
+    Bench b(spec);
+    b.byte(0x0555, 0xAA);
+    b.wait_cycle();
+    TEST_ASSERT_EQUAL_HEX8(0xAA, b.c.mem[0x0555]);
+    ASSERT_CLEAN(b.c);
+}
+
+void test_x2816b_has_no_command_decoder(void) {
+    xicor2816_no_command_decoder(x2816b());
+}
+
+void test_x2816c_has_no_command_decoder(void) {
+    xicor2816_no_command_decoder(x2816c());
+}
+
+/* p.4 tDV: X2816B 300 ns, X2816C 1 us. */
+void test_x2816b_data_valid_too_late(void) {
+    data_late(x2816b(), "Memory_Datasheets/48/X2816B.pdf p.4");
+}
+
+void test_x2816c_data_valid_too_late(void) {
+    data_late(x2816c(), "Memory_Datasheets/48/X2816C.pdf p.4");
+}
+
+/* p.4 tDW: 500 us from the poll that found the end of the cycle. */
+static void xicor2816_write_499_us_after_the_poll(Bench& b) {
+    b.byte(0x0000, 0x01);
+    b.wait_cycle();
+    b.read(0x0000);
+    b.d.wait(499);
+    b.byte(0x0001, 0x02);
+}
+
+void test_x2816b_write_sooner_than_t_dw(void) {
+    Bench b(x2816b());
+    xicor2816_write_499_us_after_the_poll(b);
+    ASSERT_ONLY_RULE(b.c, "t_dw", "Memory_Datasheets/48/X2816B.pdf p.4");
+}
+
+void test_x2816c_write_sooner_than_t_dw(void) {
+    Bench b(x2816c());
+    xicor2816_write_499_us_after_the_poll(b);
+    ASSERT_ONLY_RULE(b.c, "t_dw", "Memory_Datasheets/48/X2816C.pdf p.4");
+}
+
+/* p.2 Typical Power-Up Timing: tPUR 1 ms, tPUW 5 ms. A write before tPUW
+ * starts no cycle. */
+static void xicor2816_power_up_then_read(Bench& b) {
+    b.c.vcc_switched(false, b.d.t);
+    b.c.vcc_switched(true, b.d.t);
+    b.read(0x0040);
+}
+
+static void xicor2816_early_write_stores_nothing(Bench& b) {
+    b.wait_cycle();
+    TEST_ASSERT_EQUAL_UINT32(0, b.c.write_cycles);
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x0040]);
+}
+
+void test_x2816b_power_up_times(void) {
+    Bench b(x2816b());
+    xicor2816_power_up_then_read(b);
+    ASSERT_RULE(b.c, "tPUR", "X2816B.pdf p.2");
+    b.byte(0x0040, 0x12);
+    ASSERT_RULE(b.c, "tPUW", "X2816B.pdf p.2");
+    xicor2816_early_write_stores_nothing(b);
+}
+
+void test_x2816c_power_up_times(void) {
+    Bench b(x2816c());
+    xicor2816_power_up_then_read(b);
+    ASSERT_RULE(b.c, "tPUR", "X2816C.pdf p.2");
+    b.byte(0x0040, 0x12);
+    ASSERT_RULE(b.c, "tPUW", "X2816C.pdf p.2");
+    xicor2816_early_write_stores_nothing(b);
+}
+
+/* p.2: any pin 7 V max. */
+void test_x2816b_allows_no_high_voltage(void) {
+    Eeprom28 c(x2816b());
+    TEST_ASSERT_EQUAL_HEX8(0, c.high_voltage_pins());
+}
+
+void test_x2816c_allows_no_high_voltage(void) {
+    Eeprom28 c(x2816c());
+    TEST_ASSERT_EQUAL_HEX8(0, c.high_voltage_pins());
+}
+
+/* X2816B.pdf p.2, X2816C.pdf p.3 Mode Selection: every row. */
+void test_x2816b_truth_table(void) {
+    check_28c_truth(x2816b());
+}
+
+void test_x2816c_truth_table(void) {
+    check_28c_truth(x2816c());
+}
+
 void test_eeprom28c_pinouts_agree_with_the_specs(void) {
     const Eeprom28Spec* parts[] = {&at28c256(), &at28c64b(), &cat28c64b(), &x2864a(),  &cat28c256(),
                                    &x28c256(),  &at28c010(), &at28c040(),  &mc28c16a(), &at28c16(),
                                    &x2816a(),   &at28c17(),  &at28c64(), &mc28c04a(), &mc28c04af(),
                                    &at28c256f(), &at28c16e(), &at28c17e(), &at28c64e(), &mc28c16af(),
                                    &upd28c04(),  &x2804a(), &cat28c512(), &we128k8(), &we256k8(),
-                                   &we512k8(), &mc28c64a(), &mc28c64af(), &at28hc64b(), &at28hc64bf(),
+                                   &we512k8(), &mc28c64a(), &mc28c64af(), &at28hc64b(), &at28hc64bf(), &x2816b(), &x2816c(),
                                    &x28hc64()};
     static const char* const kOnce[] = {"DQ0", "DQ1", "DQ2", "DQ3", "DQ4", "DQ5", "DQ6",
                                         "DQ7", "CE",  "OE",  "WE",  "VCC", "GND"};
@@ -2078,5 +2284,27 @@ void run_eeprom28c_tests(void) {
     RUN_TEST(test_at28hc64b_truth_table);
     RUN_TEST(test_at28hc64bf_truth_table);
     RUN_TEST(test_x28hc64_truth_table);
+    RUN_TEST(test_x2816b_page_write);
+    RUN_TEST(test_x2816c_page_write);
+    RUN_TEST(test_x2816b_page_load_has_no_t_plw);
+    RUN_TEST(test_x2816c_page_load_has_no_t_plw);
+    RUN_TEST(test_x2816b_t_blc_from_the_fall);
+    RUN_TEST(test_x2816c_t_blc_from_the_fall);
+    RUN_TEST(test_x2816b_bytes_closer_than_t_blc_min);
+    RUN_TEST(test_x2816c_bytes_closer_than_t_blc_min);
+    RUN_TEST(test_x2816b_has_no_toggle_bit);
+    RUN_TEST(test_x2816c_has_no_toggle_bit);
+    RUN_TEST(test_x2816b_has_no_command_decoder);
+    RUN_TEST(test_x2816c_has_no_command_decoder);
+    RUN_TEST(test_x2816b_data_valid_too_late);
+    RUN_TEST(test_x2816c_data_valid_too_late);
+    RUN_TEST(test_x2816b_write_sooner_than_t_dw);
+    RUN_TEST(test_x2816c_write_sooner_than_t_dw);
+    RUN_TEST(test_x2816b_power_up_times);
+    RUN_TEST(test_x2816c_power_up_times);
+    RUN_TEST(test_x2816b_allows_no_high_voltage);
+    RUN_TEST(test_x2816c_allows_no_high_voltage);
+    RUN_TEST(test_x2816b_truth_table);
+    RUN_TEST(test_x2816c_truth_table);
     RUN_TEST(test_eeprom28c_pinouts_agree_with_the_specs);
 }

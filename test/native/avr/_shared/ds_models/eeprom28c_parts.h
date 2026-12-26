@@ -288,6 +288,24 @@
  *   No high voltage (7 V)      p.10                stray_hv    x28hc64_allows_no_high_voltage
  *   Not modelled: VCC sense, tBLC min 0.15 us (below the 1 us unit). Conflict:
  *   page 2-64 bytes (p.3) vs 1-64 (p.6): the model takes 1-64.
+ *
+ * X2816B, X2816C (Memory_Datasheets/48, 1990 Xicor Data Book, 2 KB, NMOS)
+ *   Page write (2-16 bytes, A4-A10, t_BLC 3-20 us from the WE fall, t_WC 10 ms)
+ *                              p.4, p.7            page_leave t_blc_min
+ *                                                              <part>_page_write       <part>_write
+ *                                                              <part>_t_blc_from_the_fall
+ *   DATA polling on I/O7, no toggle bit
+ *                              p.7                 -           <part>_has_no_toggle_bit
+ *   t_DV (B: 300 ns, C: 1 us)  p.4                 t_dv        <part>_data_valid_too_late
+ *   tDW 500 us                 p.4                 t_dw        <part>_write_sooner_than_t_dw
+ *                                                                                      <part>_write
+ *   tPUR 1 ms, tPUW 5 ms (typical)
+ *                              p.2                 tPUR tPUW   <part>_power_up_times   all operations
+ *   No command decoder, no chip erase, no high voltage (7 V)
+ *                              p.2 (B), p.3 (C)    stray_hv    <part>_has_no_command_decoder
+ *                                                              <part>_allows_no_high_voltage
+ *   Not modelled: VCC sense, the WE noise filter. No tPLW is given: a long page
+ *   load is valid while each byte comes within t_BLC.
  */
 
 #pragma once
@@ -697,6 +715,64 @@ inline const Eeprom28Spec& x2816a() {
         e.cite_wp = "Memory_Datasheets/32/X2816A.pdf p.4";
         e.truth = xicor_modes("Memory_Datasheets/32/X2816A.pdf p.2 (3-14) Mode Selection");
         e.pinout = PINOUT_X2816A();
+        return e;
+    }();
+    return s;
+}
+
+/* The Xicor 1990 data book X2816B and X2816C datasheets (NMOS, 2048 x 8): a
+ * 16-byte page (A4-A10), each byte load within 3-20 us of the previous /WE
+ * fall, tWC 10 ms max, DATA polling on I/O7 only, tDW 500 us after the poll
+ * that finds the end of the cycle. No SDP, no identification bytes, no chip
+ * erase. Any pin 7 V max. The two parts differ in tDV and in the page of the
+ * mode table. */
+inline Eeprom28Spec xicor2816_page(const char* part, const char* cite, const char* cite_poll, const char* cite_ac,
+                                   const char* cite_pu, const char* cite_modes) {
+    Eeprom28Spec e{};
+    e.part = part;
+    e.cite = cite;
+    e.cite_poll = cite_poll;
+    e.size = 0x800;
+    e.page_size = 16;              /* p.7: A4-A10 */
+    e.t_wc_us = 10000;             /* p.4 tWC max, the time the part needs to end the cycle */
+    e.t_blc_us = 20;               /* p.4 tBLC max, p.7 */
+    e.t_blc_min_us = 3;            /* p.4 tBLC min */
+    e.blc_from_fall = true;        /* p.7: "within 20 us of the falling edge of the preceding WE" */
+    e.t_dw_us = 500;               /* p.4 tDW */
+    e.t_pur_us = 1000;             /* p.2 tPUR (typical) */
+    e.t_puw_us = 5000;             /* p.2 tPUW (typical) */
+    e.cite_pu = cite_pu;
+    e.cite_wp = cite_ac;
+    e.cite_ac = cite_ac;
+    e.truth = xicor_modes(cite_modes);
+    return e;
+}
+
+/* Memory_Datasheets/48/X2816B.pdf: Xicor 1990 data book p.3-9 to p.3-17. */
+inline const Eeprom28Spec& x2816b() {
+    static Eeprom28Spec s = [] {
+        Eeprom28Spec e = xicor2816_page(
+            "X2816B", "Memory_Datasheets/48/X2816B.pdf p.4 tBLC, p.7 Page Write Operation",
+            "Memory_Datasheets/48/X2816B.pdf p.7 DATA Polling", "Memory_Datasheets/48/X2816B.pdf p.4",
+            "Memory_Datasheets/48/X2816B.pdf p.2 Typical Power-Up Timing",
+            "Memory_Datasheets/48/X2816B.pdf p.2 Mode Selection");
+        e.t_dv_ns = 300;               /* p.4 tDV */
+        e.pinout = PINOUT_X2816B();
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/48/X2816C.pdf: Xicor 1990 data book p.3-19 to p.3-27. */
+inline const Eeprom28Spec& x2816c() {
+    static Eeprom28Spec s = [] {
+        Eeprom28Spec e = xicor2816_page(
+            "X2816C", "Memory_Datasheets/48/X2816C.pdf p.4 tBLC, p.7 Page Write Operation",
+            "Memory_Datasheets/48/X2816C.pdf p.7 DATA Polling", "Memory_Datasheets/48/X2816C.pdf p.4",
+            "Memory_Datasheets/48/X2816C.pdf p.2 Typical Power-Up Timing",
+            "Memory_Datasheets/48/X2816C.pdf p.3 Mode Selection");
+        e.t_dv_ns = 1000;              /* p.4 tDV */
+        e.pinout = PINOUT_X2816C();
         return e;
     }();
     return s;
