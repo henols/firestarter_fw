@@ -669,7 +669,7 @@ stricter than its datasheet. A row that the file does not give completely
 | 0x0D | `test_ds_eeprom28c` | AT28C256, AT28C64B, CAT28C64B, X2864A, Atmel "Software Chip Erase" note. From `Memory_Datasheets/` 05, 06, 31-33 and 44: X2864A and AT28C256 (other revisions), CAT28C256, X28C256, AT28C010, AT28C040, 28C16A, AT28C16, X2816A, AT28C17, AT28C64, 28C04A and 28C04AF | SDP disable and enable sequences with and without data, the page of each load (the CAT28C64B takes the page of the last byte), t_WC, t_BLC (from the /WE fall on the X2864A), t_BLC min and tPLW, DATA polling and the toggle bit, software chip erase and t_EC, the identification bytes and the chip erase with /OE at VH. For 05, 06 and 31-33: the byte write, t_WP max and t_DV. Also t_WPH2 and t_DW, the protected write, RDY/BUSY and the parts with no DATA polling. In the part table, each part has a write, a read and an erase, and each SDP part a lock and an unlock. They use the bus that the host sends for the row. |
 | 0x07, 0x08 | `test_ds_eprom` | M27C512, M27C1001, 2764A, W27C512. From `Memory_Datasheets/` 18, 20, 21, 23, 24 and 26: AMD AM27C64, AM27C128, AM27C256, AM27C020, AM27C080. ST M27C256B, M27C801. Macronix MX27C1000A, MX27C4000A. Intel 2764, 27128. NEC uPD2764. From 19, 22 and 25: Intel 27011, Atmel AT27C011, SST27SF256, SST27SF512, SST27SF010, SST27SF020, Macronix MX26C1000A, MX26C4000B, MX26C2000B (the 28F010 command model, `intel28f.h`). From 47: ST M27C2001, M27C4001. AMD AM27C010, AM27H010, AM27C040. Macronix MX27C1000, MX27C2000, MX27C4000, MX27C2000A, MX27C8000, MX27C8000A. Atmel AT27C010, AT27C020, AT27C040, AT27C080 (the AT27C010L name uses the AT27C010 model). Texas Instruments TMS27C010A, TMS27C020, TMS27C040 (the TMS27PC and SMJ27C names use these models). National NM27C010, NM27C040. Intel 27C010. Winbond W27C010, W27C020, W27E040 (W27E010 and W27E020 use the W27C010 and W27C020 models). Hitachi HN482764G | Every mode of the part, the program pulse on its pin, the AC programming times, a verify between pulses in the verify mode of the part, the pulse limit, margin mode, the overprogram pulse, the final check, the electronic signature, the electrical erase and erase verify, the level of each pin in each mode. For the parts of folders 18-26 and 47: the 27256 kind (a /CE pulse with /OE at VIH, the verify with /CE at VIH). The overlap pulse of the AMD and Macronix /PGM parts. The NMOS standard and inteligent methods. The 1 MB parts with OE/VPP and A19 on pin 1. The Atmel Rapid Programming algorithm (one pulse without a verify, then at most 10 more with a verify). In the part table, each part has a write, a read and the chip ID. For 19, 22 and 25: the 27011 page register (a write in page 7, and the read of all pages) and the one-pulse SST27SF algorithm. Also the MX26C1000A On-Board algorithm, the SST27SF and MX26C erase with its erase verify, and the MX26C2000B commands |
 | 0x0B | `test_ds_eprom_24pin` | 2716, 2732A, and from `Memory_Datasheets/` 27-30: TMS2516, AM2716, MBM2716, NMC27C16, NMC27C16B, AM2716B, TMS2716, TMS2532 (a read with a HARDWARE warning), 2732, ETC2732, M2732A, MBM2732, TMS2732A, NMC27C32B, AM2732B, and from 47: M2716, M2732A (Intel), MBM2732A, NMC2732, NMC27C32, NMC27C32H | The same model: the program pulse per byte, its polarity and width, VPP on the correct pin and its level. For the fast parts: the pulse limit, the overprogram pulse and the final check. A read of each row |
-| 0x0E, 0x28, 0x29 | `test_ds_sram` | FM16W08. From `Memory_Datasheets/` 38-40: DS1245AB/Y, DS1220AB/Y, DS1225AB/Y, DS1230AB/Y/W. BQ4010(Y), BQ4011(Y), BQ4013(Y), BQ4014(Y). M48T02/12, M48T08/18, M48T35(Y), M48T59(Y), M48T128Y/V, M48T512Y/V. FM1208, FM1608, FM1808. From folders 01-03: HM6116, HM62256B, HM628128D, and HM6264A (self-tests only). The specs are in `sram_parts.h`. The (TEST) rows of 0x29, DS1245AB(TEST), DS1245Y(TEST), BQ4013YMA(TEST) and BQ4014YMA(TEST), use the datasheets and specs of their (RW) rows. | Write and read cycles. The write is the overlap of /CE, CS2 and /WE for any /OE. The F-RAM parts latch the address at the fall of /CE. A read must send the written data to the host. In the part table, each non-volatile part with a row has a write and read of the row, and a read of seeded data. It uses the bus that the host sends for the row. A volatile part keeps its data only while VCC is on, and a write and a read are two commands ([#304](https://github.com/henols/firestarter/issues/304)). So each volatile part has a write and a read. The write test checks the data that the part held when VCC went off. The read test writes data into the cells first, because the datasheet gives no content after power-up. No SRAM datasheet defines a RAM test, so the suite has none. |
+| 0x0E, 0x28, 0x29 | `test_ds_sram` | FM16W08. From `Memory_Datasheets/` 38-40: DS1245AB/Y, DS1220AB/Y, DS1225AB/Y, DS1230AB/Y/W. BQ4010(Y), BQ4011(Y), BQ4013(Y), BQ4014(Y). M48T02/12, M48T08/18, M48T35(Y), M48T59(Y), M48T128Y/V, M48T512Y/V. FM1208, FM1608, FM1808. From folder 46: DS1249AB/Y, DS1250AB/Y, BQ4015Y. From folder 47: M48T129Y, M48Z128Y, M48Z129Y, M48Z512Y. From folders 01-03: HM6116, HM62256B, HM628128D, and HM6264A (self-tests only). The specs are in `sram_parts.h`. The (TEST) rows of 0x29, DS1245AB(TEST), DS1245Y(TEST), BQ4013YMA(TEST) and BQ4014YMA(TEST), use the datasheets and specs of their (RW) rows. | Write and read cycles. The write is the overlap of /CE, CS2 and /WE for any /OE. The F-RAM parts latch the address at the fall of /CE. A read must send the written data to the host. In the part table, each non-volatile part with a row has a write and read of the row, and a read of seeded data. It uses the bus that the host sends for the row. A volatile part keeps its data only while VCC is on, and a write and a read are two commands ([#304](https://github.com/henols/firestarter/issues/304)). So each volatile part has a write and a read. The write test checks the data that the part held when VCC went off. The read test writes data into the cells first, because the datasheet gives no content after power-up. No SRAM datasheet defines a RAM test, so the suite has none. |
 
 Run them with:
 
@@ -768,7 +768,7 @@ remove its row. When a new rule fails, open an issue and add a row.
 | [#360](https://github.com/henols/firestarter/issues/360) | database | `test_ds_flash_nor_unlock` | `test_<part>_chip_id` of `en29f010`, `en29f040`, `en29f512` | EN29F512, EN29F010, EN29F040 rows: chip ID 0x0000; the Eon manufacturer code 1Ch is at 100h, not at 0 |
 | [#361](https://github.com/henols/firestarter/issues/361) | firmware | `test_ds_flash_nor_unlock` | `test_<part>_lock_status` of `at49f002`, `at49f002a`, `at49f002an`, `at49f002ant`, `at49f002at`, `at49f002n`, `at49f002nt`, `at49f002t`, `at49f040`, `at49f040t`, `f29c51001t`, `f29c51004t`, `f49b002ua`, `pm29f002t`, `pm39f010`, `pm39f020`, `pm39f040`, `s29c51001t`, `s29c51002t`, `s29c51004t`, `sst39sf010a`, `sst39sf020a`, `v29c51002t`, `v29c51004t` | NOR flash (0x06): lock status reads 00002h and compares the whole byte |
 | [#362](https://github.com/henols/firestarter/issues/362) | firmware | `test_ds_flash_nor_unlock` | `test_<part>_chip_id` of `w39f010`, `w49f002u`; `test_<part>_lock_status` of `w39f010`, `w49f002u` | W39F010, W49F002U (0x06): no 10 us pause after the product ID entry and exit |
-| [#363](https://github.com/henols/firestarter/issues/363) | database | `test_ds_sram` | `test_<part>_read` of `m48t59`, `m48t59y`; `test_<part>_write_read` of `m48t02`, `m48t08`, `m48t12`, `m48t128y`, `m48t18`, `m48t512y`, `m48t59`, `m48t59y` | M48T TIMEKEEPER rows: a write or RAM test of the whole row writes the clock registers |
+| [#363](https://github.com/henols/firestarter/issues/363) | database | `test_ds_sram` | `test_<part>_read` of `m48t59`, `m48t59y`; `test_<part>_write_read` of `m48t02`, `m48t08`, `m48t12`, `m48t128y`, `m48t129y`, `m48t18`, `m48t512y`, `m48t59`, `m48t59y` | M48T TIMEKEEPER rows: a write or RAM test of the whole row writes the clock registers |
 | [#364](https://github.com/henols/firestarter/issues/364) | database | `test_ds_sram` | `test_fm1208_pin_map_matches_the_datasheet`; `test_fm1208_read`; `test_fm1208_write_read` | FM1208 row: 2048 bytes on DIP24_6116; the part is 512 x 8 and pin 22 is D/NV |
 | [#365](https://github.com/henols/firestarter/issues/365) | firmware | `test_ds_eprom` | `test_<part>_write` of `at27c011`, `sst27sf256`, `sst27sf512`; `test_at27c011_write_in_page_7` | EPROM (0x07, 0x08): more program pulses than the datasheet algorithm allows (AT27C010, AT27C011, AT27C020, NM27C010, SST27SF256, SST27SF512, TMS27C010A, TMS27C020) |
 | [#366](https://github.com/henols/firestarter/issues/366) | database | `test_ds_eprom` | `test_<part>_check_chip_id` of `2764`, `m27c256b_2` | INTEL 2764 and ST M27C256B(2) rows: the chip IDs are not the datasheet codes |
@@ -792,6 +792,8 @@ remove its row. When a new rule fails, open an issue and add a row.
 | [#410](https://github.com/henols/firestarter/issues/410) | database | none: no suite is written for these rows | UPD27C1001A/2001/4001, HN27C101G, HN27C4001G and PT28C020 have programming values that differ from the datasheets |
 | [#411](https://github.com/henols/firestarter/issues/411) | firmware | none: the model has no Data Latch row | MBM27C4001 programs the data that /OE low with /CE high latches; the 27C write path has no latch step |
 | [#413](https://github.com/henols/firestarter/issues/413) | database | none: the part table of `test_ds_eprom_24pin` gives these rows the datasheet VPP | the M2732A (Intel), MBM2732A, NMC2732 (Fairchild and NSC), NMC27C32 and NMC27C32H rows program at a VPP that differs from the datasheet |
+| [#429](https://github.com/henols/firestarter/issues/429) | database | `test_ds_sram` | `test_m48z129y_read_with_a_low_battery` | M48T129Y, M48Z129Y rows: `DIP32_SRAM_CS2` holds pin 30 high, and pin 30 is the open-drain IRQ/FT or BL output |
+| [#430](https://github.com/henols/firestarter/issues/430) | database | none: no 32-pin spec can stand for the part | M48T513Y, M48T513V rows: `DIP32_SRAM` for a 36-pin module |
 
 ### Rule keys of the 0x08 parts from folder 47
 
@@ -1016,6 +1018,23 @@ the same keys, but not `vpp_level`:
     refuses a 3.3 V part without `--force`. The shield gives 5 V, above
     their absolute maximum of 4.6 V (`Memory_Datasheets/40/DS1230W.pdf` p.3).
     They have self-tests only.
+  - The 3.3 V names of 0x0E have no spec: BQ4013LYMA, BQ4014LYMA,
+    BQ4015LYMA, DS1245W, DS1249W, DS1250W, M48T128V, M48T129V, M48T512V,
+    M48T513V, M48Z128V, M48Z129V and M48Z512V. The host refuses them
+    without `--force`, and a `--force` row is not a model of a group. The
+    5 V part of the same datasheet has the spec.
+  - The M48T513Y is a 36-pin module (`Memory_Datasheets/47/M48T513Y.pdf`
+    p.1, p.5 Figure 4), and its rows use a 32-pin pin map
+    ([#430](https://github.com/henols/firestarter/issues/430), host
+    database). It has no spec.
+  - The DS1249Y and the DS1250Y are in the groups of the DS1249AB and the
+    DS1250AB (`[[same_spec]]`): one datasheet gives each pair. The DS1249
+    and the DS1250 have different VCC limits and tPD, so they have separate
+    specs.
+  - M48T129Y and M48Z129Y: pin 1 is the open-drain RST and pin 30 the
+    open-drain IRQ/FT (M48T129Y) or BL (M48Z129Y). The rows hold pin 30 high
+    ([#429](https://github.com/henols/firestarter/issues/429), host
+    database).
   - The database names the M48T35AY, not the M48T35 or M48T35Y of
     `Memory_Datasheets/39/M48T35.pdf`. Those two have self-tests only. The
     BQ401x rows name the Y parts only.
@@ -1048,6 +1067,12 @@ the same keys, but not `vpp_level`:
     M48T128Y shows FT in Table 11, but no page describes it.
   - M48T59: no page says what clears WDF, or which flag bits a write
     changes.
+  - M48Z129Y: BL warns of the battery end-of-life (p.1, p.4). No page gives
+    when the part checks the battery, so the model sets BL from the battery
+    at once. The M48T129Y checks at power-up and about every 24 hours
+    (p.18); the model checks at power-up.
+  - M48T129Y: the century register (1FFF1h) does not count, and the 512 Hz
+    calibration is not modelled.
   - The VCC slew rates and the battery-backup alarm are not modelled: the
     socket switches VCC between LOGIC_LOW and LOGIC_HIGH at once.
 - **X2864A t_BLC** (not checked): the maximum is 20 us (X2864A.pdf p.6).

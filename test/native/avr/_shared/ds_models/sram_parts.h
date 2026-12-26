@@ -32,7 +32,7 @@
  *   Truth table (every row)     p.13         -                        fm16w08_truth_table                   -
  *   DIP pinout                  p.1, p.3     -                        - (SOIC only: no DIP pinout)          -
  *
- * THE PARTS OF Memory_Datasheets FOLDERS 01-03 AND 38-40. <p> is each
+ * THE PARTS OF Memory_Datasheets FOLDERS 01-03, 38-40, 46 AND 47. <p> is each
  * part's self-test prefix (sram.cpp SRAM_PART_SELFTESTS) and its row in the
  * firmware part table (test_ds_sram kSramParts). The pages are in each spec.
  *   Function                    Keys                     Self-tests                              Firmware tests
@@ -51,6 +51,10 @@
  *   M48T59 watchdog, alarm, IRQ open_drain_driven        m48t59_watchdog, m48t59_alarm, ..._ft   m48t59_write_read
  *   M48T02 BOK, M48T59 BL       -                        m48t02_bok, m48t59_battery_low          -
  *   M48T08 /INT                 open_drain_driven        m48t08_int                              -
+ *   M48T129Y RST, watchdog,     open_drain_driven        m48t129y_power_on_reset, ..._watchdog,  m48t129y_write_read
+ *     alarm (RPT5), IRQ/FT, BL                           ..._alarm, ..._ft, ..._battery_low
+ *   M48Z129Y RST, BL            open_drain_driven        m48z129y_rst_and_bl,                    m48z129y_read_with_a_low_battery
+ *                                                        sram_rule_open_drain_driven_bl
  * The specs with no database row (the 3.3 V parts: the host refuses them
  * without --force, and the M48T35, which the database does not name) have
  * self-tests only.
@@ -386,6 +390,22 @@ DS_NV(ds1230ab, "DS1230AB", 0x8000, 125000, "Memory_Datasheets/40/DS1230AB.pdf p
       "Memory_Datasheets/40/DS1230AB.pdf p.2, p.3, p.8", PINOUT_DS1230AB)
 DS_NV(ds1230y, "DS1230Y", 0x8000, 125000, "Memory_Datasheets/40/DS1230AB.pdf p.2",
       "Memory_Datasheets/40/DS1230AB.pdf p.2, p.3, p.8", PINOUT_DS1230AB)
+/* Memory_Datasheets/46/DS1249Y-AB.pdf (021998). p.1: 262,144 x 8; pin 1
+ * NC. p.2: the write starts at the later fall of CE or WE; AB "write
+ * protects by 4.5 volts", Y "by 4.25 volts". p.3: VTP 4.50-4.75 V (AB),
+ * 4.25-4.50 V (Y); any pin -0.3 to +7.0 V. p.7: tREC 125 ms. */
+DS_NV(ds1249ab, "DS1249AB", 0x40000, 125000, "Memory_Datasheets/46/DS1249Y-AB.pdf p.2",
+      "Memory_Datasheets/46/DS1249Y-AB.pdf p.2, p.3, p.7", PINOUT_DS1249AB)
+DS_NV(ds1249y, "DS1249Y", 0x40000, 125000, "Memory_Datasheets/46/DS1249Y-AB.pdf p.2",
+      "Memory_Datasheets/46/DS1249Y-AB.pdf p.2, p.3, p.7", PINOUT_DS1249AB)
+/* Memory_Datasheets/46/DS1250Y-AB.pdf. p.1: A18 on pin 1. p.2: 524,288 x
+ * 8; the write starts at the later fall of CE or WE; AB "write protects by
+ * 4.5 volts", Y by 4.25 volts. p.3: VTP 4.50-4.75 V (AB), 4.25-4.5 V (Y);
+ * any pin -0.3 to +7.0 V. p.7: tREC 2-125 ms. */
+DS_NV(ds1250ab, "DS1250AB", 0x80000, 125000, "Memory_Datasheets/46/DS1250Y-AB.pdf p.2",
+      "Memory_Datasheets/46/DS1250Y-AB.pdf p.2, p.3, p.7", PINOUT_DS1250AB)
+DS_NV(ds1250y, "DS1250Y", 0x80000, 125000, "Memory_Datasheets/46/DS1250Y-AB.pdf p.2",
+      "Memory_Datasheets/46/DS1250Y-AB.pdf p.2, p.3, p.7", PINOUT_DS1250AB)
 
 /* Memory_Datasheets/40/DS1230W.pdf (3.3 V, 111899). p.2: "write protects
  * by 2.8 volts". p.3: VCC 3.0-3.6 V, VTP 2.8-3.0 V; any pin -0.3 to +4.6
@@ -430,6 +450,12 @@ BQ_NV(bq4013, "BQ4013", 0x20000, "Memory_Datasheets/40/BQ4013.pdf", "p.3", "p.7"
 BQ_NV(bq4013y, "BQ4013Y", 0x20000, "Memory_Datasheets/40/BQ4013.pdf", "p.3", "p.7", "p.4", "p.9", PINOUT_BQ4013)
 BQ_NV(bq4014, "BQ4014", 0x40000, "Memory_Datasheets/40/BQ4014.pdf", "p.2", "p.6", "p.3", "p.8", PINOUT_BQ4014)
 BQ_NV(bq4014y, "BQ4014Y", 0x40000, "Memory_Datasheets/40/BQ4014.pdf", "p.2", "p.6", "p.3", "p.8", PINOUT_BQ4014)
+/* Memory_Datasheets/46/BQ4015.pdf. p.1: 524,288 x 8; A18 on pin 1. p.2:
+ * the power-fail text, tCER 120 ms max. p.3: the truth table; VCC -0.3 to
+ * 7.0 V. p.4: VPFD 4.55-4.75 V (bq4015), 4.30-4.50 V (bq4015Y). p.7: a
+ * write begins at the later fall of CE or WE. p.9: tCER 40-120 ms, tWPT
+ * 40-150 us. */
+BQ_NV(bq4015y, "BQ4015Y", 0x80000, "Memory_Datasheets/46/BQ4015.pdf", "p.3", "p.7", "p.4", "p.9", PINOUT_BQ4015)
 
 #undef DS_NV
 #undef BQ_NV
@@ -576,6 +602,7 @@ inline SramSpec m48t59_spec(const char* part) {
                       m48t_clock(ClockSpec::FT_PIN, 0xB8, true, true, false, 16),
                       m48t_truth("Memory_Datasheets/39/M48T59.pdf p.2 Table 3. Operating Modes"), PINOUT_M48T59());
     e.cite_od = "Memory_Datasheets/39/M48T59.pdf p.2, p.12";
+    e.rst_out = true;
     e.rst_pulse_us = 40000;
     return e;
 }
@@ -612,6 +639,39 @@ inline const SramSpec& m48t128v() {
     return s;
 }
 
+/* Memory_Datasheets/47/M48T129Y.pdf (M48T129Y, M48T129V; Doc ID 5710 Rev
+ * 5). p.5 Table 1: RST and IRQ/FT are open-drain outputs. p.6 Figure 2:
+ * RST on pin 1, IRQ/FT on pin 30. p.7 Table 2: the operating modes. p.10:
+ * the write starts at the later fall of W or E. p.11: deselect continues
+ * for tREC after VCC reaches VPFD (max). p.12: 16 registers; W to 0
+ * transfers the time registers; upon power-up W and R are reset to '0'.
+ * p.13 Table 5: the register map (1FFF0h-1FFFFh; RPT5 is D6 of the alarm
+ * date, the alarm month is in 1FFF6h). p.14: the FT output on IRQ/FT. p.16
+ * Table 6: the alarm repeat modes; AF and IRQ/FT are cleared by a read of
+ * the flags register. p.17-18: the watchdog (the RST pulse is 40-200 ms),
+ * the power-on reset (RST low for tREC after VCC passes VPFD (max)), BL
+ * below 2.5 V and the power-on defaults (WDS, BMB, RB, AFE, ABE, W, R,
+ * FT). p.20: VCC -0.3 to 7.0 V (Y). p.23: tREC 40-200 ms. The model keeps
+ * the century register (1FFF1h) as a byte that does not count. The 32-pin
+ * module has no WDI pin (p.6 Figure 2). */
+inline SramSpec m48t129_spec(const char* part) {
+    ClockSpec c = m48t_clock(ClockSpec::FT_PIN, 0xB8, true, true, false, 16);
+    c.alarm_month = true;
+    SramSpec e = m48t(part, 0x20000, 200000, "Memory_Datasheets/47/M48T129Y.pdf p.10",
+                      "Memory_Datasheets/47/M48T129Y.pdf p.11, p.18, p.23",
+                      "Memory_Datasheets/47/M48T129Y.pdf p.12-14, p.16-18", c,
+                      m48t_truth("Memory_Datasheets/47/M48T129Y.pdf p.7 Table 2. Operating modes"),
+                      PINOUT_M48T129Y());
+    e.cite_od = "Memory_Datasheets/47/M48T129Y.pdf p.5 Table 1, p.14, p.18";
+    e.rst_out = true;
+    e.rst_pulse_us = 40000;
+    return e;
+}
+inline const SramSpec& m48t129y() {
+    static SramSpec s = m48t129_spec("M48T129Y");
+    return s;
+}
+
 /* Memory_Datasheets/39/M48T512Y.pdf (M48T512Y, M48T512V; May 2002). p.3:
  * A18 on pin 1, A17 on pin 30. p.4: VIO -0.3 to VCC +0.3 V; VCC -0.3 to
  * 7.0 V (Y), -0.3 to 4.6 V (V). p.5: VCC 4.5-5.5 V (Y), 3.0-3.6 V (V). p.6:
@@ -633,6 +693,69 @@ inline const SramSpec& m48t512y() {
 }
 inline const SramSpec& m48t512v() {
     static SramSpec s = m48t512_spec("M48T512V");
+    return s;
+}
+
+/* ------------------------------------------------- M48Z ZEROPOWER */
+
+/* A ZEROPOWER NV SRAM: no clock. The part write-protects tWP (tWPT) after
+ * VCC falls below VPFD and stays deselected for tER (tREC) after VCC is
+ * back. The model protects at the tWP max and recovers at the tER max. */
+inline SramSpec m48z(const char* part, uint32_t size, uint32_t wpt_us, uint32_t trec_us, const char* cite_write,
+                     const char* cite_pf, const TruthTable& truth, const Pinout& pinout) {
+    SramSpec e = nv_sram(part, size, trec_us, cite_write, cite_pf);
+    e.wpt_us = wpt_us;
+    e.truth = truth;
+    e.pinout = pinout;
+    return e;
+}
+
+/* Memory_Datasheets/47/M48Z128.pdf (M48Z128, M48Z128Y; Doc ID 2426 Rev
+ * 6). p.6 Figure 2: pins 1 and 30 NC. p.7 Table 2: the operating modes.
+ * p.9: the write starts at the later fall of W or E. p.10: write protection
+ * tWP after VCC falls below VPFD; it continues for tER after VCC reaches
+ * VPFD. p.12: VCC -0.3 to 7.0 V. p.15: tWP 40-150 us, tER 40-120 ms;
+ * VPFD 4.5-4.75 V (M48Z128), 4.2-4.5 V (Y). */
+inline const SramSpec& m48z128y() {
+    static SramSpec s = m48z("M48Z128Y", 0x20000, 150, 120000, "Memory_Datasheets/47/M48Z128.pdf p.9",
+                             "Memory_Datasheets/47/M48Z128.pdf p.10, p.15",
+                             m48t_truth("Memory_Datasheets/47/M48Z128.pdf p.7 Table 2. Operating modes"),
+                             PINOUT_M48Z128());
+    return s;
+}
+
+/* Memory_Datasheets/47/M48Z129Y.pdf (M48Z129Y, M48Z129V). p.4 Table 1:
+ * RST and BL are open-drain outputs; Figure 3: RST on pin 1, BL on pin 30.
+ * p.5 Table 2: the operating modes. p.7: the write starts at the later fall
+ * of W or E. p.9: write protection when VCC falls between VPFD (max) and
+ * VPFD (min); deselect continues for tREC after VCC reaches VPFD (max).
+ * p.10: VCC -0.3 to 7 V. p.12: tWPT 40-150 us (Y); tREC (VPFD (max) to
+ * RST high) 40-200 ms; VPFD 4.2-4.5 V (Y). The model holds BL low at a
+ * power-up with a low battery. */
+inline const SramSpec& m48z129y() {
+    static SramSpec s = [] {
+        SramSpec e = m48z("M48Z129Y", 0x20000, 150, 200000, "Memory_Datasheets/47/M48Z129Y.pdf p.7",
+                          "Memory_Datasheets/47/M48Z129Y.pdf p.9, p.12",
+                          m48t_truth("Memory_Datasheets/47/M48Z129Y.pdf p.5 Table 2. Operating Modes"),
+                          PINOUT_M48Z129Y());
+        e.cite_od = "Memory_Datasheets/47/M48Z129Y.pdf p.4 Table 1";
+        e.rst_out = true;
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/47/M48Z512.pdf (M48Z512, M48Z512Y; SGS-Thomson July
+ * 1994, a scan). p.2: Figure 2, A18 on pin 1, A17 on pin 30; Table 2, VCC
+ * -0.3 to 7 V; Table 3, the operating modes. p.3: the write starts at the
+ * later fall of W or E. p.4: VPFD 4.5-4.75 V (M48Z512), 4.2-4.5 V (Y).
+ * p.5: tWP 40-150 us, tER 40-120 ms. p.7: write protection tWP after VCC
+ * falls below VPFD; it continues for tER after VCC reaches VPFD. */
+inline const SramSpec& m48z512y() {
+    static SramSpec s = m48z("M48Z512Y", 0x80000, 150, 120000, "Memory_Datasheets/47/M48Z512.pdf p.3",
+                             "Memory_Datasheets/47/M48Z512.pdf p.5, p.7",
+                             m48t_truth("Memory_Datasheets/47/M48Z512.pdf p.2 Table 3. Operating Modes"),
+                             PINOUT_M48Z512());
     return s;
 }
 

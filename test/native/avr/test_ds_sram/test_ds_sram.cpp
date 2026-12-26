@@ -85,8 +85,8 @@ void test_fm16w08_write_then_read(void) {
 
 /* The firmware gets the pin map that the host sends for the part's row
  * (host_pin_maps.h). The model is wired as its DIP pinout shows (ds::wiring),
- * and the bus lines of its special pins (CS2 or E2, FM1208 D/NV, M48T59
- * /IRQ/FT and /RST, M48T08 /INT) are the socket lines of their DIP pins
+ * and the bus lines of its special pins (CS2 or E2, FM1208 D/NV, M48T59 and
+ * M48T129Y /IRQ/FT and /RST, M48Z129Y /RST and BL, M48T08 /INT) are the socket lines of their DIP pins
  * (socket_lines() in sram.h). A part with no row of its own runs on the
  * generic row that an operator selects for it. */
 
@@ -134,6 +134,15 @@ static const SramFwPart kSramParts[] = {
     {"bq4013y", bq4013y, &HOST_BQ4013Y, 0x20000, PROTO_SRAM_32PIN},
     {"bq4014y", bq4014y, &HOST_BQ4014Y, 0x40000, PROTO_SRAM_32PIN},
     {"m48t512y", m48t512y, &HOST_M48T512Y, 0x80000, PROTO_SRAM_32PIN},
+    {"m48t129y", m48t129y, &HOST_M48T129Y, 0x20000, PROTO_SRAM_32PIN},
+    {"m48z128y", m48z128y, &HOST_M48Z128Y, 0x20000, PROTO_SRAM_32PIN},
+    {"m48z129y", m48z129y, &HOST_M48Z129Y, 0x20000, PROTO_SRAM_32PIN},
+    {"ds1249ab", ds1249ab, &HOST_DS1249AB, 0x40000, PROTO_SRAM_32PIN},
+    {"ds1249y", ds1249y, &HOST_DS1249Y, 0x40000, PROTO_SRAM_32PIN},
+    {"ds1250ab", ds1250ab, &HOST_DS1250AB, 0x80000, PROTO_SRAM_32PIN},
+    {"ds1250y", ds1250y, &HOST_DS1250Y, 0x80000, PROTO_SRAM_32PIN},
+    {"bq4015y", bq4015y, &HOST_BQ4015Y, 0x80000, PROTO_SRAM_32PIN},
+    {"m48z512y", m48z512y, &HOST_M48Z512Y, 0x80000, PROTO_SRAM_32PIN},
 };
 
 /* The operations. A non-volatile part: write_read and read. A volatile part
@@ -213,10 +222,23 @@ static void part_test(const SramFwPart& p, int op) {
     }
 }
 
+/* M48Z129Y.pdf p.1, p.4 Table 1: BL is an open-drain output that warns of
+ * the battery end-of-life. A read of the row with a low battery. */
+void test_m48z129y_read_with_a_low_battery(void) {
+    const SramSpec spec = socket_lines(m48z129y());
+    Sram chip(spec);
+    chip.battery_low = true;
+    const Target t = row_target(PROTO_SRAM_32PIN, HOST_M48Z129Y, DB_FLAGS_NONE)
+                         .size(0x20000)
+                         .wired(wiring(spec, HOST_M48Z129Y));
+    base_read(chip, t, spec.truth.cite, Expect());
+}
+
 int main(int argc, char** argv) {
     if (const int r = ds::select_tests(argc, argv, ds::FIRMWARE_SUITE)) return r;
     UNITY_BEGIN();
     RUN_GROUP_TEST(test_fm16w08_write_then_read, HOST_FM16W08, "write_read");
+    RUN_GROUP_TEST(test_m48z129y_read_with_a_low_battery, HOST_M48Z129Y, "read");
     run_part_table(kSramParts, kSramOpName, OP_COUNT, has_op, part_test, __LINE__);
     report_untested_groups();
     return ds::end_tests();
