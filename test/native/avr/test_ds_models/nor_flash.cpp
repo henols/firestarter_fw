@@ -800,6 +800,13 @@ NOR_PART_SELFTESTS(a290021t, a290021t(), 2)
 NOR_PART_SELFTESTS(a290021u, a290021u(), 6)
 NOR_PART_SELFTESTS(a29001t, a29001t(), 4)
 NOR_PART_SELFTESTS(a29001u, a29001u(), 1)
+NOR_PART_SELFTESTS(am29f002bb, am29f002bb(), 4)
+NOR_PART_SELFTESTS(am29f002nbb, am29f002nbb(), 4)
+NOR_PART_SELFTESTS(a290011t, a290011t(), 4)
+NOR_PART_SELFTESTS(a290011u, a290011u(), 1)
+NOR_PART_SELFTESTS(at49f040t, at49f040t(), 0)
+NOR_PART_SELFTESTS(sst39sf010a, sst39sf010a(), 5)
+NOR_PART_SELFTESTS(sst39sf020a, sst39sf020a(), 40)
 NOR_PART_SELFTESTS(as29f002t, as29f002t(), 5)
 NOR_PART_SELFTESTS(as29f002b, as29f002b(), 2)
 NOR_PART_SELFTESTS(f49b002ua, f49b002ua(), 2)
@@ -839,6 +846,18 @@ NOR_PART_SELFTESTS(s29c51002t, s29c51002t(), 300)
 NOR_PART_SELFTESTS(s29c51002b, s29c51002b(), 40)
 NOR_PART_SELFTESTS(v29c51002t, v29c51002t(), 100)
 NOR_PART_SELFTESTS(v29c51002b, v29c51002b(), 500)
+NOR_PART_SELFTESTS(s29c51001t, s29c51001t(), 100)
+NOR_PART_SELFTESTS(s29c51001b, s29c51001b(), 200)
+NOR_PART_SELFTESTS(f29c51001t, f29c51001t(), 100)
+NOR_PART_SELFTESTS(f29c51001b, f29c51001b(), 200)
+NOR_PART_SELFTESTS(v29c51001t, v29c51001t(), 100)
+NOR_PART_SELFTESTS(v29c51001b, v29c51001b(), 200)
+NOR_PART_SELFTESTS(s29c51004t, s29c51004t(), 300)
+NOR_PART_SELFTESTS(s29c51004b, s29c51004b(), 40)
+NOR_PART_SELFTESTS(f29c51004t, f29c51004t(), 300)
+NOR_PART_SELFTESTS(f29c51004b, f29c51004b(), 40)
+NOR_PART_SELFTESTS(v29c51004t, v29c51004t(), 300)
+NOR_PART_SELFTESTS(v29c51004b, v29c51004b(), 40)
 NOR_PART_SELFTESTS(w39f010, w39f010(), 9)
 
 /* ------------------------------------------------ functions of one part */
@@ -1334,12 +1353,15 @@ static const NorSpec& (*const kNorAllSpecs[])() = {
     am29f040b, am29f002bt, am29f002nbt, hy29f040a, sst39sf040, at49f002, at49f002n, at49f002t,
     at49f002nt, at49f002a, at49f002an, at49f002at, at49f002ant, at49f001, at49f001t, at49f001a,
     at49f001at, at49f040, w49f002u, sst29sf512,
-    sst29sf010, sst29sf020, sst29sf040, am29f010b, a29002t, a29002u, a290021t, a290021u, a29001t, a29001u, as29f002t,
+    sst29sf010, sst29sf020, sst29sf040, am29f010b, a29002t, a29002u, a290021t, a290021u, a29001t, a29001u,
+    a290011t, a290011u, am29f002bb, am29f002nbb, at49f040t, sst39sf010a, sst39sf020a, as29f002t,
     as29f002b, f49b002ua, hy29f002t, m29f002t, m29f002b, m29f002nt, mbm29f002t, mbm29f002b,
     mx29f001t, mx29f001b, mx29f002t, mx29f002b, mx29f002nt, mx29f002nb, mx29f004t, mx29f004b,
     mx29f022t, mx29f022b, mx29f022nt, mx29f022nb, pm29f002t, pm29f002b, a29010, a29512, a29040,
     en29f010, en29f512, en29f040, m29f040b, m29f010b, nx29f010, pm39f010, pm39f020, pm39f040,
-    s29c51002t, s29c51002b, v29c51002t, v29c51002b, w39f010,
+    s29c51002t, s29c51002b, v29c51002t, v29c51002b,
+    s29c51001t, s29c51001b, f29c51001t, f29c51001b, v29c51001t, v29c51001b,
+    s29c51004t, s29c51004b, f29c51004t, f29c51004b, v29c51004t, v29c51004b, w39f010,
 };
 
 /* Each difference between the DIP pinout of a spec and its other fields:
@@ -1573,6 +1595,13 @@ NOR_TRUTH_TEST(a290021t)
 NOR_TRUTH_TEST(a290021u)
 NOR_TRUTH_TEST(a29001t)
 NOR_TRUTH_TEST(a29001u)
+NOR_TRUTH_TEST(am29f002bb)
+NOR_TRUTH_TEST(am29f002nbb)
+NOR_TRUTH_TEST(a290011t)
+NOR_TRUTH_TEST(a290011u)
+NOR_TRUTH_TEST(at49f040t)
+NOR_TRUTH_TEST(sst39sf010a)
+NOR_TRUTH_TEST(sst39sf020a)
 NOR_TRUTH_TEST(as29f002t)
 NOR_TRUTH_TEST(as29f002b)
 NOR_TRUTH_TEST(f49b002ua)
@@ -1612,6 +1641,18 @@ NOR_TRUTH_TEST(s29c51002t)
 NOR_TRUTH_TEST(s29c51002b)
 NOR_TRUTH_TEST(v29c51002t)
 NOR_TRUTH_TEST(v29c51002b)
+NOR_TRUTH_TEST(s29c51001t)
+NOR_TRUTH_TEST(s29c51001b)
+NOR_TRUTH_TEST(f29c51001t)
+NOR_TRUTH_TEST(f29c51001b)
+NOR_TRUTH_TEST(v29c51001t)
+NOR_TRUTH_TEST(v29c51001b)
+NOR_TRUTH_TEST(s29c51004t)
+NOR_TRUTH_TEST(s29c51004b)
+NOR_TRUTH_TEST(f29c51004t)
+NOR_TRUTH_TEST(f29c51004b)
+NOR_TRUTH_TEST(v29c51004t)
+NOR_TRUTH_TEST(v29c51004b)
 NOR_TRUTH_TEST(w39f010)
 
 /* Memory_Datasheets/13/W49F002U.pdf p.13: TPU.READ 100 us, TPU.WRITE 5 ms.
@@ -1687,6 +1728,13 @@ void run_nor_flash_tests(void) {
     NOR_PART_RUN(a290021u);
     NOR_PART_RUN(a29001t);
     NOR_PART_RUN(a29001u);
+    NOR_PART_RUN(am29f002bb);
+    NOR_PART_RUN(am29f002nbb);
+    NOR_PART_RUN(a290011t);
+    NOR_PART_RUN(a290011u);
+    NOR_PART_RUN(at49f040t);
+    NOR_PART_RUN(sst39sf010a);
+    NOR_PART_RUN(sst39sf020a);
     NOR_PART_RUN(as29f002t);
     NOR_PART_RUN(as29f002b);
     NOR_PART_RUN(f49b002ua);
@@ -1726,6 +1774,18 @@ void run_nor_flash_tests(void) {
     NOR_PART_RUN(s29c51002b);
     NOR_PART_RUN(v29c51002t);
     NOR_PART_RUN(v29c51002b);
+    NOR_PART_RUN(s29c51001t);
+    NOR_PART_RUN(s29c51001b);
+    NOR_PART_RUN(f29c51001t);
+    NOR_PART_RUN(f29c51001b);
+    NOR_PART_RUN(v29c51001t);
+    NOR_PART_RUN(v29c51001b);
+    NOR_PART_RUN(s29c51004t);
+    NOR_PART_RUN(s29c51004b);
+    NOR_PART_RUN(f29c51004t);
+    NOR_PART_RUN(f29c51004b);
+    NOR_PART_RUN(v29c51004t);
+    NOR_PART_RUN(v29c51004b);
     NOR_PART_RUN(w39f010);
     RUN_TEST(test_at49f002_boot_block_lockout);
     RUN_TEST(test_at49f002_boot_block_sector_erase_does_nothing);
@@ -1795,6 +1855,13 @@ void run_nor_flash_tests(void) {
     RUN_TEST(test_a290021u_truth_table);
     RUN_TEST(test_a29001t_truth_table);
     RUN_TEST(test_a29001u_truth_table);
+    RUN_TEST(test_am29f002bb_truth_table);
+    RUN_TEST(test_am29f002nbb_truth_table);
+    RUN_TEST(test_a290011t_truth_table);
+    RUN_TEST(test_a290011u_truth_table);
+    RUN_TEST(test_at49f040t_truth_table);
+    RUN_TEST(test_sst39sf010a_truth_table);
+    RUN_TEST(test_sst39sf020a_truth_table);
     RUN_TEST(test_as29f002t_truth_table);
     RUN_TEST(test_as29f002b_truth_table);
     RUN_TEST(test_f49b002ua_truth_table);
@@ -1834,5 +1901,17 @@ void run_nor_flash_tests(void) {
     RUN_TEST(test_s29c51002b_truth_table);
     RUN_TEST(test_v29c51002t_truth_table);
     RUN_TEST(test_v29c51002b_truth_table);
+    RUN_TEST(test_s29c51001t_truth_table);
+    RUN_TEST(test_s29c51001b_truth_table);
+    RUN_TEST(test_f29c51001t_truth_table);
+    RUN_TEST(test_f29c51001b_truth_table);
+    RUN_TEST(test_v29c51001t_truth_table);
+    RUN_TEST(test_v29c51001b_truth_table);
+    RUN_TEST(test_s29c51004t_truth_table);
+    RUN_TEST(test_s29c51004b_truth_table);
+    RUN_TEST(test_f29c51004t_truth_table);
+    RUN_TEST(test_f29c51004b_truth_table);
+    RUN_TEST(test_v29c51004t_truth_table);
+    RUN_TEST(test_v29c51004b_truth_table);
     RUN_TEST(test_w39f010_truth_table);
 }

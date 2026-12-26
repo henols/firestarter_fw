@@ -88,7 +88,8 @@
  *                      no mode (the verify is /E high, /G low)
  *     vpp_level        a read with the VPP pin neither at its read level
  *                      (LOGIC_HIGH, or LOGIC_LOW where VSS is allowed) nor at
- *                      VPP (27011: LOGIC_LOW is the Page-Reset row)
+ *                      VPP (27011: LOGIC_LOW is the Page-Reset row; W27C020:
+ *                      VPE is the Erase Verify row)
  *     read_pgm         (2764A) a read with /PGM low (27011: not in the
  *                      Page-Reset row, PGM/WE X)
  *   Identifier (A9 at VID: VPE)
@@ -118,7 +119,7 @@
  *     erase_verify     a byte not read (erase verify) after the last erase
  *     erase_verify_mode
  *                      (MX26C) an erase verify read with the VPP pin not at
- *                      VPP
+ *                      VPP (W27C020: not at VPE)
  *     tEVS             (MX26C1000A) an erase verify read less than tEVS after
  *                      the erase pulse
  *   Page register (Intel 27011, AT27C011: 8 pages of 16 KB, pin 1 VPP/RST)
@@ -304,6 +305,7 @@ struct EpromSpec {
     uint64_t t_vph_erase_us;     /* VPP held at the erase level after the pulse */
     uint64_t t_evs_us;           /* the erase pulse to the erase verify read */
     bool erase_verify_with_vpp;  /* the erase verify needs VPP at the program level */
+    bool erase_verify_vpe;       /* W27C020: the erase verify needs VPP at VPE; a read at VPE is that row */
     bool erase_preprogram;       /* every byte 00h before the first erase pulse */
     bool erase_final_pulse;      /* one more erase pulse after the verify passes */
     /* MX26C4000B p.3: the erase verify after a pulse may start at the byte
@@ -346,6 +348,10 @@ public:
 
     /* UV erase: every bit to 1. */
     void uv_erase() { memset(mem.data(), 0xFF, mem.size()); }
+
+    /* The state after an erase pulse: the next reads are the erase verify.
+     * A truth-table row of the erase verify starts in this state. */
+    void after_erase_pulse() { erases_pending_verify = true; }
 
     void pins(const Pins& in, uint64_t t) override {
         const Pins p = adapt(in);
@@ -510,7 +516,10 @@ public:
         /* The VPP pin of a part with a separate VPP pin: the read level
          * (VCC), or VPP (program verify). */
         const bool vpp_prog = p.vpp == VPP;
-        if (!s.vpp_on_oe && !s.vpp_read_any && !vpp_prog && p.vpp != LOGIC_HIGH &&
+        /* W27C020 p.3: VPP at VPE is the Erase Verify row, which follows an
+         * erase pulse. A read at VPE with no erase before it is in no row. */
+        const bool vpp_erase_verify = s.erase_verify_vpe && p.vpp == VPE && erases_pending_verify;
+        if (!s.vpp_on_oe && !s.vpp_read_any && !vpp_prog && !vpp_erase_verify && p.vpp != LOGIC_HIGH &&
             !(s.vpp_read_vss_ok && p.vpp == LOGIC_LOW) && !page_reset_read) {
             rule(t, FIRMWARE, "vpp_level", "%s: read with VPP at %s; VPP must be at VCC (LOGIC_HIGH)%s, or at VPP "
                  "for a verify [%s]", s.part, level_name(p.vpp), s.vpp_read_vss_ok ? " or VSS" : "", s.cite_modes);
@@ -541,7 +550,7 @@ public:
         }
         /* A read at the final check conditions: VPP at its read level (or G
          * at VIL), margin mode reset. */
-        if ((s.vpp_on_oe || !vpp_prog) && !margin) {
+        if ((s.vpp_on_oe || (!vpp_prog && !vpp_erase_verify)) && !margin) {
             final_read.insert(address);
         }
         if (erases_pending_verify) {
@@ -550,6 +559,10 @@ public:
             if (s.erase_verify_with_vpp && !vpp_prog) {
                 rule(t, FIRMWARE, "erase_verify_mode", "%s: erase verify read with VPP at %s; the erase verify "
                      "needs VPP at VPP [%s]", s.part, level_name(p.vpp), s.cite_erase);
+            }
+            if (s.erase_verify_vpe && !vpp_erase_verify) {
+                rule(t, FIRMWARE, "erase_verify_mode", "%s: erase verify read with VPP at %s; the erase verify "
+                     "needs VPP at VPE [%s]", s.part, level_name(p.vpp), s.cite_erase);
             }
             if (s.t_evs_us && t < erase_end + s.t_evs_us) {
                 rule(t, FIRMWARE, "tEVS", "%s: erase verify read %llu us after the erase pulse; tEVS is %llu us [%s]",
@@ -588,6 +601,9 @@ public:
         }
         if (s.verify_ce_high && !p.ce_low && p.oe_low && p.vpp == VPP) {
             return true; /* the program verify row */
+        }
+        if (s.verify_ce_high && s.erase_verify_vpe && !p.ce_low && p.oe_low && p.vpp == VPE) {
+            return true; /* W27E040 p.3: the Erase Verify row, /CE at VIH */
         }
         if (s.page_reset_hi_z && p.vpp == LOGIC_LOW) {
             return false; /* AT27C011 p.2: Page Reset, outputs High Z */

@@ -252,6 +252,8 @@ struct NorFwPart {
 
 static const NorFwPart kNorParts[] = {
     {"am29f002bt", am29f002bt, &HOST_AM29F002BT, 4, NO_ERASE_MAX},
+    {"am29f002bb", am29f002bb, &HOST_AM29F002BB, 4, NO_ERASE_MAX},
+    {"am29f002nbb", am29f002nbb, &HOST_AM29F002NBB, 4, NO_ERASE_MAX},
     {"at49f002", at49f002, &HOST_AT49F002, 3, NO_ERASE_MAX},
     {"at49f002n", at49f002n, &HOST_AT49F002N, 1, NO_ERASE_MAX},
     {"at49f002t", at49f002t, &HOST_AT49F002T, 1, NO_ERASE_MAX},
@@ -265,6 +267,9 @@ static const NorFwPart kNorParts[] = {
     {"at49f001a", at49f001a, &HOST_AT49F001A, 3, ERASE_MAX(5000000ULL, "Memory_Datasheets/12/AT49F001A.pdf p.11: tEC max 5 s")},
     {"at49f001at", at49f001at, &HOST_AT49F001AT, 1, ERASE_MAX(5000000ULL, "Memory_Datasheets/12/AT49F001A.pdf p.11: tEC max 5 s")},
     {"at49f040", at49f040, &HOST_AT49F040, 1, NO_ERASE_MAX},
+    {"at49f040t", at49f040t, &HOST_AT49F040T, 0, NO_ERASE_MAX},
+    {"sst39sf010a", sst39sf010a, &HOST_SST39SF010A, 5, ERASE_MAX(100000ULL, "SST39SF0x0A.pdf p.11: TSCE max 100 ms")},
+    {"sst39sf020a", sst39sf020a, &HOST_SST39SF020A, 40, ERASE_MAX(100000ULL, "SST39SF0x0A.pdf p.11: TSCE max 100 ms")},
     {"w49f002u", w49f002u, &HOST_W49F002U, 1, ERASE_MAX(1000000ULL, "Memory_Datasheets/13/W49F002U.pdf p.14: TEC max 1 s")},
     {"sst29sf512", sst29sf512, &HOST_SST29SF512, 100, ERASE_MAX(100000ULL, "Memory_Datasheets/14/SST29SF512-010-020-040.pdf p.10: TSCE max 100 ms")},
     {"sst29sf010", sst29sf010, &HOST_SST29SF010, 513, ERASE_MAX(100000ULL, "Memory_Datasheets/14/SST29SF512-010-020-040.pdf p.10: TSCE max 100 ms")},
@@ -277,6 +282,8 @@ static const NorFwPart kNorParts[] = {
     {"a290021u", a290021u, &HOST_A290021U, 6, ERASE_MAX(64000000ULL, "Memory_Datasheets/16/A290021.pdf p.25: chip erase max 64 s")},
     {"a29001t", a29001t, &HOST_A29001T, 4, ERASE_MAX(64000000ULL, "Memory_Datasheets/16/A29001.pdf p.25: chip erase max 64 s")},
     {"a29001u", a29001u, &HOST_A29001U, 1, ERASE_MAX(64000000ULL, "Memory_Datasheets/16/A29001.pdf p.25: chip erase max 64 s")},
+    {"a290011t", a290011t, &HOST_A290011T, 4, ERASE_MAX(64000000ULL, "Memory_Datasheets/16/A29001.pdf p.25: chip erase max 64 s")},
+    {"a290011u", a290011u, &HOST_A290011U, 1, ERASE_MAX(64000000ULL, "Memory_Datasheets/16/A29001.pdf p.25: chip erase max 64 s")},
     {"as29f002t", as29f002t, &HOST_AS29F002T, 5, NO_ERASE_MAX},
     {"as29f002b", as29f002b, &HOST_AS29F002B, 2, NO_ERASE_MAX},
     {"f49b002ua", f49b002ua, &HOST_F49B002UA, 2, ERASE_MAX(35000000ULL, "Memory_Datasheets/16/F49B002UA.pdf p.21: chip erase max 35 s")},
@@ -316,6 +323,18 @@ static const NorFwPart kNorParts[] = {
     {"s29c51002b", s29c51002b, &HOST_S29C51002B, 40, NO_ERASE_MAX},
     {"v29c51002t", v29c51002t, &HOST_V29C51002T, 100, NO_ERASE_MAX},
     {"v29c51002b", v29c51002b, &HOST_V29C51002B, 500, NO_ERASE_MAX},
+    {"s29c51001t", s29c51001t, &HOST_S29C51001T, 100, NO_ERASE_MAX},
+    {"s29c51001b", s29c51001b, &HOST_S29C51001B, 200, NO_ERASE_MAX},
+    {"f29c51001t", f29c51001t, &HOST_F29C51001T, 100, NO_ERASE_MAX},
+    {"f29c51001b", f29c51001b, &HOST_F29C51001B, 200, NO_ERASE_MAX},
+    {"v29c51001t", v29c51001t, &HOST_V29C51001T, 100, NO_ERASE_MAX},
+    {"v29c51001b", v29c51001b, &HOST_V29C51001B, 200, NO_ERASE_MAX},
+    {"s29c51004t", s29c51004t, &HOST_S29C51004T, 300, NO_ERASE_MAX},
+    {"s29c51004b", s29c51004b, &HOST_S29C51004B, 40, NO_ERASE_MAX},
+    {"f29c51004t", f29c51004t, &HOST_F29C51004T, 300, NO_ERASE_MAX},
+    {"f29c51004b", f29c51004b, &HOST_F29C51004B, 40, NO_ERASE_MAX},
+    {"v29c51004t", v29c51004t, &HOST_V29C51004T, 300, NO_ERASE_MAX},
+    {"v29c51004b", v29c51004b, &HOST_V29C51004B, 40, NO_ERASE_MAX},
     {"w39f010", w39f010, &HOST_W39F010, 9, ERASE_MAX(100000ULL, "Memory_Datasheets/17/W39F010.pdf p.16: TEC max 100 ms")},
     /* AM29F002B.pdf p.6 Connection Diagrams (PDIP), pin 1 NC on the Am29F002NB. */
     {"am29f002nbt", am29f002nbt, &HOST_AM29F002NBT, 0, NO_ERASE_MAX, OPS_READ},
@@ -420,5 +439,5 @@ int main(int argc, char** argv) {
     RUN_GROUP_TEST(test_sst39sf040_write_at_the_top_of_the_part, HOST_SST39SF040, "write");
     run_part_tests();
     report_untested_groups();
-    return UNITY_END();
+    return ds::end_tests();
 }

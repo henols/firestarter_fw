@@ -18,9 +18,10 @@
  * of the row (eprom.cpp eprom_hv_route_mask). The pulse is the database pulse
  * of the row. The clock checks only minimum times.
  *
- * The TI 2532 row is not here: its pin 18 is A11 and pin 20 is PD/PGM, the
- * shield drives them as /CE and /OE, and the host refuses the row. The model
- * of the part (tms2532()) has self-tests only.
+ * The TI 2532 row is not in the part table: its pin 18 is A11 and pin 20 is
+ * PD/PGM, the shield drives them as /CE and /OE, and the host refuses the
+ * row. test_tms2532_read reads the part through the shield with a HARDWARE
+ * warning (I_TMS2532).
  *
  * A datasheet rule is a hard rule: a test that the firmware fails fails (a
  * warning with -W). A HARDWARE rule is a warning: the test prints it and
@@ -54,13 +55,19 @@ void tearDown(void) {}
  * +12 V (VDD). */
 #define I_TMS2716 "#272"
 
+/* The shield issue of the TI 2532: pin 18 is A11 and pin 20 is PD/PGM, and
+ * the shield drives them as /CE and /OE. */
+#define I_TMS2532 "#415"
+
 /* ----------------------------------------------------------------------
  * The part table. Each part gets one test for each operation that the
  * table gives it, test_<part>_<operation>:
- *   write    a write of 4 bytes of pattern() at `start`, as the host sends
- *            it for the row: the database VPP and pulse (base_write). The
- *            model sees no break of a rule, the firmware reports no error,
- *            and the part holds the bytes.
+ *   write    a write of 4 bytes of pattern() at `start` with the pin map
+ *            and the database pulse of the row, and the VPP of the table
+ *            (base_write). The VPP of the table is the datasheet VPP: where
+ *            the database VPP is different, the host sends the database
+ *            VPP, and the test does not. The model sees no break of a rule,
+ *            the firmware reports no error, and the part holds the bytes.
  *   read     the read row of the mode table (spec.cite_modes): the part holds
  *            address_pattern(), the host reads the whole row, and each byte
  *            must be the byte at its address (base_read). The TMS2716 has no
@@ -77,7 +84,7 @@ struct Eprom24Part {
     const EpromSpec& (*spec)(); /* nullptr: the TMS2716 (tms2716.h), which has no EpromSpec */
     const HostRow* row;         /* the part's database row */
     uint32_t start;             /* the first address of the write */
-    uint16_t vpp_mv;            /* the database VPP of the row */
+    uint16_t vpp_mv;            /* the VPP of the command */
     uint32_t pulse_us;          /* the database pulse of the row (0: the table gives no write) */
     const char* hw;             /* the shield issue of the HARDWARE rules of the part (nullptr: none) */
 };
@@ -119,6 +126,10 @@ static const Eprom24Part kEprom24Parts[] = {
      * per byte (tOPW 1.9-55 ms), a verify of all bytes at 5 V.
      * Memory_Datasheets/29/AM2716B-AM2732B.pdf p.2 CONNECTION DIAGRAMS (DIP, notes 1 and 2). */
     {"am2716b", am2716b, &HOST_AM2716B, WRITE(0x100, 13000, 500), nullptr},
+    /* ST M2716 row (25 V, 1000 us). Memory_Datasheets/47/M2716.pdf p.3, p.6: one
+     * 45-55 ms high pulse on EP with G high and VPP at 25 V.
+     * Memory_Datasheets/47/M2716.pdf p.2 Figure 2 DIP Pin Connections. */
+    {"m2716", m2716, &HOST_M2716_ST, WRITE(0x100, 25000, 1000), nullptr},
     /* TI TMS2716 row (18 V, 1000 us). Memory_Datasheets/28/TMS2716.pdf p.1-3: a
      * three-supply part (VBB -5 V on pin 21, VDD +12 V on pin 19). The shield
      * cannot supply the part, so every rule of the model is HARDWARE and the test
@@ -147,6 +158,27 @@ static const Eprom24Part kEprom24Parts[] = {
      * p.6: tPW 45-55 ms.
      * Memory_Datasheets/30/MBM2732.pdf p.1 PIN ASSIGNMENT. */
     {"mbm2732", mbm2732, &HOST_MBM2732, WRITE(0x200, 18000, 200), nullptr},
+    /* INTEL M2732A row (500 us). Memory_Datasheets/47/M2732A_INTEL.pdf p.4,
+     * p.6: one 45-55 ms /CE low pulse with OE/VPP at 21 V. The command sends
+     * the datasheet VPP, 21 V (p.4).
+     * Memory_Datasheets/47/M2732A_INTEL.pdf p.1 Figure 2 Configuration. */
+    {"m2732a_intel", m2732a_intel, &HOST_M2732A_INTEL, WRITE(0x200, 21000, 500), nullptr},
+    /* FUJITSU MBM2732A row (200 us). Memory_Datasheets/47/MBM2732A.pdf p.4,
+     * p.5: one 45-55 ms /CE low pulse with OE/VPP at 21 V. The command sends
+     * the datasheet VPP, 21 V (p.4-5; 25 V is for the -35 and -35X only).
+     * Memory_Datasheets/47/MBM2732A.pdf p.1 PIN ASSIGNMENT. */
+    {"mbm2732a", mbm2732a, &HOST_MBM2732A, WRITE(0x200, 21000, 200), nullptr},
+    /* FAIRCHILD NMC2732 row (500 us). Memory_Datasheets/ has no Fairchild
+     * NMC2732 sheet: the values are from the National sheet of the same part.
+     * Memory_Datasheets/47/NMC2732.pdf (National) p.4, p.5: one 45-55 ms /CE
+     * low pulse with OE/VPP at 25 V. The command sends that VPP, 25 V (p.4-5).
+     * Memory_Datasheets/47/NMC2732.pdf p.1 Dual-In-Line Package. */
+    {"nmc2732", nmc2732, &HOST_NMC2732_FAIRCHILD, WRITE(0x200, 25000, 500), nullptr},
+    /* NSC NMC2732 row (500 us). Memory_Datasheets/47/NMC2732.pdf p.4, p.5:
+     * one 45-55 ms /CE low pulse with OE/VPP at 25 V. The command sends the
+     * datasheet VPP, 25 V (p.4-5).
+     * Memory_Datasheets/47/NMC2732.pdf p.1 Dual-In-Line Package. */
+    {"nmc2732_nsc", nmc2732, &HOST_NMC2732_NSC, WRITE(0x200, 25000, 500), nullptr},
     /* TI TMS2732A row (18 V, 1000 us). Memory_Datasheets/30/TMS2732A.pdf p.2,
      * p.5: tPW 9-11 ms.
      * Memory_Datasheets/30/TMS2732A.pdf p.1 J package (top view). */
@@ -159,6 +191,16 @@ static const Eprom24Part kEprom24Parts[] = {
      * p.5-7: 100 us pulses, up to 25, then a verify of all bytes at VCC 5 V.
      * Memory_Datasheets/30/NMC27C32B.pdf p.2 Connection Diagram. */
     {"nmc27c32b", nmc27c32b, &HOST_NMC27C32B, WRITE(0x200, 13000, 200), nullptr},
+    /* NMC27C32 row (200 us). Memory_Datasheets/47/NMC27C32.pdf p.5, p.7: one
+     * 45-55 ms /CE low pulse with OE/VPP at 25 V. The command sends the
+     * datasheet VPP, 25 V (p.5).
+     * Memory_Datasheets/47/NMC27C32.pdf p.2 Connection Diagram. */
+    {"nmc27c32", nmc27c32, &HOST_NMC27C32, WRITE(0x200, 25000, 200), nullptr},
+    /* NMC27C32H row (200 us). Memory_Datasheets/47/NMC27C32.pdf p.5, p.7: one
+     * 9-11 ms /CE low pulse with OE/VPP at 25 V. The command sends the
+     * datasheet VPP, 25 V (p.5).
+     * Memory_Datasheets/47/NMC27C32.pdf p.2 Connection Diagram. */
+    {"nmc27c32h", nmc27c32h, &HOST_NMC27C32H, WRITE(0x200, 25000, 200), nullptr},
     /* AMD AM2732B row (13 V, 500 us). Memory_Datasheets/29/AM2716B-AM2732B.pdf
      * p.5, p.11-12: 1 ms /CE low pulses with OE/VPP at VPP, up to 15, one
      * overprogram pulse per byte (tOPW 1.9-55 ms), a verify of all bytes at 5 V.
@@ -179,7 +221,7 @@ static bus_config_t part_wiring(const Eprom24Part& p) {
     return p.spec ? wiring(p.spec(), *p.row) : wiring(tms2716_spec(), *p.row);
 }
 
-/* The command of the row: the pin map, the database VPP and pulse, and the
+/* The command of the row: the pin map, the VPP, the database pulse, and the
  * model wired as the datasheet pinout shows. */
 static Target row_of(const Eprom24Part& p) {
     return row_target(PROTO_EPROM_24PIN, *p.row, DB_FLAGS_NONE).vpp(p.vpp_mv).pulse(p.pulse_us).wired(part_wiring(p));
@@ -217,6 +259,59 @@ static void part_test(const Eprom24Part& p, int op) {
     }
 }
 
+/* The TI 2532 in the socket. Memory_Datasheets/27/TMS2532.pdf p.1: pin 18 is
+ * A11 and pin 20 is PD/PGM. The shield drives socket pin 18 as /CE and socket
+ * pin 20 as /OE, not as bus lines. p.6 (read cycle note): the part has no
+ * chip select. p.2: PD/PGM low is the read mode. The shield loads its address
+ * latches on D0-D7 with /CE high, which deselects a part with a chip select on
+ * pin 18. This part drives D0-D7 then. Both are HARDWARE rules. */
+class Tms2532OnShield : public Eprom27 {
+public:
+    Tms2532OnShield() : Eprom27(tms2532()) {}
+
+    /* The socket records no FIRMWARE "bus_contention" for D0-D7 driven with
+     * /CE high: pins() records it as the HARDWARE rule "no_chip_select". */
+    bool outputs_enabled(const Pins& p) const override {
+        return Eprom27::outputs_enabled(p) && !(p.data_driven && !p.ce_low);
+    }
+
+    void pins(const Pins& p, uint64_t t) override {
+        rule(t, HARDWARE, "control_pins",
+             "pin 18 is A11 and pin 20 is PD/PGM; the shield drives socket pin 18 as /CE and socket pin 20 as "
+             "/OE, so A11 is not on the address bus and PD/PGM is not a bus line "
+             "[Memory_Datasheets/27/TMS2532.pdf p.1]");
+        if (p.data_driven && !p.ce_low && Eprom27::outputs_enabled(p)) {
+            rule(t, HARDWARE, "no_chip_select",
+                 "the shield drives D0-D7 (%02Xh) with /CE high and PD/PGM low; the part has no chip select, so "
+                 "it drives D0-D7 too [Memory_Datasheets/27/TMS2532.pdf p.6]",
+                 (unsigned)p.data);
+        }
+        Eprom27::pins(p, t);
+    }
+};
+
+/* The 2532 row of the database without A11 (pin 18): the lines of the row
+ * that the shield can drive. The host refuses the row, so it sends no map. */
+static const HostRow kTms2532Row = {"2532", "DIP24_2532", 24, 0x1000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10}, 0xFF, 0x0B, 0x2000u)}; /* not a host map: the host refuses the row */
+
+/* A read of the TI 2532 through the shield. The /CE line holds pin 18 (A11)
+ * low during the read, so the host gets the half at A11 = 0 two times. The
+ * test prints the HARDWARE rule as a warning (I_TMS2532). */
+static void test_tms2532_read(void) {
+    Tms2532OnShield chip;
+    const Target t =
+        row_target(PROTO_EPROM_24PIN, kTms2532Row, DB_FLAGS_NONE).wired(wiring(tms2532(), kTms2532Row));
+    const ReadResult r = base_read(chip, t, read_cite(tms2532()), Expect().warn(I_TMS2532).no_data());
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(0x1000, (uint32_t)r.got.size(), "the host reads the whole row");
+    for (uint32_t a = 0; a < 0x1000; a++) {
+        char msg[120];
+        snprintf(msg, sizeof(msg), "the byte at %03lXh is the byte of the part at %03lXh (A11 = 0)", (unsigned long)a,
+                 (unsigned long)(a & 0x7FFu));
+        TEST_ASSERT_EQUAL_HEX8_MESSAGE(r.held[a & 0x7FFu], r.got[a], msg);
+    }
+}
+
 static void run_part_tests(void) {
     run_part_table(kEprom24Parts, kEprom24OpName, OP_COUNT, has_op, part_test, __LINE__);
     report_untested_groups();
@@ -226,5 +321,6 @@ int main(int argc, char** argv) {
     if (const int r = ds::select_tests(argc, argv, ds::FIRMWARE_SUITE)) return r;
     UNITY_BEGIN();
     run_part_tests();
-    return UNITY_END();
+    RUN_TEST(test_tms2532_read);
+    return ds::end_tests();
 }

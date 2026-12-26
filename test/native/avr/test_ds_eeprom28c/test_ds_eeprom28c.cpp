@@ -376,5 +376,5 @@ int main(int argc, char** argv) {
     run_scenarios();
     run_part_tests();
     report_untested_groups();
-    return UNITY_END();
+    return ds::end_tests();
 }

@@ -95,7 +95,7 @@ struct SramFwPart {
     const SramSpec& (*spec)();
     const HostRow* row; /* the part's database row: its pin map and pin count */
     uint32_t size;      /* the row size */
-    uint8_t proto;      /* the protocol of the (RW) row */
+    uint8_t proto;      /* the protocol of the row */
 };
 
 static const SramFwPart kSramParts[] = {
@@ -123,6 +123,10 @@ static const SramFwPart kSramParts[] = {
     {"hm6116", hm6116, &HOST_HM6116, 0x800, PROTO_SRAM_24PIN},
     {"hm62256b", hm62256b, &HOST_HM62256B, 0x8000, PROTO_SRAM_28PIN},
     {"hm628128d", hm628128d, &HOST_HM628128D, 0x20000, PROTO_SRAM_32PIN_NVRAM},
+    /* The (TEST) rows of 0x29: the datasheets of the (RW) rows. */
+    {"bq4013y_test", bq4013y, &HOST_BQ4013Y_TEST, 0x20000, PROTO_SRAM_32PIN_NVRAM},
+    {"bq4014y_test", bq4014y, &HOST_BQ4014Y_TEST, 0x40000, PROTO_SRAM_32PIN_NVRAM},
+    {"ds1245ab_test", ds1245ab, &HOST_DS1245AB_TEST, 0x20000, PROTO_SRAM_32PIN_NVRAM},
     /* 128K to 512K x 8, 32 pins (DIP32_SRAM_CS2, DIP32_SRAM) */
     {"ds1245ab", ds1245ab, &HOST_DS1245AB, 0x20000, PROTO_SRAM_32PIN},
     {"ds1245y", ds1245y, &HOST_DS1245Y, 0x20000, PROTO_SRAM_32PIN},
@@ -215,5 +219,5 @@ int main(int argc, char** argv) {
     RUN_GROUP_TEST(test_fm16w08_write_then_read, HOST_FM16W08, "write_read");
     run_part_table(kSramParts, kSramOpName, OP_COUNT, has_op, part_test, __LINE__);
     report_untested_groups();
-    return UNITY_END();
+    return ds::end_tests();
 }

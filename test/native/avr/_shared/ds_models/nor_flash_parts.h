@@ -111,8 +111,8 @@
  *                              p.8, p.9            stray_hv (socket)
  *                                                              sst39sf040_has_no_erase_suspend -
  *
- * THE PARTS OF Memory_Datasheets FOLDERS 12-17 (the specs below). "<p>" is
- * the part name. Each part has the eight reference self-tests
+ * THE PARTS OF Memory_Datasheets FOLDERS 12-17 AND 47 (the specs below), AND
+ * THE OTHER PARTS OF AM29F002B.pdf AND SST39SF0x0A.pdf. "<p>" is the part name. Each part has the eight reference self-tests
  * NOR_PART_SELFTESTS (<p>_program, _toggle_bit, _chip_erase, _sector_erase,
  * _software_id, _lock_query, _hardware_id, _reset_pin). Each part with a
  * database row has the part table of the firmware suite (<p>_write,
@@ -122,12 +122,12 @@
  * pinout.
  *   Program, status (DQ7, DQ6; DQ5, DQ3, DQ2 where the part has them)
  *                              cite_program, cite_status
- *                                                  program_not_erased (S29C51002, V29C51002)
+ *                                                  program_not_erased (S/F/V29C5100x)
  *                                                              <p>_program <p>_toggle_bit
  *                                                                                      <p>_write
  *   Chip erase, sector or block erase with the group of each block
  *                              cite_erase, cite_cmd
- *                                                  no_sector_erase (AT49F040)
+ *                                                  no_sector_erase (AT49F040, AT49F040T)
  *                                                              <p>_chip_erase <p>_sector_erase
  *                                                              w49f002u_mmb1_erase_takes_the_parameter_blocks
  *                                                              at49f002_boot_block_sector_erase_does_nothing
@@ -159,7 +159,7 @@
  *                                                              w39f010_top_boot_block_lockout -
  *   Sector or chip protect with A9 and /OE at VID, the unprotect with A6
  *   high, the protect without 12 V (Macronix), the boot block lock
- *   (S29C51002, V29C51002)     cite_id             vh_level hw_id_address
+ *   (S/F/V29C5100x)            cite_id             vh_level hw_id_address
  *                                                              mx29f001_chip_protect_and_unprotect_12v
  *                                                              mx29f001_chip_protect_without_12v
  *                                                              mx29f002_sector_protect s29c51002t_boot_block_lock -
@@ -375,9 +375,10 @@ inline TruthTable nor_tt_at49f002(const char* cite, T rst) {
     return t;
 }
 
-/* Memory_Datasheets/12/AT49F040.pdf p.4 Operating Modes (no RESET pin). */
-inline TruthTable nor_tt_at49f040() {
-    return {"Memory_Datasheets/12/AT49F040.pdf p.4 Operating Modes",
+/* Memory_Datasheets/12/AT49F040.pdf p.4 and Memory_Datasheets/47/AT49F040T.pdf
+ * p.5 Operating Modes (no RESET pin). */
+inline TruthTable nor_tt_at49f040(const char* cite = "Memory_Datasheets/12/AT49F040.pdf p.4 Operating Modes") {
+    return {cite,
             {
                 nor_row("Read", T::L, T::L, T::H, T::X, T::X, T::X, Mode::READ),
                 nor_row("Program", T::L, T::H, T::L, T::X, T::X, T::X, Mode::WRITE),
@@ -658,7 +659,8 @@ inline TruthTable nor_tt_pmc(const char* cite) {
 }
 
 /* The Table 1 Operation Modes Decoding of S29C51002.pdf p.9 and
- * V29C51002.pdf p.9 (no RESET pin). VH -> VPE. */
+ * V29C51002.pdf p.9, and of the S/F/V29C51001 and S/F/V29C51004 files p.9
+ * (no RESET pin). VH -> VPE. */
 inline TruthTable nor_tt_s29c51002(const char* cite) {
     return {cite,
             {
@@ -2747,6 +2749,217 @@ inline const NorSpec& v29c51002b() {
     return s;
 }
 
+/* Memory_Datasheets/47/V29C51004.pdf p.1 Packages and p.2 Pin Configurations:
+ * 32-pin TSOP-I and 32-pin PLCC only. No DIP package. */
+inline Pinout nor_dip_v29c51004() {
+    return {};
+}
+
+/* The 1 Mbit and 4 Mbit parts of the S29C51002 family (Memory_Datasheets/47:
+ * S29C51001, F29C51001, V29C51001, S29C51004, F29C51004, V29C51004). Each
+ * sheet has the S29C51002 page layout: the timings on p.5, the sectors and
+ * Table 1 on p.9, the Table 2 command cycles at 5555h and 2AAAh on p.10, the
+ * Table 3 IDs and the boot block status on p.11. DQ7 and DQ6 only. A boot
+ * block is locked with VH on /OE and A9. */
+inline NorSpec s29c510_top(const char* part, const char* table1, const char* p9, const char* p10,
+                           const char* p11, Pinout pinout, uint32_t size, uint32_t sector,
+                           uint8_t device, uint32_t boot_size) {
+    NorSpec e{};
+    e.part = part;
+    e.truth_ids = {{0x0, 0x40}, {0x1, device}};
+    e.truth = nor_tt_s29c51002(table1);
+    e.pinout = pinout;
+    e.truth_address = {};
+    e.cite_cmd = p10;
+    e.cite_status = p10;
+    e.cite_erase = p9;
+    e.cite_program = p9;
+    e.cite_id = p11;
+    e.cite_lockout = p10;
+    e.size = size;
+    e.cmd_mask = 0x7FF;            /* the decoded bits are not given: A10-A0 */
+    e.unlock1 = 0x555;
+    e.unlock2 = 0x2AA;
+    e.sector_starts = nor_uniform_sectors(size, sector);
+    e.sector_count = static_cast<int>(size / sector);
+    e.manufacturer_id = 0x40;      /* Table 3 */
+    e.device_id = device;
+    e.id_mask = 0xF;               /* Table 3: XXXX0h, XXX1h */
+    e.va_status = true;
+    e.must_be_erased = true;       /* "A sector must be first erased" */
+    e.lock_query = NOR_LQ_BOOT;
+    e.lock_dont_care = 0x3FFC;     /* Table 3: A2-A13 X */
+    e.boot_start = size - boot_size;
+    e.boot_size = boot_size;
+    e.has_vid = true;              /* p.4: A9 and /OE to +13 V */
+    e.oe_vid = true;
+    e.hw_id_low_mask = kNorNoLowBits;
+    e.protect_unit = NOR_PROTECT_BOOT;
+    e.protect_pulse_us = 1;        /* no width given: the model locks on any pulse */
+    return e;
+}
+
+/* B parts: Table 3 gives the boot block status with the upper address pins
+ * VIL, and the bottom boot block at 0. */
+inline NorSpec s29c510_bottom(NorSpec e, const char* part, uint8_t device) {
+    e.part = part;
+    e.truth_ids = {{0x0, 0x40}, {0x1, device}};
+    e.device_id = device;
+    e.lock_address = 0x00002;
+    e.boot_start = 0x00000;
+    return e;
+}
+
+/* SyncMOS V1.0, February 2003. 256 sectors of 512 bytes, an 8 KB boot block
+ * (p.9). Table 3 (p.11): the boot block status at A14-A16 VIH (3CXX2h in
+ * the text). */
+inline const NorSpec& s29c51001t() {
+    static NorSpec s = [] {
+        NorSpec e = s29c510_top("S29C51001T",
+                                "Memory_Datasheets/47/S29C51001.pdf p.9 Table 1 Operation Modes Decoding",
+                                "Memory_Datasheets/47/S29C51001.pdf p.9", "Memory_Datasheets/47/S29C51001.pdf p.10",
+                                "Memory_Datasheets/47/S29C51001.pdf p.11", PINOUT_S29C51001T(), 0x20000, 0x200,
+                                0x01, 0x2000);
+        e.program_us = 20;             /* p.5: max */
+        e.program_max_us = 20;
+        e.sector_erase_us = 10000;     /* p.5: max 10 ms */
+        e.chip_erase_us = 3000000ULL;  /* p.5: typ 3 s, no maximum */
+        e.lock_address = 0x1C002;
+        return e;
+    }();
+    return s;
+}
+
+inline const NorSpec& s29c51001b() {
+    static NorSpec s = s29c510_bottom(s29c51001t(), "S29C51001B", 0xA1);
+    return s;
+}
+
+/* SyncMOS V1.0, May 1999. The S29C51001 rules (p.9, p.10, p.11). */
+inline const NorSpec& f29c51001t() {
+    static NorSpec s = [] {
+        NorSpec e = s29c510_top("F29C51001T",
+                                "Memory_Datasheets/47/F29C51001.pdf p.9 Table 1 Operation Modes Decoding",
+                                "Memory_Datasheets/47/F29C51001.pdf p.9", "Memory_Datasheets/47/F29C51001.pdf p.10",
+                                "Memory_Datasheets/47/F29C51001.pdf p.11", PINOUT_F29C51001T(), 0x20000, 0x200,
+                                0x01, 0x2000);
+        e.program_us = 20;             /* p.5: max */
+        e.program_max_us = 20;
+        e.sector_erase_us = 10000;     /* p.5: max 10 ms */
+        e.chip_erase_us = 500000ULL;   /* p.5: typ 500 ms, no maximum */
+        e.lock_address = 0x1C002;      /* p.11: 3CXX2h, A14-A16 VIH */
+        return e;
+    }();
+    return s;
+}
+
+inline const NorSpec& f29c51001b() {
+    static NorSpec s = s29c510_bottom(f29c51001t(), "F29C51001B", 0xA1);
+    return s;
+}
+
+/* Mosel Vitelic Rev 0.8, October 2000. p.11: the boot block status is at
+ * XXX2h, and Table 3 gives A2-A16 as X for both boot locations. The
+ * "must be first erased" text is on p.10. */
+inline const NorSpec& v29c51001t() {
+    static NorSpec s = [] {
+        NorSpec e = s29c510_top("V29C51001T",
+                                "Memory_Datasheets/47/V29C51001.pdf p.9 Table 1 Operation Modes Decoding",
+                                "Memory_Datasheets/47/V29C51001.pdf p.9", "Memory_Datasheets/47/V29C51001.pdf p.10",
+                                "Memory_Datasheets/47/V29C51001.pdf p.11", PINOUT_V29C51001T(), 0x20000, 0x200,
+                                0x01, 0x2000);
+        e.cite_program = "Memory_Datasheets/47/V29C51001.pdf p.10";
+        e.program_us = 20;             /* p.5: max */
+        e.program_max_us = 20;
+        e.sector_erase_us = 10000;     /* p.5: max 10 ms */
+        e.chip_erase_us = 2000000ULL;  /* p.5: typ 2 s, no maximum */
+        e.lock_address = 0x00002;
+        e.lock_dont_care = 0x1FFFC;
+        return e;
+    }();
+    return s;
+}
+
+inline const NorSpec& v29c51001b() {
+    static NorSpec s = s29c510_bottom(v29c51001t(), "V29C51001B", 0xA1);
+    return s;
+}
+
+/* SyncMOS V1.0, May 2002. 512 sectors of 1 KB, a 16 KB boot block (p.1,
+ * p.9). Table 3 (p.11): the boot block status at A14-A17 VIH (3CXX2h in the
+ * text, A2-A13 X); the table does not name A18, so A18 is don't care. */
+inline const NorSpec& s29c51004t() {
+    static NorSpec s = [] {
+        NorSpec e = s29c510_top("S29C51004T",
+                                "Memory_Datasheets/47/S29C51004.pdf p.9 Table 1 Operation Modes Decoding",
+                                "Memory_Datasheets/47/S29C51004.pdf p.9", "Memory_Datasheets/47/S29C51004.pdf p.10",
+                                "Memory_Datasheets/47/S29C51004.pdf p.11", PINOUT_S29C51004T(), 0x80000, 0x400,
+                                0x03, 0x4000);
+        e.program_us = 35;             /* p.5: max */
+        e.program_max_us = 35;
+        e.sector_erase_us = 10000;     /* p.5: max 10 ms */
+        e.chip_erase_us = 3000000ULL;  /* p.5: max 3.0 s, no typical value */
+        e.lock_address = 0x3C002;
+        e.lock_dont_care = 0x43FFC;
+        return e;
+    }();
+    return s;
+}
+
+inline const NorSpec& s29c51004b() {
+    static NorSpec s = s29c510_bottom(s29c51004t(), "S29C51004B", 0xA3);
+    return s;
+}
+
+/* SyncMOS V1.0, November 1998. The S29C51004 rules (p.9, p.10, p.11). */
+inline const NorSpec& f29c51004t() {
+    static NorSpec s = [] {
+        NorSpec e = s29c510_top("F29C51004T",
+                                "Memory_Datasheets/47/F29C51004.pdf p.9 Table 1 Operation Modes Decoding",
+                                "Memory_Datasheets/47/F29C51004.pdf p.9", "Memory_Datasheets/47/F29C51004.pdf p.10",
+                                "Memory_Datasheets/47/F29C51004.pdf p.11", PINOUT_F29C51004T(), 0x80000, 0x400,
+                                0x03, 0x4000);
+        e.program_us = 20;             /* p.5: max */
+        e.program_max_us = 20;
+        e.sector_erase_us = 10000;     /* p.5: max 10 ms */
+        e.chip_erase_us = 2000000ULL;  /* p.5: typ 2 s, no maximum */
+        e.lock_address = 0x3C002;      /* p.11: 3CXX2h, A14-A17 VIH, A18 not named */
+        e.lock_dont_care = 0x43FFC;
+        return e;
+    }();
+    return s;
+}
+
+inline const NorSpec& f29c51004b() {
+    static NorSpec s = s29c510_bottom(f29c51004t(), "F29C51004B", 0xA3);
+    return s;
+}
+
+/* Mosel Vitelic Rev 1.5, October 2000. The S29C51004 rules (p.9, p.10,
+ * p.11); TSOP-I and PLCC only. */
+inline const NorSpec& v29c51004t() {
+    static NorSpec s = [] {
+        NorSpec e = s29c510_top("V29C51004T",
+                                "Memory_Datasheets/47/V29C51004.pdf p.9 Table 1 Operation Modes Decoding",
+                                "Memory_Datasheets/47/V29C51004.pdf p.9", "Memory_Datasheets/47/V29C51004.pdf p.10",
+                                "Memory_Datasheets/47/V29C51004.pdf p.11", nor_dip_v29c51004(), 0x80000, 0x400,
+                                0x03, 0x4000);
+        e.program_us = 20;             /* p.5: max */
+        e.program_max_us = 20;
+        e.sector_erase_us = 10000;     /* p.5: max 10 ms */
+        e.chip_erase_us = 2000000ULL;  /* p.5: typ 2 s, no maximum */
+        e.lock_address = 0x3C002;      /* p.11: 3CXX2h, A14-A17 VIH, A18 not named */
+        e.lock_dont_care = 0x43FFC;
+        return e;
+    }();
+    return s;
+}
+
+inline const NorSpec& v29c51004b() {
+    static NorSpec s = s29c510_bottom(v29c51004t(), "V29C51004B", 0xA3);
+    return s;
+}
+
 /* Memory_Datasheets/17/W39F010.pdf: Winbond Rev A2, June 2002. 4 KB pages erased with PA/50
  * (p.8), a boot block lockout 70 at the top or the bottom (p.8), 10 us
  * pauses at the ID entry and exit (p.13). */
@@ -2807,6 +3020,119 @@ inline const NorSpec& am29f002nbt() {
         e.pinout = PINOUT_AM29F002NBT();
         e.truth_address = {{"Sector Protection Verification", 0x2}};
         e.reset_line = 0;
+        return e;
+    }();
+    return s;
+}
+
+/* Am29F002BB, Am29F002NBB (AM29F002B.pdf): the bottom boot parts of the same
+ * document. Sector map p.11 Table 3, device code 34h p.11 Table 4. */
+inline const NorSpec& am29f002bb() {
+    static NorSpec s = [] {
+        NorSpec e = am29f002bt();
+        e.part = "Am29F002BB";
+        e.truth_ids = {{0x0, 0x01}, {0x1, 0x34}, {0x2, 0x00}};
+        e.sector_starts = kNorSectors002B;
+        e.device_id = 0x34;            /* p.11 Table 4: bottom boot */
+        return e;
+    }();
+    return s;
+}
+
+inline const NorSpec& am29f002nbb() {
+    static NorSpec s = [] {
+        NorSpec e = am29f002nbt();
+        e.part = "Am29F002NBB";
+        e.truth_ids = {{0x0, 0x01}, {0x1, 0x34}, {0x2, 0x00}};
+        e.sector_starts = kNorSectors002B;
+        e.device_id = 0x34;
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/16/A29001.pdf: the A290011 of the same document has no
+ * hardware reset: pin 1 is NC (p.2), the RESET column is N/A (p.4 Table 1). */
+inline const NorSpec& a290011t() {
+    static NorSpec s = [] {
+        NorSpec e = a29001t();
+        e.part = "A290011T";
+        e.truth = nor_tt_amic("Memory_Datasheets/16/A29001.pdf p.4 Table 1 Device Bus Operations, p.6 Table 4 Autoselect Codes", T::X);
+        e.pinout = PINOUT_A290011T();
+        e.reset_line = 0;
+        return e;
+    }();
+    return s;
+}
+
+inline const NorSpec& a290011u() {
+    static NorSpec s = [] {
+        NorSpec e = a29001u();
+        e.part = "A290011U";
+        e.truth = nor_tt_amic("Memory_Datasheets/16/A29001.pdf p.4 Table 1 Device Bus Operations, p.6 Table 4 Autoselect Codes", T::X);
+        e.pinout = PINOUT_A290011T();
+        e.reset_line = 0;
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/47/AT49F040T.pdf: Atmel 0998A, 01/98, one document for the
+ * AT49F040 and the AT49F040T. The AT49F040T has the 16K boot block at
+ * 7C000H-7FFFFH (p.4 note 1). The lockout detection read is at 00002H (p.3). */
+static const uint32_t kNorSectorsAt49f040T[] = {0x00000, 0x7C000};
+
+inline const NorSpec& at49f040t() {
+    static NorSpec s = [] {
+        NorSpec e = at49f040();
+        e.part = "AT49F040T";
+        e.truth_ids = {{0x0, 0x1F}, {0x1, 0x12}};
+        e.truth = nor_tt_at49f040("Memory_Datasheets/47/AT49F040T.pdf p.5 Operating Modes");
+        e.pinout = PINOUT_AT49F040T();
+        e.cite_cmd = "Memory_Datasheets/47/AT49F040T.pdf p.4";
+        e.cite_status = "Memory_Datasheets/47/AT49F040T.pdf p.3";
+        e.cite_erase = "Memory_Datasheets/47/AT49F040T.pdf p.2";
+        e.cite_program = "Memory_Datasheets/47/AT49F040T.pdf p.2";
+        e.cite_id = "Memory_Datasheets/47/AT49F040T.pdf p.5";
+        e.cite_lockout = "Memory_Datasheets/47/AT49F040T.pdf p.10";
+        e.sector_starts = kNorSectorsAt49f040T;
+        e.device_id = 0x12;            /* p.5 note 4 */
+        e.program_us = 50;             /* p.8: tBP max */
+        e.program_max_us = 50;
+        e.chip_erase_us = 10000000ULL;    /* p.8: tEC max 10 s */
+        e.lock_address = 0x00002;      /* p.3 */
+        e.boot_start = 0x7C000;        /* p.4 note 1 */
+        nor_truth_software_id(e, {"Product Identification Software (Manufacturer Code)",
+                                  "Product Identification Software (Device Code)"});
+        return e;
+    }();
+    return s;
+}
+
+/* SST39SF010A, SST39SF020A (SST39SF0x0A.pdf): the 1 Mbit and 2 Mbit parts of
+ * the same document. 4 KB sectors (p.1), device codes B5H, B6H (p.6 Table
+ * 3-1), pin 1 NC, pin 30 NC on the SST39SF010A (p.3 Figure 2-1). */
+inline const NorSpec& sst39sf010a() {
+    static NorSpec s = [] {
+        NorSpec e = sst39sf040();
+        e.part = "SST39SF010A";
+        e.pinout = PINOUT_SST39SF010A();
+        e.size = 0x20000;
+        e.sector_count = 32;
+        e.device_id = 0xB5;
+        return e;
+    }();
+    return s;
+}
+
+inline const NorSpec& sst39sf020a() {
+    static NorSpec s = [] {
+        NorSpec e = sst39sf040();
+        e.part = "SST39SF020A";
+        e.pinout = PINOUT_SST39SF020A();
+        e.size = 0x40000;
+        e.sector_count = 64;
+        e.device_id = 0xB6;
         return e;
     }();
     return s;
