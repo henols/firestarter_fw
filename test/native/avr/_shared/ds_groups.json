@@ -24663,8 +24663,7 @@
       "members": [
         {"chip": "AT28C040E"},
         {"chip": "AT28MC040"},
-        {"chip": "CAT28C040"},
-        {"chip": "WE512K8"}
+        {"chip": "CAT28C040"}
       ]
     },
     {
@@ -24764,8 +24763,7 @@
       "operation": "erase",
       "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 0, "flags": 2, "memory-size": 131072, "needs-force": false, "page-size": 64, "pin-count": 32, "pinout": "DIP32_28C040", "protect-on-after": true, "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "AT28MC010"},
-        {"chip": "WE128K8"}
+        {"chip": "AT28MC010"}
       ]
     },
     {
@@ -24825,12 +24823,30 @@
       ]
     },
     {
+      "id": "erase:WE128K8",
+      "protocol": 13,
+      "operation": "erase",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 0, "flags": 2, "memory-size": 131072, "model": "WE128K8", "needs-force": false, "page-size": 64, "pin-count": 32, "pinout": "DIP32_28C040", "protect-on-after": true, "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "WE128K8", "hosts": ["WE128K8"]}
+      ]
+    },
+    {
       "id": "erase:WE256K8",
       "protocol": 13,
       "operation": "erase",
-      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22}, "chip-id": 0, "flags": 2, "memory-size": 262144, "needs-force": false, "page-size": 64, "pin-count": 32, "pinout": "DIP32_28C040", "protect-on-after": true, "pulse-delay": 0, "vpp_mv": 0},
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22}, "chip-id": 0, "flags": 2, "memory-size": 262144, "model": "WE256K8", "needs-force": false, "page-size": 64, "pin-count": 32, "pinout": "DIP32_28C040", "protect-on-after": true, "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "WE256K8"}
+        {"chip": "WE256K8", "hosts": ["WE256K8"]}
+      ]
+    },
+    {
+      "id": "erase:WE512K8",
+      "protocol": 13,
+      "operation": "erase",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 0, "flags": 2, "memory-size": 524288, "model": "WE512K8", "needs-force": false, "page-size": 128, "pin-count": 32, "pinout": "DIP32_28C040", "protect-on-after": true, "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "WE512K8", "hosts": ["WE512K8"]}
       ]
     },
     {
@@ -24946,7 +24962,6 @@
         {"chip": "AT28MC010"},
         {"chip": "CAT28C010"},
         {"chip": "M28010"},
-        {"chip": "WE128K8"},
         {"chip": "WME128K8"},
         {"chip": "X28C010"}
       ]
@@ -25090,8 +25105,7 @@
       "members": [
         {"chip": "AT28C040E"},
         {"chip": "AT28MC040"},
-        {"chip": "CAT28C040"},
-        {"chip": "WE512K8"}
+        {"chip": "CAT28C040"}
       ]
     },
     {
@@ -25183,8 +25197,7 @@
       "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22}, "memory-size": 262144, "pin-count": 32, "pinout": "DIP32_28C040"},
       "members": [
         {"chip": "AT28MC020"},
-        {"chip": "CAT28C020"},
-        {"chip": "WE256K8"}
+        {"chip": "CAT28C020"}
       ]
     },
     {
@@ -25221,6 +25234,33 @@
       "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8], "rw-pin": 11, "static-high": [13]}, "memory-size": 512, "model": "UPD28C04", "pin-count": 24, "pinout": "DIP24_2816"},
       "members": [
         {"chip": "UPD28C04", "hosts": ["UPD28C04"]}
+      ]
+    },
+    {
+      "id": "read:WE128K8",
+      "protocol": 13,
+      "operation": "read",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "memory-size": 131072, "model": "WE128K8", "pin-count": 32, "pinout": "DIP32_28C040"},
+      "members": [
+        {"chip": "WE128K8", "hosts": ["WE128K8"]}
+      ]
+    },
+    {
+      "id": "read:WE256K8",
+      "protocol": 13,
+      "operation": "read",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22}, "memory-size": 262144, "model": "WE256K8", "pin-count": 32, "pinout": "DIP32_28C040"},
+      "members": [
+        {"chip": "WE256K8", "hosts": ["WE256K8"]}
+      ]
+    },
+    {
+      "id": "read:WE512K8",
+      "protocol": 13,
+      "operation": "read",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "memory-size": 524288, "model": "WE512K8", "pin-count": 32, "pinout": "DIP32_28C040"},
+      "members": [
+        {"chip": "WE512K8", "hosts": ["WE512K8"]}
       ]
     },
     {
@@ -25491,8 +25531,7 @@
       "members": [
         {"chip": "AT28C040E"},
         {"chip": "AT28MC040"},
-        {"chip": "CAT28C040"},
-        {"chip": "WE512K8"}
+        {"chip": "CAT28C040"}
       ]
     },
     {
@@ -25592,8 +25631,7 @@
       "operation": "sdp_lock",
       "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 0, "flags": 2, "memory-size": 131072, "needs-force": false, "page-size": 64, "pin-count": 32, "pinout": "DIP32_28C040", "protect-on-after": true, "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "AT28MC010"},
-        {"chip": "WE128K8"}
+        {"chip": "AT28MC010"}
       ]
     },
     {
@@ -25653,12 +25691,30 @@
       ]
     },
     {
+      "id": "sdp_lock:WE128K8",
+      "protocol": 13,
+      "operation": "sdp_lock",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 0, "flags": 2, "memory-size": 131072, "model": "WE128K8", "needs-force": false, "page-size": 64, "pin-count": 32, "pinout": "DIP32_28C040", "protect-on-after": true, "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "WE128K8", "hosts": ["WE128K8"]}
+      ]
+    },
+    {
       "id": "sdp_lock:WE256K8",
       "protocol": 13,
       "operation": "sdp_lock",
-      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22}, "chip-id": 0, "flags": 2, "memory-size": 262144, "needs-force": false, "page-size": 64, "pin-count": 32, "pinout": "DIP32_28C040", "protect-on-after": true, "pulse-delay": 0, "vpp_mv": 0},
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22}, "chip-id": 0, "flags": 2, "memory-size": 262144, "model": "WE256K8", "needs-force": false, "page-size": 64, "pin-count": 32, "pinout": "DIP32_28C040", "protect-on-after": true, "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "WE256K8"}
+        {"chip": "WE256K8", "hosts": ["WE256K8"]}
+      ]
+    },
+    {
+      "id": "sdp_lock:WE512K8",
+      "protocol": 13,
+      "operation": "sdp_lock",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 0, "flags": 2, "memory-size": 524288, "model": "WE512K8", "needs-force": false, "page-size": 128, "pin-count": 32, "pinout": "DIP32_28C040", "protect-on-after": true, "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "WE512K8", "hosts": ["WE512K8"]}
       ]
     },
     {
@@ -25941,8 +25997,7 @@
       "members": [
         {"chip": "AT28C040E"},
         {"chip": "AT28MC040"},
-        {"chip": "CAT28C040"},
-        {"chip": "WE512K8"}
+        {"chip": "CAT28C040"}
       ]
     },
     {
@@ -26042,8 +26097,7 @@
       "operation": "sdp_unlock",
       "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 0, "flags": 2, "memory-size": 131072, "needs-force": false, "page-size": 64, "pin-count": 32, "pinout": "DIP32_28C040", "protect-on-after": true, "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "AT28MC010"},
-        {"chip": "WE128K8"}
+        {"chip": "AT28MC010"}
       ]
     },
     {
@@ -26103,12 +26157,30 @@
       ]
     },
     {
+      "id": "sdp_unlock:WE128K8",
+      "protocol": 13,
+      "operation": "sdp_unlock",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 0, "flags": 2, "memory-size": 131072, "model": "WE128K8", "needs-force": false, "page-size": 64, "pin-count": 32, "pinout": "DIP32_28C040", "protect-on-after": true, "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "WE128K8", "hosts": ["WE128K8"]}
+      ]
+    },
+    {
       "id": "sdp_unlock:WE256K8",
       "protocol": 13,
       "operation": "sdp_unlock",
-      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22}, "chip-id": 0, "flags": 2, "memory-size": 262144, "needs-force": false, "page-size": 64, "pin-count": 32, "pinout": "DIP32_28C040", "protect-on-after": true, "pulse-delay": 0, "vpp_mv": 0},
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22}, "chip-id": 0, "flags": 2, "memory-size": 262144, "model": "WE256K8", "needs-force": false, "page-size": 64, "pin-count": 32, "pinout": "DIP32_28C040", "protect-on-after": true, "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "WE256K8"}
+        {"chip": "WE256K8", "hosts": ["WE256K8"]}
+      ]
+    },
+    {
+      "id": "sdp_unlock:WE512K8",
+      "protocol": 13,
+      "operation": "sdp_unlock",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 0, "flags": 2, "memory-size": 524288, "model": "WE512K8", "needs-force": false, "page-size": 128, "pin-count": 32, "pinout": "DIP32_28C040", "protect-on-after": true, "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "WE512K8", "hosts": ["WE512K8"]}
       ]
     },
     {
@@ -26391,8 +26463,7 @@
       "members": [
         {"chip": "AT28C040E"},
         {"chip": "AT28MC040"},
-        {"chip": "CAT28C040"},
-        {"chip": "WE512K8"}
+        {"chip": "CAT28C040"}
       ]
     },
     {
@@ -26492,8 +26563,7 @@
       "operation": "write",
       "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 0, "flags": 2, "memory-size": 131072, "needs-force": false, "page-size": 64, "pin-count": 32, "pinout": "DIP32_28C040", "protect-on-after": true, "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "AT28MC010"},
-        {"chip": "WE128K8"}
+        {"chip": "AT28MC010"}
       ]
     },
     {
@@ -26553,12 +26623,30 @@
       ]
     },
     {
+      "id": "write:WE128K8",
+      "protocol": 13,
+      "operation": "write",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 0, "flags": 2, "memory-size": 131072, "model": "WE128K8", "needs-force": false, "page-size": 64, "pin-count": 32, "pinout": "DIP32_28C040", "protect-on-after": true, "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "WE128K8", "hosts": ["WE128K8"]}
+      ]
+    },
+    {
       "id": "write:WE256K8",
       "protocol": 13,
       "operation": "write",
-      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22}, "chip-id": 0, "flags": 2, "memory-size": 262144, "needs-force": false, "page-size": 64, "pin-count": 32, "pinout": "DIP32_28C040", "protect-on-after": true, "pulse-delay": 0, "vpp_mv": 0},
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], "rw-pin": 22}, "chip-id": 0, "flags": 2, "memory-size": 262144, "model": "WE256K8", "needs-force": false, "page-size": 64, "pin-count": 32, "pinout": "DIP32_28C040", "protect-on-after": true, "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "WE256K8"}
+        {"chip": "WE256K8", "hosts": ["WE256K8"]}
+      ]
+    },
+    {
+      "id": "write:WE512K8",
+      "protocol": 13,
+      "operation": "write",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 0, "flags": 2, "memory-size": 524288, "model": "WE512K8", "needs-force": false, "page-size": 128, "pin-count": 32, "pinout": "DIP32_28C040", "protect-on-after": true, "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "WE512K8", "hosts": ["WE512K8"]}
       ]
     },
     {

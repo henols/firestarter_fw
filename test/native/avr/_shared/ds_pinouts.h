@@ -2369,6 +2369,42 @@ inline Pinout PINOUT_W49F002U() {
             0};
 }
 
+/* Memory_Datasheets/44/WE256K8.pdf p.3 Fig. 3 Pin Configuration */
+inline Pinout PINOUT_WE128K8() {
+    return {"Memory_Datasheets/44/WE256K8.pdf p.3 Fig. 3 Pin Configuration",
+            32,
+            {
+                "NC", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0",
+                "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11",
+                "A9", "A8", "A13", "A14", "NC", "WE", "VCC",
+            },
+            0};
+}
+
+/* Memory_Datasheets/44/WE256K8.pdf p.2 Fig. 2 Pin Configuration */
+inline Pinout PINOUT_WE256K8() {
+    return {"Memory_Datasheets/44/WE256K8.pdf p.2 Fig. 2 Pin Configuration",
+            32,
+            {
+                "NC", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0",
+                "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11",
+                "A9", "A8", "A13", "A14", "A17", "WE", "VCC",
+            },
+            0};
+}
+
+/* Memory_Datasheets/44/WE256K8.pdf p.1 Fig. 1 Pin Configuration */
+inline Pinout PINOUT_WE512K8() {
+    return {"Memory_Datasheets/44/WE256K8.pdf p.1 Fig. 1 Pin Configuration",
+            32,
+            {
+                "A18", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0",
+                "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11",
+                "A9", "A8", "A13", "A14", "A17", "WE", "VCC",
+            },
+            0};
+}
+
 /* Memory_Datasheets/32/X2816A.pdf p.1 (3-13) Pin Configurations (DIP) */
 inline Pinout PINOUT_X2816A() {
     return {"Memory_Datasheets/32/X2816A.pdf p.1 (3-13) Pin Configurations (DIP)",

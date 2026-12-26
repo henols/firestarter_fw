@@ -1483,12 +1483,174 @@ void test_cat28c512_truth_table(void) {
     check_28c_truth(cat28c512());
 }
 
+/* ------------------------------------------- WE128K8, WE256K8, WE512K8 */
+
+/* WE256K8.pdf p.10 Fig. 10 and p.11 Fig. 11: the command bytes at
+ * 5555/2AAA (A14-A0) of the block at `base`. */
+static void we_enable_code(Bench& b, uint32_t base) {
+    b.byte(base + 0x5555, 0xAA);
+    b.byte(base + 0x2AAA, 0x55);
+    b.byte(base + 0x5555, 0xA0);
+}
+
+static void we_disable_code(Bench& b, uint32_t base) {
+    b.byte(base + 0x5555, 0xAA);
+    b.byte(base + 0x2AAA, 0x55);
+    b.byte(base + 0x5555, 0x80);
+    b.byte(base + 0x5555, 0xAA);
+    b.byte(base + 0x2AAA, 0x55);
+    b.byte(base + 0x5555, 0x20);
+}
+
+/* WE256K8.pdf p.9: a page write of 64 bytes (A6-A14) in one block, in one
+ * write cycle. */
+void test_we256k8_page_write_of_64_bytes(void) {
+    Bench b(we256k8());
+    for (uint32_t i = 0; i < 64; i++) {
+        b.byte(0x38040 + i, (uint8_t)(i ^ 0x5A));
+    }
+    b.wait_cycle();
+    for (uint32_t i = 0; i < 64; i++) {
+        TEST_ASSERT_EQUAL_HEX8((uint8_t)(i ^ 0x5A), b.c.mem[0x38040 + i]);
+    }
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x3803F]);
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x38080]);
+    TEST_ASSERT_EQUAL_UINT32(1, b.c.write_cycles);
+    ASSERT_CLEAN(b.c);
+}
+
+/* WE256K8.pdf p.10-11: the enable code in block 2 (A17-A15 = 010) turns on
+ * SDP in that block only, at the end of the write. */
+void test_we256k8_sdp_enable_turns_on_one_block(void) {
+    Bench b(we256k8());
+    we_enable_code(b, 0x10000);
+    b.byte(0x10100, 0x10);
+    b.wait_cycle();
+    TEST_ASSERT_EQUAL_HEX8(0x10, b.c.mem[0x10100]);
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x15555]);
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x12AAA]);
+    for (size_t blk = 0; blk < 8; blk++) {
+        TEST_ASSERT_EQUAL(blk == 2, b.c.sdp_enabled.at(blk));
+    }
+    TEST_ASSERT_TRUE(b.c.sdp_enabled.any());
+    TEST_ASSERT_FALSE(b.c.sdp_enabled.all());
+    ASSERT_CLEAN(b.c);
+}
+
+/* WE256K8.pdf p.11: a write without the code to a protected block starts the
+ * write timers and writes no data. A block with SDP off takes the write. */
+void test_we256k8_protected_block_stores_nothing(void) {
+    Bench b(we256k8());
+    b.c.sdp_enabled.set(1, true);
+    b.byte(0x08100, 0x55);
+    b.wait_cycle();
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x08100]);
+    TEST_ASSERT_EQUAL_UINT32(1, b.c.write_cycles);
+    b.byte(0x00100, 0x55);
+    b.wait_cycle();
+    TEST_ASSERT_EQUAL_HEX8(0x55, b.c.mem[0x00100]);
+    ASSERT_CLEAN(b.c);
+}
+
+/* WE256K8.pdf p.10 Fig. 10: the code of block 0 does not unlock the data of
+ * block 1. The page and block address are the same for each byte of a load
+ * (p.9), so the data byte is a load of its own in a protected block. */
+void test_we256k8_code_of_one_block_does_not_unlock_another(void) {
+    Bench b(we256k8());
+    b.c.sdp_enabled = true;
+    we_enable_code(b, 0x00000);
+    b.wait_cycle();
+    b.byte(0x08100, 0x10);
+    b.wait_cycle();
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x08100]);
+    TEST_ASSERT_TRUE(b.c.sdp_enabled.all());
+    ASSERT_CLEAN(b.c);
+}
+
+/* WE256K8.pdf p.11 Fig. 11: the disable code in block 5 turns off SDP in
+ * block 5 only. */
+void test_we256k8_sdp_disable_turns_off_one_block(void) {
+    Bench b(we256k8());
+    b.c.sdp_enabled = true;
+    we_disable_code(b, 0x28000);
+    b.wait_cycle();
+    for (size_t blk = 0; blk < 8; blk++) {
+        TEST_ASSERT_EQUAL(blk != 5, b.c.sdp_enabled.at(blk));
+    }
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x2D555]);
+    ASSERT_CLEAN(b.c);
+}
+
+/* WE256K8.pdf p.9: the block address is the same for each byte of a load.
+ * Bytes AA/55/A0 in two blocks are not a command, and the load leaves its
+ * page. */
+void test_we256k8_code_across_two_blocks_is_not_a_command(void) {
+    Bench b(we256k8());
+    b.byte(0x05555, 0xAA);
+    b.byte(0x0AAAA, 0x55);
+    b.byte(0x05555, 0xA0);
+    b.wait_cycle();
+    TEST_ASSERT_FALSE(b.c.sdp_enabled.any());
+    ASSERT_ONLY_RULE(b.c, "page_leave", "WE256K8.pdf p.9");
+}
+
+/* WE256K8.pdf p.9-11: the WE512K8 has four 128K blocks (A17-A18), and the
+ * command bytes use A14-A0. The code at 25555/22AAA turns on block 1. */
+void test_we512k8_sdp_blocks_are_128k(void) {
+    Bench b(we512k8());
+    we_enable_code(b, 0x20000);
+    b.wait_cycle();
+    TEST_ASSERT_EQUAL_UINT(4, b.c.sdp_enabled.size());
+    for (size_t blk = 0; blk < 4; blk++) {
+        TEST_ASSERT_EQUAL(blk == 1, b.c.sdp_enabled.at(blk));
+    }
+    ASSERT_CLEAN(b.c);
+}
+
+/* WE256K8.pdf p.9: the WE512K8 page is 128 bytes (A7-A16). */
+void test_we512k8_page_write_of_128_bytes(void) {
+    Bench b(we512k8());
+    for (uint32_t i = 0; i < 128; i++) {
+        b.byte(0x60080 + i, (uint8_t)(i ^ 0x5A));
+    }
+    b.wait_cycle();
+    for (uint32_t i = 0; i < 128; i++) {
+        TEST_ASSERT_EQUAL_HEX8((uint8_t)(i ^ 0x5A), b.c.mem[0x60080 + i]);
+    }
+    TEST_ASSERT_EQUAL_UINT32(1, b.c.write_cycles);
+    ASSERT_CLEAN(b.c);
+}
+
+/* WE256K8.pdf p.9: the WE128K8 has four 32K blocks (A15-A16). */
+void test_we128k8_has_four_sdp_blocks(void) {
+    Bench b(we128k8());
+    TEST_ASSERT_EQUAL_UINT(4, b.c.sdp_enabled.size());
+    we_enable_code(b, 0x18000);
+    b.wait_cycle();
+    TEST_ASSERT_TRUE(b.c.sdp_enabled.at(3));
+    TEST_ASSERT_FALSE(b.c.sdp_enabled.at(0));
+    ASSERT_CLEAN(b.c);
+}
+
+void test_we128k8_truth_table(void) {
+    check_28c_truth(we128k8());
+}
+
+void test_we256k8_truth_table(void) {
+    check_28c_truth(we256k8());
+}
+
+void test_we512k8_truth_table(void) {
+    check_28c_truth(we512k8());
+}
+
 void test_eeprom28c_pinouts_agree_with_the_specs(void) {
     const Eeprom28Spec* parts[] = {&at28c256(), &at28c64b(), &cat28c64b(), &x2864a(),  &cat28c256(),
                                    &x28c256(),  &at28c010(), &at28c040(),  &mc28c16a(), &at28c16(),
                                    &x2816a(),   &at28c17(),  &at28c64(), &mc28c04a(), &mc28c04af(),
                                    &at28c256f(), &at28c16e(), &at28c17e(), &at28c64e(), &mc28c16af(),
-                                   &upd28c04(),  &x2804a(), &cat28c512()};
+                                   &upd28c04(),  &x2804a(), &cat28c512(), &we128k8(), &we256k8(),
+                                   &we512k8()};
     static const char* const kOnce[] = {"DQ0", "DQ1", "DQ2", "DQ3", "DQ4", "DQ5", "DQ6",
                                         "DQ7", "CE",  "OE",  "WE",  "VCC", "GND"};
     for (const Eeprom28Spec* s : parts) {
@@ -1640,6 +1802,18 @@ void run_eeprom28c_tests(void) {
     RUN_TEST(test_x2804a_truth_table);
     RUN_TEST(test_cat28c512_page_write_of_128_bytes);
     RUN_TEST(test_cat28c512_truth_table);
+    RUN_TEST(test_we256k8_page_write_of_64_bytes);
+    RUN_TEST(test_we256k8_sdp_enable_turns_on_one_block);
+    RUN_TEST(test_we256k8_protected_block_stores_nothing);
+    RUN_TEST(test_we256k8_code_of_one_block_does_not_unlock_another);
+    RUN_TEST(test_we256k8_sdp_disable_turns_off_one_block);
+    RUN_TEST(test_we256k8_code_across_two_blocks_is_not_a_command);
+    RUN_TEST(test_we512k8_sdp_blocks_are_128k);
+    RUN_TEST(test_we512k8_page_write_of_128_bytes);
+    RUN_TEST(test_we128k8_has_four_sdp_blocks);
+    RUN_TEST(test_we128k8_truth_table);
+    RUN_TEST(test_we256k8_truth_table);
+    RUN_TEST(test_we512k8_truth_table);
     RUN_TEST(test_at28c16e_truth_table);
     RUN_TEST(test_at28c17e_truth_table);
     RUN_TEST(test_at28c64e_truth_table);

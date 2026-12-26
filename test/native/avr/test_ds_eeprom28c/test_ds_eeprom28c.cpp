@@ -9,7 +9,8 @@
  * (_shared/ds_models/eeprom28c.h names every source page). The parts of
  * Memory_Datasheets folders 05, 06, 31-33 and 44 (CAT28C256, X28C256, AT28C010,
  * AT28C040, 28C16A, 28C16AF, AT28C16, AT28C16E, X2816A, AT28C17, AT28C17E,
- * AT28C64, AT28C64E, AT28C256F, 28C04A, 28C04AF, UPD28C04, X2804A, CAT28C512)
+ * AT28C64, AT28C64E, AT28C256F, 28C04A, 28C04AF, UPD28C04, X2804A, CAT28C512,
+ * WE128K8, WE256K8, WE512K8)
  * run the write, erase and SDP operations through one part table. The X2864A
  * runs its erase through it. All parts run the read and the pin map test
  * through it.
@@ -309,6 +310,10 @@ static const Ee28FwPart kEe28Parts[] = {
     {"at28c64e", at28c64e, &HOST_AT28C64E, FIXTURE(1, FLAG_SKIP_SDP_UNLOCK)},
     /* AT28C256.pdf p.4 Package Types, 28-Lead PDIP: the F option has the same package. */
     {"at28c256f", at28c256f, &HOST_AT28C256F, FIXTURE(64, 0)},
+    /* WE256K8.pdf p.1-3 Pin Configurations, 32 pin DIP. p.10-11: SDP for each block. */
+    {"we128k8", we128k8, &HOST_WE128K8, FIXTURE(64, 0)},
+    {"we256k8", we256k8, &HOST_WE256K8, FIXTURE(64, 0)},
+    {"we512k8", we512k8, &HOST_WE512K8, FIXTURE(128, 0)},
 };
 
 #undef FIXTURE

@@ -911,4 +911,64 @@ inline const Eeprom28Spec& cat28c512() {
     return s;
 }
 
+/* Memory_Datasheets/44/WE256K8.pdf: White Microelectronics
+ * WE512K8/WE256K8/WE128K8-XCX, one datasheet for the three modules. Each
+ * module holds 32K x 8 EEPROM dies (WE512K8: 128K blocks), and each block
+ * has its own software data protection (p.11). The command bytes use the
+ * address A14-A0, and the block address lines select the block (p.10-11
+ * note 1). The page write timer starts at each fall of /WE (p.6). */
+inline TruthTable we_modes() {
+    return TruthTable{"Memory_Datasheets/44/WE256K8.pdf p.4 Truth Table",
+                      {
+                          row28("Standby", T::H, T::X, T::X, T::X, Mode::STANDBY),
+                          row28("Read", T::L, T::L, T::H, T::X, Mode::READ),
+                          row28("Write", T::L, T::H, T::L, T::X, Mode::WRITE),
+                          /* High Z/Data Out */
+                          row28("Out Disable", T::X, T::H, T::X, T::X, Mode::OUTPUT_DISABLE),
+                          row28("Write Inhibit", T::X, T::X, T::H, T::X, Mode::WRITE_INHIBIT),
+                          row28("Write Inhibit", T::X, T::L, T::X, T::X, Mode::WRITE_INHIBIT),
+                      }};
+}
+
+inline Eeprom28Spec we_module(const char* part, uint32_t size, uint16_t page_size, uint32_t block_size,
+                              const Pinout& pinout) {
+    Eeprom28Spec e{};
+    e.part = part;
+    e.cite = "Memory_Datasheets/44/WE256K8.pdf p.9 Page Write Operation";
+    e.cite_poll = "Memory_Datasheets/44/WE256K8.pdf p.8 Data Polling";
+    e.cite_sdp = "Memory_Datasheets/44/WE256K8.pdf p.10-11";
+    e.size = size;
+    e.page_size = page_size;    /* p.9 Page Address */
+    e.t_wc_us = 10000;          /* p.6, p.9 tWC 10 ms max */
+    e.t_blc_us = 150;           /* p.9 tBLC 150 us max */
+    e.blc_from_fall = true;     /* p.6: each /WE fall restarts the 150 us timer */
+    e.has_sdp = true;           /* p.10-11 */
+    e.sdp_block_size = block_size;
+    e.sdp_address_mask = 0x7FFF; /* p.10-11 note 1: address A14-A0 */
+    e.cite_sdp_blocks = "Memory_Datasheets/44/WE256K8.pdf p.11: each block has its own write protection";
+    e.t_puw_us = 5000;
+    e.cite_pu = "Memory_Datasheets/44/WE256K8.pdf p.11 VCC power-on delay, 5 ms (typical)";
+    e.truth = we_modes();
+    e.pinout = pinout;
+    return e;
+}
+
+/* p.9: 64-byte page on A6-A14, blocks on A15-A16 (four 32K blocks). */
+inline const Eeprom28Spec& we128k8() {
+    static Eeprom28Spec s = we_module("WE128K8", 0x20000, 64, 0x8000, PINOUT_WE128K8());
+    return s;
+}
+
+/* p.9: 64-byte page on A6-A14, blocks on A15-A17 (eight 32K blocks). */
+inline const Eeprom28Spec& we256k8() {
+    static Eeprom28Spec s = we_module("WE256K8", 0x40000, 64, 0x8000, PINOUT_WE256K8());
+    return s;
+}
+
+/* p.9: 128-byte page on A7-A16, blocks on A17-A18 (four 128K blocks). */
+inline const Eeprom28Spec& we512k8() {
+    static Eeprom28Spec s = we_module("WE512K8", 0x80000, 128, 0x20000, PINOUT_WE512K8());
+    return s;
+}
+
 }  // namespace ds
