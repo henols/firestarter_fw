@@ -439,5 +439,5 @@ int main(int argc, char** argv) {
     RUN_GROUP_TEST(test_sst39sf040_write_at_the_top_of_the_part, HOST_SST39SF040, "write");
     run_part_tests();
     report_untested_groups();
-    return UNITY_END();
+    return ds::end_tests();
 }

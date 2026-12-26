@@ -236,6 +236,31 @@ void test_warning_switch_does_not_apply_to_a_self_test_suite(void) {
     TEST_ASSERT_FALSE(test_filter().warn);
 }
 
+/* The exit code that select_tests() gives for the program arguments `args`.
+ * Keeps the filter of this suite and the output of the run. */
+int usage_code_of(const char* args) {
+    const TestFilter saved = test_filter();
+    char program[] = "test";
+    std::string text(args);
+    std::vector<char> arg(text.begin(), text.end());
+    arg.push_back(0);
+    char* argv[] = {program, arg.data()};
+    OutputCapture capture;
+    const int r = select_tests(2, argv, FIRMWARE_SUITE);
+    capture.release();
+    test_filter() = saved;
+    return r;
+}
+
+/* pio reads an exit code that is a signal number (1-31, 34, 64 on Linux) as
+ * a signal. */
+void test_bad_argument_exit_code_is_not_a_signal(void) {
+    TEST_ASSERT_GREATER_THAN_INT(64, kUsageExitCode);
+    TEST_ASSERT_EQUAL_INT(kUsageExitCode, usage_code_of("-q"));
+    TEST_ASSERT_EQUAL_INT(kUsageExitCode, usage_code_of("-f"));
+    TEST_ASSERT_EQUAL_INT(kUsageExitCode, usage_code_of("-c NOSUCHCHIP"));
+}
+
 void run_harness_tests(void) {
     RUN_TEST(test_groups_reader_reads_the_groups);
     RUN_TEST(test_groups_reader_refuses_a_file_that_is_not_a_groups_file);
@@ -252,4 +277,5 @@ void run_harness_tests(void) {
     RUN_TEST(test_shield_rule_vpp_on_socket_pin_25_differs);
     RUN_TEST(test_warning_switch_applies_to_a_firmware_suite);
     RUN_TEST(test_warning_switch_does_not_apply_to_a_self_test_suite);
+    RUN_TEST(test_bad_argument_exit_code_is_not_a_signal);
 }
