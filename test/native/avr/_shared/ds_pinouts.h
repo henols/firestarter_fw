@@ -689,6 +689,18 @@ inline Pinout PINOUT_BQ4014() {
             0};
 }
 
+/* Memory_Datasheets/46/BQ4015.pdf p.1 Pin Connections (32-pin DIP module) */
+inline Pinout PINOUT_BQ4015() {
+    return {"Memory_Datasheets/46/BQ4015.pdf p.1 Pin Connections (32-pin DIP module)",
+            32,
+            {
+                "A18", "A16", "A14", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0",
+                "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11",
+                "A9", "A8", "A13", "WE", "A17", "A15", "VCC",
+            },
+            0};
+}
+
 /* Memory_Datasheets/06/CAT28C256.pdf p.2 Pin Configuration (DIP Package) */
 inline Pinout PINOUT_CAT28C256() {
     return {"Memory_Datasheets/06/CAT28C256.pdf p.2 Pin Configuration (DIP Package)",
@@ -803,6 +815,30 @@ inline Pinout PINOUT_DS1245AB() {
                 "NC", "A16", "A14", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0",
                 "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11",
                 "A9", "A8", "A13", "WE", "NC", "A15", "VCC",
+            },
+            0};
+}
+
+/* Memory_Datasheets/46/DS1249Y-AB.pdf p.1 PIN ASSIGNMENT (32-pin encapsulated package) */
+inline Pinout PINOUT_DS1249AB() {
+    return {"Memory_Datasheets/46/DS1249Y-AB.pdf p.1 PIN ASSIGNMENT (32-pin encapsulated package)",
+            32,
+            {
+                "NC", "A16", "A14", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0",
+                "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11",
+                "A9", "A8", "A13", "WE", "A17", "A15", "VCC",
+            },
+            0};
+}
+
+/* Memory_Datasheets/46/DS1250Y-AB.pdf p.1 PIN ASSIGNMENT (32-pin encapsulated package) */
+inline Pinout PINOUT_DS1250AB() {
+    return {"Memory_Datasheets/46/DS1250Y-AB.pdf p.1 PIN ASSIGNMENT (32-pin encapsulated package)",
+            32,
+            {
+                "A18", "A16", "A14", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0",
+                "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11",
+                "A9", "A8", "A13", "WE", "A17", "A15", "VCC",
             },
             0};
 }

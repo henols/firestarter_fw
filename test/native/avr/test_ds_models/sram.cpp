@@ -454,9 +454,10 @@ void test_hm6264a_retention(void) {
     RUN_TEST(test_##name##_clock_ft)
 
 #define SRAM_PARTS(X)                                                                                     \
-    X(hm6116) X(hm62256b) X(hm628128d) X(ds1245ab) X(ds1245y) X(ds1220ab) X(ds1220y) X(ds1225ab) X(ds1225y)  \
-    X(ds1230ab) X(ds1230y) X(ds1230w) X(bq4010) X(bq4010y) X(bq4011) X(bq4011y) X(bq4013) X(bq4013y)        \
-    X(bq4014) X(bq4014y) X(m48t02) X(m48t12) X(m48t08) X(m48t18) X(m48t35) X(m48t35y) X(m48t59) X(m48t59y) \
+    X(hm6116) X(hm62256b) X(hm628128d) X(ds1245ab) X(ds1245y) X(ds1249ab) X(ds1249y) X(ds1250ab) X(ds1250y)  \
+    X(ds1220ab) X(ds1220y) X(ds1225ab) X(ds1225y) X(ds1230ab) X(ds1230y) X(ds1230w) X(bq4010) X(bq4010y)    \
+    X(bq4011) X(bq4011y) X(bq4013) X(bq4013y) X(bq4014) X(bq4014y) X(bq4015) X(bq4015y) X(m48t02)          \
+    X(m48t12) X(m48t08) X(m48t18) X(m48t35) X(m48t35y) X(m48t59) X(m48t59y)                                \
     X(m48t128y) X(m48t128v) X(m48t512y) X(m48t512v) X(fm1208) X(fm1608) X(fm1808)
 
 #define SRAM_DEFINE(name) SRAM_PART_SELFTESTS(name, name())
@@ -811,6 +812,10 @@ SRAM_TRUTH_TEST(hm62256b, hm62256b())
 SRAM_TRUTH_TEST(hm628128d, hm628128d_cs2())
 SRAM_TRUTH_TEST(ds1245ab, ds1245ab())
 SRAM_TRUTH_TEST(ds1245y, ds1245y())
+SRAM_TRUTH_TEST(ds1249ab, ds1249ab())
+SRAM_TRUTH_TEST(ds1249y, ds1249y())
+SRAM_TRUTH_TEST(ds1250ab, ds1250ab())
+SRAM_TRUTH_TEST(ds1250y, ds1250y())
 SRAM_TRUTH_TEST(ds1220ab, ds1220ab())
 SRAM_TRUTH_TEST(ds1220y, ds1220y())
 SRAM_TRUTH_TEST(ds1225ab, ds1225ab())
@@ -826,6 +831,8 @@ SRAM_TRUTH_TEST(bq4013, bq4013())
 SRAM_TRUTH_TEST(bq4013y, bq4013y())
 SRAM_TRUTH_TEST(bq4014, bq4014())
 SRAM_TRUTH_TEST(bq4014y, bq4014y())
+SRAM_TRUTH_TEST(bq4015, bq4015())
+SRAM_TRUTH_TEST(bq4015y, bq4015y())
 SRAM_TRUTH_TEST(m48t02, m48t02())
 SRAM_TRUTH_TEST(m48t12, m48t12())
 SRAM_TRUTH_TEST(m48t08, m48t08_e2())
@@ -941,6 +948,16 @@ void test_sram_special_pins_match_the_pinouts(void) {
         TEST_ASSERT_EQUAL_UINT8(1, pin_with(e->pinout, "A18"));
         TEST_ASSERT_EQUAL_UINT8(30, pin_with(e->pinout, "A17"));
     }
+    /* DS1250Y-AB.pdf p.1 and BQ4015.pdf p.1: A18 on pin 1, A17 on pin 30. */
+    for (const SramSpec* e : {&ds1250ab(), &ds1250y(), &bq4015(), &bq4015y()}) {
+        TEST_ASSERT_EQUAL_UINT8(1, pin_with(e->pinout, "A18"));
+        TEST_ASSERT_EQUAL_UINT8(30, pin_with(e->pinout, "A17"));
+    }
+    /* DS1249Y-AB.pdf p.1: pin 1 is NC, A17 on pin 30. */
+    for (const SramSpec* e : {&ds1249ab(), &ds1249y()}) {
+        TEST_ASSERT_EQUAL_UINT8(1, pin_with(e->pinout, "NC"));
+        TEST_ASSERT_EQUAL_UINT8(30, pin_with(e->pinout, "A17"));
+    }
     /* DS1245Y-AB.pdf p.1: pin 30 is NC (no CS2). FM16W08.pdf p.3: pin 26
      * is NC; the part has no DIP package. */
     TEST_ASSERT_EQUAL_INT(-1, socket_lines(ds1245ab()).cs2_line);
@@ -991,6 +1008,10 @@ void run_sram_tests(void) {
     RUN_TEST(test_hm628128d_truth_table);
     RUN_TEST(test_ds1245ab_truth_table);
     RUN_TEST(test_ds1245y_truth_table);
+    RUN_TEST(test_ds1249ab_truth_table);
+    RUN_TEST(test_ds1249y_truth_table);
+    RUN_TEST(test_ds1250ab_truth_table);
+    RUN_TEST(test_ds1250y_truth_table);
     RUN_TEST(test_ds1220ab_truth_table);
     RUN_TEST(test_ds1220y_truth_table);
     RUN_TEST(test_ds1225ab_truth_table);
@@ -1006,6 +1027,8 @@ void run_sram_tests(void) {
     RUN_TEST(test_bq4013y_truth_table);
     RUN_TEST(test_bq4014_truth_table);
     RUN_TEST(test_bq4014y_truth_table);
+    RUN_TEST(test_bq4015_truth_table);
+    RUN_TEST(test_bq4015y_truth_table);
     RUN_TEST(test_m48t02_truth_table);
     RUN_TEST(test_m48t12_truth_table);
     RUN_TEST(test_m48t08_truth_table);

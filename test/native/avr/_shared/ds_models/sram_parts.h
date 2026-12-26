@@ -32,7 +32,7 @@
  *   Truth table (every row)     p.13         -                        fm16w08_truth_table                   -
  *   DIP pinout                  p.1, p.3     -                        - (SOIC only: no DIP pinout)          -
  *
- * THE PARTS OF Memory_Datasheets FOLDERS 01-03 AND 38-40. <p> is each
+ * THE PARTS OF Memory_Datasheets FOLDERS 01-03, 38-40 AND 46. <p> is each
  * part's self-test prefix (sram.cpp SRAM_PART_SELFTESTS) and its row in the
  * firmware part table (test_ds_sram kSramParts). The pages are in each spec.
  *   Function                    Keys                     Self-tests                              Firmware tests
@@ -357,6 +357,24 @@ DS_NV(ds1245ab, "DS1245AB", 0x20000, 125000, "Memory_Datasheets/02/DS1245Y-AB.pd
 DS_NV(ds1245y, "DS1245Y", 0x20000, 125000, "Memory_Datasheets/02/DS1245Y-AB.pdf p.2",
       "Memory_Datasheets/02/DS1245Y-AB.pdf p.2, p.3, p.8", PINOUT_DS1245AB)
 
+/* Memory_Datasheets/46/DS1249Y-AB.pdf (021998). p.1: 262,144 x 8, pin 1
+ * NC, pin 30 A17. p.2: the write starts at the later fall of CE or WE; AB
+ * "write protects by 4.5 volts", Y "by 4.25 volts". p.3: AB VCC 4.75-5.25
+ * V, VTP 4.50-4.75 V; Y VCC 4.5-5.5 V, VTP 4.25-4.5 V. p.7: tREC 125 ms. */
+DS_NV(ds1249ab, "DS1249AB", 0x40000, 125000, "Memory_Datasheets/46/DS1249Y-AB.pdf p.2",
+      "Memory_Datasheets/46/DS1249Y-AB.pdf p.2, p.3, p.7", PINOUT_DS1249AB)
+DS_NV(ds1249y, "DS1249Y", 0x40000, 125000, "Memory_Datasheets/46/DS1249Y-AB.pdf p.2",
+      "Memory_Datasheets/46/DS1249Y-AB.pdf p.2, p.3, p.7", PINOUT_DS1249AB)
+
+/* Memory_Datasheets/46/DS1250Y-AB.pdf. p.1: pin 1 A18, pin 30 A17. p.2:
+ * 524,288 x 8; the write starts at the later fall of CE or WE; AB "write
+ * protects by 4.5 volts", Y "by 4.25 volts". p.3: AB VCC 4.75-5.25 V, VTP
+ * 4.50-4.75 V; Y VCC 4.5-5.5 V, VTP 4.25-4.5 V. p.7: tREC 2-125 ms. */
+DS_NV(ds1250ab, "DS1250AB", 0x80000, 125000, "Memory_Datasheets/46/DS1250Y-AB.pdf p.2",
+      "Memory_Datasheets/46/DS1250Y-AB.pdf p.2, p.3, p.7", PINOUT_DS1250AB)
+DS_NV(ds1250y, "DS1250Y", 0x80000, 125000, "Memory_Datasheets/46/DS1250Y-AB.pdf p.2",
+      "Memory_Datasheets/46/DS1250Y-AB.pdf p.2, p.3, p.7", PINOUT_DS1250AB)
+
 /* Memory_Datasheets/40/DS1220AB.pdf (DS1220AB/AD, 111899). p.1: 2048 x 8.
  * p.2: write at the later fall of CE or WE; "write protects by 4.5V". p.3:
  * VCC 4.75-5.25 V (AB), VTP 4.5-4.75 V; any pin -0.3 to +7.0 V. p.7: tREC
@@ -430,6 +448,11 @@ BQ_NV(bq4013, "BQ4013", 0x20000, "Memory_Datasheets/40/BQ4013.pdf", "p.3", "p.7"
 BQ_NV(bq4013y, "BQ4013Y", 0x20000, "Memory_Datasheets/40/BQ4013.pdf", "p.3", "p.7", "p.4", "p.9", PINOUT_BQ4013)
 BQ_NV(bq4014, "BQ4014", 0x40000, "Memory_Datasheets/40/BQ4014.pdf", "p.2", "p.6", "p.3", "p.8", PINOUT_BQ4014)
 BQ_NV(bq4014y, "BQ4014Y", 0x40000, "Memory_Datasheets/40/BQ4014.pdf", "p.2", "p.6", "p.3", "p.8", PINOUT_BQ4014)
+/* Memory_Datasheets/46/BQ4015.pdf. p.1: 524,288 x 8, pin 1 A18, pin 30
+ * A17. p.3: truth table. p.4: VPFD 4.55-4.75 V (bq4015), 4.30-4.50 V
+ * (bq4015Y). p.9: tCER max 120 ms, tWPT max 150 us. */
+BQ_NV(bq4015, "BQ4015", 0x80000, "Memory_Datasheets/46/BQ4015.pdf", "p.3", "p.7", "p.4", "p.9", PINOUT_BQ4015)
+BQ_NV(bq4015y, "BQ4015Y", 0x80000, "Memory_Datasheets/46/BQ4015.pdf", "p.3", "p.7", "p.4", "p.9", PINOUT_BQ4015)
 
 #undef DS_NV
 #undef BQ_NV

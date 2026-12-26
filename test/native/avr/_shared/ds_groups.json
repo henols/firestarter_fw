@@ -26363,9 +26363,7 @@
       "key": {"algorithm": 14, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 22, 16, 20], "rw-pin": 14}, "memory-size": 262144, "pin-count": 32, "pinout": "DIP32_SRAM"},
       "members": [
         {"chip": "BQ4014LYMA(RW3.3V)"},
-        {"chip": "DS1249AB(RW)"},
-        {"chip": "DS1249W(RW3.3V)"},
-        {"chip": "DS1249Y(RW)"}
+        {"chip": "DS1249W(RW3.3V)"}
       ]
     },
     {
@@ -26384,15 +26382,21 @@
       "key": {"algorithm": 14, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 22, 16, 20, 21], "rw-pin": 14}, "memory-size": 524288, "pin-count": 32, "pinout": "DIP32_SRAM"},
       "members": [
         {"chip": "BQ4015LYMA(RW3.3V)"},
-        {"chip": "BQ4015YMA(RW)"},
-        {"chip": "DS1250AB(RW)"},
         {"chip": "DS1250W(RW3.3V)"},
-        {"chip": "DS1250Y(RW)"},
         {"chip": "M48T512V"},
         {"chip": "M48T513V"},
         {"chip": "M48T513Y"},
         {"chip": "M48Z512V"},
         {"chip": "M48Z512Y"}
+      ]
+    },
+    {
+      "id": "read:BQ4015YMA(RW)",
+      "protocol": 14,
+      "operation": "read",
+      "key": {"algorithm": 14, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 22, 16, 20, 21], "rw-pin": 14}, "memory-size": 524288, "model": "BQ4015Y", "pin-count": 32, "pinout": "DIP32_SRAM"},
+      "members": [
+        {"chip": "BQ4015YMA(RW)", "hosts": ["BQ4015Y"]}
       ]
     },
     {
@@ -26404,6 +26408,28 @@
       "members": [
         {"chip": "DS1245AB(RW)", "hosts": ["DS1245AB"]},
         {"chip": "DS1245Y(RW)", "hosts": ["DS1245Y"]}
+      ]
+    },
+    {
+      "id": "read:DS1249AB(RW)",
+      "protocol": 14,
+      "operation": "read",
+      "key": {"algorithm": 14, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 22, 16, 20], "rw-pin": 14}, "memory-size": 262144, "model": "DS1249AB", "pin-count": 32, "pinout": "DIP32_SRAM"},
+      "same_spec": [{"host": "DS1249Y", "cite": "Memory_Datasheets/46/DS1249Y-AB.pdf p.1, p.2, p.3, p.7: one datasheet for both parts, with one pin assignment, one mode description and one table of AC timings"}],
+      "members": [
+        {"chip": "DS1249AB(RW)", "hosts": ["DS1249AB"]},
+        {"chip": "DS1249Y(RW)", "hosts": ["DS1249Y"]}
+      ]
+    },
+    {
+      "id": "read:DS1250AB(RW)",
+      "protocol": 14,
+      "operation": "read",
+      "key": {"algorithm": 14, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 22, 16, 20, 21], "rw-pin": 14}, "memory-size": 524288, "model": "DS1250AB", "pin-count": 32, "pinout": "DIP32_SRAM"},
+      "same_spec": [{"host": "DS1250Y", "cite": "Memory_Datasheets/46/DS1250Y-AB.pdf p.1, p.2, p.3, p.7: one datasheet for both parts, with one pin assignment, one mode description and one table of AC timings"}],
+      "members": [
+        {"chip": "DS1250AB(RW)", "hosts": ["DS1250AB"]},
+        {"chip": "DS1250Y(RW)", "hosts": ["DS1250Y"]}
       ]
     },
     {
@@ -26483,13 +26509,9 @@
       "id": "write:BQ4015YMA(RW)",
       "protocol": 14,
       "operation": "write",
-      "key": {"algorithm": 14, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 22, 16, 20, 21], "rw-pin": 14}, "flags": 0, "memory-size": 524288, "needs-force": false, "non-volatile": true, "pin-count": 32, "pinout": "DIP32_SRAM", "pulse-delay": 0, "vpp_mv": 0},
+      "key": {"algorithm": 14, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 22, 16, 20, 21], "rw-pin": 14}, "flags": 0, "memory-size": 524288, "model": "BQ4015Y", "needs-force": false, "non-volatile": true, "pin-count": 32, "pinout": "DIP32_SRAM", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "BQ4015YMA(RW)"},
-        {"chip": "DS1250AB(RW)"},
-        {"chip": "DS1250Y(RW)"},
-        {"chip": "M48T513Y"},
-        {"chip": "M48Z512Y"}
+        {"chip": "BQ4015YMA(RW)", "hosts": ["BQ4015Y"]}
       ]
     },
     {
@@ -26507,10 +26529,22 @@
       "id": "write:DS1249AB(RW)",
       "protocol": 14,
       "operation": "write",
-      "key": {"algorithm": 14, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 22, 16, 20], "rw-pin": 14}, "flags": 0, "memory-size": 262144, "needs-force": false, "non-volatile": true, "pin-count": 32, "pinout": "DIP32_SRAM", "pulse-delay": 0, "vpp_mv": 0},
+      "key": {"algorithm": 14, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 22, 16, 20], "rw-pin": 14}, "flags": 0, "memory-size": 262144, "model": "DS1249AB", "needs-force": false, "non-volatile": true, "pin-count": 32, "pinout": "DIP32_SRAM", "pulse-delay": 0, "vpp_mv": 0},
+      "same_spec": [{"host": "DS1249Y", "cite": "Memory_Datasheets/46/DS1249Y-AB.pdf p.1, p.2, p.3, p.7: one datasheet for both parts, with one pin assignment, one mode description and one table of AC timings"}],
       "members": [
-        {"chip": "DS1249AB(RW)"},
-        {"chip": "DS1249Y(RW)"}
+        {"chip": "DS1249AB(RW)", "hosts": ["DS1249AB"]},
+        {"chip": "DS1249Y(RW)", "hosts": ["DS1249Y"]}
+      ]
+    },
+    {
+      "id": "write:DS1250AB(RW)",
+      "protocol": 14,
+      "operation": "write",
+      "key": {"algorithm": 14, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 22, 16, 20, 21], "rw-pin": 14}, "flags": 0, "memory-size": 524288, "model": "DS1250AB", "needs-force": false, "non-volatile": true, "pin-count": 32, "pinout": "DIP32_SRAM", "pulse-delay": 0, "vpp_mv": 0},
+      "same_spec": [{"host": "DS1250Y", "cite": "Memory_Datasheets/46/DS1250Y-AB.pdf p.1, p.2, p.3, p.7: one datasheet for both parts, with one pin assignment, one mode description and one table of AC timings"}],
+      "members": [
+        {"chip": "DS1250AB(RW)", "hosts": ["DS1250AB"]},
+        {"chip": "DS1250Y(RW)", "hosts": ["DS1250Y"]}
       ]
     },
     {
@@ -26540,6 +26574,16 @@
       "key": {"algorithm": 14, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 22, 16, 20, 21], "rw-pin": 14}, "flags": 0, "memory-size": 524288, "model": "M48T512Y", "needs-force": false, "non-volatile": true, "pin-count": 32, "pinout": "DIP32_SRAM", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
         {"chip": "M48T512Y", "hosts": ["M48T512Y"]}
+      ]
+    },
+    {
+      "id": "write:M48T513Y",
+      "protocol": 14,
+      "operation": "write",
+      "key": {"algorithm": 14, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 22, 16, 20, 21], "rw-pin": 14}, "flags": 0, "memory-size": 524288, "needs-force": false, "non-volatile": true, "pin-count": 32, "pinout": "DIP32_SRAM", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "M48T513Y"},
+        {"chip": "M48Z512Y"}
       ]
     },
     {
@@ -26601,13 +26645,9 @@
       "id": "write_read:BQ4015YMA(RW)",
       "protocol": 14,
       "operation": "write_read",
-      "key": {"algorithm": 14, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 22, 16, 20, 21], "rw-pin": 14}, "flags": 0, "memory-size": 524288, "needs-force": false, "non-volatile": true, "pin-count": 32, "pinout": "DIP32_SRAM", "pulse-delay": 0, "vpp_mv": 0},
+      "key": {"algorithm": 14, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 22, 16, 20, 21], "rw-pin": 14}, "flags": 0, "memory-size": 524288, "model": "BQ4015Y", "needs-force": false, "non-volatile": true, "pin-count": 32, "pinout": "DIP32_SRAM", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "BQ4015YMA(RW)"},
-        {"chip": "DS1250AB(RW)"},
-        {"chip": "DS1250Y(RW)"},
-        {"chip": "M48T513Y"},
-        {"chip": "M48Z512Y"}
+        {"chip": "BQ4015YMA(RW)", "hosts": ["BQ4015Y"]}
       ]
     },
     {
@@ -26625,10 +26665,22 @@
       "id": "write_read:DS1249AB(RW)",
       "protocol": 14,
       "operation": "write_read",
-      "key": {"algorithm": 14, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 22, 16, 20], "rw-pin": 14}, "flags": 0, "memory-size": 262144, "needs-force": false, "non-volatile": true, "pin-count": 32, "pinout": "DIP32_SRAM", "pulse-delay": 0, "vpp_mv": 0},
+      "key": {"algorithm": 14, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 22, 16, 20], "rw-pin": 14}, "flags": 0, "memory-size": 262144, "model": "DS1249AB", "needs-force": false, "non-volatile": true, "pin-count": 32, "pinout": "DIP32_SRAM", "pulse-delay": 0, "vpp_mv": 0},
+      "same_spec": [{"host": "DS1249Y", "cite": "Memory_Datasheets/46/DS1249Y-AB.pdf p.1, p.2, p.3, p.7: one datasheet for both parts, with one pin assignment, one mode description and one table of AC timings"}],
       "members": [
-        {"chip": "DS1249AB(RW)"},
-        {"chip": "DS1249Y(RW)"}
+        {"chip": "DS1249AB(RW)", "hosts": ["DS1249AB"]},
+        {"chip": "DS1249Y(RW)", "hosts": ["DS1249Y"]}
+      ]
+    },
+    {
+      "id": "write_read:DS1250AB(RW)",
+      "protocol": 14,
+      "operation": "write_read",
+      "key": {"algorithm": 14, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 22, 16, 20, 21], "rw-pin": 14}, "flags": 0, "memory-size": 524288, "model": "DS1250AB", "needs-force": false, "non-volatile": true, "pin-count": 32, "pinout": "DIP32_SRAM", "pulse-delay": 0, "vpp_mv": 0},
+      "same_spec": [{"host": "DS1250Y", "cite": "Memory_Datasheets/46/DS1250Y-AB.pdf p.1, p.2, p.3, p.7: one datasheet for both parts, with one pin assignment, one mode description and one table of AC timings"}],
+      "members": [
+        {"chip": "DS1250AB(RW)", "hosts": ["DS1250AB"]},
+        {"chip": "DS1250Y(RW)", "hosts": ["DS1250Y"]}
       ]
     },
     {
@@ -26658,6 +26710,16 @@
       "key": {"algorithm": 14, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 22, 16, 20, 21], "rw-pin": 14}, "flags": 0, "memory-size": 524288, "model": "M48T512Y", "needs-force": false, "non-volatile": true, "pin-count": 32, "pinout": "DIP32_SRAM", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
         {"chip": "M48T512Y", "hosts": ["M48T512Y"]}
+      ]
+    },
+    {
+      "id": "write_read:M48T513Y",
+      "protocol": 14,
+      "operation": "write_read",
+      "key": {"algorithm": 14, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 22, 16, 20, 21], "rw-pin": 14}, "flags": 0, "memory-size": 524288, "needs-force": false, "non-volatile": true, "pin-count": 32, "pinout": "DIP32_SRAM", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "M48T513Y"},
+        {"chip": "M48Z512Y"}
       ]
     },
     {
@@ -29127,9 +29189,7 @@
       "members": [
         {"chip": "628256"},
         {"chip": "BQ4014LYMA(TEST3.3V)"},
-        {"chip": "DS1249AB(TEST)"},
         {"chip": "DS1249W(TEST3.3V)"},
-        {"chip": "DS1249Y(TEST)"},
         {"chip": "W24020"}
       ]
     },
@@ -29141,10 +29201,7 @@
       "members": [
         {"chip": "628512"},
         {"chip": "BQ4015LYMA(TEST3.3V)"},
-        {"chip": "BQ4015YMA(TEST)"},
-        {"chip": "DS1250AB(TEST)"},
         {"chip": "DS1250W(TEST3.3V)"},
-        {"chip": "DS1250Y(TEST)"},
         {"chip": "W24040"}
       ]
     },
@@ -29178,6 +29235,15 @@
       ]
     },
     {
+      "id": "read:BQ4015YMA(TEST)",
+      "protocol": 41,
+      "operation": "read",
+      "key": {"algorithm": 41, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 22, 16, 20, 21], "rw-pin": 14}, "memory-size": 524288, "model": "BQ4015Y_TEST", "pin-count": 32, "pinout": "DIP32_SRAM"},
+      "members": [
+        {"chip": "BQ4015YMA(TEST)", "hosts": ["BQ4015Y_TEST"]}
+      ]
+    },
+    {
       "id": "read:DS1245AB(TEST)",
       "protocol": 41,
       "operation": "read",
@@ -29185,6 +29251,26 @@
       "members": [
         {"chip": "DS1245AB(TEST)", "hosts": ["DS1245AB_TEST"]},
         {"chip": "DS1245Y(TEST)"}
+      ]
+    },
+    {
+      "id": "read:DS1249AB(TEST)",
+      "protocol": 41,
+      "operation": "read",
+      "key": {"algorithm": 41, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 22, 16, 20], "rw-pin": 14}, "memory-size": 262144, "model": "DS1249AB_TEST", "pin-count": 32, "pinout": "DIP32_SRAM"},
+      "members": [
+        {"chip": "DS1249AB(TEST)", "hosts": ["DS1249AB_TEST"]},
+        {"chip": "DS1249Y(TEST)"}
+      ]
+    },
+    {
+      "id": "read:DS1250AB(TEST)",
+      "protocol": 41,
+      "operation": "read",
+      "key": {"algorithm": 41, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 22, 16, 20, 21], "rw-pin": 14}, "memory-size": 524288, "model": "DS1250AB_TEST", "pin-count": 32, "pinout": "DIP32_SRAM"},
+      "members": [
+        {"chip": "DS1250AB(TEST)", "hosts": ["DS1250AB_TEST"]},
+        {"chip": "DS1250Y(TEST)"}
       ]
     },
     {
@@ -29279,11 +29365,9 @@
       "id": "write:BQ4015YMA(TEST)",
       "protocol": 41,
       "operation": "write",
-      "key": {"algorithm": 41, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 22, 16, 20, 21], "rw-pin": 14}, "flags": 0, "memory-size": 524288, "needs-force": false, "non-volatile": true, "pin-count": 32, "pinout": "DIP32_SRAM", "pulse-delay": 0, "vpp_mv": 0},
+      "key": {"algorithm": 41, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 22, 16, 20, 21], "rw-pin": 14}, "flags": 0, "memory-size": 524288, "model": "BQ4015Y_TEST", "needs-force": false, "non-volatile": true, "pin-count": 32, "pinout": "DIP32_SRAM", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "BQ4015YMA(TEST)"},
-        {"chip": "DS1250AB(TEST)"},
-        {"chip": "DS1250Y(TEST)"}
+        {"chip": "BQ4015YMA(TEST)", "hosts": ["BQ4015Y_TEST"]}
       ]
     },
     {
@@ -29300,10 +29384,20 @@
       "id": "write:DS1249AB(TEST)",
       "protocol": 41,
       "operation": "write",
-      "key": {"algorithm": 41, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 22, 16, 20], "rw-pin": 14}, "flags": 0, "memory-size": 262144, "needs-force": false, "non-volatile": true, "pin-count": 32, "pinout": "DIP32_SRAM", "pulse-delay": 0, "vpp_mv": 0},
+      "key": {"algorithm": 41, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 22, 16, 20], "rw-pin": 14}, "flags": 0, "memory-size": 262144, "model": "DS1249AB_TEST", "needs-force": false, "non-volatile": true, "pin-count": 32, "pinout": "DIP32_SRAM", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "DS1249AB(TEST)"},
+        {"chip": "DS1249AB(TEST)", "hosts": ["DS1249AB_TEST"]},
         {"chip": "DS1249Y(TEST)"}
+      ]
+    },
+    {
+      "id": "write:DS1250AB(TEST)",
+      "protocol": 41,
+      "operation": "write",
+      "key": {"algorithm": 41, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 22, 16, 20, 21], "rw-pin": 14}, "flags": 0, "memory-size": 524288, "model": "DS1250AB_TEST", "needs-force": false, "non-volatile": true, "pin-count": 32, "pinout": "DIP32_SRAM", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "DS1250AB(TEST)", "hosts": ["DS1250AB_TEST"]},
+        {"chip": "DS1250Y(TEST)"}
       ]
     },
     {
@@ -29407,11 +29501,9 @@
       "id": "write_read:BQ4015YMA(TEST)",
       "protocol": 41,
       "operation": "write_read",
-      "key": {"algorithm": 41, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 22, 16, 20, 21], "rw-pin": 14}, "flags": 0, "memory-size": 524288, "needs-force": false, "non-volatile": true, "pin-count": 32, "pinout": "DIP32_SRAM", "pulse-delay": 0, "vpp_mv": 0},
+      "key": {"algorithm": 41, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 22, 16, 20, 21], "rw-pin": 14}, "flags": 0, "memory-size": 524288, "model": "BQ4015Y_TEST", "needs-force": false, "non-volatile": true, "pin-count": 32, "pinout": "DIP32_SRAM", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "BQ4015YMA(TEST)"},
-        {"chip": "DS1250AB(TEST)"},
-        {"chip": "DS1250Y(TEST)"}
+        {"chip": "BQ4015YMA(TEST)", "hosts": ["BQ4015Y_TEST"]}
       ]
     },
     {
@@ -29428,10 +29520,20 @@
       "id": "write_read:DS1249AB(TEST)",
       "protocol": 41,
       "operation": "write_read",
-      "key": {"algorithm": 41, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 22, 16, 20], "rw-pin": 14}, "flags": 0, "memory-size": 262144, "needs-force": false, "non-volatile": true, "pin-count": 32, "pinout": "DIP32_SRAM", "pulse-delay": 0, "vpp_mv": 0},
+      "key": {"algorithm": 41, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 22, 16, 20], "rw-pin": 14}, "flags": 0, "memory-size": 262144, "model": "DS1249AB_TEST", "needs-force": false, "non-volatile": true, "pin-count": 32, "pinout": "DIP32_SRAM", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "DS1249AB(TEST)"},
+        {"chip": "DS1249AB(TEST)", "hosts": ["DS1249AB_TEST"]},
         {"chip": "DS1249Y(TEST)"}
+      ]
+    },
+    {
+      "id": "write_read:DS1250AB(TEST)",
+      "protocol": 41,
+      "operation": "write_read",
+      "key": {"algorithm": 41, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 22, 16, 20, 21], "rw-pin": 14}, "flags": 0, "memory-size": 524288, "model": "DS1250AB_TEST", "needs-force": false, "non-volatile": true, "pin-count": 32, "pinout": "DIP32_SRAM", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "DS1250AB(TEST)", "hosts": ["DS1250AB_TEST"]},
+        {"chip": "DS1250Y(TEST)"}
       ]
     },
     {
