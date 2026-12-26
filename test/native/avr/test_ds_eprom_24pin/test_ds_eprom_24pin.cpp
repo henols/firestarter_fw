@@ -322,5 +322,5 @@ int main(int argc, char** argv) {
     UNITY_BEGIN();
     run_part_tests();
     RUN_TEST(test_tms2532_read);
-    return UNITY_END();
+    return ds::end_tests();
 }

@@ -366,5 +366,5 @@ int main(int argc, char** argv) {
     RUN_GROUP_TEST(test_w29c020c_write_cycle_that_never_ends_fails_the_write, HOST_W29C020C, "write");
     run_part_tests();
     report_untested_groups();
-    return UNITY_END();
+    return ds::end_tests();
 }

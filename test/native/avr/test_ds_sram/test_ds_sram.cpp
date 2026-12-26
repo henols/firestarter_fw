@@ -219,5 +219,5 @@ int main(int argc, char** argv) {
     RUN_GROUP_TEST(test_fm16w08_write_then_read, HOST_FM16W08, "write_read");
     run_part_table(kSramParts, kSramOpName, OP_COUNT, has_op, part_test, __LINE__);
     report_untested_groups();
-    return UNITY_END();
+    return ds::end_tests();
 }

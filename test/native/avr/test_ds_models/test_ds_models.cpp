@@ -53,5 +53,5 @@ int main(int argc, char** argv) {
     run_sram_tests();
     run_pinout_tests();
     run_harness_tests();
-    return UNITY_END();
+    return ds::end_tests();
 }

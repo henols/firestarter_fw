@@ -93,6 +93,17 @@ the release too.
 Before a test runs, the suite prints `RUN: <test name>`. The output of a
 test comes when the test ends, so after a crash this line names the test.
 
+After its tests run, a suite exits with 0, also when a test fails. pio counts
+the failures from the Unity output and shows the suite as `FAILED`, and
+`pio test` exits with 1. pio reads a nonzero exit code that is a signal number
+as a signal (25 as `SIGXFSZ`) and adds an `ERRORED` case, so the exit code
+does not give the failures. To run a suite without pio, build it with
+`pio test -e native_ds -f native/avr/<suite> --without-testing` and run
+`.pio/build/native_ds/firestarter_native`: the Unity summary line
+(`N Tests M Failures K Ignored`) gives the failures. A program argument that
+is not valid stops the suite with exit code 100, and pio shows
+`Program errored with 100 code`.
+
 The suites run only on request and in the release of a beta or a stable tag
 (`3.3.1b1`, `3.3.1`). `pio test -e native`, `build.yml`, a pull request and
 the release of an rc tag do not run them. The release runs them in warning

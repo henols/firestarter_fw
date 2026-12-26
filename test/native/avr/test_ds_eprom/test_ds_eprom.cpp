@@ -592,5 +592,5 @@ int main(int argc, char** argv) {
     RUN_GROUP_TEST(test_m27c512_byte_that_never_programs_fails_after_25_pulses, HOST_M27C512, "write");
     run_part_table(kEpromParts, kEpromOpName, OP_COUNT, has_op, part_test, __LINE__);
     report_untested_groups();
-    return UNITY_END();
+    return ds::end_tests();
 }

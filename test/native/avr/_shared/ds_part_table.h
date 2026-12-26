@@ -178,7 +178,7 @@ void run_part_table(const Part (&parts)[N], const char* const* op_name, int op_c
     }
 }
 
-/* Call before UNITY_END(). Prints the groups of the suite's protocols that no
+/* Call before ds::end_tests(). Prints the groups of the suite's protocols that no
  * test of the suite has: without -c the count for each protocol, with -c each
  * group of the chip. */
 inline void report_untested_groups() {
