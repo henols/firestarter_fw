@@ -612,7 +612,8 @@ void test_qp_rule_hw_id_address(void) {
 static void qp_reference(const QuickPulse28FSpec& spec) {
     Qp b(spec);
     b.d.vpp(VPP);
-    b.w(0, 0x90);
+    b.wait(spec.t_vpel_us);
+    b.w(0, spec.id_command ? spec.id_command : 0x90);
     TEST_ASSERT_EQUAL_HEX8(spec.manufacturer_id, b.read(0));
     TEST_ASSERT_EQUAL_HEX8(spec.device_id, b.read(1));
     b.w(0, 0x00);
@@ -651,6 +652,29 @@ void test_qp_hn28f101_algorithms(void) { qp_reference(hn28f101()); }
  * part runs no erase until a byte is programmed. */
 void test_qp_m5m28f101a_algorithms(void) { qp_reference(m5m28f101a()); }
 
+/* Memory_Datasheets/48/CAT28F010.pdf p.12 Figure 7 and p.10 Figure 5: the same algorithms. */
+void test_qp_cat28f010_algorithms(void) { qp_reference(cat28f010()); }
+
+/* Memory_Datasheets/48/CAT28F020.pdf p.12 Figure 7 and p.10 Figure 5: the same algorithms. */
+void test_qp_cat28f020_algorithms(void) { qp_reference(cat28f020()); }
+
+/* Memory_Datasheets/48/CAT28F512.pdf p.12 Figure 7 and p.10 Figure 5: the same algorithms. */
+void test_qp_cat28f512_algorithms(void) { qp_reference(cat28f512()); }
+
+/* Memory_Datasheets/48/IS28F020.pdf p.7 Figure 1 and p.8 Figure 2: the same algorithms. */
+void test_qp_is28f020_algorithms(void) { qp_reference(is28f020()); }
+
+/* Memory_Datasheets/48/M28F256.pdf p.16 Figure 12 and Figure 13: the same algorithms. */
+void test_qp_m28f256_algorithms(void) { qp_reference(m28f256()); }
+
+/* Memory_Datasheets/48/M28F512.pdf p.16 Figure 12 and Figure 13: the same algorithms. */
+void test_qp_m28f512_algorithms(void) { qp_reference(m28f512()); }
+
+/* Memory_Datasheets/48/M28F256-INTEL.pdf p.6 Table 3, p.9 Figure 5 and p.10 Figure 6: the
+ * identifier command is 80H, the program pulse is 95 us or more, the first erase pulse is
+ * 10 ms. */
+void test_qp_m28f256_intel_algorithms(void) { qp_reference(m28f256_intel()); }
+
 /* 28F010.pdf p.11 Figure 5: up to 25 pulses on one byte. */
 void test_qp_25_program_pulses(void) {
     Qp b;
@@ -676,6 +700,49 @@ void test_qp_1000_erase_pulses(void) {
     b.d.vpp(VPP);
     erase_pulses(b, 1000);
     ASSERT_CLEAN(b.c);
+}
+
+/* Memory_Datasheets/48/M28F256.pdf p.16 Figure 12: the erase loop ends at a LIMIT with no
+ * value. More pulses than the 28F010 limit break no rule. */
+void test_qp_m28f256_erase_has_no_pulse_limit(void) {
+    Qp b(m28f256());
+    b.d.vpp(VPP);
+    erase_pulses(b, 1001);
+    ASSERT_CLEAN(b.c);
+}
+
+/* Memory_Datasheets/48/M28F256-INTEL.pdf p.10 Figure 6: PLSCNT = 80 ends the erase with an
+ * error. */
+void test_qp_m28f256_intel_80_erase_pulses(void) {
+    Qp b(m28f256_intel());
+    b.d.vpp(VPP);
+    erase_pulses(b, 80);
+    ASSERT_CLEAN(b.c);
+}
+
+void test_qp_m28f256_intel_rule_erase_pulses(void) {
+    Qp b(m28f256_intel());
+    b.d.vpp(VPP);
+    erase_pulses(b, 81);
+    ASSERT_ONLY_RULE(b.c, "erase_pulses", "M28F256-INTEL.pdf p.10 Figure 6");
+}
+
+/* Memory_Datasheets/48/M28F256-INTEL.pdf p.6 Table 3: the identifier command is 80H. Table 3
+ * has no 90H. */
+void test_qp_m28f256_intel_rule_90h_is_reserved(void) {
+    Qp b(m28f256_intel());
+    b.d.vpp(VPP);
+    b.w(0, 0x90);
+    ASSERT_ONLY_RULE(b.c, "reserved_command", "M28F256-INTEL.pdf p.6 Table 3");
+}
+
+/* Memory_Datasheets/48/IS28F020.pdf p.13 tVPEL 1.0 us: /CE low right after VPP reaches
+ * VPPH. */
+void test_qp_is28f020_ce_low_right_after_vpp(void) {
+    Qp b(is28f020());
+    b.d.vpp(VPP);
+    b.w(0, 0x00);
+    ASSERT_ONLY_RULE(b.c, "tVPEL", "IS28F020.pdf p.13");
 }
 
 /* Memory_Datasheets/37/MBM28F010.pdf p.19: X = 3000. */
@@ -1140,6 +1207,41 @@ void test_m5m28f101a_truth_table(void) {
 }
 
 /* MX26C2000B.pdf p.5 Table 1: C2H, C3H. */
+/* Memory_Datasheets/48/CAT28F010.pdf p.7 Function Table: 31H, B4H. */
+void test_cat28f010_truth_table(void) {
+    qp_truth_table(cat28f010(), 0x31, 0xB4);
+}
+
+/* Memory_Datasheets/48/CAT28F020.pdf p.7 Function Table: 31H, BDH. */
+void test_cat28f020_truth_table(void) {
+    qp_truth_table(cat28f020(), 0x31, 0xBD);
+}
+
+/* Memory_Datasheets/48/CAT28F512.pdf p.7 Function Table: 31H, B8H. */
+void test_cat28f512_truth_table(void) {
+    qp_truth_table(cat28f512(), 0x31, 0xB8);
+}
+
+/* Memory_Datasheets/48/IS28F020.pdf p.4 Table 1: D5H, B4H. */
+void test_is28f020_truth_table(void) {
+    qp_truth_table(is28f020(), 0xD5, 0xB4);
+}
+
+/* Memory_Datasheets/48/M28F256.pdf p.3 Table 3 and Table 4: 20h, A8h. */
+void test_m28f256_truth_table(void) {
+    qp_truth_table(m28f256(), 0x20, 0xA8);
+}
+
+/* Memory_Datasheets/48/M28F512.pdf p.3 Table 3 and Table 4: 20h, 02h. */
+void test_m28f512_truth_table(void) {
+    qp_truth_table(m28f512(), 0x20, 0x02);
+}
+
+/* Memory_Datasheets/48/M28F256-INTEL.pdf p.5 Table 2: 89H, B2H. */
+void test_m28f256_intel_truth_table(void) {
+    qp_truth_table(m28f256_intel(), 0x89, 0xB2);
+}
+
 void test_mx26c2000b_truth_table(void) {
     qp_truth_table(mx26c2000b(), 0xC2, 0xC3);
 }
@@ -1215,7 +1317,9 @@ void test_wsm_pinouts_agree_with_the_specs(void) {
 void test_qp_pinouts_agree_with_the_specs(void) {
     const QuickPulse28FSpec* specs[] = {&p28f010(),  &p28f020(),    &p28f256a(),  &p28f512(),   &am28f010(),
                                         &am28f020(), &am28f256(),   &am28f512(),  &is28f010(),  &tms28f010a(),
-                                        &mbm28f010(), &m28f101(),   &hn28f101(),  &mx26c2000b()};
+                                        &mbm28f010(), &m28f101(),   &hn28f101(),  &mx26c2000b(), &cat28f010(),
+                                        &cat28f020(), &cat28f512(), &is28f020(),  &m28f256(),   &m28f512(),
+                                        &m28f256_intel()};
     for (const QuickPulse28FSpec* s : specs) {
         assert_pinout_agrees<QuickPulse28F>(*s);
         TEST_ASSERT_EQUAL_UINT8_MESSAGE(0, pin_with(s->pinout, "RP"), s->part);
@@ -1285,9 +1389,21 @@ void run_intel28f_tests(void) {
     RUN_TEST(test_qp_m28f201_algorithms);
     RUN_TEST(test_qp_hn28f101_algorithms);
     RUN_TEST(test_qp_m5m28f101a_algorithms);
+    RUN_TEST(test_qp_cat28f010_algorithms);
+    RUN_TEST(test_qp_cat28f020_algorithms);
+    RUN_TEST(test_qp_cat28f512_algorithms);
+    RUN_TEST(test_qp_is28f020_algorithms);
+    RUN_TEST(test_qp_m28f256_algorithms);
+    RUN_TEST(test_qp_m28f512_algorithms);
+    RUN_TEST(test_qp_m28f256_intel_algorithms);
     RUN_TEST(test_qp_25_program_pulses);
     RUN_TEST(test_qp_1000_erase_pulses);
     RUN_TEST(test_qp_mbm28f010_3000_erase_pulses);
+    RUN_TEST(test_qp_m28f256_erase_has_no_pulse_limit);
+    RUN_TEST(test_qp_m28f256_intel_80_erase_pulses);
+    RUN_TEST(test_qp_m28f256_intel_rule_erase_pulses);
+    RUN_TEST(test_qp_m28f256_intel_rule_90h_is_reserved);
+    RUN_TEST(test_qp_is28f020_ce_low_right_after_vpp);
     RUN_TEST(test_qp_am28f010_identifier_with_80h);
     RUN_TEST(test_qp_am28f010_reset);
     RUN_TEST(test_qp_am28f010_identifier_with_a9_at_vid);
@@ -1335,6 +1451,13 @@ void run_intel28f_tests(void) {
     RUN_TEST(test_m28f201_truth_table);
     RUN_TEST(test_hn28f101_truth_table);
     RUN_TEST(test_m5m28f101a_truth_table);
+    RUN_TEST(test_cat28f010_truth_table);
+    RUN_TEST(test_cat28f020_truth_table);
+    RUN_TEST(test_cat28f512_truth_table);
+    RUN_TEST(test_is28f020_truth_table);
+    RUN_TEST(test_m28f256_truth_table);
+    RUN_TEST(test_m28f512_truth_table);
+    RUN_TEST(test_m28f256_intel_truth_table);
     RUN_TEST(test_mx26c2000b_truth_table);
     RUN_TEST(test_qp_am28f010_read_with_we_low_at_vppl);
     RUN_TEST(test_qp_read_needs_we_high);

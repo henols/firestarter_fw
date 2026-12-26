@@ -515,6 +515,9 @@ struct QuickPulse28FSpec {
     uint32_t size;
     uint8_t manufacturer_id;
     uint8_t device_id;
+    /* The identifier command, or 0: 90H. Another value makes 90H a reserved
+     * command (M28F256 Intel p.6 Table 3: 80H only). */
+    uint8_t id_command;
     /* A second identifier command (80H), or 0. alt_device_id is the device
      * code that it gives (0: device_id). */
     uint8_t alt_id_command;
@@ -530,7 +533,7 @@ struct QuickPulse28FSpec {
      * t_whwh2, and the part ignores a write until then (M5M28F101A p.2-3). */
     bool timer_ends_operation;
     uint16_t max_program_pulses;  /* per byte */
-    uint16_t max_erase_pulses;    /* per erase */
+    uint16_t max_erase_pulses;    /* per erase; 0: the datasheet gives no limit */
     /* 30H, 30H: an erase with its own 00H pre-program and verify; the
      * duration that the model uses, or 0: no such command. */
     uint64_t auto_erase_us;
@@ -810,12 +813,13 @@ private:
             mode = AUTO_PROGRAM_SETUP;
             return;
         }
+        if (data == (s.id_command ? s.id_command : 0x90)) {
+            mode = IDENTIFIER;
+            id_device = s.device_id;
+            return;
+        }
         switch (data) {
             case 0x00: mode = READ; break;
-            case 0x90:
-                mode = IDENTIFIER;
-                id_device = s.device_id;
-                break;
             case 0x20: mode = ERASE_SETUP; break;
             case 0x40: mode = PROGRAM_SETUP; break;
             case 0xA0: start_verify(ERASE_VERIFY, address, t); break;
@@ -857,7 +861,7 @@ private:
                 }
             }
             erase_pulses++;
-            if (erase_pulses > s.max_erase_pulses) {
+            if (s.max_erase_pulses && erase_pulses > s.max_erase_pulses) {
                 rule(t, FIRMWARE, "erase_pulses", "%s: erase pulse %u; the algorithm allows %u [%s]", s.part,
                      (unsigned)erase_pulses, (unsigned)s.max_erase_pulses, s.cite_erase);
             }
