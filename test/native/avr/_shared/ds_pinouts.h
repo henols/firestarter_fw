@@ -521,6 +521,30 @@ inline Pinout PINOUT_AT28C64B() {
             0};
 }
 
+/* Memory_Datasheets/48/AT28HC256.pdf p.4 1. Package Types (28-Lead SOIC) */
+inline Pinout PINOUT_AT28HC256() {
+    return {"Memory_Datasheets/48/AT28HC256.pdf p.4 1. Package Types (28-Lead SOIC)",
+            28,
+            {
+                "A14", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2",
+                "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8",
+                "A13", "WE", "VCC",
+            },
+            0};
+}
+
+/* Memory_Datasheets/48/AT28HC64B.pdf p.4 1. Package Types (28-Lead SOIC) */
+inline Pinout PINOUT_AT28HC64B() {
+    return {"Memory_Datasheets/48/AT28HC64B.pdf p.4 1. Package Types (28-Lead SOIC)",
+            28,
+            {
+                "NC", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2",
+                "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8",
+                "NC", "WE", "VCC",
+            },
+            0};
+}
+
 /* AT29C010A.pdf p.1 Pin Configurations (DIP Top View) */
 inline Pinout PINOUT_AT29C010A() {
     return {"AT29C010A.pdf p.1 Pin Configurations (DIP Top View)",
@@ -1413,6 +1437,18 @@ inline Pinout PINOUT_MC28C16A() {
             {
                 "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND", "DQ3",
                 "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "WE", "A9", "A8", "VCC",
+            },
+            0};
+}
+
+/* Memory_Datasheets/48/28C64A.pdf p.1 Package Types (DIP/SOIC) */
+inline Pinout PINOUT_MC28C64A() {
+    return {"Memory_Datasheets/48/28C64A.pdf p.1 Package Types (DIP/SOIC)",
+            28,
+            {
+                "RDY/BUSY", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1",
+                "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9",
+                "A8", "NC", "WE", "VCC",
             },
             0};
 }
@@ -2436,6 +2472,18 @@ inline Pinout PINOUT_X28C256() {
                 "A14", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2",
                 "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8",
                 "A13", "WE", "VCC",
+            },
+            0};
+}
+
+/* Memory_Datasheets/48/X28HC64.pdf p.1 Pin Configurations (28 LD PDIP, SOIC) */
+inline Pinout PINOUT_X28HC64() {
+    return {"Memory_Datasheets/48/X28HC64.pdf p.1 Pin Configurations (28 LD PDIP, SOIC)",
+            28,
+            {
+                "NC", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2",
+                "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8",
+                "NC", "WE", "VCC",
             },
             0};
 }

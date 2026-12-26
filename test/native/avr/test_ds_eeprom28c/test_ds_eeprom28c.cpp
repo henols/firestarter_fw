@@ -7,10 +7,10 @@
  * Protocol 0x0D (configure_eeprom28c) against datasheet models of the Atmel
  * AT28C256 and AT28C64B, the Catalyst CAT28C64B and the Xicor X2864A
  * (_shared/ds_models/eeprom28c.h names every source page). The parts of
- * Memory_Datasheets folders 05, 06, 31-33 and 44 (CAT28C256, X28C256, AT28C010,
+ * Memory_Datasheets folders 05, 06, 31-33, 44 and 48 (CAT28C256, X28C256, AT28C010,
  * AT28C040, 28C16A, 28C16AF, AT28C16, AT28C16E, X2816A, AT28C17, AT28C17E,
  * AT28C64, AT28C64E, AT28C256F, 28C04A, 28C04AF, UPD28C04, X2804A, CAT28C512,
- * WE128K8, WE256K8, WE512K8)
+ * WE128K8, WE256K8, WE512K8, 28C64A, 28C64AF, AT28HC64B, AT28HC64BF, X28HC64)
  * run the write, erase and SDP operations through one part table. The X2864A
  * runs its erase through it. All parts run the read and the pin map test
  * through it.
@@ -314,6 +314,16 @@ static const Ee28FwPart kEe28Parts[] = {
     {"we128k8", we128k8, &HOST_WE128K8, FIXTURE(64, 0)},
     {"we256k8", we256k8, &HOST_WE256K8, FIXTURE(64, 0)},
     {"we512k8", we512k8, &HOST_WE512K8, FIXTURE(128, 0)},
+    /* 28C64A.pdf p.1 Package Types, DIP: RDY/BUSY on pin 1. The F option has
+     * the same package. */
+    {"28c64a", mc28c64a, &HOST_28C64A, FIXTURE(1, FLAG_SKIP_SDP_UNLOCK)},
+    {"28c64af", mc28c64af, &HOST_28C64AF, FIXTURE(1, FLAG_SKIP_SDP_UNLOCK)},
+    /* AT28HC64B.pdf p.4 Package Types, 28-lead SOIC (the datasheet has no
+     * PDIP). The BF option has the same package. */
+    {"at28hc64b", at28hc64b, &HOST_AT28HC64B, FIXTURE(64, 0)},
+    {"at28hc64bf", at28hc64bf, &HOST_AT28HC64BF, FIXTURE(64, 0)},
+    /* X28HC64.pdf p.1 Pin Configuration, 28 Ld PDIP. */
+    {"x28hc64", x28hc64, &HOST_X28HC64, FIXTURE(64, 0)},
 };
 
 #undef FIXTURE

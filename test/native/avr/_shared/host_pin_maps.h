@@ -50,6 +50,14 @@ static const HostRow HOST_28C16A = {"28C16A", "DIP24_2816", 24, 0x800,
 static const HostRow HOST_28C16AF = {"28C16AF", "DIP24_2816", 24, 0x800,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10}, 0x0B, 0xFF, 0x2000u)};
 
+/* 28C64A (MICROCHIP memory): DIP28_28C64, 28 pins, 8192 bytes */
+static const HostRow HOST_28C64A = {"28C64A", "DIP28_28C64", 28, 0x2000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}, 0x0E, 0xFF, 0x0u)};
+
+/* 28C64AF (MICROCHIP memory): DIP28_28C64, 28 pins, 8192 bytes */
+static const HostRow HOST_28C64AF = {"28C64AF", "DIP28_28C64", 28, 0x2000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}, 0x0E, 0xFF, 0x0u)};
+
 /* A290011T (AMIC): DIP32_SST39SF040, 32 pins, 131072 bytes */
 static const HostRow HOST_A290011T = {"A290011T", "DIP32_SST39SF040", 32, 0x20000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}, 0x16, 0xFF, 0x0u)};
@@ -258,6 +266,14 @@ static const HostRow HOST_AT28C64B = {"AT28C64B", "DIP28_28C64", 28, 0x2000,
 
 /* AT28C64E, AT28C64F (ATMEL): DIP28_28C64, 28 pins, 8192 bytes */
 static const HostRow HOST_AT28C64E = {"AT28C64E", "DIP28_28C64", 28, 0x2000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}, 0x0E, 0xFF, 0x0u)};
+
+/* AT28C64B, AT28HC64B, AT28HC64BF (ATMEL): DIP28_28C64, 28 pins, 8192 bytes */
+static const HostRow HOST_AT28HC64B = {"AT28HC64B", "DIP28_28C64", 28, 0x2000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}, 0x0E, 0xFF, 0x0u)};
+
+/* AT28C64B, AT28HC64B, AT28HC64BF (ATMEL): DIP28_28C64, 28 pins, 8192 bytes */
+static const HostRow HOST_AT28HC64BF = {"AT28HC64BF", "DIP28_28C64", 28, 0x2000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}, 0x0E, 0xFF, 0x0u)};
 
 /* AT29C010A (ATMEL): DIP32_SST39SF040, 32 pins, 131072 bytes */
@@ -1084,6 +1100,10 @@ static const HostRow HOST_X2864A = {"X2864AP", "DIP28_28C64", 28, 0x2000,
 static const HostRow HOST_X28C256 = {"X28C256", "DIP28_28C256", 28, 0x8000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15}, 0x0E, 0xFF, 0x0u)};
 
+/* X28C64, X28HC64 (XICOR): DIP28_28C64, 28 pins, 8192 bytes */
+static const HostRow HOST_X28HC64 = {"X28HC64", "DIP28_28C64", 28, 0x2000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}, 0x0E, 0xFF, 0x0u)};
+
 /* Each HOST_<id> with its id, as the chip groups name it
  * (_shared/ds_groups.json, "host"). */
 struct HostRowId {
@@ -1099,6 +1119,8 @@ static const HostRowId kHostRows[] = {
     {"28C04AF", &HOST_28C04AF},
     {"28C16A", &HOST_28C16A},
     {"28C16AF", &HOST_28C16AF},
+    {"28C64A", &HOST_28C64A},
+    {"28C64AF", &HOST_28C64AF},
     {"A290011T", &HOST_A290011T},
     {"A290011U", &HOST_A290011U},
     {"A29001T", &HOST_A29001T},
@@ -1151,6 +1173,8 @@ static const HostRowId kHostRows[] = {
     {"AT28C64", &HOST_AT28C64},
     {"AT28C64B", &HOST_AT28C64B},
     {"AT28C64E", &HOST_AT28C64E},
+    {"AT28HC64B", &HOST_AT28HC64B},
+    {"AT28HC64BF", &HOST_AT28HC64BF},
     {"AT29C010A", &HOST_AT29C010A},
     {"AT29C020", &HOST_AT29C020},
     {"AT29C040A", &HOST_AT29C040A},
@@ -1355,4 +1379,5 @@ static const HostRowId kHostRows[] = {
     {"X2816A", &HOST_X2816A},
     {"X2864A", &HOST_X2864A},
     {"X28C256", &HOST_X28C256},
+    {"X28HC64", &HOST_X28HC64},
 };

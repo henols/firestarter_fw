@@ -241,6 +241,53 @@
  *   AT28C17 p.10 "24-Lead" for the 28S SOIC, p.9 "28-Lead". The pin map
  *   DIP28_28C64 has pin 1 NC: on these parts it is RDY/BUSY, an output. The
  *   AT28C17 pins 2 and 23 (A12, A11 in the map) are NC.
+ *
+ * 28C64A, 28C64AF (Memory_Datasheets/48, Microchip DS11109K, 8 KB): byte write
+ *   Byte write, tWC 1 ms (F: 200 us) from the fall of WE or CE
+ *                              p.4 T1-4, note 1    t_wc_write  28c64a_byte_write_and_rdy_busy
+ *                                                              28c64af_byte_write      <part>_write
+ *   RDY/BUSY, open drain on pin 1 (bus line 15)
+ *                              p.6 2.4             open_drain_driven
+ *                                                              28c64a_byte_write_and_rdy_busy
+ *                                                                                      <part>_write
+ *   Identification, 32 bytes at 1FE0H-1FFFH
+ *                              p.6 2.6             id_address  28c64a_identification_bytes -
+ *   Chip clear, /OE at VH (tS = tH = 1 us, tW 10 ms; not the extra row)
+ *                              p.5 F1-4, p.6 2.7   erase_ts erase_tw erase_th
+ *                                                              28c64a_chip_clear_with_oe_at_vh
+ *                                                                                      <part>_erase
+ *   Not modelled: VCC sense, the WE noise filter, tDB. Conflict: Table 1-5
+ *   prints VIH for /OE in the Chip Clear row, p.5 and p.6 2.7 print 12 V.
+ *
+ * AT28HC64B, AT28HC64BF (Memory_Datasheets/48, Microchip DS20006473B, 8 KB)
+ *   Page write (1-64 bytes, A6-A12, t_BLC 150 us, t_WC 10 ms; BF: 2 ms)
+ *                              p.9, p.14           page_leave  at28hc64b_page_write    <part>_write
+ *                                                              at28hc64bf_page_write_cycle_is_2_ms
+ *   SDP at 1555H/0AAAH         p.10, p.16-17       -           at28hc64b_sdp_on_13_address_bits
+ *                                                                                      <part>_sdp_lock
+ *                                                                                      <part>_sdp_unlock
+ *   Identification, 64 bytes at 1FC0H-1FFFH
+ *                              p.10                id_address  at28hc64b_identification_bytes -
+ *   Chip erase, /OE at VH (tS = tH = 5 us, tW 10 ms)
+ *                              p.11 T6-2, p.15     erase_ts erase_tw erase_th
+ *                                                              at28hc64b_chip_erase_with_oe_at_vh
+ *                                                              at28hc64b_chip_erase_with_a_short_ts
+ *                                                                                      <part>_erase
+ *   Not modelled: VCC sense, the noise filter.
+ *
+ * X28HC64 (Memory_Datasheets/48, Renesas FN8109 Rev 4.00, 8 KB)
+ *   Page write (A6-A12, each byte within 100 us of the preceding WE fall,
+ *   t_WC 5 ms max)             p.3, p.12           page_leave  x28hc64_page_write      x28hc64_write
+ *                                                              x28hc64_write_cycle_is_5_ms
+ *   SDP (1555/0AAA), the protected write
+ *                              p.6-7               -           x28hc64_protected_write_stores_nothing
+ *                                                                                      x28hc64_sdp_lock
+ *                                                                                      x28hc64_sdp_unlock
+ *   tDW 10 us                  p.12                t_dw        x28hc64_write_sooner_than_t_dw
+ *   tPUR 100 us, tPUW 5 ms     p.10                tPUR tPUW   x28hc64_power_up_times  all operations
+ *   No high voltage (7 V)      p.10                stray_hv    x28hc64_allows_no_high_voltage
+ *   Not modelled: VCC sense, tBLC min 0.15 us (below the 1 us unit). Conflict:
+ *   page 2-64 bytes (p.3) vs 1-64 (p.6): the model takes 1-64.
  */
 
 #pragma once
@@ -563,16 +610,16 @@ inline Eeprom28Spec byte28(const char* part, const char* cite, const char* poll,
     return e;
 }
 
-/* The 28C16A tables: p.6 2.0 (CE, OE, WE, I/O) and p.5 Table 1-5
- * Supplementary Control (CE, OE, WE, A9, VCC, I/O). VH = 12.0 V +- 0.5 V.
- * The p.6 Write Inhibit rows X L X and X X H print High Z, also at the
- * levels of the Read row (CE L, OE L, WE H), where the Read row prints DOUT.
- * The table does not agree with itself there, so those levels stay out:
- * these two rows are split at CE, and each part keeps the High Z of the
+/* The Microchip 28C16A and 28C64A tables: p.6 2.0 (CE, OE, WE, I/O) and p.5
+ * Table 1-5 Supplementary Control (CE, OE, WE, A9, VCC, I/O). VH = 12.0 V
+ * +- 0.5 V. The p.6 Write Inhibit rows X L X and X X H print High Z, also at
+ * the levels of the Read row (CE L, OE L, WE H), where the Read row prints
+ * DOUT. The table does not agree with itself there, so those levels stay
+ * out: these two rows are split at CE, and each part keeps the High Z of the
  * row. */
-inline TruthTable mc28c16a_modes() {
+inline TruthTable mc28c_modes(const char* cite) {
     return TruthTable{
-        "Memory_Datasheets/32/28C16A.pdf p.6 2.0 Operation Mode table, p.5 Table 1-5 Supplementary Control",
+        cite,
         {
             row28("Read", T::L, T::L, T::H, T::X, Mode::READ),
             row28("Standby", T::H, T::X, T::X, T::X, Mode::STANDBY),
@@ -605,7 +652,7 @@ inline const Eeprom28Spec& mc28c16a() {
         e.wc_from_fall = true;
         e.t_dv_ns = 1000;              /* p.4 note 2 */
         e.cite_wp = "Memory_Datasheets/32/28C16A.pdf p.4 note 2";
-        e.truth = mc28c16a_modes();
+        e.truth = mc28c_modes("Memory_Datasheets/32/28C16A.pdf p.6 2.0 Operation Mode table, p.5 Table 1-5 Supplementary Control");
         e.pinout = PINOUT_MC28C16A();
         return e;
     }();
@@ -818,6 +865,119 @@ inline const Eeprom28Spec& mc28c16af() {
         e.part = "28C16AF";
         e.cite = "Memory_Datasheets/32/28C16A.pdf p.4, p.7 (F option: tWC 200 us)";
         e.t_wc_us = 200;
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/48/28C64A.pdf: Microchip DS11109K. The write cycle starts
+ * at the later fall of /CE or /WE (p.4 note 1). RDY/BUSY is an open-drain
+ * output on pin 1 (p.1, p.6 2.4). Table 1-5 prints VIH for /OE in the Chip
+ * Clear row, but p.6 2.7 and p.5 Figure 1-4 put /OE at 12 V, and /OE at VIH
+ * gives the levels of the Byte Write row: the Chip Clear row takes VH. */
+inline const Eeprom28Spec& mc28c64a() {
+    static Eeprom28Spec s = [] {
+        Eeprom28Spec e = byte28("28C64A", "Memory_Datasheets/48/28C64A.pdf p.4, p.6 2.4",
+                                "Memory_Datasheets/48/28C64A.pdf p.6 2.5", 0x2000, 1000,
+                                "Memory_Datasheets/48/28C64A.pdf p.6 2.6",
+                                "Memory_Datasheets/48/28C64A.pdf p.5 Figure 1-4, p.6 2.7");
+        e.wc_from_fall = true;
+        e.t_dv_ns = 1000;              /* p.4 note 2 */
+        e.cite_wp = "Memory_Datasheets/48/28C64A.pdf p.4 note 2";
+        e.has_rdy_busy = true;
+        e.rdy_busy_line = 15;
+        e.cite_rdy = "Memory_Datasheets/48/28C64A.pdf p.4 Figure 1-2, p.6 2.4";
+        e.truth = mc28c_modes("Memory_Datasheets/48/28C64A.pdf p.6 2.0 Operation Mode table, p.5 Table 1-5 Supplementary Control");
+        e.pinout = PINOUT_MC28C64A();
+        return e;
+    }();
+    return s;
+}
+
+/* The 28C64AF (Microchip, F option): the 28C64A with a 200 us write cycle
+ * (28C64A.pdf p.4 Table 1-4, p.7 Product Identification System). */
+inline const Eeprom28Spec& mc28c64af() {
+    static Eeprom28Spec s = [] {
+        Eeprom28Spec e = mc28c64a();
+        e.part = "28C64AF";
+        e.cite = "Memory_Datasheets/48/28C64A.pdf p.4, p.7 (F option: tWC 200 us)";
+        e.t_wc_us = 200;
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/48/AT28HC64B.pdf: Microchip DS20006473B. A write that SDP
+ * refuses starts the write timers and stores nothing (p.10). */
+inline const Eeprom28Spec& at28hc64b() {
+    static Eeprom28Spec s = [] {
+        Eeprom28Spec e{};
+        e.part = "AT28HC64B";
+        e.cite = "Memory_Datasheets/48/AT28HC64B.pdf p.9 Page Write";
+        e.cite_poll = "Memory_Datasheets/48/AT28HC64B.pdf p.9 DATA Polling, Toggle Bit";
+        e.cite_sdp = "Memory_Datasheets/48/AT28HC64B.pdf p.10, p.16-17";
+        e.size = 0x2000;
+        e.page_size = 64;              /* p.9: A6-A12 */
+        e.t_wc_us = 10000;             /* p.14 tWC */
+        e.t_blc_us = 150;              /* p.9 */
+        e.has_toggle_bit = true;       /* p.9 */
+        e.has_sdp = true;              /* p.10: 1555H/0AAAH */
+        e.id_base = 0x1FC0;            /* p.10 Device Identification */
+        e.cite_id = "Memory_Datasheets/48/AT28HC64B.pdf p.10 Device Identification";
+        e.hv_erase_ts_us = 5;          /* p.15 6.19 */
+        e.hv_erase_th_us = 5;
+        e.hv_erase_tw_us = 10000;
+        e.cite_hv_erase = "Memory_Datasheets/48/AT28HC64B.pdf p.15 6.19 Chip Erase Waveforms";
+        e.t_puw_us = 5000;
+        e.cite_pu = "Memory_Datasheets/48/AT28HC64B.pdf p.10 Hardware Data Protection, 5 ms power-on delay";
+        e.truth = atmel_modes("Memory_Datasheets/48/AT28HC64B.pdf p.11 Table 6-2 Operating Modes", true);
+        e.pinout = PINOUT_AT28HC64B();
+        return e;
+    }();
+    return s;
+}
+
+/* The AT28HC64BF: the AT28HC64B with a 2 ms write cycle (AT28HC64B.pdf p.14
+ * tWC, p.30 Ordering Information). */
+inline const Eeprom28Spec& at28hc64bf() {
+    static Eeprom28Spec s = [] {
+        Eeprom28Spec e = at28hc64b();
+        e.part = "AT28HC64BF";
+        e.cite = "Memory_Datasheets/48/AT28HC64B.pdf p.9, p.14 (AT28HC64BF: tWC 2 ms)";
+        e.t_wc_us = 2000;
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/48/X28HC64.pdf: Renesas FN8109 Rev 4.00. Page 3 prints a
+ * page load of 2 to 64 bytes, and p.6 prints 1 to 64 bytes after the SDP
+ * code: the model takes 1 to 64. The tBLC minimum (0.15 us, p.12) is less
+ * than the 1 us unit of the model. The datasheet does not say that a write
+ * which SDP refuses gives no busy time, so the model gives the write cycle. */
+inline const Eeprom28Spec& x28hc64() {
+    static Eeprom28Spec s = [] {
+        Eeprom28Spec e{};
+        e.part = "X28HC64";
+        e.cite = "Memory_Datasheets/48/X28HC64.pdf p.3 Page Write Operation";
+        e.cite_poll = "Memory_Datasheets/48/X28HC64.pdf p.3, p.5";
+        e.cite_sdp = "Memory_Datasheets/48/X28HC64.pdf p.6-7";
+        e.size = 0x2000;
+        e.page_size = 64;              /* p.3: A6-A12 */
+        e.t_wc_us = 5000;              /* p.12 tWC max, note 15 */
+        e.t_blc_us = 100;              /* p.3, p.12 */
+        e.blc_from_fall = true;        /* p.3: "within 100us of the falling edge of the preceding WE" */
+        e.has_toggle_bit = true;       /* p.5 */
+        e.has_sdp = true;              /* p.6-7: 1555/0AAA */
+        e.t_dv_ns = 1000;              /* p.12 tDV */
+        e.cite_wp = "Memory_Datasheets/48/X28HC64.pdf p.12";
+        e.t_dw_us = 10;                /* p.12 tDW */
+        e.cite_ac = "Memory_Datasheets/48/X28HC64.pdf p.12";
+        e.t_pur_us = 100;
+        e.t_puw_us = 5000;
+        e.cite_pu = "Memory_Datasheets/48/X28HC64.pdf p.10 tPUR, tPUW";
+        e.truth = xicor_modes("Memory_Datasheets/48/X28HC64.pdf p.10 Table 2 Mode Selection");
+        e.pinout = PINOUT_X28HC64();
         return e;
     }();
     return s;
