@@ -138,12 +138,14 @@
  *   Verify (PD/PGM L at VPP)   p.2               verify_vpp  tms2532_verify_with_vpp_on -
  *   Program inhibit (PD/PGM H) p.2               (no pulse)  tms2532_program_inhibit -
  *
- * AM2716, MBM2716, NMC27C16 (the 2716 kind, VPP 25 V, tPW 45-55 ms)
- *   Program, verify, inhibit   AM2716 p.1, p.4; MBM2716 p.2, p.5; NMC27C16 p.5, p.7
+ * AM2716, MBM2716, NMC27C16, M2716 (the 2716 kind, VPP 25 V, tPW 45-55 ms)
+ *   Program, verify, inhibit   AM2716 p.1, p.4; MBM2716 p.2, p.5; NMC27C16 p.5, p.7;
+ *                              M2716 (folder 47) p.3, p.5, p.6
  *                                                tPW tOES tOEH tAS tDS tAH tDH vpp_drop mode
  *                                                            am2716_program mbm2716_program nmc27c16_program
+ *                                                            m2716_program
  *                                                                                    am2716_write* mbm2716_write*
- *                                                                                    nmc27c16_write*
+ *                                                                                    nmc27c16_write* m2716_write*
  *   VPP switched with OE and CE high
  *                              AM2716 p.4 note 2, MBM2716 p.5 note 2
  *                                                vpp_switch  am2716_vpp_switched_with_oe_and_ce_high
@@ -185,6 +187,25 @@
  *   Verify after VPP falls     ETC2732 p.8       tVR         etc2732_verify_too_soon_after_vpp
  *   VPP switched with CE low   MBM2732 p.6 note 2 vpp_switch mbm2732_vpp_switched_with_ce_low
  *   tAH with VPP held          MBM2732 p.7       tAH         mbm2732_address_hold_with_vpp_held
+ *
+ * M2732A@INTEL, MBM2732A, NMC2732, NMC27C32, NMC27C32H (folder 47, the 2732
+ * kind, /CE low pulse, OE/VPP pin 20)
+ *   Program, verify, inhibit   M2732A_INTEL p.4, p.6; MBM2732A p.2, p.5;
+ *                              NMC2732 p.4, p.5; NMC27C32 p.5, p.7
+ *                                                tPW tVPS tVPH tAS tDS tDH verify_g tVR mode
+ *                                                            m2732a_intel_program mbm2732a_program
+ *                                                            nmc2732_program nmc27c32_program
+ *                                                            nmc27c32h_program
+ *                                                                                    m2732a_intel_write*
+ *                                                                                    mbm2732a_write* nmc2732_write*
+ *                                                                                    nmc27c32_write* nmc27c32h_write*
+ *   tPW limits                 M2732A_INTEL p.6 (55 ms), NMC2732 p.4 (45 ms),
+ *                              NMC27C32 p.5 (45-55 ms; H 9-11 ms)
+ *                                                tPW         m2732a_intel_pulse_longer_than_55ms
+ *                                                            nmc2732_pulse_of_10ms nmc27c32_pulse_of_10ms
+ *                                                            nmc27c32h_pulse_of_50ms
+ *   VPP switched with CE low   MBM2732A p.5 note 2 vpp_switch mbm2732a_vpp_switched_with_ce_low
+ *   tAH with VPP held          MBM2732A p.6      tAH         mbm2732a_address_hold_with_vpp_held
  *
  * NMC27C32B (National, /CE low pulse, OE/VPP pin 20, fast programming)
  *   Fast programming           p.5-7             tPW verify_between max_pulses (25)
@@ -1193,6 +1214,40 @@ inline const EpromSpec& nmc27c16() {
     return s;
 }
 
+/* Memory_Datasheets/47/M2716.pdf (ST, November 2000). The program pin is
+ * EP (pin 18). Table 3: VPP is at VCC for every mode other than the
+ * programming modes, and the verify is with VPP at 25 V or at 5 V. */
+inline const EpromSpec& m2716() {
+    static EpromSpec s = [] {
+        EpromSpec e = nmos2716("M2716");
+        e.cite_modes = "Memory_Datasheets/47/M2716.pdf p.3";      /* Table 3 */
+        e.cite_flow = "Memory_Datasheets/47/M2716.pdf p.2, p.3";
+        e.cite_dc = "Memory_Datasheets/47/M2716.pdf p.5";         /* Table 7: VPP 25 V +- 1 V, VCC 5 V +- 5 % */
+        e.cite_ac = "Memory_Datasheets/47/M2716.pdf p.6";         /* Table 8: tPHPL 45-55 ms, 2 us setups and holds */
+        e.cite_read = "Memory_Datasheets/47/M2716.pdf p.5";       /* Table 6 */
+        e.cite_vcc_seq = "Memory_Datasheets/47/M2716.pdf p.6 Table 8 note 1";
+        e.cite_id = "Memory_Datasheets/47/M2716.pdf p.3";
+        e.cite_verify = "Memory_Datasheets/47/M2716.pdf p.3";
+        using namespace tt27;
+        e.truth = {"Memory_Datasheets/47/M2716.pdf p.3 Table 3",
+                   {
+                       row("Read", L, L, X, H, X, X, Mode::READ),
+                       /* EP pulsed VIL to VIH */
+                       row("Program", H, H, X, VP, X, X, Mode::PROGRAM, Pulse::CE),
+                       /* VPP at VPP or at VCC */
+                       row("Verify", L, L, X, VP, X, X, Mode::VERIFY),
+                       row("Verify at VCC", L, L, X, H, X, X, Mode::VERIFY),
+                       row("Program Inhibit", L, H, X, VP, X, X, Mode::PROGRAM_INHIBIT),
+                       row("Deselect", X, H, X, H, X, X, Mode::OUTPUT_DISABLE),
+                       row("Standby", H, X, X, H, X, X, Mode::STANDBY),
+                   }};
+        /* The drawing names pin 18 EP (CE/PGM) and pin 20 G (OE). */
+        e.pinout = PINOUT_M2716(); /* 17-24 */
+        return e;
+    }();
+    return s;
+}
+
 /* Memory_Datasheets/29/NMC27C16B.pdf (National, December 1993). The fast
  * algorithm at VPP 12.75 V and VCC 6.25 V. The p.7 text allows up to 25
  * pulses; Figure 1 on p.6 fails at X = 5. The model takes the 25 of the
@@ -1499,6 +1554,159 @@ inline const EpromSpec& mbm2732() {
         e.pinout = PINOUT_MBM2732(); /* 17-24 */
         return e;
     }();
+    return s;
+}
+
+/* Memory_Datasheets/47/M2732A_INTEL.pdf (Intel). The military M2732A: VPP
+ * 21 V, one CE low pulse of 45-55 ms per byte. The file has no rule for the
+ * order of VCC and VPP. */
+inline const EpromSpec& m2732a_intel() {
+    static EpromSpec s = [] {
+        EpromSpec e = g2732("M2732A@INTEL", 45000, 55000);
+        e.cite_modes = "Memory_Datasheets/47/M2732A_INTEL.pdf p.4";  /* Table 1 */
+        e.cite_flow = "Memory_Datasheets/47/M2732A_INTEL.pdf p.4, p.5";
+        e.cite_dc = "Memory_Datasheets/47/M2732A_INTEL.pdf p.5";
+        e.cite_ac = "Memory_Datasheets/47/M2732A_INTEL.pdf p.6";
+        e.cite_read = "Memory_Datasheets/47/M2732A_INTEL.pdf p.2";
+        e.cite_id = "Memory_Datasheets/47/M2732A_INTEL.pdf p.4";
+        e.cite_verify = "Memory_Datasheets/47/M2732A_INTEL.pdf p.5";
+        e.t_as_us = 2;                   /* p.6 */
+        e.t_ds_us = 2;
+        e.t_ah_us = 0;
+        e.t_dh_us = 2;
+        e.t_vps_us = 2;                  /* tOES */
+        e.t_vph_us = 2;                  /* tOEH */
+        e.t_vr_us = 2;                   /* tVR */
+        using namespace tt27;
+        e.truth = {"Memory_Datasheets/47/M2732A_INTEL.pdf p.4 Table 1",
+                   {
+                       row("Read", L, L, X, X, X, X, Mode::READ),
+                       row("Standby", H, X, X, X, X, X, Mode::STANDBY),
+                       row("Program", L, VP, X, X, X, X, Mode::PROGRAM, Pulse::CE),
+                       row("Program Verify", L, L, X, X, X, X, Mode::VERIFY),
+                       row("Program Inhibit", H, VP, X, X, X, X, Mode::PROGRAM_INHIBIT),
+                   }};
+        e.pinout = PINOUT_M2732A_INTEL(); /* 17-24 */
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/47/MBM2732A.pdf (Fujitsu, no date). VPP 21 V (25 V for
+ * the -35 and -35X), one CE low pulse of 45-55 ms per byte. */
+inline const EpromSpec& mbm2732a() {
+    static EpromSpec s = [] {
+        EpromSpec e = g2732("MBM2732A", 45000, 55000);
+        e.cite_modes = "Memory_Datasheets/47/MBM2732A.pdf p.2";
+        e.cite_flow = "Memory_Datasheets/47/MBM2732A.pdf p.4";
+        e.cite_dc = "Memory_Datasheets/47/MBM2732A.pdf p.5";
+        e.cite_ac = "Memory_Datasheets/47/MBM2732A.pdf p.5, p.6";
+        e.cite_read = "Memory_Datasheets/47/MBM2732A.pdf p.3";
+        e.cite_vcc_seq = "Memory_Datasheets/47/MBM2732A.pdf p.5 note 1";
+        e.cite_id = "Memory_Datasheets/47/MBM2732A.pdf p.2";
+        e.cite_verify = "Memory_Datasheets/47/MBM2732A.pdf p.2";
+        e.t_as_us = 2;                   /* p.5 */
+        e.t_ds_us = 2;
+        e.t_ah_us = 0;
+        e.t_ah_vpp_held_us = 2;          /* p.6 note: waveform No. 2, tAH more than 2 us */
+        e.t_dh_us = 2;
+        e.t_vps_us = 2;                  /* tOES */
+        e.t_vph_us = 2;                  /* tOEH */
+        e.t_vr_us = 2;                   /* tVR */
+        e.vpp_switch = VPP_SWITCH_CE_LOW; /* p.5 note 2 */
+        e.cite_vpp_switch = "Memory_Datasheets/47/MBM2732A.pdf p.5 note 2";
+        using namespace tt27;
+        e.truth = {"Memory_Datasheets/47/MBM2732A.pdf p.2 FUNCTIONS AND PIN CONNECTIONS",
+                   {
+                       row("Read", L, L, X, X, X, X, Mode::READ),
+                       row("Output Disable", L, H, X, X, X, X, Mode::OUTPUT_DISABLE),
+                       row("Stand By", H, X, X, X, X, X, Mode::STANDBY),
+                       row("Program", L, VP, X, X, X, X, Mode::PROGRAM, Pulse::CE),
+                       row("Program Verify", L, L, X, X, X, X, Mode::VERIFY),
+                       row("Program Inhibit", H, VP, X, X, X, X, Mode::PROGRAM_INHIBIT),
+                   }};
+        /* The outputs O1-O8 are DQ0-DQ7. */
+        e.pinout = PINOUT_MBM2732A(); /* 17-24 */
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/47/NMC2732.pdf (National, preliminary). VPP 25 V, one CE
+ * low pulse of 45-55 ms per byte. The file has no rule for the order of VCC
+ * and VPP. */
+inline const EpromSpec& nmc2732() {
+    static EpromSpec s = [] {
+        EpromSpec e = g2732("NMC2732", 45000, 55000);
+        e.cite_modes = "Memory_Datasheets/47/NMC2732.pdf p.5";     /* Table I, Table II */
+        e.cite_flow = "Memory_Datasheets/47/NMC2732.pdf p.5";
+        e.cite_dc = "Memory_Datasheets/47/NMC2732.pdf p.4";
+        e.cite_ac = "Memory_Datasheets/47/NMC2732.pdf p.4";
+        e.cite_read = "Memory_Datasheets/47/NMC2732.pdf p.2";
+        e.cite_id = "Memory_Datasheets/47/NMC2732.pdf p.5";
+        e.cite_verify = "Memory_Datasheets/47/NMC2732.pdf p.5";
+        e.t_as_us = 2;                   /* p.4 */
+        e.t_ds_us = 2;
+        e.t_ah_us = 0;
+        e.t_dh_us = 2;
+        e.t_vps_us = 2;                  /* tOES */
+        e.t_vph_us = 2;                  /* tOEH */
+        e.t_vr_us = 2;                   /* tVR */
+        using namespace tt27;
+        e.truth = {"Memory_Datasheets/47/NMC2732.pdf p.5 Table I, Table II",
+                   {
+                       row("Read", L, L, X, X, X, X, Mode::READ),
+                       row("Standby", H, X, X, X, X, X, Mode::STANDBY),
+                       row("Program", L, VP, X, X, X, X, Mode::PROGRAM, Pulse::CE),
+                       row("Program Verify", L, L, X, X, X, X, Mode::VERIFY),
+                       row("Program Inhibit", H, VP, X, X, X, X, Mode::PROGRAM_INHIBIT),
+                   }};
+        e.pinout = PINOUT_NMC2732(); /* 17-24 */
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/47/NMC27C32.pdf (National). VPP 25 V, one CE low pulse
+ * per byte: 45-55 ms on the NMC27C32, 9-11 ms on the NMC27C32H (p.5). */
+inline EpromSpec nmc27c32_kind(const char* part, uint64_t tpw_min_us, uint64_t tpw_max_us) {
+    EpromSpec e = g2732(part, tpw_min_us, tpw_max_us);
+    e.cite_modes = "Memory_Datasheets/47/NMC27C32.pdf p.7";      /* Table I */
+    e.cite_flow = "Memory_Datasheets/47/NMC27C32.pdf p.7";
+    e.cite_dc = "Memory_Datasheets/47/NMC27C32.pdf p.5";
+    e.cite_ac = "Memory_Datasheets/47/NMC27C32.pdf p.5";
+    e.cite_read = "Memory_Datasheets/47/NMC27C32.pdf p.3";
+    e.cite_vcc_seq = "Memory_Datasheets/47/NMC27C32.pdf p.6 note 2";
+    e.cite_id = "Memory_Datasheets/47/NMC27C32.pdf p.7";
+    e.cite_verify = "Memory_Datasheets/47/NMC27C32.pdf p.7";
+    e.t_as_us = 2;                       /* p.5 */
+    e.t_ds_us = 2;
+    e.t_ah_us = 0;
+    e.t_dh_us = 2;
+    e.t_vps_us = 2;                      /* tOES */
+    e.t_vph_us = 2;                      /* tOEH */
+    e.t_vr_us = 2;                       /* tVR */
+    using namespace tt27;
+    e.truth = {"Memory_Datasheets/47/NMC27C32.pdf p.7 Table I",
+               {
+                   row("Read", L, L, X, X, X, X, Mode::READ),
+                   row("Standby", H, X, X, X, X, X, Mode::STANDBY),
+                   row("Output Disable", X, H, X, X, X, X, Mode::OUTPUT_DISABLE),
+                   row("Program", L, VP, X, X, X, X, Mode::PROGRAM, Pulse::CE),
+                   row("Program Verify", L, L, X, X, X, X, Mode::VERIFY),
+                   row("Program Inhibit", H, VP, X, X, X, X, Mode::PROGRAM_INHIBIT),
+               }};
+    e.pinout = PINOUT_NMC27C32(); /* 17-24 */
+    return e;
+}
+
+inline const EpromSpec& nmc27c32() {
+    static EpromSpec s = nmc27c32_kind("NMC27C32", 45000, 55000);
+    return s;
+}
+
+inline const EpromSpec& nmc27c32h() {
+    static EpromSpec s = nmc27c32_kind("NMC27C32H", 9000, 11000);
     return s;
 }
 
