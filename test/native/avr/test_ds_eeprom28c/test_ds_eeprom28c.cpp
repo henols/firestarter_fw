@@ -93,7 +93,9 @@ static void op_sdp_lock(Eeprom28& chip, const Eeprom28Spec& spec, const Target& 
     const uint8_t rc = base_command(chip, t, CMD_SDP_LOCK, e);
     if (check_data(e, rc)) {
         after_the_write_cycle(chip, spec);
-        TEST_ASSERT_TRUE_MESSAGE(chip.sdp_enabled, "AT28C256.pdf p.16 6.11 note 2: SDP must be on");
+        const std::string on = spec.sdp_block_size ? std::string(spec.cite_sdp_blocks) + ": SDP must be on in every block"
+                                                  : "AT28C256.pdf p.16 6.11 note 2: SDP must be on";
+        TEST_ASSERT_TRUE_MESSAGE(chip.sdp_enabled.all(), on.c_str());
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x5A, chip.mem[0x5555 % spec.size],
                                        "AT28C256.pdf p.10: command data is not written");
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x5A, chip.mem[0x2AAA % spec.size],
@@ -109,7 +111,9 @@ static void op_sdp_unlock(Eeprom28& chip, const Eeprom28Spec& spec, const Target
     const uint8_t rc = base_command(chip, t, CMD_SDP_UNLOCK, e);
     if (check_data(e, rc)) {
         after_the_write_cycle(chip, spec);
-        TEST_ASSERT_FALSE_MESSAGE(chip.sdp_enabled, "AT28C256.pdf p.17 6.12 note 2: SDP must be off");
+        const std::string off = spec.sdp_block_size ? std::string(spec.cite_sdp_blocks) + ": SDP must be off in every block"
+                                                   : "AT28C256.pdf p.17 6.12 note 2: SDP must be off";
+        TEST_ASSERT_FALSE_MESSAGE(chip.sdp_enabled.any(), off.c_str());
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x5A, chip.mem[0x5555 % spec.size],
                                        "AT28C256.pdf p.10: command data is not written");
     }

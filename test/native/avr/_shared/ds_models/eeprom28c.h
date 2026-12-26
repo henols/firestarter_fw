@@ -52,6 +52,12 @@
  *       With SDP on, a load without AA/55/A0 starts t_WC and stores nothing
  *       (X28C256: no cycle, "DATA Polling will not operate").
  *       With SDP off, an unfinished prefix is a normal write.
+ *       Parts with SDP blocks (sdp_block_size): each block has its own SDP
+ *       state. The command bytes are compared on sdp_address_mask (else on
+ *       the address bits of the block), and the upper address lines select
+ *       the block. All bytes of a command must be in one block. The command
+ *       changes the SDP state of that block only, and unlocks the data bytes
+ *       of that block only. The model runs one internal cycle at a time.
  *       AA/55/80/AA/55/10 (parts with the software chip erase): every byte
  *       goes to FFh in t_EC. SDP does not change.
  *   - Device identification: with A9 at VH the id_bytes bytes (32, 64 or
@@ -128,21 +134,65 @@ struct Eeprom28Spec {
     uint64_t t_pur_us;
     uint64_t t_puw_us;
     const char* cite_pu;
+    /* The SDP block size (0: one block, the whole part), and the address
+     * bits on which the command bytes are compared (0: all the address bits
+     * of the block). */
+    uint32_t sdp_block_size;
+    uint32_t sdp_address_mask;
+    const char* cite_sdp_blocks;
     /* The mode table of the datasheet (truth_table.h). */
     TruthTable truth;
     /* The DIP pinout of the datasheet (pinout.h). */
     Pinout pinout;
 };
 
+/* The SDP state of each SDP block. As a bool it is true when SDP is on in
+ * every block (all()); any() is true when SDP is on in one block or more.
+ * Assigning a bool sets every block. */
+class SdpBlocks {
+public:
+    explicit SdpBlocks(size_t blocks) : on(blocks, false) {}
+    SdpBlocks& operator=(bool v) {
+        on.assign(on.size(), v);
+        return *this;
+    }
+    explicit operator bool() const { return all(); }
+    bool all() const {
+        for (bool b : on) {
+            if (!b) {
+                return false;
+            }
+        }
+        return true;
+    }
+    bool any() const {
+        for (bool b : on) {
+            if (b) {
+                return true;
+            }
+        }
+        return false;
+    }
+    bool at(size_t block) const { return on[block]; }
+    void set(size_t block, bool v) { on[block] = v; }
+    size_t size() const { return on.size(); }
+
+private:
+    std::vector<bool> on;
+};
+
 class Eeprom28 : public Chip {
 public:
     explicit Eeprom28(const Eeprom28Spec& spec)
-        : mem(spec.size, 0xFF), id_mem(spec.id_bytes ? spec.id_bytes : 64, 0xFF), s(spec) {}
+        : mem(spec.size, 0xFF),
+          id_mem(spec.id_bytes ? spec.id_bytes : 64, 0xFF),
+          sdp_enabled(spec.sdp_block_size ? spec.size / spec.sdp_block_size : 1),
+          s(spec) {}
 
     std::vector<uint8_t> mem;
     const std::vector<uint8_t>* memory() const override { return &mem; }
     std::vector<uint8_t> id_mem;         /* the identification bytes (A9 at VH) */
-    bool sdp_enabled = false;
+    SdpBlocks sdp_enabled;
     uint32_t write_cycles = 0;           /* internal write and erase cycles */
     uint32_t chip_erases = 0;            /* software chip erases */
     uint32_t hv_erases = 0;              /* chip erases with /OE at VH */
@@ -318,6 +368,7 @@ public:
         }
         /* After AA/55/A0 or the disable code, the next bytes are data that
          * the part writes (p.16 and p.17 note 4). */
+        cmd_block = block_of(seq[0].address);
         unlocked = true;
         commands = false;
         seq.clear();
@@ -378,6 +429,7 @@ private:
     std::vector<Cycle> buffer;
     std::vector<Cycle> seq;
     bool unlocked = false;  /* the load follows AA/55/A0 or the disable code */
+    size_t cmd_block = 0;   /* the SDP block of that command */
     bool commands = true;   /* the bytes of the load can still be a command */
     bool pending_enable = false;
     bool pending_disable = false;
@@ -414,6 +466,17 @@ private:
     }
 
     static unsigned long long ull(uint64_t v) { return (unsigned long long)v; }
+
+    uint32_t block_size() const { return s.sdp_block_size ? s.sdp_block_size : s.size; }
+    size_t block_of(uint32_t address) const { return address / block_size(); }
+
+    /* SDP lets the part store this byte. */
+    bool may_store(const Cycle& c) const {
+        if (!s.has_sdp || !sdp_enabled.at(block_of(c.address))) {
+            return true;
+        }
+        return unlocked && block_of(c.address) == cmd_block;
+    }
 
     /* A9 at VH: the address must be one of the identification bytes, and A9
      * must be at VH. */
@@ -480,8 +543,13 @@ private:
                                          {0x5555, 0xAA, false}, {0x2AAA, 0x55, false}, {0x5555, 0x20, false}};
         static const Cycle erase[6] = {{0x5555, 0xAA, false}, {0x2AAA, 0x55, false}, {0x5555, 0x80, false},
                                        {0x5555, 0xAA, false}, {0x2AAA, 0x55, false}, {0x5555, 0x10, false}};
-        const uint32_t mask = s.size - 1;
+        const uint32_t mask = s.sdp_address_mask ? s.sdp_address_mask : block_size() - 1;
         size_t n = seq.size();
+        for (size_t i = 1; i < n; i++) {
+            if (block_of(seq[i].address) != block_of(seq[0].address)) {
+                return SEQ_NONE; /* the bytes of a command are in one block */
+            }
+        }
         /* The first `count` cycles of seq equal the first `count` of ref. */
         auto match_first = [&](const Cycle* ref, size_t count) {
             for (size_t i = 0; i < count; i++) {
@@ -536,8 +604,9 @@ private:
     }
 
     void begin_cycle(uint64_t t) {
-        if (s.protected_write_no_cycle && s.has_sdp && sdp_enabled && !unlocked && !pending_enable &&
-            !pending_disable && !pending_erase) {
+        const Cycle* first = !buffer.empty() ? &buffer.front() : (!seq.empty() ? &seq.front() : nullptr);
+        const bool refused = first ? !may_store(*first) : s.has_sdp && sdp_enabled.any() && !unlocked;
+        if (s.protected_write_no_cycle && refused && !pending_enable && !pending_disable && !pending_erase) {
             /* Memory_Datasheets/06/X28C256.pdf p.3: a refused write with
              * SDP on gives no DATA polling. The datasheet gives no busy
              * time, so the model gives none and stores nothing. */
@@ -562,11 +631,13 @@ private:
             for (const Cycle& c : seq) {
                 load_data(c, t);
             }
-            const bool store = !s.has_sdp || !sdp_enabled || unlocked;
-            if (store && !buffer.empty()) {
+            if (!buffer.empty()) {
                 /* CAT28C64B: the page of the last byte. */
                 const uint32_t last_page = buffer.back().address / s.page_size;
                 for (const Cycle& c : buffer) {
+                    if (!may_store(c)) {
+                        continue;
+                    }
                     uint32_t a = c.address;
                     if (s.page_from_last_byte) {
                         a = last_page * s.page_size + c.address % s.page_size;
@@ -579,10 +650,10 @@ private:
                 }
             }
             if (pending_disable) {
-                sdp_enabled = false;
+                sdp_enabled.set(cmd_block, false);
             }
             if (pending_enable) {
-                sdp_enabled = true; /* p. 10: active at the end of t_WC */
+                sdp_enabled.set(cmd_block, true); /* p. 10: active at the end of t_WC */
             }
         }
         pending_enable = pending_disable = pending_erase = false;
