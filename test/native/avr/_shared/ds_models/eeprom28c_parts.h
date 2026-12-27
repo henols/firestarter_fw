@@ -540,6 +540,40 @@
  *   Writes inhibited 5 ms typ after VCC reaches VWI
  *                              p.8                 tPUW        all operations
  *   No identification bytes, no chip erase. Not modelled: t_BLC min 0.2 us.
+ *
+ * UPD28C64 (Memory_Datasheets/48/UPD28C64.pdf, 1993 NEC Memory Products
+ * Data Book Vol. 2, 8 KB)
+ *   Page write (1-32 bytes; the page address A5-A12 of the first byte; t_BLC
+ *   3-100 us from /WE fall to /WE fall; tWC 10 ms)
+ *                              p.4, p.5, p.9       t_blc_min   upd28c64_page_write     <part>_write
+ *                                                  page_leave  upd28c64_page_leave
+ *   DATA polling on I/O7 (no toggle bit), tDV 300 ns
+ *                              p.4, p.5            t_dv        upd28c64_page_write     <part>_write
+ *   Chip erase: /OE at VIHH (15 V), /WE low 10 ms (tOES 500 ns, tCEH
+ *   tCH + 3 us)
+ *                              p.2, p.4, p.5, p.10 erase_ts    upd28c64_chip_erase     -
+ *                                                  erase_th    upd28c64_chip_erase_hold
+ *   No software data protection, no toggle bit. Not modelled: the silicon
+ *   signature (p.1 names it, the sheet gives no access), the I/O pins at VIH
+ *   during the chip erase.
+ *
+ * UPD28C256 (Memory_Datasheets/48/UPD28C256.pdf, 1993 NEC Memory Products
+ * Data Book Vol. 2, 32 KB)
+ *   Page write (1-64 bytes; the page address A6-A14 of the first byte; t_BLC
+ *   3-100 us from /WE fall to /WE fall; tWPH 2 us; tWC 10 ms)
+ *                              p.3, p.5, p.13      t_wph       upd28c256_page_write    <part>_write
+ *                                                  t_blc_min
+ *   DATA polling on I/O7, the toggle bit on I/O6
+ *                              p.5-6 F2            -           upd28c256_page_write    <part>_write
+ *   SDP (5555/2AAA), shipped off
+ *                              p.7-8 T1, T2        -           upd28c256_sdp_enable    <part>_sdp_lock
+ *                                                                                      <part>_sdp_unlock
+ *   Software chip erase: AA/55/80/AA/55/10, then a /WE pulse of tEWP 10 ms
+ *   within t_BLC; ready tECH 20 us after it
+ *                              p.4, p.9 T3, F5     erase_pulse upd28c256_software_chip_erase
+ *                                                                                      <part>_erase
+ *   No chip erase with a high voltage, no tPUW. Not modelled: the silicon
+ *   signature (p.1 names it, the sheet gives no access), tECS 500 ns.
  */
 
 #pragma once
@@ -2088,6 +2122,70 @@ inline const Eeprom28Spec& km28c65a() {
         e.rdy_busy_line = 15;
         e.cite_rdy = "Memory_Datasheets/48/KM28C64A.pdf p.1 Pin Configuration, p.9 Ready/Busy";
         e.pinout = PINOUT_AT28C64();
+        return e;
+    }();
+    return s;
+}
+
+/* The NEC mode tables (CE, OE, WE, I/O): the five Xicor rows. The
+ * UPD28C64 table (p.2) adds a Chip Erase row with /OE at VIHH (15 V). */
+inline TruthTable upd28c64_modes() {
+    TruthTable t = xicor_modes("Memory_Datasheets/48/UPD28C64.pdf p.2 Truth Table");
+    t.rows.push_back(row28("Chip Erase", T::L, T::VPE, T::L, T::X, Mode::ERASE));
+    return t;
+}
+
+/* Memory_Datasheets/48/UPD28C64.pdf: 1993 NEC Memory Products Data Book
+ * Vol. 2, section 27c. */
+inline const Eeprom28Spec& upd28c64() {
+    static Eeprom28Spec s = [] {
+        Eeprom28Spec e{};
+        e.part = "UPD28C64";
+        e.cite = "Memory_Datasheets/48/UPD28C64.pdf p.4 Write Operation, p.5 Page Write Cycle, p.9";
+        e.cite_poll = "Memory_Datasheets/48/UPD28C64.pdf p.5 DATA Polling";
+        e.size = 0x2000;
+        e.page_size = 32;              /* p.5: the page address A5-A12 */
+        e.t_wc_us = 10000;             /* p.3 tWC 10 ms */
+        e.t_blc_us = 100;              /* p.4 tBLC 3-100 us */
+        e.t_blc_min_us = 3;
+        e.blc_from_fall = true;        /* p.9: tBLC from /WE fall to /WE fall */
+        e.t_dv_ns = 300;               /* p.4 tDV 300 ns max */
+        e.cite_wp = "Memory_Datasheets/48/UPD28C64.pdf p.4 tDV";
+        e.hv_erase_ts_us = 1;          /* p.4 tOES 500 ns: the model counts whole us */
+        e.hv_erase_th_us = 8;          /* p.4 tCEH = tCH + 3 us = 8 us */
+        e.hv_erase_tw_us = 10000;      /* p.4 tWP 10 ms */
+        e.cite_hv_erase = "Memory_Datasheets/48/UPD28C64.pdf p.4 Chip Erase Operation, p.5, p.10";
+        e.truth = upd28c64_modes();
+        e.pinout = PINOUT_CAT28C64B();
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/48/UPD28C256.pdf: 1993 NEC Memory Products Data Book
+ * Vol. 2, section 27d. */
+inline const Eeprom28Spec& upd28c256() {
+    static Eeprom28Spec s = [] {
+        Eeprom28Spec e{};
+        e.part = "UPD28C256";
+        e.cite = "Memory_Datasheets/48/UPD28C256.pdf p.3 Write Operation, p.5 Page Write, p.13";
+        e.cite_poll = "Memory_Datasheets/48/UPD28C256.pdf p.5-6 Figure 2";
+        e.cite_sdp = "Memory_Datasheets/48/UPD28C256.pdf p.7-8 Tables 1 and 2";
+        e.size = 0x8000;
+        e.page_size = 64;              /* p.5: the page address A6-A14 */
+        e.t_wc_us = 10000;             /* p.3 tWC 10 ms */
+        e.t_blc_us = 100;              /* p.3 tBLC 3-100 us */
+        e.t_blc_min_us = 3;
+        e.blc_from_fall = true;        /* p.13: tBLC from /WE fall to /WE fall */
+        e.t_wph_us = 2;                /* p.3 tWPH 2 us min */
+        e.has_toggle_bit = true;       /* p.5 I/O6 */
+        e.has_sdp = true;              /* p.7-8: 5555H/2AAAH */
+        e.has_software_erase = true;   /* p.9 Table 3 */
+        e.t_ewp_us = 10000;            /* p.4 tEWP 10 ms, p.9 Figure 5 */
+        e.t_ec_us = 20;                /* p.4 tECH 20 us: the erase ends at the end of tECH */
+        e.cite_erase = "Memory_Datasheets/48/UPD28C256.pdf p.4 Software Chip Erase Operation, p.9 Figure 5";
+        e.truth = xicor_modes("Memory_Datasheets/48/UPD28C256.pdf p.2 Truth Table");
+        e.pinout = PINOUT_AT28C256();
         return e;
     }();
     return s;

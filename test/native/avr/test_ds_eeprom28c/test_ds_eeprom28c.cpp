@@ -388,6 +388,12 @@ static const Ee28FwPart kEe28Parts[] = {
      * KM28C65A. p.3 Mode Selection: no chip erase. */
     {"km28c64a", km28c64a, &HOST_KM28C64A, 64, 0, false, "KM28C64A.pdf p.3: no chip erase"},
     {"km28c65a", km28c65a, &HOST_KM28C65A, 64, 0, false, "KM28C64A.pdf p.3: no chip erase"},
+    /* UPD28C64.pdf p.1 Pin Configuration, DIP (NC on pins 1 and 26). p.2,
+     * p.5: the chip erase needs /OE at VIHH. No SDP. */
+    {"upd28c64", upd28c64, &HOST_UPD28C64, 32, FLAG_SKIP_SDP_UNLOCK, false,
+     "UPD28C64.pdf p.5: chip erase needs /OE at VIHH"},
+    /* UPD28C256.pdf p.1 Pin Configuration, DIP. */
+    {"upd28c256", upd28c256, &HOST_UPD28C256, FIXTURE(64, 0)},
 };
 
 #undef FIXTURE

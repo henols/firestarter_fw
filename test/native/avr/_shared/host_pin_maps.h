@@ -1111,6 +1111,14 @@ static const HostRow HOST_UPD2764 = {"UPD2764", "DIP28_2764", 28, 0x2000,
 static const HostRow HOST_UPD28C04 = {"UPD28C04", "DIP24_2816", 24, 0x200,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8}, 0x0B, 0xFF, 0x2000u)};
 
+/* UPD28C256 (NEC): DIP28_28C256, 28 pins, 32768 bytes */
+static const HostRow HOST_UPD28C256 = {"UPD28C256", "DIP28_28C256", 28, 0x8000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15}, 0x0E, 0xFF, 0x0u)};
+
+/* UPD28C64 (NEC): DIP28_28C64, 28 pins, 8192 bytes */
+static const HostRow HOST_UPD28C64 = {"UPD28C64", "DIP28_28C64", 28, 0x2000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}, 0x0E, 0xFF, 0x0u)};
+
 /* V29C51001B (MOSEL VITELIC): DIP32_SST39SF040, 32 pins, 131072 bytes */
 static const HostRow HOST_V29C51001B = {"V29C51001B", "DIP32_SST39SF040", 32, 0x20000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}, 0x16, 0xFF, 0x0u)};
@@ -1527,6 +1535,8 @@ static const HostRowId kHostRows[] = {
     {"TMS28F010A", &HOST_TMS28F010A},
     {"UPD2764", &HOST_UPD2764},
     {"UPD28C04", &HOST_UPD28C04},
+    {"UPD28C256", &HOST_UPD28C256},
+    {"UPD28C64", &HOST_UPD28C64},
     {"V29C51001B", &HOST_V29C51001B},
     {"V29C51001T", &HOST_V29C51001T},
     {"V29C51002B", &HOST_V29C51002B},

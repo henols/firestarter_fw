@@ -21,6 +21,8 @@
  *                   so (wc_write_unstated), the rule gives the time left of
  *                   tWC instead; the model drops the byte all the same.
  *     t_blc_min     (X2864A) the next byte starts before t_BLC min
+ *     t_wph         (UPD28C256) /WE high between two bytes of a load for
+ *                   less than tWPH min
  *     t_plw         (X2864A) the page load is longer than tPLW
  *     page_leave    (parts with a fixed page address) a byte of a load is in
  *                   another page. The CAT28C64B latches the page address at
@@ -61,7 +63,11 @@
  *       changes the SDP state of that block only, and unlocks the data bytes
  *       of that block only. The model runs one internal cycle at a time.
  *       AA/55/80/AA/55/10 (parts with the software chip erase): every byte
- *       goes to FFh in t_EC. SDP does not change.
+ *       goes to FFh in t_EC. SDP does not change. On the UPD28C256
+ *       (t_ewp_us) the code is followed, within t_BLC, by a /WE pulse of
+ *       tEWP min: the part erases on that pulse and is ready t_EC after it.
+ *     erase_pulse   the erase code with no /WE pulse of tEWP after it: the
+ *                   part does not erase and stores nothing
  *   - Device identification: with A9 at VH the id_bytes bytes (32, 64 or
  *     128) at the top of the address range are an extra array. They are read
  *     and written as the main array.
@@ -144,6 +150,10 @@ struct Eeprom28Spec {
     uint64_t t_wph2_us;        /* /WE high after the A0 byte, before the first data byte */
     uint64_t t_dw_us;          /* the read that found the end of the cycle to the next write */
     const char* cite_ac;       /* tWPH2 and tDW */
+    uint64_t t_wph_us;         /* /WE high between two bytes of a load, min (0: none in us) */
+    /* The software chip erase ends with a /WE pulse of this width after the
+     * code, within t_BLC (0: the code alone starts the erase). */
+    uint64_t t_ewp_us;
     /* The page load timer status: I/O5 low during the page load, high
      * during the internal cycle. */
     bool has_plts;
@@ -313,6 +323,24 @@ public:
                 return;
             }
         }
+        if (await_erase_pulse) {
+            settle(start_us); /* the pulse must start within t_BLC: else settle() drops the code */
+        }
+        if (await_erase_pulse) { /* the pulse started within t_BLC */
+            await_erase_pulse = false;
+            seq.clear();
+            if (end_us - start_us >= s.t_ewp_us) {
+                pending_erase = true;
+                begin_cycle(end_us);
+            } else {
+                rule(end_us, FIRMWARE, "erase_pulse",
+                     "%s: /WE pulse of %llu us after the chip erase code; tEWP min is %llu us: no erase [%s]", s.part,
+                     ull(end_us - start_us), ull(s.t_ewp_us), s.cite_erase);
+                phase = IDLE;
+                buffer.clear();
+            }
+            return;
+        }
         settle(end_us);
         if (phase == CYCLE) {
             if (s.wc_write_unstated && !erase_cycle) {
@@ -332,6 +360,11 @@ public:
         if (status_mode) {
             status_mode = false; /* the write that ends the SDP status read */
             return;
+        }
+        if (phase == LOAD && s.t_wph_us > 0 && start_us < last_strobe_end + s.t_wph_us) {
+            rule(start_us, FIRMWARE, "t_wph",
+                 "%s: byte at 0x%04X starts %llu us after the rise of the previous byte; tWPH min is %llu us [%s]",
+                 s.part, (unsigned)address, ull(start_us - last_strobe_end), ull(s.t_wph_us), s.cite);
         }
         if (phase == LOAD && s.t_blc_min_us > 0 && start_us < last_strobe_start + s.t_blc_min_us) {
             rule(start_us, FIRMWARE, "t_blc_min",
@@ -396,8 +429,12 @@ public:
                 buffer.clear();
                 return;
             case SEQ_ERASE:
-                pending_erase = true;
                 seq.clear();
+                if (s.t_ewp_us) {
+                    await_erase_pulse = true; /* the erase pulse follows within t_BLC */
+                    return;
+                }
+                pending_erase = true;
                 begin_cycle(end_us);
                 return;
             default:
@@ -490,6 +527,7 @@ private:
     bool pending_enable = false;
     bool pending_disable = false;
     bool pending_erase = false;
+    bool await_erase_pulse = false; /* the erase code is in, the tEWP pulse is not */
     bool pwa = false;          /* the load left its page */
     bool status_mode = false;  /* AA/55/20 was written */
     size_t status_block = 0;
@@ -669,7 +707,16 @@ private:
         if (phase == LOAD) {
             const uint64_t ref =
                 s.blc_from_first ? load_start : (s.blc_from_fall ? last_strobe_start : last_strobe_end);
-            if (t >= ref + s.t_blc_us) {
+            if (t >= ref + s.t_blc_us && await_erase_pulse) {
+                await_erase_pulse = false;
+                rule(ref + s.t_blc_us, FIRMWARE, "erase_pulse",
+                     "%s: no /WE pulse within t_BLC after the chip erase code; the part erases only on a pulse of "
+                     "tEWP %llu us: no erase [%s]",
+                     s.part, ull(s.t_ewp_us), s.cite_erase);
+                phase = IDLE;
+                seq.clear();
+                buffer.clear();
+            } else if (t >= ref + s.t_blc_us) {
                 begin_cycle(ref + s.t_blc_us);
             }
         }
