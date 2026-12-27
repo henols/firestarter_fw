@@ -24439,9 +24439,6 @@
       "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8], "rw-pin": 11, "static-high": [13]}, "chip-id": 0, "flags": 0, "memory-size": 512, "needs-force": false, "page-size": 1, "pin-count": 24, "pinout": "DIP24_2816", "protect-on-after": false, "pulse-delay": 0, "vpp_mv": 0},
       "members": [
         {"chip": "2804"},
-        {"chip": "AT28C04"},
-        {"chip": "AT28C04E"},
-        {"chip": "AT28C04F"},
         {"chip": "AT28HC04"},
         {"chip": "XL2804A"}
       ]
@@ -24641,6 +24638,15 @@
       ]
     },
     {
+      "id": "erase:AT28C04",
+      "protocol": 13,
+      "operation": "erase",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8], "rw-pin": 11, "static-high": [13]}, "chip-id": 0, "flags": 0, "memory-size": 512, "model": "AT28C04", "needs-force": false, "page-size": 1, "pin-count": 24, "pinout": "DIP24_2816", "protect-on-after": false, "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "AT28C04", "hosts": ["AT28C04"]}
+      ]
+    },
+    {
       "id": "erase:AT28C040",
       "protocol": 13,
       "operation": "erase",
@@ -24658,6 +24664,16 @@
         {"chip": "AT28C040E"},
         {"chip": "AT28MC040"},
         {"chip": "CAT28C040"}
+      ]
+    },
+    {
+      "id": "erase:AT28C04E",
+      "protocol": 13,
+      "operation": "erase",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8], "rw-pin": 11, "static-high": [13]}, "chip-id": 0, "flags": 0, "memory-size": 512, "model": "AT28C04E", "needs-force": false, "page-size": 1, "pin-count": 24, "pinout": "DIP24_2816", "protect-on-after": false, "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "AT28C04E", "hosts": ["AT28C04E"]},
+        {"chip": "AT28C04F"}
       ]
     },
     {
@@ -25025,9 +25041,6 @@
       "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8], "rw-pin": 11, "static-high": [13]}, "memory-size": 512, "pin-count": 24, "pinout": "DIP24_2816"},
       "members": [
         {"chip": "2804"},
-        {"chip": "AT28C04"},
-        {"chip": "AT28C04E"},
-        {"chip": "AT28C04F"},
         {"chip": "AT28HC04"},
         {"chip": "XL2804A"}
       ]
@@ -25200,6 +25213,15 @@
       ]
     },
     {
+      "id": "read:AT28C04",
+      "protocol": 13,
+      "operation": "read",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8], "rw-pin": 11, "static-high": [13]}, "memory-size": 512, "model": "AT28C04", "pin-count": 24, "pinout": "DIP24_2816"},
+      "members": [
+        {"chip": "AT28C04", "hosts": ["AT28C04"]}
+      ]
+    },
+    {
       "id": "read:AT28C040",
       "protocol": 13,
       "operation": "read",
@@ -25217,6 +25239,16 @@
         {"chip": "AT28C040E"},
         {"chip": "AT28MC040"},
         {"chip": "CAT28C040"}
+      ]
+    },
+    {
+      "id": "read:AT28C04E",
+      "protocol": 13,
+      "operation": "read",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8], "rw-pin": 11, "static-high": [13]}, "memory-size": 512, "model": "AT28C04E", "pin-count": 24, "pinout": "DIP24_2816"},
+      "members": [
+        {"chip": "AT28C04E", "hosts": ["AT28C04E"]},
+        {"chip": "AT28C04F"}
       ]
     },
     {
@@ -25555,9 +25587,6 @@
       "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8], "rw-pin": 11, "static-high": [13]}, "chip-id": 0, "flags": 0, "memory-size": 512, "needs-force": false, "page-size": 1, "pin-count": 24, "pinout": "DIP24_2816", "protect-on-after": false, "pulse-delay": 0, "vpp_mv": 0},
       "members": [
         {"chip": "2804"},
-        {"chip": "AT28C04"},
-        {"chip": "AT28C04E"},
-        {"chip": "AT28C04F"},
         {"chip": "AT28HC04"},
         {"chip": "XL2804A"}
       ]
@@ -25757,6 +25786,15 @@
       ]
     },
     {
+      "id": "sdp_lock:AT28C04",
+      "protocol": 13,
+      "operation": "sdp_lock",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8], "rw-pin": 11, "static-high": [13]}, "chip-id": 0, "flags": 0, "memory-size": 512, "model": "AT28C04", "needs-force": false, "page-size": 1, "pin-count": 24, "pinout": "DIP24_2816", "protect-on-after": false, "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "AT28C04", "hosts": ["AT28C04"]}
+      ]
+    },
+    {
       "id": "sdp_lock:AT28C040",
       "protocol": 13,
       "operation": "sdp_lock",
@@ -25774,6 +25812,16 @@
         {"chip": "AT28C040E"},
         {"chip": "AT28MC040"},
         {"chip": "CAT28C040"}
+      ]
+    },
+    {
+      "id": "sdp_lock:AT28C04E",
+      "protocol": 13,
+      "operation": "sdp_lock",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8], "rw-pin": 11, "static-high": [13]}, "chip-id": 0, "flags": 0, "memory-size": 512, "model": "AT28C04E", "needs-force": false, "page-size": 1, "pin-count": 24, "pinout": "DIP24_2816", "protect-on-after": false, "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "AT28C04E", "hosts": ["AT28C04E"]},
+        {"chip": "AT28C04F"}
       ]
     },
     {
@@ -26141,9 +26189,6 @@
       "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8], "rw-pin": 11, "static-high": [13]}, "chip-id": 0, "flags": 0, "memory-size": 512, "needs-force": false, "page-size": 1, "pin-count": 24, "pinout": "DIP24_2816", "protect-on-after": false, "pulse-delay": 0, "vpp_mv": 0},
       "members": [
         {"chip": "2804"},
-        {"chip": "AT28C04"},
-        {"chip": "AT28C04E"},
-        {"chip": "AT28C04F"},
         {"chip": "AT28HC04"},
         {"chip": "XL2804A"}
       ]
@@ -26343,6 +26388,15 @@
       ]
     },
     {
+      "id": "sdp_unlock:AT28C04",
+      "protocol": 13,
+      "operation": "sdp_unlock",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8], "rw-pin": 11, "static-high": [13]}, "chip-id": 0, "flags": 0, "memory-size": 512, "model": "AT28C04", "needs-force": false, "page-size": 1, "pin-count": 24, "pinout": "DIP24_2816", "protect-on-after": false, "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "AT28C04", "hosts": ["AT28C04"]}
+      ]
+    },
+    {
       "id": "sdp_unlock:AT28C040",
       "protocol": 13,
       "operation": "sdp_unlock",
@@ -26360,6 +26414,16 @@
         {"chip": "AT28C040E"},
         {"chip": "AT28MC040"},
         {"chip": "CAT28C040"}
+      ]
+    },
+    {
+      "id": "sdp_unlock:AT28C04E",
+      "protocol": 13,
+      "operation": "sdp_unlock",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8], "rw-pin": 11, "static-high": [13]}, "chip-id": 0, "flags": 0, "memory-size": 512, "model": "AT28C04E", "needs-force": false, "page-size": 1, "pin-count": 24, "pinout": "DIP24_2816", "protect-on-after": false, "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "AT28C04E", "hosts": ["AT28C04E"]},
+        {"chip": "AT28C04F"}
       ]
     },
     {
@@ -26727,9 +26791,6 @@
       "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8], "rw-pin": 11, "static-high": [13]}, "chip-id": 0, "flags": 0, "memory-size": 512, "needs-force": false, "page-size": 1, "pin-count": 24, "pinout": "DIP24_2816", "protect-on-after": false, "pulse-delay": 0, "vpp_mv": 0},
       "members": [
         {"chip": "2804"},
-        {"chip": "AT28C04"},
-        {"chip": "AT28C04E"},
-        {"chip": "AT28C04F"},
         {"chip": "AT28HC04"},
         {"chip": "XL2804A"}
       ]
@@ -26929,6 +26990,15 @@
       ]
     },
     {
+      "id": "write:AT28C04",
+      "protocol": 13,
+      "operation": "write",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8], "rw-pin": 11, "static-high": [13]}, "chip-id": 0, "flags": 0, "memory-size": 512, "model": "AT28C04", "needs-force": false, "page-size": 1, "pin-count": 24, "pinout": "DIP24_2816", "protect-on-after": false, "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "AT28C04", "hosts": ["AT28C04"]}
+      ]
+    },
+    {
       "id": "write:AT28C040",
       "protocol": 13,
       "operation": "write",
@@ -26946,6 +27016,16 @@
         {"chip": "AT28C040E"},
         {"chip": "AT28MC040"},
         {"chip": "CAT28C040"}
+      ]
+    },
+    {
+      "id": "write:AT28C04E",
+      "protocol": 13,
+      "operation": "write",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8], "rw-pin": 11, "static-high": [13]}, "chip-id": 0, "flags": 0, "memory-size": 512, "model": "AT28C04E", "needs-force": false, "page-size": 1, "pin-count": 24, "pinout": "DIP24_2816", "protect-on-after": false, "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "AT28C04E", "hosts": ["AT28C04E"]},
+        {"chip": "AT28C04F"}
       ]
     },
     {
