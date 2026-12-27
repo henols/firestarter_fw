@@ -1703,6 +1703,72 @@ void test_28c64a_chip_clear_with_oe_at_vh(void) {
     ASSERT_CLEAN(b.c);
 }
 
+/* Memory_Datasheets/48/28C17A.pdf p.4 Table 1-4: tWC 1 ms from the fall of
+ * /WE (note 1). DATA polling gives the complement of I/O7 (p.6 2.5), and
+ * RDY/BUSY on pin 1 is low for the cycle (p.6 2.4). */
+void test_28c17a_byte_write_and_rdy_busy(void) {
+    Bench b(mc28c17a());
+    b.byte(0x0234, 0x5A);
+    TEST_ASSERT_TRUE(b.c.busy(b.d.t));
+    TEST_ASSERT_EQUAL_HEX8(0x80, b.read(0x0234) & 0x80);
+    b.d.wait(500);
+    TEST_ASSERT_FALSE_MESSAGE(b.c.idle(b.d.t), "the cycle runs for the whole tWC (1 ms)");
+    b.d.wait(499);
+    TEST_ASSERT_TRUE(b.c.idle(b.d.t));
+    TEST_ASSERT_FALSE(b.c.busy(b.d.t));
+    TEST_ASSERT_EQUAL_HEX8(0x5A, b.read(0x0234));
+    TEST_ASSERT_EQUAL_UINT32(1, b.c.write_cycles);
+    ASSERT_CLEAN(b.c);
+}
+
+/* Memory_Datasheets/48/28C17A.pdf p.4, p.7: the F option, tWC 200 us. */
+void test_28c17af_byte_write(void) {
+    Bench b(mc28c17af());
+    b.byte(0x0123, 0x5A);
+    TEST_ASSERT_FALSE(b.c.idle(b.d.t));
+    b.d.wait(100);
+    TEST_ASSERT_FALSE_MESSAGE(b.c.idle(b.d.t), "the cycle runs for the whole tWC (200 us)");
+    b.d.wait(99);
+    TEST_ASSERT_TRUE(b.c.idle(b.d.t));
+    TEST_ASSERT_EQUAL_HEX8(0x5A, b.read(0x0123));
+    TEST_ASSERT_EQUAL_UINT32(1, b.c.write_cycles);
+    ASSERT_CLEAN(b.c);
+}
+
+/* Memory_Datasheets/48/28C17A.pdf p.6 2.6: 32 bytes at 7E0H-7FFH with A9 at
+ * 12 V. */
+void test_28c17a_identification_bytes(void) {
+    Bench b(mc28c17a());
+    b.d.a9(VPE);
+    b.byte(0x07E0, 0x42);
+    b.d.wait(b.s.t_wc_us);
+    TEST_ASSERT_EQUAL_HEX8(0x42, b.c.id_mem[0]);
+    TEST_ASSERT_EQUAL_HEX8(0x42, b.read(0x07E0));
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x07E0]);
+    ASSERT_CLEAN(b.c);
+}
+
+/* Memory_Datasheets/48/28C17A.pdf p.5 Figure 1-4, p.6 2.7: /OE at 12 V with
+ * /WE and /CE low, tS = tH = 1 us, tW 10 ms. The extra row stays. */
+void test_28c17a_chip_clear_with_oe_at_vh(void) {
+    Bench b(mc28c17a());
+    memset(b.c.mem.data(), 0x00, b.c.mem.size());
+    b.c.id_mem[0] = 0x42;
+    b.hv_erase(VPE, 1, 10000, 1);
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x07FF]);
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x42, b.c.id_mem[0], "the extra row stays");
+    ASSERT_CLEAN(b.c);
+}
+
+/* 28C17A.pdf p.6 2.0, p.5 Table 1-5: every row. */
+void test_28c17a_truth_table(void) {
+    check_28c_truth(mc28c17a());
+}
+
+void test_28c17af_truth_table(void) {
+    check_28c_truth(mc28c17af());
+}
+
 /* Memory_Datasheets/48/AT28HC64B.pdf p.9: 1 to 64 bytes with the same A6-A12,
  * then one write cycle. */
 void test_at28hc64b_page_write(void) {
@@ -2718,7 +2784,7 @@ void test_eeprom28c_pinouts_agree_with_the_specs(void) {
                                    &x2816a(),   &at28c17(),  &at28c64(), &mc28c04a(), &mc28c04af(),
                                    &at28c256f(), &at28c16e(), &at28c17e(), &at28c64e(), &mc28c16af(),
                                    &upd28c04(),  &x2804a(), &cat28c512(), &we128k8(), &we256k8(),
-                                   &we512k8(), &mc28c64a(), &mc28c64af(), &at28hc64b(), &at28hc64bf(), &x2816b(), &x2816c(),
+                                   &we512k8(), &mc28c64a(), &mc28c64af(), &mc28c17a(), &mc28c17af(), &at28hc64b(), &at28hc64bf(), &x2816b(), &x2816c(),
                                    &x28hc64(), &x28c64(), &x28256(), &x28c010(), &at28hc64(), &at28pc64(),
                                    &at28hc16(), &at28hc256l(), &at28mc010(), &at28c04(), &at28c04e(),
                                    &cat28c16a(), &cat28c17a(), &cat28c64a(), &cat28c65(), &cat28c257(), &cat28c010()};
@@ -2909,6 +2975,12 @@ void run_eeprom28c_tests(void) {
     RUN_TEST(test_x28hc64_allows_no_high_voltage);
     RUN_TEST(test_28c64a_truth_table);
     RUN_TEST(test_28c64af_truth_table);
+    RUN_TEST(test_28c17a_byte_write_and_rdy_busy);
+    RUN_TEST(test_28c17af_byte_write);
+    RUN_TEST(test_28c17a_identification_bytes);
+    RUN_TEST(test_28c17a_chip_clear_with_oe_at_vh);
+    RUN_TEST(test_28c17a_truth_table);
+    RUN_TEST(test_28c17af_truth_table);
     RUN_TEST(test_at28hc64b_truth_table);
     RUN_TEST(test_at28hc64bf_truth_table);
     RUN_TEST(test_x28hc64_truth_table);

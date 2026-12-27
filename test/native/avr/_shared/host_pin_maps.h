@@ -50,6 +50,14 @@ static const HostRow HOST_28C16A = {"28C16A", "DIP24_2816", 24, 0x800,
 static const HostRow HOST_28C16AF = {"28C16AF", "DIP24_2816", 24, 0x800,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10}, 0x0B, 0xFF, 0x2000u)};
 
+/* 28C17A (MICROCHIP memory): DIP28_28C64, 28 pins, 2048 bytes */
+static const HostRow HOST_28C17A = {"28C17A", "DIP28_28C64", 28, 0x800,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10}, 0x0E, 0xFF, 0x0u)};
+
+/* 28C17AF (MICROCHIP memory): DIP28_28C64, 28 pins, 2048 bytes */
+static const HostRow HOST_28C17AF = {"28C17AF", "DIP28_28C64", 28, 0x800,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10}, 0x0E, 0xFF, 0x0u)};
+
 /* 28C64A (MICROCHIP memory): DIP28_28C64, 28 pins, 8192 bytes */
 static const HostRow HOST_28C64A = {"28C64A", "DIP28_28C64", 28, 0x2000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}, 0x0E, 0xFF, 0x0u)};
@@ -1228,6 +1236,8 @@ static const HostRowId kHostRows[] = {
     {"28C04AF", &HOST_28C04AF},
     {"28C16A", &HOST_28C16A},
     {"28C16AF", &HOST_28C16AF},
+    {"28C17A", &HOST_28C17A},
+    {"28C17AF", &HOST_28C17AF},
     {"28C64A", &HOST_28C64A},
     {"28C64AF", &HOST_28C64AF},
     {"A290011T", &HOST_A290011T},

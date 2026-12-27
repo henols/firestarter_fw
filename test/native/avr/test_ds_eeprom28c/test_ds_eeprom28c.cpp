@@ -314,6 +314,8 @@ static const Ee28FwPart kEe28Parts[] = {
     {"cat28c512", cat28c512, &HOST_CAT28C512, FIXTURE(128, 0)},
     /* 28C16A.pdf p.1 Package Types, DIP: the F option has the same package. */
     {"28c16af", mc28c16af, &HOST_28C16AF, FIXTURE(1, FLAG_SKIP_SDP_UNLOCK)},
+    {"28c17a", mc28c17a, &HOST_28C17A, FIXTURE(1, FLAG_SKIP_SDP_UNLOCK)},
+    {"28c17af", mc28c17af, &HOST_28C17AF, FIXTURE(1, FLAG_SKIP_SDP_UNLOCK)},
     /* AT28C16.pdf p.1 Pin Configurations, PDIP: the E option has the same package. */
     {"at28c16e", at28c16e, &HOST_AT28C16E, FIXTURE(1, FLAG_SKIP_SDP_UNLOCK)},
     /* AT28C17.pdf p.1 Pin Configurations, PDIP: the E option has the same package. */

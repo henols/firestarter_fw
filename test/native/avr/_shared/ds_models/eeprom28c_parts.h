@@ -259,6 +259,23 @@
  *   Not modelled: VCC sense, the WE noise filter, tDB. Conflict: Table 1-5
  *   prints VIH for /OE in the Chip Clear row, p.5 and p.6 2.7 print 12 V.
  *
+ * 28C17A, 28C17AF (Memory_Datasheets/48, Microchip DS11127J, 2 KB): byte write
+ *   Byte write, tWC 1 ms (F: 200 us) from the fall of WE or CE
+ *                              p.4 T1-4, note 1    t_wc_write  28c17a_byte_write_and_rdy_busy
+ *                                                              28c17af_byte_write      <part>_write
+ *   RDY/BUSY, open drain on pin 1 (bus line 15)
+ *                              p.6 2.4             open_drain_driven
+ *                                                              28c17a_byte_write_and_rdy_busy
+ *                                                                                      <part>_write
+ *   Identification, 32 bytes at 7E0H-7FFH
+ *                              p.6 2.6             id_address  28c17a_identification_bytes -
+ *   Chip clear, /OE at VH (tS = tH = 1 us, tW 10 ms; not the extra row)
+ *                              p.5 F1-4, p.6 2.7   erase_ts erase_tw erase_th
+ *                                                              28c17a_chip_clear_with_oe_at_vh
+ *                                                                                      <part>_erase
+ *   Not modelled: VCC sense (3.3 V typical), the WE noise filter (10 ns),
+ *   tDB 2-50 ns. Pins 2, 23 and 26 are NC (p.1).
+ *
  * AT28HC64B, AT28HC64BF (Memory_Datasheets/48, Microchip DS20006473B, 8 KB)
  *   Page write (1-64 bytes, A6-A12, t_BLC 150 us, t_WC 10 ms; BF: 2 ms)
  *                              p.9, p.14           page_leave  at28hc64b_page_write    <part>_write
@@ -1105,6 +1122,43 @@ inline const Eeprom28Spec& mc28c64af() {
         Eeprom28Spec e = mc28c64a();
         e.part = "28C64AF";
         e.cite = "Memory_Datasheets/48/28C64A.pdf p.4, p.7 (F option: tWC 200 us)";
+        e.t_wc_us = 200;
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/48/28C17A.pdf: Microchip DS11127J. The 2 KB part of the
+ * 28C64A family: tWC 1 ms from the later fall of /CE or /WE (p.4 Table 1-4
+ * note 1), tDV 1000 ns (p.4 note 2), RDY/BUSY an open-drain output on pin 1
+ * (p.1, p.6 2.4), 32 extra bytes at 7E0H-7FFH with A9 at 12 V (p.6 2.6), chip
+ * clear with /OE at 12 V, tS = tH = 1 us, tW 10 ms (p.5 Figure 1-4, p.6 2.7). */
+inline const Eeprom28Spec& mc28c17a() {
+    static Eeprom28Spec s = [] {
+        Eeprom28Spec e = byte28("28C17A", "Memory_Datasheets/48/28C17A.pdf p.4, p.6 2.4",
+                                "Memory_Datasheets/48/28C17A.pdf p.6 2.5", 0x800, 1000,
+                                "Memory_Datasheets/48/28C17A.pdf p.6 2.6",
+                                "Memory_Datasheets/48/28C17A.pdf p.5 Figure 1-4, p.6 2.7");
+        e.wc_from_fall = true;
+        e.t_dv_ns = 1000;
+        e.cite_wp = "Memory_Datasheets/48/28C17A.pdf p.4 note 2";
+        e.has_rdy_busy = true;
+        e.rdy_busy_line = 15;
+        e.cite_rdy = "Memory_Datasheets/48/28C17A.pdf p.4 Figure 1-2, p.6 2.4";
+        e.truth = mc28c_modes("Memory_Datasheets/48/28C17A.pdf p.6 2.0 Operation Mode table, p.5 Table 1-5 Supplementary Control");
+        e.pinout = PINOUT_AT28C17();
+        return e;
+    }();
+    return s;
+}
+
+/* The 28C17AF (Microchip, F option): the 28C17A with a 200 us write cycle
+ * (28C17A.pdf p.4 Table 1-4, p.7 Product Identification System). */
+inline const Eeprom28Spec& mc28c17af() {
+    static Eeprom28Spec s = [] {
+        Eeprom28Spec e = mc28c17a();
+        e.part = "28C17AF";
+        e.cite = "Memory_Datasheets/48/28C17A.pdf p.4, p.7 (F option: tWC 200 us)";
         e.t_wc_us = 200;
         return e;
     }();

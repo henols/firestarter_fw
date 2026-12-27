@@ -24463,8 +24463,6 @@
       "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], "rw-pin": 14}, "chip-id": 0, "flags": 2, "memory-size": 2048, "needs-force": false, "pin-count": 28, "pinout": "DIP28_28C64", "protect-on-after": false, "pulse-delay": 0, "vpp_mv": 0},
       "members": [
         {"chip": "2817"},
-        {"chip": "28C17A"},
-        {"chip": "28C17AF"},
         {"chip": "AM28C17A"}
       ]
     },
@@ -24516,6 +24514,24 @@
       "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], "rw-pin": 11, "static-high": [13]}, "chip-id": 0, "flags": 0, "memory-size": 2048, "model": "28C16AF", "needs-force": false, "page-size": 1, "pin-count": 24, "pinout": "DIP24_2816", "protect-on-after": false, "pulse-delay": 0, "vpp_mv": 0},
       "members": [
         {"chip": "28C16AF", "hosts": ["28C16AF"]}
+      ]
+    },
+    {
+      "id": "erase:28C17A",
+      "protocol": 13,
+      "operation": "erase",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], "rw-pin": 14}, "chip-id": 0, "flags": 2, "memory-size": 2048, "model": "28C17A", "needs-force": false, "pin-count": 28, "pinout": "DIP28_28C64", "protect-on-after": false, "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "28C17A", "hosts": ["28C17A"]}
+      ]
+    },
+    {
+      "id": "erase:28C17AF",
+      "protocol": 13,
+      "operation": "erase",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], "rw-pin": 14}, "chip-id": 0, "flags": 2, "memory-size": 2048, "model": "28C17AF", "needs-force": false, "pin-count": 28, "pinout": "DIP28_28C64", "protect-on-after": false, "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "28C17AF", "hosts": ["28C17AF"]}
       ]
     },
     {
@@ -25115,8 +25131,6 @@
       "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], "rw-pin": 14}, "memory-size": 2048, "pin-count": 28, "pinout": "DIP28_28C64"},
       "members": [
         {"chip": "2817"},
-        {"chip": "28C17A"},
-        {"chip": "28C17AF"},
         {"chip": "AM28C17A"}
       ]
     },
@@ -25169,6 +25183,24 @@
       "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], "rw-pin": 11, "static-high": [13]}, "memory-size": 2048, "model": "28C16AF", "pin-count": 24, "pinout": "DIP24_2816"},
       "members": [
         {"chip": "28C16AF", "hosts": ["28C16AF"]}
+      ]
+    },
+    {
+      "id": "read:28C17A",
+      "protocol": 13,
+      "operation": "read",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], "rw-pin": 14}, "memory-size": 2048, "model": "28C17A", "pin-count": 28, "pinout": "DIP28_28C64"},
+      "members": [
+        {"chip": "28C17A", "hosts": ["28C17A"]}
+      ]
+    },
+    {
+      "id": "read:28C17AF",
+      "protocol": 13,
+      "operation": "read",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], "rw-pin": 14}, "memory-size": 2048, "model": "28C17AF", "pin-count": 28, "pinout": "DIP28_28C64"},
+      "members": [
+        {"chip": "28C17AF", "hosts": ["28C17AF"]}
       ]
     },
     {
@@ -25707,8 +25739,6 @@
       "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], "rw-pin": 14}, "chip-id": 0, "flags": 2, "memory-size": 2048, "needs-force": false, "pin-count": 28, "pinout": "DIP28_28C64", "protect-on-after": false, "pulse-delay": 0, "vpp_mv": 0},
       "members": [
         {"chip": "2817"},
-        {"chip": "28C17A"},
-        {"chip": "28C17AF"},
         {"chip": "AM28C17A"}
       ]
     },
@@ -25760,6 +25790,24 @@
       "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], "rw-pin": 11, "static-high": [13]}, "chip-id": 0, "flags": 0, "memory-size": 2048, "model": "28C16AF", "needs-force": false, "page-size": 1, "pin-count": 24, "pinout": "DIP24_2816", "protect-on-after": false, "pulse-delay": 0, "vpp_mv": 0},
       "members": [
         {"chip": "28C16AF", "hosts": ["28C16AF"]}
+      ]
+    },
+    {
+      "id": "sdp_lock:28C17A",
+      "protocol": 13,
+      "operation": "sdp_lock",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], "rw-pin": 14}, "chip-id": 0, "flags": 2, "memory-size": 2048, "model": "28C17A", "needs-force": false, "pin-count": 28, "pinout": "DIP28_28C64", "protect-on-after": false, "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "28C17A", "hosts": ["28C17A"]}
+      ]
+    },
+    {
+      "id": "sdp_lock:28C17AF",
+      "protocol": 13,
+      "operation": "sdp_lock",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], "rw-pin": 14}, "chip-id": 0, "flags": 2, "memory-size": 2048, "model": "28C17AF", "needs-force": false, "pin-count": 28, "pinout": "DIP28_28C64", "protect-on-after": false, "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "28C17AF", "hosts": ["28C17AF"]}
       ]
     },
     {
@@ -26357,8 +26405,6 @@
       "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], "rw-pin": 14}, "chip-id": 0, "flags": 2, "memory-size": 2048, "needs-force": false, "pin-count": 28, "pinout": "DIP28_28C64", "protect-on-after": false, "pulse-delay": 0, "vpp_mv": 0},
       "members": [
         {"chip": "2817"},
-        {"chip": "28C17A"},
-        {"chip": "28C17AF"},
         {"chip": "AM28C17A"}
       ]
     },
@@ -26410,6 +26456,24 @@
       "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], "rw-pin": 11, "static-high": [13]}, "chip-id": 0, "flags": 0, "memory-size": 2048, "model": "28C16AF", "needs-force": false, "page-size": 1, "pin-count": 24, "pinout": "DIP24_2816", "protect-on-after": false, "pulse-delay": 0, "vpp_mv": 0},
       "members": [
         {"chip": "28C16AF", "hosts": ["28C16AF"]}
+      ]
+    },
+    {
+      "id": "sdp_unlock:28C17A",
+      "protocol": 13,
+      "operation": "sdp_unlock",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], "rw-pin": 14}, "chip-id": 0, "flags": 2, "memory-size": 2048, "model": "28C17A", "needs-force": false, "pin-count": 28, "pinout": "DIP28_28C64", "protect-on-after": false, "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "28C17A", "hosts": ["28C17A"]}
+      ]
+    },
+    {
+      "id": "sdp_unlock:28C17AF",
+      "protocol": 13,
+      "operation": "sdp_unlock",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], "rw-pin": 14}, "chip-id": 0, "flags": 2, "memory-size": 2048, "model": "28C17AF", "needs-force": false, "pin-count": 28, "pinout": "DIP28_28C64", "protect-on-after": false, "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "28C17AF", "hosts": ["28C17AF"]}
       ]
     },
     {
@@ -27007,8 +27071,6 @@
       "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], "rw-pin": 14}, "chip-id": 0, "flags": 2, "memory-size": 2048, "needs-force": false, "pin-count": 28, "pinout": "DIP28_28C64", "protect-on-after": false, "pulse-delay": 0, "vpp_mv": 0},
       "members": [
         {"chip": "2817"},
-        {"chip": "28C17A"},
-        {"chip": "28C17AF"},
         {"chip": "AM28C17A"}
       ]
     },
@@ -27060,6 +27122,24 @@
       "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], "rw-pin": 11, "static-high": [13]}, "chip-id": 0, "flags": 0, "memory-size": 2048, "model": "28C16AF", "needs-force": false, "page-size": 1, "pin-count": 24, "pinout": "DIP24_2816", "protect-on-after": false, "pulse-delay": 0, "vpp_mv": 0},
       "members": [
         {"chip": "28C16AF", "hosts": ["28C16AF"]}
+      ]
+    },
+    {
+      "id": "write:28C17A",
+      "protocol": 13,
+      "operation": "write",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], "rw-pin": 14}, "chip-id": 0, "flags": 2, "memory-size": 2048, "model": "28C17A", "needs-force": false, "pin-count": 28, "pinout": "DIP28_28C64", "protect-on-after": false, "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "28C17A", "hosts": ["28C17A"]}
+      ]
+    },
+    {
+      "id": "write:28C17AF",
+      "protocol": 13,
+      "operation": "write",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], "rw-pin": 14}, "chip-id": 0, "flags": 2, "memory-size": 2048, "model": "28C17AF", "needs-force": false, "pin-count": 28, "pinout": "DIP28_28C64", "protect-on-after": false, "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "28C17AF", "hosts": ["28C17AF"]}
       ]
     },
     {
