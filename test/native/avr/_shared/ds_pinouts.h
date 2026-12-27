@@ -450,9 +450,9 @@ inline Pinout PINOUT_AT28C010() {
             0};
 }
 
-/* Memory_Datasheets/44/AT28C04.pdf p.1 Pin Configurations (DIP) */
+/* Memory_Datasheets/44/AT28C04.pdf p.1 Pin Configurations (DIP), p.9 Ordering Information (AT28C04E, AT28C04F) */
 inline Pinout PINOUT_AT28C04() {
-    return {"Memory_Datasheets/44/AT28C04.pdf p.1 Pin Configurations (DIP)",
+    return {"Memory_Datasheets/44/AT28C04.pdf p.1 Pin Configurations (DIP), p.9 Ordering Information (AT28C04E, AT28C04F)",
             24,
             {
                 "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND", "DQ3",
