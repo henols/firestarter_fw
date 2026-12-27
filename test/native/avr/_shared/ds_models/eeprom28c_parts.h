@@ -1131,6 +1131,92 @@ inline const Eeprom28Spec& mc28c04af() {
     return s;
 }
 
+/* Memory_Datasheets/44/AT28C04.pdf: Atmel (2-39 to 2-47), the 512 x 8
+ * byte-write EEPROM. The AT28C04 and the AT28C04E/F share one spec. Only the
+ * write cycle differs: tWC 1.0 ms max, E/F 200 us max (p.5). tWC counts from
+ * the fall of /WE or /CE (p.5 waveforms). DATA polling on I/O7 (p.2). The
+ * Operating Modes table (p.2) has the seven Atmel rows. No page load, no SDP,
+ * no software chip erase, no identification mode. */
+inline Eeprom28Spec at28c04_spec(const char* part, uint64_t t_wc_us, const char* cite_wc) {
+    Eeprom28Spec e{};
+    e.part = part;
+    e.cite = cite_wc;
+    e.cite_poll = "Memory_Datasheets/44/AT28C04.pdf p.2 DATA POLLING";
+    e.size = 0x200;
+    e.page_size = 1;
+    e.byte_write = true;
+    e.wc_from_fall = true;
+    e.t_wc_us = t_wc_us;
+    e.wc_write_unstated = true;    /* p.2 BYTE WRITE: no word on a write during tWC */
+    e.t_wp_max_ns = 1000;          /* p.5 tWP 100-1000 ns */
+    e.cite_wp = "Memory_Datasheets/44/AT28C04.pdf p.5 tWP";
+    e.hv_erase_ts_us = 1;          /* p.6 Chip Erase Waveforms: tS = tH = 1 us */
+    e.hv_erase_th_us = 1;
+    e.hv_erase_tw_us = 10000;      /* p.6: tW = 10 ms; p.2 CHIP CLEAR */
+    e.cite_hv_erase = "Memory_Datasheets/44/AT28C04.pdf p.2 CHIP CLEAR, p.6 Chip Erase Waveforms";
+    e.t_puw_us = 5000;
+    e.cite_pu = "Memory_Datasheets/44/AT28C04.pdf p.2 WRITE PROTECTION, Vcc power on delay 5 ms (typical)";
+    e.truth = atmel_modes("Memory_Datasheets/44/AT28C04.pdf p.2 Operating Modes", true);
+    e.pinout = PINOUT_AT28C04();
+    return e;
+}
+
+inline const Eeprom28Spec& at28c04() {
+    static Eeprom28Spec s = at28c04_spec("AT28C04", 1000,
+                                         "Memory_Datasheets/44/AT28C04.pdf p.2 BYTE WRITE, p.5 tWC (AT28C04: 1.0 ms)");
+    return s;
+}
+
+inline const Eeprom28Spec& at28c04f() {
+    static Eeprom28Spec s = at28c04_spec(
+        "AT28C04F", 200, "Memory_Datasheets/44/AT28C04.pdf p.2 FAST BYTE WRITE, p.5 tWC (AT28C04E/F: 200 us)");
+    return s;
+}
+
+/* Memory_Datasheets/44/XL2804A.pdf: EXEL (3-5 to 3-11), the 512 x 8 5 V-only
+ * byte-write EEPROM. The PDF page is given first, the printed page after it.
+ * The Mode Selection table (p.3 (3-7)) without its Chip Erase row: that mode
+ * puts VH (15-18 V, p.4 (3-8)) on /OE with a byte write of FFh, and the
+ * datasheet gives no timing for it ("Contact EXEL for details"). The model has
+ * no chip erase, so a high voltage on any pin is stray_hv. */
+inline TruthTable xl2804a_modes() {
+    return TruthTable{"Memory_Datasheets/44/XL2804A.pdf p.3 (3-7) Mode Selection",
+                      {
+                          row28("Standby", T::H, T::X, T::X, T::X, Mode::STANDBY),
+                          row28("Read", T::L, T::L, T::H, T::X, Mode::READ),
+                          row28("Byte Write (WE Controlled)", T::L, T::H, T::L, T::X, Mode::WRITE, Pulse::WE),
+                          row28("Byte Write (CE Controlled)", T::L, T::H, T::L, T::X, Mode::WRITE, Pulse::CE),
+                          row28("Write Inhibit", T::X, T::L, T::X, T::X, Mode::WRITE_INHIBIT),
+                      }};
+}
+
+/* No status: the I/O pins are high impedance during the cycle (p.3 (3-7)
+ * Write Mode), so the part has no DATA polling. tWC counts from the fall of
+ * /WE or /CE (p.6-7 (3-10, 3-11) Figures 3 and 4). */
+inline const Eeprom28Spec& xl2804a() {
+    static Eeprom28Spec s = [] {
+        Eeprom28Spec e{};
+        e.part = "XL2804A";
+        e.cite = "Memory_Datasheets/44/XL2804A.pdf p.3 (3-7) Write Mode, p.5 (3-9) tWC";
+        e.cite_poll = "Memory_Datasheets/44/XL2804A.pdf p.3 (3-7) Write Mode";
+        e.size = 0x200;
+        e.page_size = 1;
+        e.byte_write = true;
+        e.wc_from_fall = true;         /* p.6-7 (3-10, 3-11) Figures 3 and 4 */
+        e.t_wc_us = 10000;             /* p.5 (3-9) tWC 10 ms max */
+        e.wc_write_unstated = true;    /* p.3 (3-7): no word on a write during tWC */
+        e.no_status = true;            /* p.3 (3-7): I/O high impedance during the write */
+        e.t_dv_ns = 1000;              /* p.5 (3-9) tDV 1 us max */
+        e.cite_wp = "Memory_Datasheets/44/XL2804A.pdf p.5 (3-9) tDV";
+        e.t_puw_us = 20000;            /* p.5 (3-9) tINIT 20 ms max */
+        e.cite_pu = "Memory_Datasheets/44/XL2804A.pdf p.5 (3-9) tINIT, power-up initialization 20 ms max";
+        e.truth = xl2804a_modes();
+        e.pinout = PINOUT_XL2804A();
+        return e;
+    }();
+    return s;
+}
+
 /* The AT28C17 and AT28C64 (Atmel, Memory_Datasheets/33): byte write, the
  * open-drain RDY/BUSY output on pin 1 (bus line 15 of a 28-pin part), tWP
  * 100-1000 ns. The cycle starts at the end of the pulse (tDB, p.6). */

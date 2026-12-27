@@ -450,6 +450,17 @@ inline Pinout PINOUT_AT28C010() {
             0};
 }
 
+/* Memory_Datasheets/44/AT28C04.pdf p.1 Pin Configurations (DIP), p.9 Ordering Information (AT28C04E, AT28C04F) */
+inline Pinout PINOUT_AT28C04() {
+    return {"Memory_Datasheets/44/AT28C04.pdf p.1 Pin Configurations (DIP), p.9 Ordering Information (AT28C04E, AT28C04F)",
+            24,
+            {
+                "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND", "DQ3",
+                "DQ4", "DQ5", "DQ6", "DQ7", "CE", "NC", "OE", "WE", "NC", "A8", "VCC",
+            },
+            0};
+}
+
 /* Memory_Datasheets/31/AT28C040.pdf p.1 Pin Configurations (Side Braze) */
 inline Pinout PINOUT_AT28C040() {
     return {"Memory_Datasheets/31/AT28C040.pdf p.1 Pin Configurations (Side Braze)",
@@ -2769,6 +2780,17 @@ inline Pinout PINOUT_X28HC64() {
                 "NC", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2",
                 "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8",
                 "NC", "WE", "VCC",
+            },
+            0};
+}
+
+/* Memory_Datasheets/44/XL2804A.pdf p.1 Pin Configuration (24 Pin PDIP) */
+inline Pinout PINOUT_XL2804A() {
+    return {"Memory_Datasheets/44/XL2804A.pdf p.1 Pin Configuration (24 Pin PDIP)",
+            24,
+            {
+                "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND", "DQ3",
+                "DQ4", "DQ5", "DQ6", "DQ7", "CE", "NC", "OE", "WE", "NC", "A8", "VCC",
             },
             0};
 }
