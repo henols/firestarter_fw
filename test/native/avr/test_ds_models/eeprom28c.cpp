@@ -2489,46 +2489,6 @@ void test_at28hc16_write_pulse_longer_than_t_wp_max(void) {
     ASSERT_ONLY_RULE(b.c, "t_wp_max", "Memory_Datasheets/48/AT28HC16.pdf p.5");
 }
 
-/* Memory_Datasheets/48/AT28C04.pdf p.2, p.5: byte write, tWC 1 ms; DATA
- * polling on I/O7. */
-void test_at28c04_byte_write(void) {
-    Bench b(at28c04());
-    b.byte(0x01FF, 0x5A);
-    TEST_ASSERT_EQUAL_HEX8(0x80, b.read(0x01FF) & 0x80); /* ~5Ah on I/O7 */
-    b.wait_cycle();
-    TEST_ASSERT_EQUAL_HEX8(0x5A, b.read(0x01FF));
-    ASSERT_CLEAN(b.c);
-}
-
-/* p.5: tWC 200 us max for the 28C04E/F. */
-void test_at28c04e_write_cycle_is_200_us(void) {
-    Bench b(at28c04e());
-    b.byte(0x0000, 0x01);
-    b.d.wait(150);
-    TEST_ASSERT_FALSE_MESSAGE(b.c.idle(b.d.t), "the cycle is still running 150 us after the write");
-    b.d.wait(50);
-    TEST_ASSERT_TRUE_MESSAGE(b.c.idle(b.d.t), "the cycle is over at tWC = 200 us");
-    TEST_ASSERT_EQUAL_HEX8(0x01, b.c.mem[0x0000]);
-    ASSERT_CLEAN(b.c);
-}
-
-/* p.5 tWP 100-1000 ns: a /WE pulse of 2 us. */
-void test_at28c04_write_pulse_longer_than_t_wp_max(void) {
-    Bench b(at28c04());
-    b.we_byte(0x0000, 0x01, 2);
-    ASSERT_ONLY_RULE(b.c, "t_wp_max", "Memory_Datasheets/48/AT28C04.pdf p.5");
-}
-
-/* p.2, p.6: chip clear with /OE at 12 V, tS = tH = 1 us, tW 10 ms. */
-void test_at28c04_chip_clear_with_oe_at_vh(void) {
-    Bench b(at28c04());
-    memset(b.c.mem.data(), 0x00, b.c.mem.size());
-    b.hv_erase(VPE, 1, 10000, 1);
-    TEST_ASSERT_EQUAL_UINT32(1, b.c.hv_erases);
-    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x01FF]);
-    ASSERT_CLEAN(b.c);
-}
-
 /* Memory_Datasheets/48/AT28HC256L.pdf p.6: chip erase with /OE at 12 V,
  * tS = tH = 5 us, tW 10 ms. */
 void test_at28hc256l_chip_erase_with_oe_at_vh(void) {
@@ -2589,14 +2549,6 @@ void test_at28pc64_truth_table(void) {
 
 void test_at28hc16_truth_table(void) {
     check_28c_truth(at28hc16());
-}
-
-void test_at28c04_truth_table(void) {
-    check_28c_truth(at28c04());
-}
-
-void test_at28c04e_truth_table(void) {
-    check_28c_truth(at28c04e());
 }
 
 void test_at28hc256l_truth_table(void) {
@@ -3497,7 +3449,7 @@ void test_eeprom28c_pinouts_agree_with_the_specs(void) {
                                    &upd28c04(),  &x2804a(), &cat28c512(), &we128k8(), &we256k8(),
                                    &we512k8(), &mc28c64a(), &mc28c64af(), &mc28c17a(), &mc28c17af(), &at28hc64b(), &at28hc64bf(), &x2816b(), &x2816c(),
                                    &x28hc64(), &x28c64(), &x28256(), &x28c010(), &at28hc64(), &at28pc64(),
-                                   &at28hc16(), &at28hc256l(), &at28mc010(), &at28c04(), &at28c04e(),
+                                   &at28hc16(), &at28hc256l(), &at28mc010(),
                                    &cat28c16a(), &cat28c17a(), &cat28c64a(), &cat28c65(), &cat28c257(), &cat28c010(),
                                    &m28c64(), &m28c64a(), &m28256(), &m28010(), &km28c64(), &km28c64a(), &km28c65a(), &upd28c64(), &upd28c256(), &hn58c256a(), &wme128k8()};
     static const char* const kOnce[] = {"DQ0", "DQ1", "DQ2", "DQ3", "DQ4", "DQ5", "DQ6",
@@ -3782,12 +3734,6 @@ void run_eeprom28c_tests(void) {
     RUN_TEST(test_at28hc64_truth_table);
     RUN_TEST(test_at28pc64_truth_table);
     RUN_TEST(test_at28hc16_truth_table);
-    RUN_TEST(test_at28c04_byte_write);
-    RUN_TEST(test_at28c04e_write_cycle_is_200_us);
-    RUN_TEST(test_at28c04_write_pulse_longer_than_t_wp_max);
-    RUN_TEST(test_at28c04_chip_clear_with_oe_at_vh);
-    RUN_TEST(test_at28c04_truth_table);
-    RUN_TEST(test_at28c04e_truth_table);
     RUN_TEST(test_at28hc256l_truth_table);
     RUN_TEST(test_at28mc010_truth_table);
     RUN_TEST(test_m28c64_page_write);

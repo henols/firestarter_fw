@@ -1646,9 +1646,9 @@ inline Pinout PINOUT_MBM28F010() {
             0};
 }
 
-/* 28C04A, 28C04AF: Memory_Datasheets/44/28C04A.pdf p.1 Package Types (DIP); AT28C04, AT28C04E, AT28C04F: Memory_Datasheets/48/AT28C04.pdf p.1 Pin Configurations; UPD28C04: Memory_Datasheets/44/UPD28C04.pdf p.1 Pin Configuration; X2804A, X2804AI: Memory_Datasheets/44/X2804A.pdf p.1 Pin Configuration */
+/* 28C04A, 28C04AF: Memory_Datasheets/44/28C04A.pdf p.1 Package Types (DIP); UPD28C04: Memory_Datasheets/44/UPD28C04.pdf p.1 Pin Configuration; X2804A, X2804AI: Memory_Datasheets/44/X2804A.pdf p.1 Pin Configuration */
 inline Pinout PINOUT_MC28C04A() {
-    return {"28C04A, 28C04AF: Memory_Datasheets/44/28C04A.pdf p.1 Package Types (DIP); AT28C04, AT28C04E, AT28C04F: Memory_Datasheets/48/AT28C04.pdf p.1 Pin Configurations; UPD28C04: Memory_Datasheets/44/UPD28C04.pdf p.1 Pin Configuration; X2804A, X2804AI: Memory_Datasheets/44/X2804A.pdf p.1 Pin Configuration",
+    return {"28C04A, 28C04AF: Memory_Datasheets/44/28C04A.pdf p.1 Package Types (DIP); UPD28C04: Memory_Datasheets/44/UPD28C04.pdf p.1 Pin Configuration; X2804A, X2804AI: Memory_Datasheets/44/X2804A.pdf p.1 Pin Configuration",
             24,
             {
                 "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND", "DQ3",

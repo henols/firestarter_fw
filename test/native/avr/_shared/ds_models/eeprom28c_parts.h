@@ -404,16 +404,6 @@
  *   No identification bytes, no chip erase.
  *                              p.3                 stray_hv    at28mc010_allows_no_high_voltage
  *
- * AT28C04, AT28C04E (Memory_Datasheets/48, 1990 Atmel Data Book; 512 bytes)
- *   Byte write, tWC from the fall of /WE or /CE, tWP 100-1000 ns; tWC 1 ms
- *   max (blank suffix), 200 us max (E and F options)
- *                              p.2, p.5, p.9       t_wp_max    at28c04_byte_write      at28c04_write
- *   Chip clear, /OE at 12 V, tS = tH = 1 us, tW 10 ms
- *                              p.2, p.6            hv_erase    at28c04_chip_clear_with_oe_at_vh
- *   VCC power-on delay 5 ms (typical)
- *                              p.2                 tPUW        all operations
- *   No identification bytes: the part has no A9 pin (p.1).
- *
  * CAT28C16A, CAT28C17A (Memory_Datasheets/48, Catalyst Doc. 1076 Rev. D and
  * Doc. 1075 Rev. B; 2 KB on 24 and 28 pins)
  *   Byte write, t_WC 10 ms max (the -20 grade; -90 and -12: 5 ms)
@@ -1719,36 +1709,6 @@ inline const Eeprom28Spec& at28hc16() {
         e.pinout = PINOUT_AT28HC16();
         return e;
     }();
-    return s;
-}
-
-/* Memory_Datasheets/48/AT28C04.pdf: 1990 Atmel Data Book p.2-41 to p.2-49.
- * Byte write with no identification bytes. The options change only tWC (p.5)
- * and the endurance (p.9). */
-inline Eeprom28Spec at28c04_spec(const char* part, uint64_t t_wc_us, const char* cite) {
-    Eeprom28Spec e = byte28(part, cite, "Memory_Datasheets/48/AT28C04.pdf p.2 DATA Polling", 0x200, t_wc_us,
-                            nullptr, "Memory_Datasheets/48/AT28C04.pdf p.2 Chip Clear, p.6 Chip Erase Waveforms");
-    e.id_base = 0;
-    e.id_bytes = 0;
-    e.wc_from_fall = true;             /* p.5: tWC from the fall of /WE or /CE */
-    e.t_wp_max_ns = 1000;              /* p.5 tWP 100-1000 ns */
-    e.cite_wp = "Memory_Datasheets/48/AT28C04.pdf p.5";
-    e.t_puw_us = 5000;
-    e.cite_pu = "Memory_Datasheets/48/AT28C04.pdf p.2 VCC power on delay, 5 ms (typical)";
-    e.truth = atmel_modes("Memory_Datasheets/48/AT28C04.pdf p.2 Operating Modes", true);
-    e.pinout = PINOUT_MC28C04A();
-    return e;
-}
-
-inline const Eeprom28Spec& at28c04() {
-    static Eeprom28Spec s = at28c04_spec("AT28C04", 1000,
-                                         "Memory_Datasheets/48/AT28C04.pdf p.2 Byte Write, p.5 (28C04: tWC 1.0 ms)");
-    return s;
-}
-
-inline const Eeprom28Spec& at28c04e() {
-    static Eeprom28Spec s = at28c04_spec("AT28C04E", 200,
-                                         "Memory_Datasheets/48/AT28C04.pdf p.2 Byte Write, p.5 (28C04E/F: tWC 200 us)");
     return s;
 }
 
