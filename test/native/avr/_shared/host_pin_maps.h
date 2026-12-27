@@ -413,16 +413,40 @@ static const HostRow HOST_BQ4014Y = {"BQ4014YMA(RW)", "DIP32_SRAM", 32, 0x40000,
 static const HostRow HOST_BQ4014Y_TEST = {"BQ4014YMA(TEST)", "DIP32_SRAM", 32, 0x40000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 22, 16, 20}, 0x0E, 0xFF, 0x0u)};
 
+/* CAT28C010 (CATALYST(CSI)): DIP32_28C040, 32 pins, 131072 bytes */
+static const HostRow HOST_CAT28C010 = {"CAT28C010", "DIP32_28C040", 32, 0x20000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}, 0x16, 0xFF, 0x0u)};
+
+/* CAT28C16A, CAT28C16AI (CATALYST(CSI)): DIP24_2816, 24 pins, 2048 bytes */
+static const HostRow HOST_CAT28C16A = {"CAT28C16A", "DIP24_2816", 24, 0x800,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10}, 0x0B, 0xFF, 0x2000u)};
+
+/* CAT28C17A (CATALYST(CSI)): DIP28_28C64, 28 pins, 2048 bytes */
+static const HostRow HOST_CAT28C17A = {"CAT28C17A", "DIP28_28C64", 28, 0x800,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10}, 0x0E, 0xFF, 0x0u)};
+
 /* CAT28C256, CAT28C257 (CATALYST(CSI)): DIP28_28C256, 28 pins, 32768 bytes */
 static const HostRow HOST_CAT28C256 = {"CAT28C256", "DIP28_28C256", 28, 0x8000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15}, 0x0E, 0xFF, 0x0u)};
+
+/* CAT28C256, CAT28C257 (CATALYST(CSI)): DIP28_28C256, 28 pins, 32768 bytes */
+static const HostRow HOST_CAT28C257 = {"CAT28C257", "DIP28_28C256", 28, 0x8000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15}, 0x0E, 0xFF, 0x0u)};
 
 /* CAT28C512 (CATALYST(CSI)): DIP32_28C040, 32 pins, 65536 bytes */
 static const HostRow HOST_CAT28C512 = {"CAT28C512", "DIP32_28C040", 32, 0x10000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15}, 0x16, 0xFF, 0x0u)};
 
+/* CAT28C64A, CAT28C65 (CATALYST(CSI)): DIP28_28C64, 28 pins, 8192 bytes */
+static const HostRow HOST_CAT28C64A = {"CAT28C64A", "DIP28_28C64", 28, 0x2000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}, 0x0E, 0xFF, 0x0u)};
+
 /* CAT28C64B (CATALYST(CSI)): DIP28_28C64, 28 pins, 8192 bytes */
 static const HostRow HOST_CAT28C64B = {"CAT28C64B", "DIP28_28C64", 28, 0x2000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}, 0x0E, 0xFF, 0x0u)};
+
+/* CAT28C64A, CAT28C65 (CATALYST(CSI)): DIP28_28C64, 28 pins, 8192 bytes */
+static const HostRow HOST_CAT28C65 = {"CAT28C65", "DIP28_28C64", 28, 0x2000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}, 0x0E, 0xFF, 0x0u)};
 
 /* CAT28F001P-B (CATALYST(CSI)): DIP32_28F001BX, 32 pins, 131072 bytes */
@@ -1294,9 +1318,15 @@ static const HostRowId kHostRows[] = {
     {"BQ4013Y_TEST", &HOST_BQ4013Y_TEST},
     {"BQ4014Y", &HOST_BQ4014Y},
     {"BQ4014Y_TEST", &HOST_BQ4014Y_TEST},
+    {"CAT28C010", &HOST_CAT28C010},
+    {"CAT28C16A", &HOST_CAT28C16A},
+    {"CAT28C17A", &HOST_CAT28C17A},
     {"CAT28C256", &HOST_CAT28C256},
+    {"CAT28C257", &HOST_CAT28C257},
     {"CAT28C512", &HOST_CAT28C512},
+    {"CAT28C64A", &HOST_CAT28C64A},
     {"CAT28C64B", &HOST_CAT28C64B},
+    {"CAT28C65", &HOST_CAT28C65},
     {"CAT28F001P_B", &HOST_CAT28F001P_B},
     {"CAT28F001P_T", &HOST_CAT28F001P_T},
     {"CAT28F010", &HOST_CAT28F010},

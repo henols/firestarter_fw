@@ -396,6 +396,44 @@
  *   VCC power-on delay 5 ms (typical)
  *                              p.2                 tPUW        all operations
  *   No identification bytes: the part has no A9 pin (p.1).
+ *
+ * CAT28C16A, CAT28C17A (Memory_Datasheets/48, Catalyst Doc. 1076 Rev. D and
+ * Doc. 1075 Rev. B; 2 KB on 24 and 28 pins)
+ *   Byte write, t_WC 10 ms max (the -20 grade; -90 and -12: 5 ms)
+ *                              p.5, p.7            t_wc_write  <part>_byte_write       <part>_write
+ *   RDY/BUSY on pin 1 (CAT28C17A), open drain, low for the internal cycle
+ *                              p.2, p.6            -           cat28c17a_byte_write_and_rdy_busy
+ *   tINIT: no write before 100 ms (CAT28C16A, -90 and -12) and 20 ms
+ *   (CAT28C17A) after VCC rises
+ *                              p.5, p.8            tPUW        all operations
+ *   No identification bytes, no chip erase, no SDP.
+ *                              p.2                 stray_hv    <part>_allows_no_high_voltage
+ *
+ * CAT28C64A, CAT28C65 (Memory_Datasheets/48, 1992 Catalyst Data Book
+ * p.7-25 to p.7-40; 8 KB). The database name CAT28C65 is the CAT28C65A: the
+ * CAT28C64A with RDY/BUSY on pin 1.
+ *   Page write (1-32 bytes, A5-A12 from the last /WE fall, t_WC 10 ms max).
+ *   p.7: each byte load starts within tBLC MIN (10 us) of the preceding /WE
+ *   rise, and the cycle starts when /WE stays high tBLC MAX (100 us). The
+ *   model takes the 10 us as t_BLC.
+ *                              p.5, p.7            page_leave  cat28c64a_page_write    <part>_write
+ *                                                              cat28c64a_byte_after_t_blc_starts_a_new_load
+ *   tINIT 5-20 ms              p.5, p.8            tPUW        all operations
+ *   No toggle bit, no SDP, no identification bytes, no chip erase.
+ *
+ * CAT28C257, CAT28C010 (Memory_Datasheets/48, Catalyst Doc. 1015 Rev. D and
+ * Doc. 25093-00; 32 KB and 128 KB)
+ *   Page write (1-128 bytes, the page from the last /WE fall, t_BLC 100 us
+ *   from each /WE rise, t_WC 5 ms max)
+ *                              p.5, p.7            page_leave  <part>_page_write_of_128_bytes
+ *                                                                                      <part>_write
+ *   DATA polling and the toggle bit
+ *                              p.8                 -           <part>_page_write_of_128_bytes
+ *   SDP (5555/2AAA), shipped off
+ *                              p.9-10              -           -                       <part>_sdp_lock
+ *                                                                                      <part>_sdp_unlock
+ *   tPUR 100 us, tPUW 10 ms    p.4                 tPUR tPUW   all operations
+ *   No identification bytes, no chip erase.
  */
 
 #pragma once
@@ -1548,6 +1586,143 @@ inline const Eeprom28Spec& at28mc010() {
         e.cite_pu = "Memory_Datasheets/48/AT28MC010.pdf p.2 VCC power on delay, 5 ms (typical)";
         e.truth = atmel_modes("Memory_Datasheets/48/AT28MC010.pdf p.3 Operating Modes", false);
         e.pinout = PINOUT_AT28MC010();
+        return e;
+    }();
+    return s;
+}
+
+/* A Catalyst byte-write part: no identification bytes, no chip erase and no
+ * SDP. */
+inline Eeprom28Spec cat_byte(const char* part, const char* cite, const char* poll, uint32_t size,
+                             uint64_t t_puw_us, const char* pu, const char* modes) {
+    Eeprom28Spec e{};
+    e.part = part;
+    e.cite = cite;
+    e.cite_poll = poll;
+    e.size = size;
+    e.page_size = 1;
+    e.byte_write = true;
+    e.t_wc_us = 10000;
+    e.t_puw_us = t_puw_us;
+    e.cite_pu = pu;
+    e.truth = catalyst_modes(modes);
+    return e;
+}
+
+/* Memory_Datasheets/48/CAT28C16A.pdf: Catalyst Doc. 1076 Rev. D. */
+inline const Eeprom28Spec& cat28c16a() {
+    static Eeprom28Spec s = [] {
+        Eeprom28Spec e = cat_byte("CAT28C16A", "Memory_Datasheets/48/CAT28C16A.pdf p.5 tWC, p.7 Byte Write",
+                                  "Memory_Datasheets/48/CAT28C16A.pdf p.7 DATA Polling", 0x800, 100000,
+                                  "Memory_Datasheets/48/CAT28C16A.pdf p.5 tINIT .05-100 ms, p.8",
+                                  "Memory_Datasheets/48/CAT28C16A.pdf p.2 Mode Selection");
+        e.pinout = PINOUT_AT28C16();
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/48/CAT28C17A.pdf: Catalyst Doc. 1075 Rev. B. */
+inline const Eeprom28Spec& cat28c17a() {
+    static Eeprom28Spec s = [] {
+        Eeprom28Spec e = cat_byte("CAT28C17A", "Memory_Datasheets/48/CAT28C17A.pdf p.5 tWC, p.7 Byte Write",
+                                  "Memory_Datasheets/48/CAT28C17A.pdf p.7 DATA Polling", 0x800, 20000,
+                                  "Memory_Datasheets/48/CAT28C17A.pdf p.5 tINIT 5-20 ms, p.8",
+                                  "Memory_Datasheets/48/CAT28C17A.pdf p.2 Mode Selection");
+        e.has_rdy_busy = true;
+        e.rdy_busy_line = 15;
+        e.cite_rdy = "Memory_Datasheets/48/CAT28C17A.pdf p.2, p.6 RDY/BUSY";
+        e.pinout = PINOUT_AT28C17();
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/48/CAT28C64A.pdf and CAT28C65A.pdf: 1992 Catalyst Data
+ * Book p.7-25 to p.7-40. */
+inline Eeprom28Spec cat28c6x(const char* part, const char* cite, const char* poll, const char* pu,
+                             const char* modes) {
+    Eeprom28Spec e{};
+    e.part = part;
+    e.cite = cite;
+    e.cite_poll = poll;
+    e.size = 0x2000;
+    e.page_size = 32;              /* p.7: A5-A12 */
+    e.t_wc_us = 10000;             /* p.5 tWC 10 ms max */
+    e.t_blc_us = 10;               /* p.5 tBLC min; p.7: each byte load within tBLC MIN of the WE rise */
+    e.page_from_last_byte = true;  /* p.7: the page is latched on the last falling edge of WE */
+    e.t_puw_us = 20000;
+    e.cite_pu = pu;
+    e.truth = catalyst_modes(modes);
+    return e;
+}
+
+inline const Eeprom28Spec& cat28c64a() {
+    static Eeprom28Spec s = [] {
+        Eeprom28Spec e = cat28c6x("CAT28C64A", "Memory_Datasheets/48/CAT28C64A.pdf p.5, p.7 Page Write",
+                                  "Memory_Datasheets/48/CAT28C64A.pdf p.8 DATA Polling",
+                                  "Memory_Datasheets/48/CAT28C64A.pdf p.5 tINIT 5-20 ms, p.8",
+                                  "Memory_Datasheets/48/CAT28C64A.pdf p.2 Mode Selection");
+        e.pinout = PINOUT_CAT28C64B();
+        return e;
+    }();
+    return s;
+}
+
+inline const Eeprom28Spec& cat28c65() {
+    static Eeprom28Spec s = [] {
+        Eeprom28Spec e = cat28c6x("CAT28C65", "Memory_Datasheets/48/CAT28C65A.pdf p.5, p.7 Page Write",
+                                  "Memory_Datasheets/48/CAT28C65A.pdf p.8 DATA Polling",
+                                  "Memory_Datasheets/48/CAT28C65A.pdf p.5 tINIT 5-20 ms, p.8",
+                                  "Memory_Datasheets/48/CAT28C65A.pdf p.2 Mode Selection");
+        e.has_rdy_busy = true;
+        e.rdy_busy_line = 15;
+        e.cite_rdy = "Memory_Datasheets/48/CAT28C65A.pdf p.2, p.8 Ready/BUSY";
+        e.pinout = PINOUT_AT28C64();
+        return e;
+    }();
+    return s;
+}
+
+/* The CAT28C512 page write on the CAT28C257 and the CAT28C010. The two
+ * datasheets have the same page numbers. */
+#define CAT_P128(pdf, tail) "Memory_Datasheets/48/" pdf " " tail
+#define CAT_PAGE128(name, pdf, sz)                                                  \
+    [] {                                                                            \
+        Eeprom28Spec e{};                                                           \
+        e.part = name;                                                              \
+        e.cite = CAT_P128(pdf, "p.5 tWC, p.7 Page Write");                          \
+        e.cite_poll = CAT_P128(pdf, "p.8 DATA Polling, Toggle Bit");                \
+        e.cite_sdp = CAT_P128(pdf, "p.9-10");                                       \
+        e.size = sz;                                                                \
+        e.page_size = 128;            /* p.7: 1-128 bytes */                        \
+        e.t_wc_us = 5000;             /* p.5 tWC 5 ms */                            \
+        e.t_blc_us = 100;             /* p.5 tBLC 0.1-100 us, from each WE rise */  \
+        e.page_from_last_byte = true; /* p.7: latched on the last fall of WE */     \
+        e.has_toggle_bit = true;                                                    \
+        e.has_sdp = true;                                                           \
+        e.t_pur_us = 100;   /* p.4 tPUR */                                          \
+        e.t_puw_us = 10000; /* p.4 tPUW 5-10 ms */                                  \
+        e.cite_pu = CAT_P128(pdf, "p.4 tPUR 100 us, tPUW 10 ms");                   \
+        e.truth = catalyst_modes(CAT_P128(pdf, "p.4 Mode Selection"));              \
+        return e;                                                                   \
+    }()
+
+/* Memory_Datasheets/48/CAT28C257.pdf: Catalyst Doc. 1015 Rev. D. */
+inline const Eeprom28Spec& cat28c257() {
+    static Eeprom28Spec s = [] {
+        Eeprom28Spec e = CAT_PAGE128("CAT28C257", "CAT28C257.pdf", 0x8000);
+        e.pinout = PINOUT_CAT28C256();
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/48/CAT28C010.pdf: Catalyst Doc. 25093-00 7/99. */
+inline const Eeprom28Spec& cat28c010() {
+    static Eeprom28Spec s = [] {
+        Eeprom28Spec e = CAT_PAGE128("CAT28C010", "CAT28C010.pdf", 0x20000);
+        e.pinout = PINOUT_AT28C010();
         return e;
     }();
     return s;

@@ -355,6 +355,21 @@ static const Ee28FwPart kEe28Parts[] = {
     {"at28hc256l", at28hc256l, &HOST_AT28HC256L, FIXTURE(64, 0)},
     /* AT28MC010.pdf p.1 Pin Configurations, 32-lead ceramic DIP module. */
     {"at28mc010", at28mc010, &HOST_AT28MC010, FIXTURE(64, 0)},
+    /* CAT28C16A.pdf p.2 Pin Configuration, DIP. p.2 Mode Selection: no chip
+     * erase, no SDP. */
+    {"cat28c16a", cat28c16a, &HOST_CAT28C16A, 1, FLAG_SKIP_SDP_UNLOCK, false, "CAT28C16A.pdf p.2: no chip erase"},
+    /* CAT28C17A.pdf p.2 Pin Configuration, DIP: RDY/BUSY on pin 1. */
+    {"cat28c17a", cat28c17a, &HOST_CAT28C17A, 1, FLAG_SKIP_SDP_UNLOCK, false, "CAT28C17A.pdf p.2: no chip erase"},
+    /* CAT28C64A.pdf p.2 Pin Configuration, DIP. */
+    {"cat28c64a", cat28c64a, &HOST_CAT28C64A, 32, FLAG_SKIP_SDP_UNLOCK, false, "CAT28C64A.pdf p.2: no chip erase"},
+    /* CAT28C65A.pdf p.2 Pin Configuration, DIP: RDY/BUSY on pin 1. */
+    {"cat28c65", cat28c65, &HOST_CAT28C65, 32, FLAG_SKIP_SDP_UNLOCK, false, "CAT28C65A.pdf p.2: no chip erase"},
+    /* CAT28C257.pdf p.2 Pin Configuration, DIP. The page: the row 64, the part
+     * 128. p.4 Mode Selection: no chip erase. */
+    {"cat28c257", cat28c257, &HOST_CAT28C257, 64, 0, false, "CAT28C257.pdf p.4: no chip erase"},
+    /* CAT28C010.pdf p.2 Pin Configuration, DIP. p.4 Mode Selection: no chip
+     * erase. */
+    {"cat28c010", cat28c010, &HOST_CAT28C010, 128, 0, false, "CAT28C010.pdf p.4: no chip erase"},
 };
 
 #undef FIXTURE

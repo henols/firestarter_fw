@@ -2540,6 +2540,178 @@ void test_at28mc010_truth_table(void) {
     check_28c_truth(at28mc010());
 }
 
+/* -------------------------------------------------------- Catalyst 1992-2004 */
+
+/* Memory_Datasheets/48/CAT28C16A.pdf p.5, p.7: byte write, tWC 10 ms max
+ * (28C16A-20); DATA polling on I/O7. */
+void test_cat28c16a_byte_write(void) {
+    Bench b(cat28c16a());
+    b.byte(0x07FF, 0x5A);
+    TEST_ASSERT_EQUAL_HEX8(0x80, b.read(0x07FF) & 0x80); /* I/O7 of 5Ah, inverted */
+    b.d.wait(9000);
+    TEST_ASSERT_FALSE_MESSAGE(b.c.idle(b.d.t), "the cycle is still running 9 ms after the write");
+    b.wait_cycle();
+    TEST_ASSERT_EQUAL_HEX8(0x5A, b.read(0x07FF));
+    TEST_ASSERT_EQUAL_UINT32(1, b.c.write_cycles);
+    ASSERT_CLEAN(b.c);
+}
+
+/* p.2: no identification bytes and no chip erase. */
+void test_cat28c16a_allows_no_high_voltage(void) {
+    Eeprom28 c(cat28c16a());
+    TEST_ASSERT_EQUAL_HEX8(0, c.high_voltage_pins());
+}
+
+/* Memory_Datasheets/48/CAT28C17A.pdf p.2, p.6: RDY/BUSY (pin 1, bus line 15)
+ * is low for the internal cycle, then released. The shield holds line 15
+ * low. */
+void test_cat28c17a_byte_write_and_rdy_busy(void) {
+    Bench b(cat28c17a());
+    b.d.lines(0);
+    b.byte(0x0400, 0x11);
+    TEST_ASSERT_TRUE(b.c.busy(b.d.t));
+    b.wait_cycle();
+    TEST_ASSERT_FALSE(b.c.busy(b.d.t));
+    TEST_ASSERT_EQUAL_HEX8(0x11, b.read(0x0400));
+    ASSERT_CLEAN(b.c);
+}
+
+void test_cat28c17a_allows_no_high_voltage(void) {
+    Eeprom28 c(cat28c17a());
+    TEST_ASSERT_EQUAL_HEX8(0, c.high_voltage_pins());
+}
+
+/* Memory_Datasheets/48/CAT28C64A.pdf p.7: 1 to 32 bytes, the page (A5-A12)
+ * from the last fall of /WE, each load within tBLC MIN (10 us) of the
+ * preceding /WE rise. */
+void test_cat28c64a_page_write(void) {
+    Bench b(cat28c64a());
+    b.byte(0x0001, 0x11);
+    for (uint32_t i = 2; i < 32; i++) {
+        b.byte(0x1FE0 + i, (uint8_t)i);
+    }
+    b.wait_cycle();
+    TEST_ASSERT_EQUAL_HEX8(0x11, b.c.mem[0x1FE1]);
+    TEST_ASSERT_EQUAL_HEX8(0x1F, b.c.mem[0x1FFF]);
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x0001]);
+    TEST_ASSERT_EQUAL_UINT32(1, b.c.write_cycles);
+    ASSERT_CLEAN(b.c);
+}
+
+/* p.5, p.7 tBLC MIN 10 us: a byte 20 us after the /WE rise comes after the
+ * load can end. */
+void test_cat28c64a_byte_later_than_t_blc_min(void) {
+    Bench b(cat28c64a());
+    b.byte(0x0000, 0x01);
+    b.d.wait(20);
+    b.byte(0x0001, 0x02);
+    ASSERT_ONLY_RULE(b.c, "t_wc_write", "CAT28C64A.pdf p.5");
+}
+
+void test_cat28c64a_allows_no_high_voltage(void) {
+    Eeprom28 c(cat28c64a());
+    TEST_ASSERT_EQUAL_HEX8(0, c.high_voltage_pins());
+}
+
+/* Memory_Datasheets/48/CAT28C65A.pdf p.2, p.8: RDY/BUSY on pin 1 is low for
+ * the internal cycle of a page write. */
+void test_cat28c65_page_write_and_rdy_busy(void) {
+    Bench b(cat28c65());
+    b.d.lines(0);
+    for (uint32_t i = 0; i < 32; i++) {
+        b.byte(0x0020 + i, (uint8_t)i);
+    }
+    b.d.wait(b.s.t_blc_us + 1);
+    TEST_ASSERT_TRUE(b.c.busy(b.d.t));
+    b.wait_cycle();
+    TEST_ASSERT_FALSE(b.c.busy(b.d.t));
+    TEST_ASSERT_EQUAL_HEX8(0x1F, b.read(0x003F));
+    TEST_ASSERT_EQUAL_UINT32(1, b.c.write_cycles);
+    ASSERT_CLEAN(b.c);
+}
+
+/* Memory_Datasheets/48/CAT28C257.pdf and CAT28C010.pdf p.7: 1 to 128 bytes,
+ * one write cycle. */
+static void check_cat_page128(const Eeprom28Spec& s, uint32_t base) {
+    Bench b(s);
+    for (uint32_t i = 0; i < 128; i++) {
+        b.byte(base + i, (uint8_t)i);
+    }
+    b.wait_cycle();
+    for (uint32_t i = 0; i < 128; i++) {
+        TEST_ASSERT_EQUAL_HEX8((uint8_t)i, b.c.mem[base + i]);
+    }
+    TEST_ASSERT_EQUAL_UINT32(1, b.c.write_cycles);
+    ASSERT_CLEAN(b.c);
+}
+
+void test_cat28c257_page_write_of_128_bytes(void) {
+    check_cat_page128(cat28c257(), 0x7F80);
+}
+
+void test_cat28c010_page_write_of_128_bytes(void) {
+    check_cat_page128(cat28c010(), 0x1FF80);
+}
+
+/* p.5 tWC 5 ms max. */
+void test_cat28c257_write_cycle_is_5_ms(void) {
+    Bench b(cat28c257());
+    b.byte(0x0000, 0x01);
+    b.d.wait(b.s.t_blc_us + 4900);
+    TEST_ASSERT_FALSE_MESSAGE(b.c.idle(b.d.t), "the cycle is still running at 4900 us after tBLC");
+    b.d.wait(100);
+    TEST_ASSERT_TRUE_MESSAGE(b.c.idle(b.d.t), "the cycle is over at tWC = 5 ms");
+    ASSERT_CLEAN(b.c);
+}
+
+/* p.9: SDP ships disabled; AA/55/A0 enables it at the end of the write. */
+void test_cat28c010_sdp_enable(void) {
+    Bench b(cat28c010());
+    TEST_ASSERT_FALSE(b.c.sdp_enabled);
+    b.sdp_enable_code();
+    b.byte(0x00100, 0x10);
+    b.wait_cycle();
+    TEST_ASSERT_TRUE(b.c.sdp_enabled);
+    TEST_ASSERT_EQUAL_HEX8(0x10, b.c.mem[0x00100]);
+    ASSERT_CLEAN(b.c);
+}
+
+/* CAT28C257.pdf, CAT28C010.pdf p.3: no identification bytes, no chip erase. */
+void test_cat28c257_allows_no_high_voltage(void) {
+    Eeprom28 c(cat28c257());
+    TEST_ASSERT_EQUAL_HEX8(0, c.high_voltage_pins());
+}
+
+void test_cat28c010_allows_no_high_voltage(void) {
+    Eeprom28 c(cat28c010());
+    TEST_ASSERT_EQUAL_HEX8(0, c.high_voltage_pins());
+}
+
+/* Mode Selection of each part: every row. */
+void test_cat28c16a_truth_table(void) {
+    check_28c_truth(cat28c16a());
+}
+
+void test_cat28c17a_truth_table(void) {
+    check_28c_truth(cat28c17a());
+}
+
+void test_cat28c64a_truth_table(void) {
+    check_28c_truth(cat28c64a());
+}
+
+void test_cat28c65_truth_table(void) {
+    check_28c_truth(cat28c65());
+}
+
+void test_cat28c257_truth_table(void) {
+    check_28c_truth(cat28c257());
+}
+
+void test_cat28c010_truth_table(void) {
+    check_28c_truth(cat28c010());
+}
+
 void test_eeprom28c_pinouts_agree_with_the_specs(void) {
     const Eeprom28Spec* parts[] = {&at28c256(), &at28c64b(), &cat28c64b(), &x2864a(),  &cat28c256(),
                                    &x28c256(),  &at28c010(), &at28c040(),  &mc28c16a(), &at28c16(),
@@ -2548,7 +2720,8 @@ void test_eeprom28c_pinouts_agree_with_the_specs(void) {
                                    &upd28c04(),  &x2804a(), &cat28c512(), &we128k8(), &we256k8(),
                                    &we512k8(), &mc28c64a(), &mc28c64af(), &at28hc64b(), &at28hc64bf(), &x2816b(), &x2816c(),
                                    &x28hc64(), &x28c64(), &x28256(), &x28c010(), &at28hc64(), &at28pc64(),
-                                   &at28hc16(), &at28hc256l(), &at28mc010(), &at28c04(), &at28c04e()};
+                                   &at28hc16(), &at28hc256l(), &at28mc010(), &at28c04(), &at28c04e(),
+                                   &cat28c16a(), &cat28c17a(), &cat28c64a(), &cat28c65(), &cat28c257(), &cat28c010()};
     static const char* const kOnce[] = {"DQ0", "DQ1", "DQ2", "DQ3", "DQ4", "DQ5", "DQ6",
                                         "DQ7", "CE",  "OE",  "WE",  "VCC", "GND"};
     for (const Eeprom28Spec* s : parts) {
@@ -2802,6 +2975,26 @@ void run_eeprom28c_tests(void) {
     RUN_TEST(test_at28mc010_page_write);
     RUN_TEST(test_at28mc010_sdp_for_each_quadrant);
     RUN_TEST(test_at28mc010_allows_no_high_voltage);
+    RUN_TEST(test_cat28c16a_byte_write);
+    RUN_TEST(test_cat28c16a_allows_no_high_voltage);
+    RUN_TEST(test_cat28c17a_byte_write_and_rdy_busy);
+    RUN_TEST(test_cat28c17a_allows_no_high_voltage);
+    RUN_TEST(test_cat28c64a_page_write);
+    RUN_TEST(test_cat28c64a_byte_later_than_t_blc_min);
+    RUN_TEST(test_cat28c64a_allows_no_high_voltage);
+    RUN_TEST(test_cat28c65_page_write_and_rdy_busy);
+    RUN_TEST(test_cat28c257_page_write_of_128_bytes);
+    RUN_TEST(test_cat28c010_page_write_of_128_bytes);
+    RUN_TEST(test_cat28c257_write_cycle_is_5_ms);
+    RUN_TEST(test_cat28c010_sdp_enable);
+    RUN_TEST(test_cat28c257_allows_no_high_voltage);
+    RUN_TEST(test_cat28c010_allows_no_high_voltage);
+    RUN_TEST(test_cat28c16a_truth_table);
+    RUN_TEST(test_cat28c17a_truth_table);
+    RUN_TEST(test_cat28c64a_truth_table);
+    RUN_TEST(test_cat28c65_truth_table);
+    RUN_TEST(test_cat28c257_truth_table);
+    RUN_TEST(test_cat28c010_truth_table);
     RUN_TEST(test_at28hc64_truth_table);
     RUN_TEST(test_at28pc64_truth_table);
     RUN_TEST(test_at28hc16_truth_table);
