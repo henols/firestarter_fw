@@ -13,7 +13,9 @@
  *     with Chip::strobe). The first byte opens a page load. Each next byte
  *     must come within t_BLC max. When t_BLC passes with no byte, the
  *     internal write cycle runs for t_WC. t_BLC starts at the end of a byte
- *     (the rise of /WE); on the X2864A it starts at the fall of /WE.
+ *     (the rise of /WE); on the X2864A it starts at the fall of /WE. On the
+ *     AT28HC64 and AT28PC64 (blc_from_first) each byte is loaded within
+ *     150 us of the first byte, and the cycle starts when that window ends.
  *     t_wc_write    a byte during the internal write or erase cycle: the part
  *                   does not take it. On a part whose datasheet does not say
  *                   so (wc_write_unstated), the rule gives the time left of
@@ -100,6 +102,7 @@ struct Eeprom28Spec {
     uint64_t t_blc_us;         /* byte load cycle max */
     uint64_t t_blc_min_us;     /* byte load cycle min, /WE fall to fall (0: none in us) */
     bool blc_from_fall;        /* t_BLC counts from the previous /WE fall, not the rise */
+    bool blc_from_first;       /* t_BLC counts from the first byte of the load */
     uint64_t t_plw_us;         /* page load width max (0: none) */
     bool page_from_last_byte;  /* the page address is latched at the last /WE fall */
     bool has_toggle_bit;
@@ -593,7 +596,8 @@ private:
 
     void settle(uint64_t t) {
         if (phase == LOAD) {
-            const uint64_t ref = s.blc_from_fall ? last_strobe_start : last_strobe_end;
+            const uint64_t ref =
+                s.blc_from_first ? load_start : (s.blc_from_fall ? last_strobe_start : last_strobe_end);
             if (t >= ref + s.t_blc_us) {
                 begin_cycle(ref + s.t_blc_us);
             }

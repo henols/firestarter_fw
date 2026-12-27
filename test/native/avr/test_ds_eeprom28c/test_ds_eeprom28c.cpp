@@ -341,6 +341,16 @@ static const Ee28FwPart kEe28Parts[] = {
     {"x28256", x28256, &HOST_X28256, FIXTURE(64, 0)},
     /* X28C010.pdf p.1 Pinouts, CERDIP. The page: the row 128, the part 256. */
     {"x28c010", x28c010, &HOST_X28C010, FIXTURE(128, 0)},
+    /* AT28HC16.pdf p.1 Pin Configurations, DIP. */
+    {"at28hc16", at28hc16, &HOST_AT28HC16, FIXTURE(1, FLAG_SKIP_SDP_UNLOCK)},
+    /* AT28HC64.pdf p.1 Pin Configurations, DIP. The page: the row 1, the part 32. */
+    {"at28hc64", at28hc64, &HOST_AT28HC64, FIXTURE(1, FLAG_SKIP_SDP_UNLOCK)},
+    /* AT28PC64.pdf p.1 Pin Configurations, DIP. */
+    {"at28pc64", at28pc64, &HOST_AT28PC64, FIXTURE(32, FLAG_SKIP_SDP_UNLOCK)},
+    /* AT28HC256L.pdf p.1 Pin Configurations, DIP. */
+    {"at28hc256l", at28hc256l, &HOST_AT28HC256L, FIXTURE(64, 0)},
+    /* AT28MC010.pdf p.1 Pin Configurations, 32-lead ceramic DIP module. */
+    {"at28mc010", at28mc010, &HOST_AT28MC010, FIXTURE(64, 0)},
 };
 
 #undef FIXTURE

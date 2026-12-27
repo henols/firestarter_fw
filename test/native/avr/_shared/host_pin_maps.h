@@ -272,12 +272,33 @@ static const HostRow HOST_AT28C64B_NS = {"AT28C64B(Non-Standard)", "DIP28_28C64"
 static const HostRow HOST_AT28C64E = {"AT28C64E", "DIP28_28C64", 28, 0x2000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}, 0x0E, 0xFF, 0x0u)};
 
+/* AT28C16, AT28HC16, AT28HC16L (ATMEL): DIP24_2816, 24 pins, 2048 bytes */
+static const HostRow HOST_AT28HC16 = {"AT28HC16", "DIP24_2816", 24, 0x800,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10}, 0x0B, 0xFF, 0x2000u)};
+
+/* AT28C256, AT28C256E, AT28C256F, AT28HC256, AT28HC256E, AT28HC256F, AT28HC256L (ATMEL):
+ * DIP28_28C256, 28 pins, 32768 bytes */
+static const HostRow HOST_AT28HC256L = {"AT28HC256L", "DIP28_28C256", 28, 0x8000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15}, 0x0E, 0xFF, 0x0u)};
+
+/* AT28C64, AT28C64B(Non-Standard), AT28HC64, AT28HC64L (ATMEL): DIP28_28C64, 28 pins, 8192 bytes */
+static const HostRow HOST_AT28HC64 = {"AT28HC64", "DIP28_28C64", 28, 0x2000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}, 0x0E, 0xFF, 0x0u)};
+
 /* AT28C64B, AT28HC64B, AT28HC64BF (ATMEL): DIP28_28C64, 28 pins, 8192 bytes */
 static const HostRow HOST_AT28HC64B = {"AT28HC64B", "DIP28_28C64", 28, 0x2000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}, 0x0E, 0xFF, 0x0u)};
 
 /* AT28C64B, AT28HC64B, AT28HC64BF (ATMEL): DIP28_28C64, 28 pins, 8192 bytes */
 static const HostRow HOST_AT28HC64BF = {"AT28HC64BF", "DIP28_28C64", 28, 0x2000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}, 0x0E, 0xFF, 0x0u)};
+
+/* AT28MC010 (ATMEL): DIP32_28C040, 32 pins, 131072 bytes */
+static const HostRow HOST_AT28MC010 = {"AT28MC010", "DIP32_28C040", 32, 0x20000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}, 0x16, 0xFF, 0x0u)};
+
+/* AT28PC64, AT28PC64E (ATMEL): DIP28_28C64, 28 pins, 8192 bytes */
+static const HostRow HOST_AT28PC64 = {"AT28PC64", "DIP28_28C64", 28, 0x2000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}, 0x0E, 0xFF, 0x0u)};
 
 /* AT29C010A (ATMEL): DIP32_SST39SF040, 32 pins, 131072 bytes */
@@ -1230,8 +1251,13 @@ static const HostRowId kHostRows[] = {
     {"AT28C64B", &HOST_AT28C64B},
     {"AT28C64B_NS", &HOST_AT28C64B_NS},
     {"AT28C64E", &HOST_AT28C64E},
+    {"AT28HC16", &HOST_AT28HC16},
+    {"AT28HC256L", &HOST_AT28HC256L},
+    {"AT28HC64", &HOST_AT28HC64},
     {"AT28HC64B", &HOST_AT28HC64B},
     {"AT28HC64BF", &HOST_AT28HC64BF},
+    {"AT28MC010", &HOST_AT28MC010},
+    {"AT28PC64", &HOST_AT28PC64},
     {"AT29C010A", &HOST_AT29C010A},
     {"AT29C020", &HOST_AT29C020},
     {"AT29C040A", &HOST_AT29C040A},

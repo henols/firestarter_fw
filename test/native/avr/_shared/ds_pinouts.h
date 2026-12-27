@@ -521,6 +521,17 @@ inline Pinout PINOUT_AT28C64B() {
             0};
 }
 
+/* Memory_Datasheets/48/AT28HC16.pdf p.1 Pin Configurations */
+inline Pinout PINOUT_AT28HC16() {
+    return {"Memory_Datasheets/48/AT28HC16.pdf p.1 Pin Configurations",
+            24,
+            {
+                "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND", "DQ3",
+                "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "WE", "A9", "A8", "VCC",
+            },
+            0};
+}
+
 /* Memory_Datasheets/48/AT28HC256.pdf p.4 1. Package Types (28-Lead SOIC) */
 inline Pinout PINOUT_AT28HC256() {
     return {"Memory_Datasheets/48/AT28HC256.pdf p.4 1. Package Types (28-Lead SOIC)",
@@ -533,9 +544,57 @@ inline Pinout PINOUT_AT28HC256() {
             0};
 }
 
+/* Memory_Datasheets/48/AT28HC256L.pdf p.1 Pin Configurations */
+inline Pinout PINOUT_AT28HC256L() {
+    return {"Memory_Datasheets/48/AT28HC256L.pdf p.1 Pin Configurations",
+            28,
+            {
+                "A14", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2",
+                "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8",
+                "A13", "WE", "VCC",
+            },
+            0};
+}
+
+/* Memory_Datasheets/48/AT28HC64.pdf p.1 Pin Configurations */
+inline Pinout PINOUT_AT28HC64() {
+    return {"Memory_Datasheets/48/AT28HC64.pdf p.1 Pin Configurations",
+            28,
+            {
+                "NC", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2",
+                "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8",
+                "NC", "WE", "VCC",
+            },
+            0};
+}
+
 /* Memory_Datasheets/48/AT28HC64B.pdf p.4 1. Package Types (28-Lead SOIC) */
 inline Pinout PINOUT_AT28HC64B() {
     return {"Memory_Datasheets/48/AT28HC64B.pdf p.4 1. Package Types (28-Lead SOIC)",
+            28,
+            {
+                "NC", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2",
+                "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8",
+                "NC", "WE", "VCC",
+            },
+            0};
+}
+
+/* Memory_Datasheets/48/AT28MC010.pdf p.1 Pin Configurations */
+inline Pinout PINOUT_AT28MC010() {
+    return {"Memory_Datasheets/48/AT28MC010.pdf p.1 Pin Configurations",
+            32,
+            {
+                "NC", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0",
+                "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11",
+                "A9", "A8", "A13", "A14", "NC", "WE", "VCC",
+            },
+            0};
+}
+
+/* Memory_Datasheets/48/AT28PC64.pdf p.1 Pin Configurations */
+inline Pinout PINOUT_AT28PC64() {
+    return {"Memory_Datasheets/48/AT28PC64.pdf p.1 Pin Configurations",
             28,
             {
                 "NC", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2",

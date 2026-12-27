@@ -341,6 +341,51 @@
  *   Not modelled: VCC sense, tBLC min 0.2 us (below the 1 us unit). Conflict:
  *   the 1990 Xicor Data Book fact sheet (p.3-112) gives a 128-byte page; the
  *   model takes the 256-byte page of FN8105.
+ *
+ * AT28HC64, AT28PC64 (Memory_Datasheets/48, 1990 Atmel Data Book; 8 KB)
+ *   Page write (1-32 bytes, A5-A12, each byte within 150 us of the first
+ *   byte, t_WC 2 ms max)       p.2, p.6            page_leave  <part>_page_write       <part>_write
+ *                                                              <part>_load_window_is_150_us_from_the_first_byte
+ *   tWP 100-1000 ns, t_DV 1 us p.5                 t_wp_max t_dv <part>_write_pulse_longer_than_t_wp_max
+ *   32 identification bytes at 1FE0H-1FFFH, A9 at 12 V
+ *                              p.2                 -           <part>_identification_bytes
+ *   Chip clear, /OE at 12 V, tS = tH = 1 us, tW 10 ms
+ *                              p.2, p.6            hv_erase    <part>_chip_clear_with_oe_at_vh
+ *   VCC power-on delay 5 ms (typical)
+ *                              p.2                 tPUW        all operations
+ *   The 150 us window is tPLW (p.6), from the first byte of the load.
+ *   Not modelled: tBLC min 150 ns (below the 1 us unit), VCC sense, the noise
+ *   filter. Conflict: the chip erase waveform (p.6) prints VH = 12 +- 0.05 V;
+ *   the mode table (p.2) gives 12.0 +- 0.5 V. The model uses the mode table.
+ *
+ * AT28HC16 (Memory_Datasheets/48, 1990 Atmel Data Book; 2 KB, 24 pins)
+ *   Byte write, t_WC 1 ms max from the fall of /WE or /CE, tWP 100-1000 ns
+ *                              p.2, p.5            t_wp_max    at28hc16_byte_write     at28hc16_write
+ *   16 identification bytes at 7F0H-7FFH, A9 at 12 V
+ *                              p.2                 -           at28hc16_identification_bytes
+ *   Chip clear, /OE at 12 V, tS = tH = 1 us, tW 10 ms
+ *                              p.2, p.6            hv_erase    at28hc16_chip_clear_with_oe_at_vh
+ *   VCC power-on delay 5 ms (typical)
+ *                              p.2                 tPUW        all operations
+ *
+ * AT28HC256L (Memory_Datasheets/48, 1990 Atmel Data Book; 32 KB)
+ *   The AT28C256 page write, toggle bit, SDP, 64 identification bytes and the
+ *   chip erase with /OE at 12 V (tS = tH = 5 us). The datasheet has no
+ *   software chip erase.       p.2-3, p.5-8        -           at28hc256l_has_no_software_chip_erase
+ *
+ * AT28MC010 (Memory_Datasheets/48, 1990 Atmel Data Book; 128 KB module)
+ *   Page write (1-64 bytes, A6-A16, each byte within 150 us of the previous
+ *   byte, t_WC 10 ms max)      p.2, p.6            page_leave  at28mc010_page_write    at28mc010_write
+ *   DATA polling and the toggle bit
+ *                              p.2, p.8            -           at28mc010_page_write
+ *   SDP (5555/2AAA on A14-A0), one state for each quadrant (A15-A16)
+ *                              p.7                 -           at28mc010_sdp_enable_turns_on_one_quadrant
+ *                                                                                      at28mc010_sdp_lock
+ *                                                                                      at28mc010_sdp_unlock
+ *   VCC power-on delay 5 ms (typical)
+ *                              p.2                 tPUW        all operations
+ *   No identification bytes, no chip erase.
+ *                              p.3                 stray_hv    at28mc010_allows_no_high_voltage
  */
 
 #pragma once
@@ -1333,6 +1378,138 @@ inline const Eeprom28Spec& we256k8() {
 /* p.9: 128-byte page on A7-A16, blocks on A17-A18 (four 128K blocks). */
 inline const Eeprom28Spec& we512k8() {
     static Eeprom28Spec s = we_module("WE512K8", 0x80000, 128, 0x20000, PINOUT_WE512K8());
+    return s;
+}
+
+/* ------------------------------------------- 1990 Atmel Data Book parts */
+
+/* A 32-byte page part of the 1990 Atmel Data Book: each byte of a load comes
+ * within 150 us of the first byte; the 32 identification bytes at the top;
+ * the chip clear with /OE at VH (tS = tH = 1 us, tW 10 ms). */
+inline Eeprom28Spec atmel_page32(const char* part, const char* cite, const char* poll, const char* id,
+                                 const char* hv, const char* wp, const char* pu, const char* modes,
+                                 const Pinout& pinout) {
+    Eeprom28Spec e{};
+    e.part = part;
+    e.cite = cite;
+    e.cite_poll = poll;
+    e.size = 0x2000;
+    e.page_size = 32;              /* p.2: A5-A12 */
+    e.t_wc_us = 2000;              /* p.6 tWC 2.0 ms max */
+    e.t_blc_us = 150;              /* p.2; p.6 tPLW 150 us max from the first byte */
+    e.blc_from_first = true;
+    e.id_base = 0x1FE0;            /* p.2 Device Identification */
+    e.id_bytes = 32;
+    e.cite_id = id;
+    e.hv_erase_ts_us = 1;          /* p.6 Chip Erase Waveforms */
+    e.hv_erase_th_us = 1;
+    e.hv_erase_tw_us = 10000;
+    e.cite_hv_erase = hv;
+    e.t_wp_max_ns = 1000;          /* p.5 tWP 100-1000 ns */
+    e.t_dv_ns = 1000;              /* p.5 tDV 1 us */
+    e.cite_wp = wp;
+    e.t_puw_us = 5000;
+    e.cite_pu = pu;
+    e.truth = atmel_modes(modes, true);
+    e.pinout = pinout;
+    return e;
+}
+
+/* Memory_Datasheets/48/AT28HC64.pdf: 1990 Atmel Data Book p.2-15 to p.2-26. */
+inline const Eeprom28Spec& at28hc64() {
+    static Eeprom28Spec s = atmel_page32(
+        "AT28HC64", "Memory_Datasheets/48/AT28HC64.pdf p.2 Page Write, p.6",
+        "Memory_Datasheets/48/AT28HC64.pdf p.2 DATA Polling",
+        "Memory_Datasheets/48/AT28HC64.pdf p.2 Device Identification",
+        "Memory_Datasheets/48/AT28HC64.pdf p.2 Chip Clear, p.6 Chip Erase Waveforms",
+        "Memory_Datasheets/48/AT28HC64.pdf p.5",
+        "Memory_Datasheets/48/AT28HC64.pdf p.2 VCC power on delay, 5 ms (typical)",
+        "Memory_Datasheets/48/AT28HC64.pdf p.2 Operating Modes", PINOUT_AT28HC64());
+    return s;
+}
+
+/* Memory_Datasheets/48/AT28PC64.pdf: 1990 Atmel Data Book p.2-83 to p.2-92. */
+inline const Eeprom28Spec& at28pc64() {
+    static Eeprom28Spec s = atmel_page32(
+        "AT28PC64", "Memory_Datasheets/48/AT28PC64.pdf p.2 Page Write, p.6",
+        "Memory_Datasheets/48/AT28PC64.pdf p.2 DATA Polling",
+        "Memory_Datasheets/48/AT28PC64.pdf p.2 Device Identification",
+        "Memory_Datasheets/48/AT28PC64.pdf p.2 Chip Clear, p.6 Chip Erase Waveforms",
+        "Memory_Datasheets/48/AT28PC64.pdf p.5",
+        "Memory_Datasheets/48/AT28PC64.pdf p.2 VCC power on delay, 5 ms (typical)",
+        "Memory_Datasheets/48/AT28PC64.pdf p.2 Operating Modes", PINOUT_AT28PC64());
+    return s;
+}
+
+/* Memory_Datasheets/48/AT28HC16.pdf: 1990 Atmel Data Book p.2-3 to p.2-14.
+ * The AT28C16 byte write with 16 identification bytes at 7F0H-7FFH. */
+inline const Eeprom28Spec& at28hc16() {
+    static Eeprom28Spec s = [] {
+        Eeprom28Spec e = byte28("AT28HC16", "Memory_Datasheets/48/AT28HC16.pdf p.2 Byte Write, p.5",
+                                "Memory_Datasheets/48/AT28HC16.pdf p.2 DATA Polling", 0x800, 1000,
+                                "Memory_Datasheets/48/AT28HC16.pdf p.2 Device Identification",
+                                "Memory_Datasheets/48/AT28HC16.pdf p.2 Chip Clear, p.6 Chip Erase Waveforms");
+        e.id_base = 0x7F0;
+        e.id_bytes = 16;
+        e.wc_from_fall = true;         /* p.5: tWC from the fall of /WE or /CE */
+        e.t_wp_max_ns = 1000;          /* p.5 tWP 100-1000 ns */
+        e.cite_wp = "Memory_Datasheets/48/AT28HC16.pdf p.5";
+        e.t_puw_us = 5000;
+        e.cite_pu = "Memory_Datasheets/48/AT28HC16.pdf p.2 VCC power on delay, 5 ms (typical)";
+        e.truth = atmel_modes("Memory_Datasheets/48/AT28HC16.pdf p.2 Operating Modes", true);
+        e.pinout = PINOUT_AT28HC16();
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/48/AT28HC256L.pdf: 1990 Atmel Data Book p.2-27 to
+ * p.2-40. The AT28C256 values; the datasheet has no software chip erase. */
+inline const Eeprom28Spec& at28hc256l() {
+    static Eeprom28Spec s = [] {
+        Eeprom28Spec e = at28c256();
+        e.part = "AT28HC256L";
+        e.cite = "Memory_Datasheets/48/AT28HC256L.pdf p.2 Page Write, p.6";
+        e.cite_poll = "Memory_Datasheets/48/AT28HC256L.pdf p.2, p.8";
+        e.cite_sdp = "Memory_Datasheets/48/AT28HC256L.pdf p.7";
+        e.has_software_erase = false;
+        e.t_ec_us = 0;
+        e.cite_erase = nullptr;
+        e.cite_id = "Memory_Datasheets/48/AT28HC256L.pdf p.2 Device Identification";
+        e.cite_hv_erase = "Memory_Datasheets/48/AT28HC256L.pdf p.6 Chip Erase Waveforms";
+        e.cite_pu = "Memory_Datasheets/48/AT28HC256L.pdf p.2 VCC power on delay, 5 ms (typical)";
+        e.truth = atmel_modes("Memory_Datasheets/48/AT28HC256L.pdf p.3 Operating Modes", true);
+        e.pinout = PINOUT_AT28HC256L();
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/48/AT28MC010.pdf: 1990 Atmel Data Book p.2-105 to
+ * p.2-114. Each quadrant (A15-A16) has its own software data protection
+ * (p.7 note 6); the command bytes use A14-A0 (p.7 note 1). */
+inline const Eeprom28Spec& at28mc010() {
+    static Eeprom28Spec s = [] {
+        Eeprom28Spec e{};
+        e.part = "AT28MC010";
+        e.cite = "Memory_Datasheets/48/AT28MC010.pdf p.2 Page Write, p.6";
+        e.cite_poll = "Memory_Datasheets/48/AT28MC010.pdf p.2, p.8";
+        e.cite_sdp = "Memory_Datasheets/48/AT28MC010.pdf p.7";
+        e.size = 0x20000;
+        e.page_size = 64;              /* p.2: A6-A16 */
+        e.t_wc_us = 10000;             /* p.6 tWC 10 ms max */
+        e.t_blc_us = 150;              /* p.2, p.6 */
+        e.has_toggle_bit = true;       /* p.2 */
+        e.has_sdp = true;              /* p.7 */
+        e.sdp_block_size = 0x8000;
+        e.sdp_address_mask = 0x7FFF;
+        e.cite_sdp_blocks = "Memory_Datasheets/48/AT28MC010.pdf p.7 note 6: the quadrants act independently";
+        e.t_puw_us = 5000;
+        e.cite_pu = "Memory_Datasheets/48/AT28MC010.pdf p.2 VCC power on delay, 5 ms (typical)";
+        e.truth = atmel_modes("Memory_Datasheets/48/AT28MC010.pdf p.3 Operating Modes", false);
+        e.pinout = PINOUT_AT28MC010();
+        return e;
+    }();
     return s;
 }
 

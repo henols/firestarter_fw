@@ -2319,6 +2319,179 @@ void test_x28c010_truth_table(void) {
     check_28c_truth(x28c010());
 }
 
+/* ------------------------------------------- 1990 Atmel Data Book parts */
+
+/* Memory_Datasheets/48/AT28HC64.pdf, AT28PC64.pdf p.2: 1 to 32 bytes with the
+ * same A5-A12, each byte within 150 us of the first byte; p.6 tWC 2 ms max. */
+static void atmel_page32_write(const Eeprom28Spec& spec) {
+    Bench b(spec);
+    for (uint32_t i = 0; i < 32; i++) {
+        b.byte(0x0040 + i, (uint8_t)(0x80 | i));
+    }
+    TEST_ASSERT_EQUAL_HEX8(0x00, b.read(0x005F) & 0x80); /* ~9Fh on I/O7 */
+    b.wait_cycle();
+    for (uint32_t i = 0; i < 32; i++) {
+        TEST_ASSERT_EQUAL_HEX8((uint8_t)(0x80 | i), b.c.mem[0x0040 + i]);
+    }
+    TEST_ASSERT_EQUAL_UINT32(1, b.c.write_cycles);
+    ASSERT_CLEAN(b.c);
+}
+
+void test_at28hc64_page_write(void) {
+    atmel_page32_write(at28hc64());
+}
+
+void test_at28pc64_page_write(void) {
+    atmel_page32_write(at28pc64());
+}
+
+/* p.6: the load ends 150 us after the first byte; the write cycle is 2 ms. */
+static void atmel_page32_cycle_is_2_ms(const Eeprom28Spec& spec) {
+    Bench b(spec);
+    b.byte(0x0040, 0x80);
+    b.d.wait(b.s.t_blc_us + 1990);
+    TEST_ASSERT_FALSE_MESSAGE(b.c.idle(b.d.t), "the cycle is still running at 1990 us after the load");
+    b.d.wait(10);
+    TEST_ASSERT_TRUE_MESSAGE(b.c.idle(b.d.t), "the cycle is over at tWC = 2 ms");
+    TEST_ASSERT_EQUAL_HEX8(0x80, b.c.mem[0x0040]);
+    ASSERT_CLEAN(b.c);
+}
+
+void test_at28hc64_write_cycle_is_2_ms(void) {
+    atmel_page32_cycle_is_2_ms(at28hc64());
+}
+
+void test_at28pc64_write_cycle_is_2_ms(void) {
+    atmel_page32_cycle_is_2_ms(at28pc64());
+}
+
+/* p.2: each byte within 150 us of the first byte. A byte 100 us after the
+ * one before it, but 200 us after the first, comes in the write cycle. */
+void test_at28hc64_byte_later_than_150_us_after_the_first(void) {
+    Bench b(at28hc64());
+    b.byte(0x0040, 0x01);
+    b.d.wait(100);
+    b.byte(0x0041, 0x02);
+    b.d.wait(100);
+    b.byte(0x0042, 0x03);
+    ASSERT_ONLY_RULE(b.c, "t_wc_write", "Memory_Datasheets/48/AT28HC64.pdf p.2");
+}
+
+/* p.2 Device Identification: 1FE0H-1FFFH with A9 at 12 V. */
+void test_at28hc64_identification_bytes(void) {
+    Bench b(at28hc64());
+    b.d.a9(VPE);
+    b.byte(0x1FE0, 0x42);
+    b.wait_cycle();
+    TEST_ASSERT_EQUAL_HEX8(0x42, b.c.id_mem[0]);
+    TEST_ASSERT_EQUAL_HEX8(0x42, b.read(0x1FE0));
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x1FE0]);
+    ASSERT_CLEAN(b.c);
+}
+
+/* p.2 Chip Clear, p.6: /OE at 12 V, /WE low 10 ms, tS = tH = 1 us. */
+void test_at28pc64_chip_clear_with_oe_at_vh(void) {
+    Bench b(at28pc64());
+    memset(b.c.mem.data(), 0x00, b.c.mem.size());
+    b.hv_erase(VPE, 1, 10000, 1);
+    TEST_ASSERT_EQUAL_UINT32(1, b.c.hv_erases);
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x1FFF]);
+    ASSERT_CLEAN(b.c);
+}
+
+/* Memory_Datasheets/48/AT28HC16.pdf p.2, p.5: byte write, tWC 1 ms; the 16
+ * identification bytes at 7F0H-7FFH with A9 at 12 V. */
+void test_at28hc16_byte_write(void) {
+    Bench b(at28hc16());
+    b.byte(0x07EF, 0x5A);
+    TEST_ASSERT_EQUAL_HEX8(0x80, b.read(0x07EF) & 0x80); /* ~5Ah on I/O7 */
+    b.wait_cycle();
+    TEST_ASSERT_EQUAL_HEX8(0x5A, b.read(0x07EF));
+    b.d.a9(VPE);
+    b.byte(0x07FF, 0x42);
+    b.wait_cycle();
+    TEST_ASSERT_EQUAL_HEX8(0x42, b.c.id_mem[15]);
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x07FF]);
+    ASSERT_CLEAN(b.c);
+}
+
+/* p.5 tWP 100-1000 ns: a /WE pulse of 2 us. */
+void test_at28hc16_write_pulse_longer_than_t_wp_max(void) {
+    Bench b(at28hc16());
+    b.we_byte(0x0000, 0x01, 2);
+    ASSERT_ONLY_RULE(b.c, "t_wp_max", "Memory_Datasheets/48/AT28HC16.pdf p.5");
+}
+
+/* Memory_Datasheets/48/AT28HC256L.pdf p.6: chip erase with /OE at 12 V,
+ * tS = tH = 5 us, tW 10 ms. */
+void test_at28hc256l_chip_erase_with_oe_at_vh(void) {
+    Bench b(at28hc256l());
+    memset(b.c.mem.data(), 0x00, b.c.mem.size());
+    b.hv_erase(VPE, 5, 10000, 5);
+    TEST_ASSERT_EQUAL_UINT32(1, b.c.hv_erases);
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x7FFF]);
+    ASSERT_CLEAN(b.c);
+}
+
+/* Memory_Datasheets/48/AT28MC010.pdf p.2, p.6: 1 to 64 bytes with the same
+ * A6-A16, then one write cycle. */
+void test_at28mc010_page_write(void) {
+    Bench b(at28mc010());
+    for (uint32_t i = 0; i < 64; i++) {
+        b.byte(0x1FFC0 + i, (uint8_t)i);
+    }
+    b.wait_cycle();
+    for (uint32_t i = 0; i < 64; i++) {
+        TEST_ASSERT_EQUAL_HEX8((uint8_t)i, b.c.mem[0x1FFC0 + i]);
+    }
+    TEST_ASSERT_EQUAL_UINT32(1, b.c.write_cycles);
+    ASSERT_CLEAN(b.c);
+}
+
+/* p.7 notes 1, 5, 6: the code on A14-A0; A15-A16 select the quadrant, and
+ * each quadrant has its own protection. */
+void test_at28mc010_sdp_for_each_quadrant(void) {
+    Bench b(at28mc010());
+    TEST_ASSERT_EQUAL_UINT(4, b.c.sdp_enabled.size());
+    b.byte(0x10000 + 0x5555, 0xAA);
+    b.byte(0x10000 + 0x2AAA, 0x55);
+    b.byte(0x10000 + 0x5555, 0xA0);
+    b.byte(0x10100, 0x10);
+    b.wait_cycle();
+    TEST_ASSERT_EQUAL_HEX8(0x10, b.c.mem[0x10100]);
+    for (size_t q = 0; q < 4; q++) {
+        TEST_ASSERT_EQUAL(q == 2, b.c.sdp_enabled.at(q));
+    }
+    ASSERT_CLEAN(b.c);
+}
+
+/* p.3: no identification bytes and no chip erase. */
+void test_at28mc010_allows_no_high_voltage(void) {
+    Eeprom28 c(at28mc010());
+    TEST_ASSERT_EQUAL_HEX8(0, c.high_voltage_pins());
+}
+
+/* p.2 Operating Modes of each part: every row. */
+void test_at28hc64_truth_table(void) {
+    check_28c_truth(at28hc64());
+}
+
+void test_at28pc64_truth_table(void) {
+    check_28c_truth(at28pc64());
+}
+
+void test_at28hc16_truth_table(void) {
+    check_28c_truth(at28hc16());
+}
+
+void test_at28hc256l_truth_table(void) {
+    check_28c_truth(at28hc256l());
+}
+
+void test_at28mc010_truth_table(void) {
+    check_28c_truth(at28mc010());
+}
+
 void test_eeprom28c_pinouts_agree_with_the_specs(void) {
     const Eeprom28Spec* parts[] = {&at28c256(), &at28c64b(), &cat28c64b(), &x2864a(),  &cat28c256(),
                                    &x28c256(),  &at28c010(), &at28c040(),  &mc28c16a(), &at28c16(),
@@ -2326,7 +2499,8 @@ void test_eeprom28c_pinouts_agree_with_the_specs(void) {
                                    &at28c256f(), &at28c16e(), &at28c17e(), &at28c64e(), &mc28c16af(),
                                    &upd28c04(),  &x2804a(), &cat28c512(), &we128k8(), &we256k8(),
                                    &we512k8(), &mc28c64a(), &mc28c64af(), &at28hc64b(), &at28hc64bf(), &x2816b(), &x2816c(),
-                                   &x28hc64(), &x28c64(), &x28256(), &x28c010()};
+                                   &x28hc64(), &x28c64(), &x28256(), &x28c010(), &at28hc64(), &at28pc64(),
+                                   &at28hc16(), &at28hc256l(), &at28mc010()};
     static const char* const kOnce[] = {"DQ0", "DQ1", "DQ2", "DQ3", "DQ4", "DQ5", "DQ6",
                                         "DQ7", "CE",  "OE",  "WE",  "VCC", "GND"};
     for (const Eeprom28Spec* s : parts) {
@@ -2567,5 +2741,23 @@ void run_eeprom28c_tests(void) {
     RUN_TEST(test_x28c64_truth_table);
     RUN_TEST(test_x28256_truth_table);
     RUN_TEST(test_x28c010_truth_table);
+    RUN_TEST(test_at28hc64_page_write);
+    RUN_TEST(test_at28pc64_page_write);
+    RUN_TEST(test_at28hc64_write_cycle_is_2_ms);
+    RUN_TEST(test_at28pc64_write_cycle_is_2_ms);
+    RUN_TEST(test_at28hc64_byte_later_than_150_us_after_the_first);
+    RUN_TEST(test_at28hc64_identification_bytes);
+    RUN_TEST(test_at28pc64_chip_clear_with_oe_at_vh);
+    RUN_TEST(test_at28hc16_byte_write);
+    RUN_TEST(test_at28hc16_write_pulse_longer_than_t_wp_max);
+    RUN_TEST(test_at28hc256l_chip_erase_with_oe_at_vh);
+    RUN_TEST(test_at28mc010_page_write);
+    RUN_TEST(test_at28mc010_sdp_for_each_quadrant);
+    RUN_TEST(test_at28mc010_allows_no_high_voltage);
+    RUN_TEST(test_at28hc64_truth_table);
+    RUN_TEST(test_at28pc64_truth_table);
+    RUN_TEST(test_at28hc16_truth_table);
+    RUN_TEST(test_at28hc256l_truth_table);
+    RUN_TEST(test_at28mc010_truth_table);
     RUN_TEST(test_eeprom28c_pinouts_agree_with_the_specs);
 }
