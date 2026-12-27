@@ -372,6 +372,15 @@ static const Ee28FwPart kEe28Parts[] = {
     /* CAT28C010.pdf p.2 Pin Configuration, DIP. p.4 Mode Selection: no chip
      * erase. */
     {"cat28c010", cat28c010, &HOST_CAT28C010, 128, 0, false, "CAT28C010.pdf p.4: no chip erase"},
+    /* M28C64.pdf p.2 Figure 2A, DIP: RB on pin 1. p.6: the chip erase needs
+     * G at VCC + 7 V. The part has no six-byte erase sequence. */
+    {"m28c64", m28c64, &HOST_M28C64, 64, 0, false, "M28C64.pdf p.6: chip erase needs G at VCC + 7 V"},
+    /* p.6: no chip erase on the M28C64-A. */
+    {"m28c64a", m28c64a, &HOST_M28C64A, 64, 0, false, "M28C64.pdf p.6: no chip erase on the M28C64-A"},
+    /* M28256.pdf p.2 Figure 2A, DIP. p.4 Table 3: no chip erase. */
+    {"m28256", m28256, &HOST_M28256, 64, 0, false, "M28256.pdf p.4 Table 3: no chip erase"},
+    /* M28010.pdf p.2 Figure 2A, DIP: pins 1 and 30 are DU. */
+    {"m28010", m28010, &HOST_M28010, FIXTURE(128, 0)},
 };
 
 #undef FIXTURE

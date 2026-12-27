@@ -70,7 +70,17 @@
  *     then /WE low for tW: every byte goes to FFh.
  *     erase_ts      /WE fell less than tS after /OE reached VH
  *     erase_tw      /WE was low less than tW (no erase)
- *     erase_th      /OE left VH less than tH after /WE rose
+ *     erase_th      /OE left VH less than tH after /WE rose, or (parts with
+ *                   hv_erase_oe_low_us) /OE was not low for that time
+ *                   before /WE rose
+ *   - Status bits (parts with has_plts, has_pwa_sdp_bits): I/O5 is low
+ *     during the page load and high during the internal cycle. I/O1 is high
+ *     in a load that left its page. I/O0 is the SDP state during the cycle.
+ *     status_float_mask: these bits are high impedance in a status read.
+ *     AA/55/20 (has_sdp_status_read): the next reads give the SDP state on
+ *     I/O0 until the next write.
+ *   - page_leave_aborts: a load that leaves its page starts no cycle and
+ *     stores nothing.
  *   - High voltages:
  *     vh_level      A9 or /OE at a high voltage outside VH when the part uses
  *                   it (an identification access, a chip erase)
@@ -115,6 +125,9 @@ struct Eeprom28Spec {
     uint64_t hv_erase_ts_us;   /* chip erase with /OE at VH: tS, tH and tW min (tW 0: none) */
     uint64_t hv_erase_th_us;
     uint64_t hv_erase_tw_us;
+    /* The chip erase ends with /OE low this long before /WE rises, not
+     * with /OE at VH until tH after the rise (0: tH applies). */
+    uint64_t hv_erase_oe_low_us;
     const char* cite_hv_erase;
     uint32_t id_bytes;         /* the identification bytes (0: 64) */
     bool byte_write;           /* no page load: each write starts the internal cycle */
@@ -131,6 +144,21 @@ struct Eeprom28Spec {
     uint64_t t_wph2_us;        /* /WE high after the A0 byte, before the first data byte */
     uint64_t t_dw_us;          /* the read that found the end of the cycle to the next write */
     const char* cite_ac;       /* tWPH2 and tDW */
+    /* The page load timer status: I/O5 low during the page load, high
+     * during the internal cycle. */
+    bool has_plts;
+    /* A load that leaves its page starts no cycle and stores nothing. */
+    bool page_leave_aborts;
+    /* I/O1 (page write abort) and I/O0 (SDP state): I/O1 reads high for
+     * the rest of a load that left its page, I/O0 gives the SDP state
+     * during the internal cycle. */
+    bool has_pwa_sdp_bits;
+    /* The I/O bits that are high impedance in a status read (read as 1). */
+    uint8_t status_float_mask;
+    /* AA/55/20: the next read gives the SDP state on I/O0, until the next
+     * write, which the part does not store. */
+    bool has_sdp_status_read;
+    const char* cite_status;   /* the status bits */
     /* The power-up times: no read before t_pur_us and no write before
      * t_puw_us after VCC rises (0: none). The part ignores a write before
      * t_puw_us. */
@@ -301,6 +329,10 @@ public:
             }
             return;
         }
+        if (status_mode) {
+            status_mode = false; /* the write that ends the SDP status read */
+            return;
+        }
         if (phase == LOAD && s.t_blc_min_us > 0 && start_us < last_strobe_start + s.t_blc_min_us) {
             rule(start_us, FIRMWARE, "t_blc_min",
                  "%s: byte at 0x%04X starts %llu us after the previous byte; t_BLC min is %llu us [%s]", s.part,
@@ -323,6 +355,7 @@ public:
             seq.clear();
             unlocked = false;
             commands = s.has_sdp;
+            pwa = false;
             load_start = start_us;
         }
         if (s.t_plw_us && end_us > load_start + s.t_plw_us) {
@@ -355,6 +388,13 @@ public:
             case SEQ_DISABLE:
                 pending_disable = true;
                 break;
+            case SEQ_STATUS:
+                status_mode = true;
+                status_block = block_of(seq[0].address);
+                phase = IDLE;
+                seq.clear();
+                buffer.clear();
+                return;
             case SEQ_ERASE:
                 pending_erase = true;
                 seq.clear();
@@ -394,6 +434,18 @@ public:
             id = check_id_access(address, t_us);
         }
         uint8_t v = id ? id_mem[address - s.id_base] : mem[address];
+        if (status_mode) {
+            return (uint8_t)((v & 0xFE) | (sdp_enabled.at(status_block) ? 0x01 : 0x00));
+        }
+        if (s.has_plts && (phase == LOAD || phase == CYCLE)) {
+            v = (uint8_t)((v & ~0x20) | (phase == CYCLE ? 0x20 : 0x00));
+        }
+        if (s.has_pwa_sdp_bits && phase == LOAD) {
+            v = (uint8_t)((v & ~0x02) | (pwa ? 0x02 : 0x00));
+        }
+        if (s.has_pwa_sdp_bits && phase == CYCLE) {
+            v = (uint8_t)((v & ~0x03) | (sdp_enabled.at(block_of(address)) ? 0x01 : 0x00));
+        }
         if (phase == LOAD || phase == CYCLE) {
             /* A polling read: I/O7 of the last byte written is complemented,
              * I/O6 toggles (parts with the toggle bit). */
@@ -403,6 +455,7 @@ public:
             if (s.has_toggle_bit) {
                 v = (uint8_t)((v & ~0x40) | (toggle ? 0x40 : 0x00));
             }
+            v |= s.status_float_mask;
         }
         return v;
     }
@@ -414,7 +467,7 @@ private:
         bool id;
     };
     enum Phase { IDLE, LOAD, CYCLE };
-    enum { SEQ_NONE, SEQ_PREFIX, SEQ_WRITE_PREFIX, SEQ_DISABLE, SEQ_ERASE };
+    enum { SEQ_NONE, SEQ_PREFIX, SEQ_WRITE_PREFIX, SEQ_DISABLE, SEQ_ERASE, SEQ_STATUS };
 
     const Eeprom28Spec& s;
     Phase phase = IDLE;
@@ -437,6 +490,9 @@ private:
     bool pending_enable = false;
     bool pending_disable = false;
     bool pending_erase = false;
+    bool pwa = false;          /* the load left its page */
+    bool status_mode = false;  /* AA/55/20 was written */
+    size_t status_block = 0;
 
     Level cur_a9 = LOGIC_LOW;
     bool was_writing = false;
@@ -448,6 +504,7 @@ private:
     uint64_t hv_pulse_start = 0;
     uint64_t hv_pulse_end = 0;
     bool wait_th = false;
+    uint64_t t_oe_low = 0;        /* /OE left VH during the chip erase pulse */
     uint64_t write_fall = 0;      /* the start of the current write */
     uint8_t cur_data = 0;
     bool cur_data_driven = false;
@@ -507,7 +564,11 @@ private:
                      ull(t - hv_pulse_end), ull(s.hv_erase_th_us), s.cite_hv_erase);
             }
         }
-        const bool pulse = oe_hv && p.ce_low && p.we_low;
+        const bool oe_low_first = s.hv_erase_oe_low_us && in_hv_pulse;
+        if (oe_low_first && !oe_hv && was_oe_hv) {
+            t_oe_low = t;
+        }
+        const bool pulse = (oe_hv || oe_low_first) && p.ce_low && p.we_low;
         if (pulse && !in_hv_pulse) {
             in_hv_pulse = true;
             hv_pulse_start = t;
@@ -530,7 +591,12 @@ private:
                 hv_erases++;
                 memset(mem.data(), 0xFF, mem.size());
             }
-            if (!oe_hv) {
+            if (s.hv_erase_oe_low_us) {
+                if (oe_hv || t < t_oe_low + s.hv_erase_oe_low_us) {
+                    rule(t, FIRMWARE, "erase_th", "%s: /OE was not low %llu us before /WE rose [%s]", s.part,
+                         ull(s.hv_erase_oe_low_us), s.cite_hv_erase);
+                }
+            } else if (!oe_hv) {
                 rule(t, FIRMWARE, "erase_th", "%s: /OE left VH before /WE rose; tH min is %llu us [%s]", s.part,
                      ull(s.hv_erase_th_us), s.cite_hv_erase);
             } else {
@@ -570,6 +636,10 @@ private:
         if (n == 3 && seq[2].data == 0xA0 && (seq[2].address & mask) == (0x5555 & mask) && match_first(disable, 2)) {
             return SEQ_WRITE_PREFIX;
         }
+        if (n == 3 && s.has_sdp_status_read && seq[2].data == 0x20 && (seq[2].address & mask) == (0x5555 & mask) &&
+            match_first(disable, 2)) {
+            return SEQ_STATUS;
+        }
         if (n == 6 && d) {
             return SEQ_DISABLE;
         }
@@ -590,6 +660,7 @@ private:
         } else if (!s.page_from_last_byte && page != load_page) {
             rule(t, FIRMWARE, "page_leave", "%s: byte at 0x%04X leaves page 0x%04X during a page load [%s]", s.part,
                  (unsigned)c.address, (unsigned)(load_page * s.page_size), s.cite);
+            pwa = true;
         }
         buffer.push_back(c);
     }
@@ -610,6 +681,14 @@ private:
     void begin_cycle(uint64_t t) {
         const Cycle* first = !buffer.empty() ? &buffer.front() : (!seq.empty() ? &seq.front() : nullptr);
         const bool refused = first ? !may_store(*first) : s.has_sdp && sdp_enabled.any() && !unlocked;
+        if (s.page_leave_aborts && pwa) {
+            /* The page write abort: the part starts no cycle. */
+            phase = IDLE;
+            pending_enable = pending_disable = pending_erase = false;
+            seq.clear();
+            buffer.clear();
+            return;
+        }
         if (s.protected_write_no_cycle && refused && !pending_enable && !pending_disable && !pending_erase) {
             /* Memory_Datasheets/06/X28C256.pdf p.3: a refused write with
              * SDP on gives no DATA polling. The datasheet gives no busy

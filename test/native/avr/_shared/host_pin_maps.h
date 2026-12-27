@@ -666,6 +666,22 @@ static const HostRow HOST_M27C512 = {"M27C512", "DIP28_27512", 28, 0x10000,
 static const HostRow HOST_M27C801 = {"M27C801", "DIP32_27C801", 32, 0x100000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 22, 21}, 0xFF, 0xFF, 0x0u)};
 
+/* M28010 (SGS-THOMSON): DIP32_28C040, 32 pins, 131072 bytes */
+static const HostRow HOST_M28010 = {"M28010", "DIP32_28C040", 32, 0x20000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}, 0x16, 0xFF, 0x0u)};
+
+/* M28256 (ST): DIP28_28C256, 28 pins, 32768 bytes */
+static const HostRow HOST_M28256 = {"M28256", "DIP28_28C256", 28, 0x8000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15}, 0x0E, 0xFF, 0x0u)};
+
+/* M28C64, M28C64A (SGS-THOMSON): DIP28_28C64, 28 pins, 8192 bytes */
+static const HostRow HOST_M28C64 = {"M28C64", "DIP28_28C64", 28, 0x2000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}, 0x0E, 0xFF, 0x0u)};
+
+/* M28C64, M28C64A (SGS-THOMSON): DIP28_28C64, 28 pins, 8192 bytes */
+static const HostRow HOST_M28C64A = {"M28C64A", "DIP28_28C64", 28, 0x2000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}, 0x0E, 0xFF, 0x0u)};
+
 /* M28F101 (SGS-THOMSON): DIP32_28F020, 32 pins, 131072 bytes */
 static const HostRow HOST_M28F101 = {"M28F101@SGS-THOMSON", "DIP32_28F020", 32, 0x20000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}, 0x16, 0x15, 0x0u)};
@@ -1389,6 +1405,10 @@ static const HostRowId kHostRows[] = {
     {"M27C4001", &HOST_M27C4001},
     {"M27C512", &HOST_M27C512},
     {"M27C801", &HOST_M27C801},
+    {"M28010", &HOST_M28010},
+    {"M28256", &HOST_M28256},
+    {"M28C64", &HOST_M28C64},
+    {"M28C64A", &HOST_M28C64A},
     {"M28F101", &HOST_M28F101},
     {"M28F201", &HOST_M28F201},
     {"M28F256", &HOST_M28F256},

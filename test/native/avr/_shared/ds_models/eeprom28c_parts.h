@@ -451,6 +451,66 @@
  *                                                                                      <part>_sdp_unlock
  *   tPUR 100 us, tPUW 10 ms    p.4                 tPUR tPUW   all operations
  *   No identification bytes, no chip erase.
+ *
+ * M28C64, M28C64A (Memory_Datasheets/48/M28C64.pdf, ST March 1999, 8 KB)
+ *   Page write (1-64 bytes, A6-A12; a load that leaves its page is not
+ *   written; t_BLC from each /WE fall, 100 us, A: 20 us; t_WC 3 ms, A: 1 ms)
+ *                              p.5, p.11 T10A      page_leave t_wc_write
+ *                                                              m28c64_page_write       <part>_write
+ *                                                              m28c64_page_leave_writes_nothing
+ *                                                              m28c64a_write_cycle_is_1_ms
+ *   DATA polling, the toggle bit, PLTS on I/O5, I/O4-I/O0 high impedance
+ *                              p.6 F6, p.7         -           m28c64_status_bits      <part>_write
+ *   RDY/BUSY, open drain on pin 1 (bus line 15)
+ *                              p.7                 open_drain_driven
+ *                                                              m28c64_page_write       <part>_write
+ *   SDP (1555/0AAA), shipped off
+ *                              p.5-6 F4-5          -           m28c64_sdp_enable       <part>_sdp_lock
+ *                                                                                      <part>_sdp_unlock
+ *   Chip erase (M28C64 only): /CE low, /OE at VCC+7 V, /WE low 10 ms, /OE
+ *   low 1 us before /WE rises
+ *                              p.6, p.7 F7 T5      erase_ts erase_tw erase_th vh_level
+ *                                                              m28c64_chip_erase_with_oe_at_vh
+ *                                                                                      <part>_erase
+ *   tDV 1 us                   p.11 T10A           t_dv        all writes
+ *   tPUR 1 us, tPUW 10 ms      p.4 T4A             tPUR tPUW   all operations
+ *   Not modelled: tWPH max 1000 ns (p.11 T10A), which disagrees with the
+ *   page load timer of p.5 and p.7 (successive writes up to t_BLC apart),
+ *   and tWHRH 3 ms of the chip erase. No identification bytes.
+ *
+ * M28256 (Memory_Datasheets/48/M28256.pdf, ST November 1997, 32 KB)
+ *   Page write (1-64 bytes, A6-A14; a load that leaves its page is not
+ *   written; tWHWH 150 us max from each /WE rise, tWHRH 5 ms)
+ *                              p.5, p.10 T12       page_leave t_wc_write
+ *                                                              m28256_page_write       <part>_write
+ *   DATA polling, the toggle bit, PLTS on I/O5
+ *                              p.5 F4              -           m28256_page_write       <part>_write
+ *   SDP (5555/2AAA), shipped off
+ *                              p.6 F5-6            -           -                       <part>_sdp_lock
+ *                                                                                      <part>_sdp_unlock
+ *   tDV 1 us                   p.10 T12            t_dv        all writes
+ *   tPUR 1 us, tPUW 5 ms       p.8 T7              tPUR tPUW   all operations
+ *   Not modelled: tWHWH min 0.15 us. No identification bytes, no chip
+ *   erase.
+ *
+ * M28010 (Memory_Datasheets/48/M28010.pdf, ST January 1999, 128 KB)
+ *   Page write (1-128 bytes, A7-A16; t_BLC 150 us from each /WE fall; tWC
+ *   5 ms for a byte, 10 ms for a page: the model uses 10 ms)
+ *                              p.5, p.12 T9A       page_leave t_wc_write
+ *                                                              m28010_page_write       <part>_write
+ *   Page write abort: a load that leaves its page sets I/O1 and is not
+ *   written                    p.5, p.7-8 F7       page_leave  m28010_page_write_abort -
+ *   DATA polling, the toggle bit, PLTS on I/O5, I/O0 the SDP state
+ *                              p.7-8 F7            -           m28010_page_write_abort <part>_write
+ *   SDP (5555/2AAA), shipped off; AA/55/20 reads the SDP state on I/O0
+ *                              p.5-7 F4, F5, F8    -           m28010_sdp_status_read  <part>_sdp_lock
+ *                                                                                      <part>_sdp_unlock
+ *   Software chip erase (AA/55/80/AA/55/10)
+ *                              p.6-7 F6            -           m28010_software_chip_erase
+ *                                                                                      <part>_erase
+ *   tPUR 5 ms, tPUW 5 ms       p.4 T4A             tPUR tPUW   all operations
+ *   Pins 1 and 30 are DU (do not use, p.2): not connected for the shield.
+ *   No identification bytes.
  */
 
 #pragma once
@@ -1776,6 +1836,147 @@ inline const Eeprom28Spec& cat28c257() {
 inline const Eeprom28Spec& cat28c010() {
     static Eeprom28Spec s = [] {
         Eeprom28Spec e = CAT_PAGE128("CAT28C010", "CAT28C010.pdf", 0x20000);
+        e.pinout = PINOUT_AT28C010();
+        return e;
+    }();
+    return s;
+}
+
+/* M28C64.pdf p.4 Table 3. Note 1: V = 12 V +- 5 %. */
+inline TruthTable st_m28c64_modes(const char* cite, bool chip_erase) {
+    TruthTable t{cite,
+                 {
+                     row28("Stand-by", T::H, T::X, T::X, T::X, Mode::STANDBY),
+                     row28("Output Disable", T::X, T::H, T::X, T::X, Mode::OUTPUT_DISABLE),
+                     row28("Write Disable", T::X, T::X, T::H, T::X, Mode::WRITE_INHIBIT),
+                     row28("Read", T::L, T::L, T::H, T::X, Mode::READ),
+                     row28("Write", T::L, T::H, T::L, T::X, Mode::WRITE),
+                 }};
+    if (chip_erase) {
+        t.rows.push_back(row28("Chip Erase", T::L, T::VPE, T::L, T::X, Mode::ERASE));
+    }
+    return t;
+}
+
+/* Memory_Datasheets/48/M28C64.pdf: ST, March 1999. The 5 V range (Table 4A,
+ * Table 10A). */
+inline const Eeprom28Spec& m28c64() {
+    static Eeprom28Spec s = [] {
+        Eeprom28Spec e{};
+        e.part = "M28C64";
+        e.cite = "Memory_Datasheets/48/M28C64.pdf p.5 Page Write, p.11 Table 10A";
+        e.cite_poll = "Memory_Datasheets/48/M28C64.pdf p.6 Figure 6, p.7 Status Bits";
+        e.cite_sdp = "Memory_Datasheets/48/M28C64.pdf p.5-6 Figures 4-5";
+        e.size = 0x2000;
+        e.page_size = 64;           /* p.5: A12-A6 the same for each byte */
+        e.t_wc_us = 3000;           /* p.11 tQ5HQ5X */
+        e.t_blc_us = 100;           /* p.11 tWLQ5H */
+        e.blc_from_fall = true;     /* tWLQ5H: from the fall of /WE */
+        e.page_leave_aborts = true; /* p.5: the Page Write operation is not executed */
+        e.has_toggle_bit = true;    /* p.7 DQ6 */
+        e.has_plts = true;          /* p.7 DQ5 */
+        e.status_float_mask = 0x1F; /* p.6 Figure 6: DQ4-DQ0 Hi-Z */
+        e.cite_status = "Memory_Datasheets/48/M28C64.pdf p.6 Figure 6, p.7";
+        e.has_sdp = true;           /* 1555h/0AAAh */
+        e.t_dv_ns = 1000;           /* p.11 tWLDV */
+        e.cite_wp = "Memory_Datasheets/48/M28C64.pdf p.11 Table 10A";
+        e.has_rdy_busy = true;
+        e.rdy_busy_line = 15;
+        e.cite_rdy = "Memory_Datasheets/48/M28C64.pdf p.2 Figure 2A, p.7 Ready/Busy";
+        e.hv_erase_ts_us = 1;       /* tELWL */
+        e.hv_erase_tw_us = 10000;   /* tWLWH2 */
+        e.hv_erase_oe_low_us = 1;   /* tGLWH */
+        e.cite_hv_erase = "Memory_Datasheets/48/M28C64.pdf p.6 Software Chip Erase, p.7 Figure 7, Table 5";
+        e.t_pur_us = 1;
+        e.t_puw_us = 10000;
+        e.cite_pu = "Memory_Datasheets/48/M28C64.pdf p.4 Table 4A";
+        e.truth = st_m28c64_modes("Memory_Datasheets/48/M28C64.pdf p.4 Table 3", true);
+        e.pinout = PINOUT_AT28C64();
+        return e;
+    }();
+    return s;
+}
+
+/* The M28C64-A (database name M28C64A): t_BLC 20 us, t_WC 1 ms, no chip
+ * erase (M28C64.pdf p.6, p.11 Table 10A). */
+inline const Eeprom28Spec& m28c64a() {
+    static Eeprom28Spec s = [] {
+        Eeprom28Spec e = m28c64();
+        e.part = "M28C64A";
+        e.cite = "Memory_Datasheets/48/M28C64.pdf p.5 Page Write, p.11 Table 10A (M28C64-A)";
+        e.t_wc_us = 1000;
+        e.t_blc_us = 20;
+        e.hv_erase_ts_us = 0;
+        e.hv_erase_tw_us = 0;
+        e.hv_erase_oe_low_us = 0;
+        e.cite_hv_erase = nullptr;
+        e.truth = st_m28c64_modes("Memory_Datasheets/48/M28C64.pdf p.4 Table 3, p.6 (no chip erase on the M28C64-A)",
+                                  false);
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/48/M28256.pdf: ST, November 1997. The M28256 (5 V)
+ * columns. */
+inline const Eeprom28Spec& m28256() {
+    static Eeprom28Spec s = [] {
+        Eeprom28Spec e{};
+        e.part = "M28256";
+        e.cite = "Memory_Datasheets/48/M28256.pdf p.5 Page Write, p.10 Table 12";
+        e.cite_poll = "Memory_Datasheets/48/M28256.pdf p.5 Figure 4";
+        e.cite_sdp = "Memory_Datasheets/48/M28256.pdf p.6 Figures 5-6";
+        e.size = 0x8000;
+        e.page_size = 64;           /* p.5: A14-A6 the same for each byte */
+        e.t_wc_us = 5000;           /* p.10 tWHRH */
+        e.t_blc_us = 150;           /* p.10 tWHWH max, /WE rise to /WE rise */
+        e.page_leave_aborts = true; /* p.5: the Page Write operation is not executed */
+        e.has_toggle_bit = true;
+        e.has_plts = true;
+        e.cite_status = "Memory_Datasheets/48/M28256.pdf p.5 Figure 4";
+        e.has_sdp = true;           /* 5555h/2AAAh */
+        e.t_dv_ns = 1000;           /* p.10 tWLDV */
+        e.cite_wp = "Memory_Datasheets/48/M28256.pdf p.10 Table 12";
+        e.t_pur_us = 1;
+        e.t_puw_us = 5000;
+        e.cite_pu = "Memory_Datasheets/48/M28256.pdf p.8 Table 7";
+        /* p.4 Table 3 prints the six rows of the Atmel table. */
+        e.truth = atmel_modes("Memory_Datasheets/48/M28256.pdf p.4 Table 3", false);
+        e.pinout = PINOUT_AT28C256();
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/48/M28010.pdf: ST, January 1999 (preliminary). The
+ * M28010 (5 V) columns. */
+inline const Eeprom28Spec& m28010() {
+    static Eeprom28Spec s = [] {
+        Eeprom28Spec e{};
+        e.part = "M28010";
+        e.cite = "Memory_Datasheets/48/M28010.pdf p.5 Page Write, p.12 Table 9A";
+        e.cite_poll = "Memory_Datasheets/48/M28010.pdf p.7-8 Figure 7";
+        e.cite_sdp = "Memory_Datasheets/48/M28010.pdf p.5-6 Figures 4-5";
+        e.size = 0x20000;
+        e.page_size = 128;          /* p.5: A16-A7 the same for each byte */
+        e.t_wc_us = 10000;          /* p.12 tQ5HQ5X: byte 5 ms, page 10 ms */
+        e.t_blc_us = 150;           /* p.12 tWLQ5H */
+        e.blc_from_fall = true;
+        e.page_leave_aborts = true; /* p.5, p.8 DQ1 */
+        e.has_toggle_bit = true;
+        e.has_plts = true;
+        e.has_pwa_sdp_bits = true;
+        e.has_sdp_status_read = true; /* p.7 Figure 8 */
+        e.cite_status = "Memory_Datasheets/48/M28010.pdf p.7 Figures 7-8, p.8";
+        e.has_sdp = true;
+        e.has_software_erase = true;
+        e.t_ec_us = 10000;          /* p.7 Figure 6: tQ5HQ5X */
+        e.cite_erase = "Memory_Datasheets/48/M28010.pdf p.6-7 Figure 6";
+        e.t_pur_us = 5000;
+        e.t_puw_us = 5000;
+        e.cite_pu = "Memory_Datasheets/48/M28010.pdf p.4 Table 4A";
+        /* p.4 Table 3 prints the six rows of the Atmel table. */
+        e.truth = atmel_modes("Memory_Datasheets/48/M28010.pdf p.4 Table 3", false);
         e.pinout = PINOUT_AT28C010();
         return e;
     }();
