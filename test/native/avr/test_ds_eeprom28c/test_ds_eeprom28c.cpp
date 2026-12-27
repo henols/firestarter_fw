@@ -397,6 +397,7 @@ static const Ee28FwPart kEe28Parts[] = {
     /* HN58C256A.pdf p.3 Pin Arrangement, HN58C256AP. p.4 Mode Selection: no
      * chip erase. */
     {"hn58c256ap", hn58c256a, &HOST_HN58C256AP, 64, 0, false, "HN58C256A.pdf p.4: no chip erase"},
+    {"wme128k8", wme128k8, &HOST_WME128K8, 128, 0, false, "WME128K8.pdf p.2: no chip erase"},
 };
 
 #undef FIXTURE

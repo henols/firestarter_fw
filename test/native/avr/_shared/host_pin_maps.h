@@ -1221,6 +1221,10 @@ static const HostRow HOST_WE256K8 = {"WE256K8", "DIP32_28C040", 32, 0x40000,
 static const HostRow HOST_WE512K8 = {"WE512K8", "DIP32_28C040", 32, 0x80000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21}, 0x16, 0xFF, 0x0u)};
 
+/* WME128K8 (WED): DIP32_28C040, 32 pins, 131072 bytes */
+static const HostRow HOST_WME128K8 = {"WME128K8", "DIP32_28C040", 32, 0x20000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}, 0x16, 0xFF, 0x0u)};
+
 /* X2804A, X2804AI (XICOR): DIP24_2816, 24 pins, 512 bytes */
 static const HostRow HOST_X2804A = {"X2804A", "DIP24_2816", 24, 0x200,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8}, 0x0B, 0xFF, 0x2000u)};
@@ -1566,6 +1570,7 @@ static const HostRowId kHostRows[] = {
     {"WE128K8", &HOST_WE128K8},
     {"WE256K8", &HOST_WE256K8},
     {"WE512K8", &HOST_WE512K8},
+    {"WME128K8", &HOST_WME128K8},
     {"X2804A", &HOST_X2804A},
     {"X2816A", &HOST_X2816A},
     {"X2816B", &HOST_X2816B},

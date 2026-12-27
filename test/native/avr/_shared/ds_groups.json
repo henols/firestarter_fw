@@ -24475,8 +24475,7 @@
         {"chip": "28C010"},
         {"chip": "28C010T"},
         {"chip": "28C011"},
-        {"chip": "28C011T"},
-        {"chip": "WME128K8"}
+        {"chip": "28C011T"}
       ]
     },
     {
@@ -25076,6 +25075,15 @@
       ]
     },
     {
+      "id": "erase:WME128K8",
+      "protocol": 13,
+      "operation": "erase",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 0, "flags": 2, "memory-size": 131072, "model": "WME128K8", "needs-force": false, "page-size": 128, "pin-count": 32, "pinout": "DIP32_28C040", "protect-on-after": true, "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "WME128K8", "hosts": ["WME128K8"]}
+      ]
+    },
+    {
       "id": "erase:X2804A",
       "protocol": 13,
       "operation": "erase",
@@ -25224,8 +25232,7 @@
         {"chip": "28C010T"},
         {"chip": "28C011"},
         {"chip": "28C011T"},
-        {"chip": "AT28LV010"},
-        {"chip": "WME128K8"}
+        {"chip": "AT28LV010"}
       ]
     },
     {
@@ -25776,6 +25783,15 @@
       ]
     },
     {
+      "id": "read:WME128K8",
+      "protocol": 13,
+      "operation": "read",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "memory-size": 131072, "model": "WME128K8", "pin-count": 32, "pinout": "DIP32_28C040"},
+      "members": [
+        {"chip": "WME128K8", "hosts": ["WME128K8"]}
+      ]
+    },
+    {
       "id": "read:X2804A",
       "protocol": 13,
       "operation": "read",
@@ -25911,8 +25927,7 @@
         {"chip": "28C010"},
         {"chip": "28C010T"},
         {"chip": "28C011"},
-        {"chip": "28C011T"},
-        {"chip": "WME128K8"}
+        {"chip": "28C011T"}
       ]
     },
     {
@@ -26512,6 +26527,15 @@
       ]
     },
     {
+      "id": "sdp_lock:WME128K8",
+      "protocol": 13,
+      "operation": "sdp_lock",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 0, "flags": 2, "memory-size": 131072, "model": "WME128K8", "needs-force": false, "page-size": 128, "pin-count": 32, "pinout": "DIP32_28C040", "protect-on-after": true, "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "WME128K8", "hosts": ["WME128K8"]}
+      ]
+    },
+    {
       "id": "sdp_lock:X2804A",
       "protocol": 13,
       "operation": "sdp_lock",
@@ -26657,8 +26681,7 @@
         {"chip": "28C010"},
         {"chip": "28C010T"},
         {"chip": "28C011"},
-        {"chip": "28C011T"},
-        {"chip": "WME128K8"}
+        {"chip": "28C011T"}
       ]
     },
     {
@@ -27258,6 +27281,15 @@
       ]
     },
     {
+      "id": "sdp_unlock:WME128K8",
+      "protocol": 13,
+      "operation": "sdp_unlock",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 0, "flags": 2, "memory-size": 131072, "model": "WME128K8", "needs-force": false, "page-size": 128, "pin-count": 32, "pinout": "DIP32_28C040", "protect-on-after": true, "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "WME128K8", "hosts": ["WME128K8"]}
+      ]
+    },
+    {
       "id": "sdp_unlock:X2804A",
       "protocol": 13,
       "operation": "sdp_unlock",
@@ -27403,8 +27435,7 @@
         {"chip": "28C010"},
         {"chip": "28C010T"},
         {"chip": "28C011"},
-        {"chip": "28C011T"},
-        {"chip": "WME128K8"}
+        {"chip": "28C011T"}
       ]
     },
     {
@@ -28001,6 +28032,15 @@
       "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21], "rw-pin": 22}, "chip-id": 0, "flags": 2, "memory-size": 524288, "model": "WE512K8", "needs-force": false, "page-size": 128, "pin-count": 32, "pinout": "DIP32_28C040", "protect-on-after": true, "pulse-delay": 0, "vpp_mv": 0},
       "members": [
         {"chip": "WE512K8", "hosts": ["WE512K8"]}
+      ]
+    },
+    {
+      "id": "write:WME128K8",
+      "protocol": 13,
+      "operation": "write",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 0, "flags": 2, "memory-size": 131072, "model": "WME128K8", "needs-force": false, "page-size": 128, "pin-count": 32, "pinout": "DIP32_28C040", "protect-on-after": true, "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "WME128K8", "hosts": ["WME128K8"]}
       ]
     },
     {

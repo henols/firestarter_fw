@@ -589,6 +589,25 @@
  *   No identification bytes, no chip erase, no tPUW. RDY/BUSY and RES are on
  *   the 32-pin HN58C257A only. Not modelled: t_BLC min 0.2 us, the byte load
  *   window tBL 100 us (the cycle starts t_BLC after the last /WE fall).
+ *
+ * WME128K8 (Memory_Datasheets/48/WME128K8.pdf, Mercury Systems rev. 11, the
+ * White Electronic Designs WME128K8-XXX, SMD 5962-96796, a 128 KB monolithic
+ * part)
+ *   Page write (1-128 bytes; A0-A6 select the byte; each /WE fall restarts
+ *   the 150 us timer; tWC 10 ms)
+ *                              p.4, p.7            t_wc_write  wme128k8_t_blc_restarts_at_each_we_fall
+ *                                                  page_leave  wme128k8_page_write     <part>_write
+ *   DATA polling on I/O7, the toggle bit on I/O6
+ *                              p.6                 -           wme128k8_status_bits    <part>_write
+ *   SDP (5555/2AAA on A16-A0), shipped off; a write without the code runs
+ *   tWC and stores nothing
+ *                              p.8-9               -           wme128k8_sdp_enable     <part>_sdp_lock
+ *                                                              wme128k8_protected_write
+ *                                                                                      <part>_sdp_unlock
+ *   VCC power-on delay 5 ms (typical)
+ *                              p.9                 t_puw       -
+ *   No identification bytes, no chip erase. Not modelled: tWPH 50 ns, the
+ *   noise filter (pulses below 15 ns typical).
  */
 
 #pragma once
@@ -2240,6 +2259,41 @@ inline const Eeprom28Spec& hn58c256a() {
         e.has_sdp = true;        /* p.18-19: 5555/2AAA, not enabled at shipment */
         e.truth = hitachi_modes("Memory_Datasheets/48/HN58C256A.pdf p.4 Mode Selection");
         e.pinout = PINOUT_AT28C256();
+        return e;
+    }();
+    return s;
+}
+
+
+/* The WME128K8 Truth Table (WME128K8.pdf p.2) has the same rows as the
+ * WE256K8 table. */
+inline TruthTable wme_modes() {
+    TruthTable t = we_modes();
+    t.cite = "Memory_Datasheets/48/WME128K8.pdf p.2 Truth Table";
+    return t;
+}
+
+/* Memory_Datasheets/48/WME128K8.pdf: Mercury Systems 4311.11E-0718, rev. 11,
+ * the White Electronic Designs WME128K8-XXX. One die: one SDP state for the
+ * whole part (p.8-9 address format A16-A0). */
+inline const Eeprom28Spec& wme128k8() {
+    static Eeprom28Spec s = [] {
+        Eeprom28Spec e{};
+        e.part = "WME128K8";
+        e.cite = "Memory_Datasheets/48/WME128K8.pdf p.4 AC Write Characteristics, p.7 Page Write Operation";
+        e.cite_poll = "Memory_Datasheets/48/WME128K8.pdf p.6 Data Polling, Toggle Bit";
+        e.cite_sdp = "Memory_Datasheets/48/WME128K8.pdf p.8-9 Software Data Protection";
+        e.size = 0x20000;
+        e.page_size = 128;       /* p.7: up to 128 bytes, A0-A6 */
+        e.t_wc_us = 10000;       /* p.4, p.7 tWC 10 ms max */
+        e.t_blc_us = 150;        /* p.7 tBLC 150 us */
+        e.blc_from_fall = true;  /* p.4: each /WE fall restarts the 150 us timer */
+        e.has_toggle_bit = true; /* p.6 I/O6 */
+        e.has_sdp = true;        /* p.9: shipped with the feature disabled */
+        e.t_puw_us = 5000;
+        e.cite_pu = "Memory_Datasheets/48/WME128K8.pdf p.9 VCC power on delay, 5 ms (typical)";
+        e.truth = wme_modes();
+        e.pinout = PINOUT_AT28C010();
         return e;
     }();
     return s;

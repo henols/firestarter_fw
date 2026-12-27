@@ -3398,6 +3398,97 @@ void test_hn58c256a_truth_table(void) {
     check_28c_truth(hn58c256a());
 }
 
+/* Memory_Datasheets/48/WME128K8.pdf p.7: 1 to 128 bytes, A0-A6 select the
+ * byte, one write cycle. */
+void test_wme128k8_page_write(void) {
+    Bench b(wme128k8());
+    for (uint32_t i = 0; i < 128; i++) {
+        b.byte(0x1FF80 + i, (uint8_t)i);
+    }
+    b.wait_cycle();
+    for (uint32_t i = 0; i < 128; i++) {
+        TEST_ASSERT_EQUAL_HEX8((uint8_t)i, b.c.mem[0x1FF80 + i]);
+    }
+    TEST_ASSERT_EQUAL_UINT32(1, b.c.write_cycles);
+    ASSERT_CLEAN(b.c);
+    b.byte(0x007F, 0x01);
+    b.byte(0x0080, 0x02);
+    ASSERT_ONLY_RULE(b.c, "page_leave", "WME128K8.pdf p.4");
+}
+
+/* p.4, p.7: each /WE fall restarts the 150 us timer; a byte after the time
+ * out is a write during the write cycle. */
+void test_wme128k8_t_blc_restarts_at_each_we_fall(void) {
+    Bench b(wme128k8());
+    b.byte(0x0000, 0x01);
+    b.d.wait(140);
+    b.byte(0x0001, 0x02);
+    b.d.wait(140);
+    b.byte(0x0002, 0x03);
+    b.wait_cycle();
+    TEST_ASSERT_EQUAL_UINT32(1, b.c.write_cycles);
+    ASSERT_CLEAN(b.c);
+    b.byte(0x0080, 0x04);
+    b.d.wait(150);
+    TEST_ASSERT_TRUE(b.c.busy(b.d.t));
+    b.byte(0x0081, 0x05);
+    ASSERT_ONLY_RULE(b.c, "t_wc_write", "WME128K8.pdf p.4");
+}
+
+/* p.6: DATA polling on I/O7, the toggle bit on I/O6. */
+void test_wme128k8_status_bits(void) {
+    Bench b(wme128k8());
+    b.byte(0x10000, 0x00);
+    b.d.wait(b.s.t_blc_us + 1);
+    const uint8_t first = b.read(0x10000);
+    const uint8_t second = b.read(0x10000);
+    TEST_ASSERT_EQUAL_HEX8(0x80, first & 0x80);
+    TEST_ASSERT_EQUAL_HEX8(0x40, (first ^ second) & 0x40);
+    b.wait_cycle();
+    TEST_ASSERT_EQUAL_HEX8(0x00, b.read(0x10000));
+    ASSERT_CLEAN(b.c);
+}
+
+/* p.8: AA/55/A0 at 5555/2AAA/5555 turns SDP on at the end of the write that
+ * follows. p.9: the six-byte code turns it off. */
+void test_wme128k8_sdp_enable(void) {
+    Bench b(wme128k8());
+    TEST_ASSERT_FALSE(b.c.sdp_enabled.any());
+    b.sdp_enable_code();
+    b.byte(0x18000, 0x10);
+    b.wait_cycle();
+    TEST_ASSERT_TRUE(b.c.sdp_enabled.any());
+    TEST_ASSERT_EQUAL_HEX8(0x10, b.c.mem[0x18000]);
+    b.sdp_disable_code();
+    b.wait_cycle();
+    TEST_ASSERT_FALSE(b.c.sdp_enabled.any());
+    ASSERT_CLEAN(b.c);
+}
+
+/* p.9: with SDP on, a write without the code starts the write timers for
+ * tWC and stores nothing. */
+void test_wme128k8_protected_write(void) {
+    Bench b(wme128k8());
+    b.sdp_enable_code();
+    b.byte(0x0000, 0x00);
+    b.wait_cycle();
+    b.byte(0x1FFFF, 0x12);
+    b.d.wait(b.s.t_blc_us + 1);
+    TEST_ASSERT_TRUE(b.c.busy(b.d.t));
+    b.wait_cycle();
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x1FFFF]);
+    ASSERT_CLEAN(b.c);
+}
+
+/* WME128K8.pdf p.2: no identification bytes and no chip erase. */
+void test_wme128k8_allows_no_high_voltage(void) {
+    TEST_ASSERT_EQUAL_HEX8(0, Eeprom28(wme128k8()).high_voltage_pins());
+}
+
+void test_wme128k8_truth_table(void) {
+    check_28c_truth(wme128k8());
+}
+
 void test_eeprom28c_pinouts_agree_with_the_specs(void) {
     const Eeprom28Spec* parts[] = {&at28c256(), &at28c64b(), &cat28c64b(), &x2864a(),  &cat28c256(),
                                    &x28c256(),  &at28c010(), &at28c040(),  &mc28c16a(), &at28c16(),
@@ -3408,7 +3499,7 @@ void test_eeprom28c_pinouts_agree_with_the_specs(void) {
                                    &x28hc64(), &x28c64(), &x28256(), &x28c010(), &at28hc64(), &at28pc64(),
                                    &at28hc16(), &at28hc256l(), &at28mc010(), &at28c04(), &at28c04e(),
                                    &cat28c16a(), &cat28c17a(), &cat28c64a(), &cat28c65(), &cat28c257(), &cat28c010(),
-                                   &m28c64(), &m28c64a(), &m28256(), &m28010(), &km28c64(), &km28c64a(), &km28c65a(), &upd28c64(), &upd28c256(), &hn58c256a()};
+                                   &m28c64(), &m28c64a(), &m28256(), &m28010(), &km28c64(), &km28c64a(), &km28c65a(), &upd28c64(), &upd28c256(), &hn58c256a(), &wme128k8()};
     static const char* const kOnce[] = {"DQ0", "DQ1", "DQ2", "DQ3", "DQ4", "DQ5", "DQ6",
                                         "DQ7", "CE",  "OE",  "WE",  "VCC", "GND"};
     for (const Eeprom28Spec* s : parts) {
@@ -3735,6 +3826,13 @@ void run_eeprom28c_tests(void) {
     RUN_TEST(test_hn58c256a_sdp_enable_and_disable);
     RUN_TEST(test_hn58c256a_allows_no_high_voltage);
     RUN_TEST(test_hn58c256a_truth_table);
+    RUN_TEST(test_wme128k8_page_write);
+    RUN_TEST(test_wme128k8_t_blc_restarts_at_each_we_fall);
+    RUN_TEST(test_wme128k8_status_bits);
+    RUN_TEST(test_wme128k8_sdp_enable);
+    RUN_TEST(test_wme128k8_protected_write);
+    RUN_TEST(test_wme128k8_allows_no_high_voltage);
+    RUN_TEST(test_wme128k8_truth_table);
     RUN_TEST(test_upd28c64_page_write);
     RUN_TEST(test_upd28c64_byte_load_min_is_3_us);
     RUN_TEST(test_upd28c64_page_leave);
