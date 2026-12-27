@@ -457,7 +457,8 @@ void test_hm6264a_retention(void) {
     X(hm6116) X(hm62256b) X(hm628128d) X(ds1245ab) X(ds1245y) X(ds1220ab) X(ds1220y) X(ds1225ab) X(ds1225y)  \
     X(ds1230ab) X(ds1230y) X(ds1230w) X(bq4010) X(bq4010y) X(bq4011) X(bq4011y) X(bq4013) X(bq4013y)        \
     X(bq4014) X(bq4014y) X(m48t02) X(m48t12) X(m48t08) X(m48t18) X(m48t35) X(m48t35y) X(m48t59) X(m48t59y) \
-    X(m48t128y) X(m48t128v) X(m48t512y) X(m48t512v) X(fm1208) X(fm1608) X(fm1808)
+    X(m48t128y) X(m48t128v) X(m48t512y) X(m48t512v) X(fm1208) X(fm1608) X(fm1808) X(ds1249ab) X(ds1249y)    \
+    X(ds1250ab) X(ds1250y) X(bq4015y) X(m48t129y) X(m48z128y) X(m48z129y) X(m48z512y)
 
 #define SRAM_DEFINE(name) SRAM_PART_SELFTESTS(name, name())
 SRAM_PARTS(SRAM_DEFINE)
@@ -609,6 +610,179 @@ void test_m48t59_power_on_defaults(void) {
     TEST_ASSERT_EQUAL_HEX8(0x01, b.read(0x1FFC));
     TEST_ASSERT_EQUAL_HEX8(0x00, b.read(0x1FF8) & 0xC0);
     ASSERT_CLEAN(b.c);
+}
+
+/* ---------------------------------------------------------- M48T129Y */
+
+/* The M48T129Y with /RST on line 21 and IRQ/FT on line 20 (socket_lines()). */
+static const SramSpec& m48t129y_lines() {
+    static const SramSpec s = socket_lines(m48t129y());
+    return s;
+}
+
+/* p.18: RST is low for tREC after VCC passes VPFD (max). */
+void test_m48t129y_power_on_reset(void) {
+    Bench b(m48t129y_lines());
+    b.d.vcc(LOGIC_LOW);
+    b.d.vcc(LOGIC_HIGH);
+    TEST_ASSERT_TRUE(b.c.rst_low(b.d.t));
+    b.d.wait(m48t129y().trec_us + 1);
+    TEST_ASSERT_FALSE(b.c.rst_low(b.d.t));
+    ASSERT_CLEAN(b.c);
+}
+
+/* p.17: WDS = 0, multiplier 1, 1/16 s: after 62.5 ms WDF is set and
+ * IRQ/FT goes low; a read of the flags (1FFF0h) clears it. */
+void test_m48t129y_watchdog(void) {
+    Bench b(m48t129y_lines());
+    b.we_write(0x1FFF7, 0x04);
+    b.d.wait(62501);
+    b.d.address(0);
+    TEST_ASSERT_TRUE(b.c.irq_low(b.d.t));
+    TEST_ASSERT_EQUAL_HEX8(0x80, b.read(0x1FFF0) & 0x80);
+    TEST_ASSERT_FALSE(b.c.irq_low(b.d.t));
+    ASSERT_CLEAN(b.c);
+}
+
+/* p.17: WDS = 1: a RST pulse, and the watchdog register goes to 0. */
+void test_m48t129y_watchdog_reset(void) {
+    Bench b(m48t129y_lines());
+    b.we_write(0x1FFF7, 0x84);
+    b.d.wait(62501);
+    TEST_ASSERT_EQUAL_HEX8(0x00, b.read(0x1FFF7));
+    TEST_ASSERT_TRUE(b.c.rst_low(b.d.t));
+    b.d.wait(m48t129y().rst_pulse_us);
+    TEST_ASSERT_FALSE(b.c.rst_low(b.d.t));
+    ASSERT_CLEAN(b.c);
+}
+
+/* p.16 Table 6: RPT5-RPT1 = 11110 is once per minute (the seconds match).
+ * AFE = 1: AF and IRQ/FT at the match; a read of the flags clears both. */
+void test_m48t129y_alarm(void) {
+    Bench b(m48t129y_lines());
+    b.we_write(0x1FFF2, 0x05);      /* RPT1 = 0, alarm seconds 05 */
+    b.we_write(0x1FFF3, 0x80);      /* RPT2 */
+    b.we_write(0x1FFF4, 0x80);      /* RPT3 */
+    b.we_write(0x1FFF5, 0xC0);      /* RPT4, RPT5 */
+    b.we_write(0x1FFF6, 0x80);      /* AFE */
+    b.we_write(0x1FFF9, 0x00);      /* ST = 0, seconds 00 */
+    b.d.wait(4000001);
+    b.d.address(0);
+    TEST_ASSERT_FALSE_MESSAGE(b.c.irq_low(b.d.t), "no match before second 05");
+    TEST_ASSERT_EQUAL_HEX8(0x00, b.read(0x1FFF0) & 0x40);
+    b.d.wait(1000000);
+    b.d.address(0);
+    TEST_ASSERT_TRUE_MESSAGE(b.c.irq_low(b.d.t), "AFE: the alarm pulls IRQ/FT low");
+    TEST_ASSERT_EQUAL_HEX8(0x40, b.read(0x1FFF0) & 0x40);
+    TEST_ASSERT_FALSE(b.c.irq_low(b.d.t));
+    ASSERT_CLEAN(b.c);
+}
+
+/* p.13 Table 5, p.16 Table 6: RPT5-RPT1 = 00000 sets AF once per year, on
+ * a match of the alarm month, date, hours, minutes and seconds. 10000 sets
+ * AF once per month: the alarm month is not compared. */
+static bool m48t129y_alarm_at(uint8_t alarm_date, uint8_t alarm_month) {
+    Bench b(m48t129y_lines());
+    b.we_write(0x1FFF8, 0x80); /* W = 1 */
+    b.we_write(0x1FFF9, 0x00); /* ST = 0, seconds 00 */
+    b.we_write(0x1FFFA, 0x00);
+    b.we_write(0x1FFFB, 0x00);
+    b.we_write(0x1FFFD, 0x15); /* date 15 */
+    b.we_write(0x1FFFE, 0x06); /* month 06 */
+    b.we_write(0x1FFF8, 0x00); /* W = 0: the counters load */
+    b.we_write(0x1FFF2, 0x01); /* RPT1 = 0, alarm seconds 01 */
+    b.we_write(0x1FFF3, 0x00); /* RPT2 = 0 */
+    b.we_write(0x1FFF4, 0x00); /* RPT3 = 0 */
+    b.we_write(0x1FFF5, alarm_date);
+    b.we_write(0x1FFF6, alarm_month);
+    b.d.wait(1000001);
+    b.d.address(0);
+    const bool af = (b.read(0x1FFF0) & 0x40) != 0;
+    ASSERT_CLEAN(b.c);
+    return af;
+}
+
+void test_m48t129y_alarm_once_per_year(void) {
+    TEST_ASSERT_TRUE_MESSAGE(m48t129y_alarm_at(0x15, 0x06), "00000: month 06 matches");
+    TEST_ASSERT_FALSE_MESSAGE(m48t129y_alarm_at(0x15, 0x07), "00000: month 07 does not match");
+    TEST_ASSERT_FALSE_MESSAGE(m48t129y_alarm_at(0x16, 0x06), "00000: date 16 does not match");
+}
+
+void test_m48t129y_alarm_once_per_month(void) {
+    TEST_ASSERT_TRUE_MESSAGE(m48t129y_alarm_at(0x55, 0x07), "10000: the month is not compared");
+    TEST_ASSERT_FALSE_MESSAGE(m48t129y_alarm_at(0x56, 0x06), "10000: date 16 does not match");
+}
+
+/* p.14: ST = 0, FT = 1, AFE = 0 and the watchdog register 0: IRQ/FT toggles
+ * at 512 Hz. */
+void test_m48t129y_ft(void) {
+    Bench b(m48t129y_lines());
+    b.we_write(0x1FFF9, 0x00);
+    b.we_write(0x1FFFC, 0x41);
+    const bool l1 = b.c.irq_low(b.d.t);
+    b.d.wait(977);
+    TEST_ASSERT_NOT_EQUAL(l1, b.c.irq_low(b.d.t));
+    ASSERT_CLEAN(b.c);
+}
+
+/* p.18: BL (D4 of 1FFF0h) is set at power-up when the battery is low. */
+void test_m48t129y_battery_low(void) {
+    Bench b(m48t129y());
+    b.c.battery_low = true;
+    b.d.vcc(LOGIC_LOW);
+    b.d.vcc(LOGIC_HIGH);
+    b.d.wait(m48t129y().trec_us + 1);
+    TEST_ASSERT_EQUAL_HEX8(0x10, b.read(0x1FFF0) & 0x10);
+    ASSERT_CLEAN(b.c);
+}
+
+/* p.18: the power-on defaults: W, R, FT, the watchdog, AFE and ABE go to 0. */
+void test_m48t129y_power_on_defaults(void) {
+    Bench b(m48t129y());
+    b.we_write(0x1FFF7, 0x7F);
+    b.we_write(0x1FFF6, 0xA0);
+    b.we_write(0x1FFFC, 0x41);
+    b.we_write(0x1FFF8, 0xC0);
+    b.d.vcc(LOGIC_LOW);
+    b.d.vcc(LOGIC_HIGH);
+    b.d.wait(m48t129y().trec_us + 1);
+    TEST_ASSERT_EQUAL_HEX8(0x00, b.read(0x1FFF7));
+    TEST_ASSERT_EQUAL_HEX8(0x00, b.read(0x1FFF6) & 0xA0);
+    TEST_ASSERT_EQUAL_HEX8(0x01, b.read(0x1FFFC));
+    TEST_ASSERT_EQUAL_HEX8(0x00, b.read(0x1FFF8) & 0xC0);
+    ASSERT_CLEAN(b.c);
+}
+
+/* ---------------------------------------------------------- M48Z129Y */
+
+/* p.4 Table 1, p.9, p.12: RST low for tREC after the power-up. p.1, p.4: BL
+ * low while the battery is low. */
+void test_m48z129y_rst_and_bl(void) {
+    static const SramSpec s = socket_lines(m48z129y());
+    Bench b(s);
+    TEST_ASSERT_FALSE(b.c.bl_low());
+    b.c.battery_low = true;
+    b.d.vcc(LOGIC_LOW);
+    b.d.vcc(LOGIC_HIGH);
+    TEST_ASSERT_TRUE(b.c.rst_low(b.d.t));
+    TEST_ASSERT_TRUE(b.c.bl_low());
+    b.d.wait(m48z129y().trec_us + 1);
+    TEST_ASSERT_FALSE(b.c.rst_low(b.d.t));
+    ASSERT_CLEAN(b.c);
+}
+
+/* p.4 Table 1: BL is an open-drain output. BL pulls low while the shield
+ * drives pin 30 (line 20) high. */
+void test_sram_rule_open_drain_driven_bl(void) {
+    static const SramSpec s = socket_lines(m48z129y());
+    Bench b(s);
+    b.c.battery_low = true;
+    b.d.vcc(LOGIC_LOW);
+    b.d.vcc(LOGIC_HIGH);
+    b.d.wait(m48z129y().trec_us + 1);
+    b.d.lines(1u << 20);
+    b.d.address(0);
+    assert_only_rule(b.c, "open_drain_driven", "Memory_Datasheets/47/M48Z129Y.pdf p.4 Table 1");
 }
 
 /* ------------------------------------------------------------ FM1208 */
@@ -838,6 +1012,15 @@ SRAM_TRUTH_TEST(m48t128y, m48t128y())
 SRAM_TRUTH_TEST(m48t128v, m48t128v())
 SRAM_TRUTH_TEST(m48t512y, m48t512y())
 SRAM_TRUTH_TEST(m48t512v, m48t512v())
+SRAM_TRUTH_TEST(ds1249ab, ds1249ab())
+SRAM_TRUTH_TEST(ds1249y, ds1249y())
+SRAM_TRUTH_TEST(ds1250ab, ds1250ab())
+SRAM_TRUTH_TEST(ds1250y, ds1250y())
+SRAM_TRUTH_TEST(bq4015y, bq4015y())
+SRAM_TRUTH_TEST(m48t129y, m48t129y())
+SRAM_TRUTH_TEST(m48z128y, m48z128y())
+SRAM_TRUTH_TEST(m48z129y, m48z129y())
+SRAM_TRUTH_TEST(m48z512y, m48z512y())
 FRAM_TRUTH_TEST(fm1208, fm1208_dnv())
 FRAM_TRUTH_TEST(fm1608, fm1608())
 FRAM_TRUTH_TEST(fm1808, fm1808())
@@ -850,9 +1033,9 @@ FRAM_TRUTH_TEST(fm1808, fm1808())
 /* Each spec with a DIP pinout: the pinout has every pin once (A0..An-1 of
  * the size, DQ0..DQ7, /CE, /OE, /WE, VCC, GND), and the pins of the
  * spec's functions: a CS2 column in the truth table and a CS2 (E2) pin,
- * a D/NV column and the DNV pin, an FT output and the IRQ/FT pin, the
- * M48T59 registers and the RST pin, an open-drain cite and an open-drain
- * pin (INT, RST, IRQ/FT). */
+ * a D/NV column and the DNV pin, an FT output and the IRQ/FT pin, a reset
+ * output and the RST pin, an open-drain cite and an open-drain pin (INT,
+ * RST, IRQ/FT, BL). */
 static void assert_pinout_agrees(const SramSpec& s) {
     const Pinout& p = s.pinout;
     if (!p.cite) {
@@ -886,8 +1069,8 @@ static void assert_pinout_agrees(const SramSpec& s) {
     TEST_ASSERT_EQUAL_MESSAGE(aux_column, pin_with(p, "DNV") != 0, (std::string(m) + ": D/NV").c_str());
     TEST_ASSERT_EQUAL_MESSAGE(s.refresh_us != 0, pin_with(p, "DNV") != 0, (std::string(m) + ": D/NV").c_str());
     TEST_ASSERT_EQUAL_MESSAGE(s.clock.ft == ClockSpec::FT_PIN, pin_with(p, "FT") != 0, (std::string(m) + ": FT").c_str());
-    TEST_ASSERT_EQUAL_MESSAGE(s.clock.regs == 16, pin_with(p, "RST") != 0, (std::string(m) + ": RST").c_str());
-    const bool open_drain = pin_with(p, "INT") || pin_with(p, "RST") || pin_with(p, "IRQ");
+    TEST_ASSERT_EQUAL_MESSAGE(s.rst_out, pin_with(p, "RST") != 0, (std::string(m) + ": RST").c_str());
+    const bool open_drain = pin_with(p, "INT") || pin_with(p, "RST") || pin_with(p, "IRQ") || pin_with(p, "BL");
     TEST_ASSERT_EQUAL_MESSAGE(s.cite_od != nullptr, open_drain, (std::string(m) + ": open drain").c_str());
 }
 
@@ -941,6 +1124,28 @@ void test_sram_special_pins_match_the_pinouts(void) {
         TEST_ASSERT_EQUAL_UINT8(1, pin_with(e->pinout, "A18"));
         TEST_ASSERT_EQUAL_UINT8(30, pin_with(e->pinout, "A17"));
     }
+    /* M48T129Y.pdf p.6 Figure 2: RST on pin 1 (line 21), IRQ/FT on pin 30
+     * (line 20). M48Z129Y.pdf p.4 Figure 3: RST on pin 1, BL on pin 30. */
+    TEST_ASSERT_EQUAL_UINT8(1, pin_with(m48t129y().pinout, "RST"));
+    TEST_ASSERT_EQUAL_UINT8(30, pin_with(m48t129y().pinout, "IRQ"));
+    TEST_ASSERT_EQUAL_UINT8(30, pin_with(m48t129y().pinout, "FT"));
+    TEST_ASSERT_EQUAL_INT(21, socket_lines(m48t129y()).rst_line);
+    TEST_ASSERT_EQUAL_INT(20, socket_lines(m48t129y()).irq_line);
+    TEST_ASSERT_EQUAL_INT(-1, socket_lines(m48t129y()).cs2_line);
+    TEST_ASSERT_EQUAL_UINT8(1, pin_with(m48z129y().pinout, "RST"));
+    TEST_ASSERT_EQUAL_UINT8(30, pin_with(m48z129y().pinout, "BL"));
+    TEST_ASSERT_EQUAL_INT(21, socket_lines(m48z129y()).rst_line);
+    TEST_ASSERT_EQUAL_INT(20, socket_lines(m48z129y()).bl_line);
+    TEST_ASSERT_EQUAL_INT(-1, socket_lines(m48z129y()).irq_line);
+    /* A18 on pin 1, A17 on pin 30: BQ4015.pdf p.1, DS1250Y-AB.pdf p.1,
+     * M48Z512.pdf p.2. DS1249Y-AB.pdf p.1 and M48Z128.pdf p.6: pin 1 NC. */
+    for (const SramSpec* e : {&bq4015y(), &ds1250ab(), &m48z512y()}) {
+        TEST_ASSERT_EQUAL_UINT8(1, pin_with(e->pinout, "A18"));
+        TEST_ASSERT_EQUAL_UINT8(30, pin_with(e->pinout, "A17"));
+    }
+    TEST_ASSERT_EQUAL_UINT8(30, pin_with(ds1249ab().pinout, "A17"));
+    TEST_ASSERT_EQUAL_INT(-1, socket_lines(ds1249ab()).cs2_line);
+    TEST_ASSERT_EQUAL_INT(-1, socket_lines(m48z128y()).cs2_line);
     /* DS1245Y-AB.pdf p.1: pin 30 is NC (no CS2). FM16W08.pdf p.3: pin 26
      * is NC; the part has no DIP package. */
     TEST_ASSERT_EQUAL_INT(-1, socket_lines(ds1245ab()).cs2_line);
@@ -975,6 +1180,17 @@ void run_sram_tests(void) {
     RUN_TEST(test_m48t59_ft);
     RUN_TEST(test_m48t59_battery_low);
     RUN_TEST(test_m48t59_power_on_defaults);
+    RUN_TEST(test_m48t129y_power_on_reset);
+    RUN_TEST(test_m48t129y_watchdog);
+    RUN_TEST(test_m48t129y_watchdog_reset);
+    RUN_TEST(test_m48t129y_alarm);
+    RUN_TEST(test_m48t129y_alarm_once_per_year);
+    RUN_TEST(test_m48t129y_alarm_once_per_month);
+    RUN_TEST(test_m48t129y_ft);
+    RUN_TEST(test_m48t129y_battery_low);
+    RUN_TEST(test_m48t129y_power_on_defaults);
+    RUN_TEST(test_m48z129y_rst_and_bl);
+    RUN_TEST(test_sram_rule_open_drain_driven_bl);
     RUN_TEST(test_fm1208_nonvolatile);
     RUN_TEST(test_fm1208_dynamic_conversion);
     RUN_TEST(test_fm1208_dynamic_power_loss);
@@ -1018,6 +1234,15 @@ void run_sram_tests(void) {
     RUN_TEST(test_m48t128v_truth_table);
     RUN_TEST(test_m48t512y_truth_table);
     RUN_TEST(test_m48t512v_truth_table);
+    RUN_TEST(test_ds1249ab_truth_table);
+    RUN_TEST(test_ds1249y_truth_table);
+    RUN_TEST(test_ds1250ab_truth_table);
+    RUN_TEST(test_ds1250y_truth_table);
+    RUN_TEST(test_bq4015y_truth_table);
+    RUN_TEST(test_m48t129y_truth_table);
+    RUN_TEST(test_m48z128y_truth_table);
+    RUN_TEST(test_m48z129y_truth_table);
+    RUN_TEST(test_m48z512y_truth_table);
     RUN_TEST(test_fm1208_truth_table);
     RUN_TEST(test_fm1608_truth_table);
     RUN_TEST(test_fm1808_truth_table);
