@@ -7,11 +7,14 @@
  * Protocol 0x0D (configure_eeprom28c) against datasheet models of the Atmel
  * AT28C256 and AT28C64B, the Catalyst CAT28C64B and the Xicor X2864A
  * (_shared/ds_models/eeprom28c.h names every source page). The parts of
- * Memory_Datasheets folders 05, 06 and 31-33 (CAT28C256, X28C256, AT28C010,
- * AT28C040, 28C16A, AT28C16, X2816A, AT28C17, AT28C64) and folder 44
- * (28C04A, 28C04AF, AT28C04, AT28C04F, XL2804A) run the write, erase
- * and SDP operations through one part table. The X2864A runs its erase
- * through it. All parts run the read and the pin map test through it.
+ * Memory_Datasheets folders 05, 06, 31-33, 44 and 48 (CAT28C256, X28C256, AT28C010,
+ * AT28C040, 28C16A, 28C16AF, AT28C16, AT28C16E, X2816A, AT28C17, AT28C17E,
+ * AT28C64, AT28C64E, AT28C256F, 28C04A, 28C04AF, AT28C04, AT28C04F, XL2804A,
+ * UPD28C04, X2804A, CAT28C512, WE128K8, WE256K8, WE512K8, 28C64A, 28C64AF,
+ * AT28HC64B, AT28HC64BF, X28HC64, X2816B, X2816C)
+ * run the write, erase and SDP operations through one part table. The X2864A
+ * runs its erase through it. All parts run the read and the pin map test
+ * through it.
  *
  * Each test runs the real handler through the virtual socket and asserts what
  * the datasheet requires: the part holds the data, the part saw no break of a
@@ -92,7 +95,9 @@ static void op_sdp_lock(Eeprom28& chip, const Eeprom28Spec& spec, const Target& 
     const uint8_t rc = base_command(chip, t, CMD_SDP_LOCK, e);
     if (check_data(e, rc)) {
         after_the_write_cycle(chip, spec);
-        TEST_ASSERT_TRUE_MESSAGE(chip.sdp_enabled, "AT28C256.pdf p.16 6.11 note 2: SDP must be on");
+        const std::string on = spec.sdp_block_size ? std::string(spec.cite_sdp_blocks) + ": SDP must be on in every block"
+                                                  : "AT28C256.pdf p.16 6.11 note 2: SDP must be on";
+        TEST_ASSERT_TRUE_MESSAGE(chip.sdp_enabled.all(), on.c_str());
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x5A, chip.mem[0x5555 % spec.size],
                                        "AT28C256.pdf p.10: command data is not written");
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x5A, chip.mem[0x2AAA % spec.size],
@@ -108,7 +113,9 @@ static void op_sdp_unlock(Eeprom28& chip, const Eeprom28Spec& spec, const Target
     const uint8_t rc = base_command(chip, t, CMD_SDP_UNLOCK, e);
     if (check_data(e, rc)) {
         after_the_write_cycle(chip, spec);
-        TEST_ASSERT_FALSE_MESSAGE(chip.sdp_enabled, "AT28C256.pdf p.17 6.12 note 2: SDP must be off");
+        const std::string off = spec.sdp_block_size ? std::string(spec.cite_sdp_blocks) + ": SDP must be off in every block"
+                                                   : "AT28C256.pdf p.17 6.12 note 2: SDP must be off";
+        TEST_ASSERT_FALSE_MESSAGE(chip.sdp_enabled.any(), off.c_str());
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x5A, chip.mem[0x5555 % spec.size],
                                        "AT28C256.pdf p.10: command data is not written");
     }
@@ -280,6 +287,13 @@ static const Ee28FwPart kEe28Parts[] = {
     {"at28c16", at28c16, &HOST_AT28C16, FIXTURE(1, FLAG_SKIP_SDP_UNLOCK)},
     /* X2816A.pdf p.1 Pin Configurations, DIP. */
     {"x2816a", x2816a, &HOST_X2816A, FIXTURE(1, FLAG_SKIP_SDP_UNLOCK)},
+    /* X2816B.pdf p.1 Pin Configuration, the 16-byte page (p.7). p.2 Mode
+     * Selection: no SDP, no software command decoder and no chip erase. */
+    {"x2816b", x2816b, &HOST_X2816B, 16, FLAG_SKIP_SDP_UNLOCK, false,
+     "X2816B.pdf p.2 Mode Selection: no chip erase. The firmware reported success"},
+    /* X2816C.pdf p.1 Pin Configuration. p.3 Mode Selection: no chip erase. */
+    {"x2816c", x2816c, &HOST_X2816C, 16, FLAG_SKIP_SDP_UNLOCK, false,
+     "X2816C.pdf p.3 Mode Selection: no chip erase. The firmware reported success"},
     /* AT28C17.pdf p.1 Pin Configurations, PDIP: RDY/BUSY on pin 1. */
     {"at28c17", at28c17, &HOST_AT28C17, FIXTURE(1, FLAG_SKIP_SDP_UNLOCK)},
     /* AT28C64.pdf p.1 Pin Configurations, PDIP: RDY/BUSY on pin 1. */
@@ -299,6 +313,98 @@ static const Ee28FwPart kEe28Parts[] = {
      * chip erase and no DATA polling. */
     {"xl2804a", xl2804a, &HOST_XL2804A, 1, FLAG_SKIP_SDP_UNLOCK, false,
      "XL2804A.pdf p.3 (3-7) Mode Selection: no software chip erase"},
+    /* UPD28C04.pdf p.1 Pin Configurations, DIP. p.9: no software chip erase. */
+    {"upd28c04", upd28c04, &HOST_UPD28C04, 1, FLAG_SKIP_SDP_UNLOCK, false, "UPD28C04.pdf p.9: no software chip erase"},
+    /* X2804A.pdf p.1 Pin Configurations, DIP. p.2: no chip erase row. */
+    {"x2804a", x2804a, &HOST_X2804A, 1, FLAG_SKIP_SDP_UNLOCK, false, "X2804A.pdf p.2: no chip erase row"},
+    /* CAT28C512.pdf p.2 Pin Configuration, DIP: pin 2 is NC (the row's pin 2 is A16, not used on a 64 K part). */
+    {"cat28c512", cat28c512, &HOST_CAT28C512, FIXTURE(128, 0)},
+    /* 28C16A.pdf p.1 Package Types, DIP: the F option has the same package. */
+    {"28c16af", mc28c16af, &HOST_28C16AF, FIXTURE(1, FLAG_SKIP_SDP_UNLOCK)},
+    {"28c17a", mc28c17a, &HOST_28C17A, FIXTURE(1, FLAG_SKIP_SDP_UNLOCK)},
+    {"28c17af", mc28c17af, &HOST_28C17AF, FIXTURE(1, FLAG_SKIP_SDP_UNLOCK)},
+    /* AT28C16.pdf p.1 Pin Configurations, PDIP: the E option has the same package. */
+    {"at28c16e", at28c16e, &HOST_AT28C16E, FIXTURE(1, FLAG_SKIP_SDP_UNLOCK)},
+    /* AT28C17.pdf p.1 Pin Configurations, PDIP: the E option has the same package. */
+    {"at28c17e", at28c17e, &HOST_AT28C17E, FIXTURE(1, FLAG_SKIP_SDP_UNLOCK)},
+    /* AT28C64.pdf p.1 Pin Configurations, PDIP: the E option has the same package. */
+    {"at28c64e", at28c64e, &HOST_AT28C64E, FIXTURE(1, FLAG_SKIP_SDP_UNLOCK)},
+    /* AT28C256.pdf p.4 Package Types, 28-Lead PDIP: the F option has the same package. */
+    {"at28c256f", at28c256f, &HOST_AT28C256F, FIXTURE(64, 0)},
+    /* WE256K8.pdf p.1-3 Pin Configurations, 32 pin DIP. p.10-11: SDP for each block. */
+    {"we128k8", we128k8, &HOST_WE128K8, FIXTURE(64, 0)},
+    {"we256k8", we256k8, &HOST_WE256K8, FIXTURE(64, 0)},
+    {"we512k8", we512k8, &HOST_WE512K8, FIXTURE(128, 0)},
+    /* 28C64A.pdf p.1 Package Types, DIP: RDY/BUSY on pin 1. The F option has
+     * the same package. */
+    {"28c64a", mc28c64a, &HOST_28C64A, FIXTURE(1, FLAG_SKIP_SDP_UNLOCK)},
+    {"28c64af", mc28c64af, &HOST_28C64AF, FIXTURE(1, FLAG_SKIP_SDP_UNLOCK)},
+    /* AT28HC64B.pdf p.4 Package Types, 28-lead SOIC (the datasheet has no
+     * PDIP). The BF option has the same package. */
+    {"at28hc64b", at28hc64b, &HOST_AT28HC64B, FIXTURE(64, 0)},
+    {"at28hc64bf", at28hc64bf, &HOST_AT28HC64BF, FIXTURE(64, 0)},
+    /* X28HC64.pdf p.1 Pin Configuration, 28 Ld PDIP. */
+    {"x28hc64", x28hc64, &HOST_X28HC64, FIXTURE(64, 0)},
+    /* AT28C64B.pdf p.2 2.1 28-lead PDIP. The database row of this name has
+     * one-byte pages and no SDP option. */
+    {"at28c64b_ns", at28c64b, &HOST_AT28C64B_NS, FIXTURE(1, FLAG_SKIP_SDP_UNLOCK)},
+    /* X28C64.pdf p.1 Pin Configurations, Plastic DIP. */
+    {"x28c64", x28c64, &HOST_X28C64, FIXTURE(64, 0)},
+    /* X28256.pdf p.1 Pin Configurations, DIP. */
+    {"x28256", x28256, &HOST_X28256, FIXTURE(64, 0)},
+    /* X28C010.pdf p.1 Pinouts, CERDIP. The page: the row 128, the part 256. */
+    {"x28c010", x28c010, &HOST_X28C010, FIXTURE(128, 0)},
+    /* AT28HC16.pdf p.1 Pin Configurations, DIP. */
+    {"at28hc16", at28hc16, &HOST_AT28HC16, FIXTURE(1, FLAG_SKIP_SDP_UNLOCK)},
+    /* AT28HC64.pdf p.1 Pin Configurations, DIP. The page: the row 1, the part 32. */
+    {"at28hc64", at28hc64, &HOST_AT28HC64, FIXTURE(1, FLAG_SKIP_SDP_UNLOCK)},
+    /* AT28PC64.pdf p.1 Pin Configurations, DIP. */
+    {"at28pc64", at28pc64, &HOST_AT28PC64, FIXTURE(32, FLAG_SKIP_SDP_UNLOCK)},
+    /* AT28HC256L.pdf p.1 Pin Configurations, DIP. */
+    {"at28hc256l", at28hc256l, &HOST_AT28HC256L, FIXTURE(64, 0)},
+    /* AT28MC010.pdf p.1 Pin Configurations, 32-lead ceramic DIP module. */
+    {"at28mc010", at28mc010, &HOST_AT28MC010, FIXTURE(64, 0)},
+    /* CAT28C16A.pdf p.2 Pin Configuration, DIP. p.2 Mode Selection: no chip
+     * erase, no SDP. */
+    {"cat28c16a", cat28c16a, &HOST_CAT28C16A, 1, FLAG_SKIP_SDP_UNLOCK, false, "CAT28C16A.pdf p.2: no chip erase"},
+    /* CAT28C17A.pdf p.2 Pin Configuration, DIP: RDY/BUSY on pin 1. */
+    {"cat28c17a", cat28c17a, &HOST_CAT28C17A, 1, FLAG_SKIP_SDP_UNLOCK, false, "CAT28C17A.pdf p.2: no chip erase"},
+    /* CAT28C64A.pdf p.2 Pin Configuration, DIP. */
+    {"cat28c64a", cat28c64a, &HOST_CAT28C64A, 32, FLAG_SKIP_SDP_UNLOCK, false, "CAT28C64A.pdf p.2: no chip erase"},
+    /* CAT28C65A.pdf p.2 Pin Configuration, DIP: RDY/BUSY on pin 1. */
+    {"cat28c65", cat28c65, &HOST_CAT28C65, 32, FLAG_SKIP_SDP_UNLOCK, false, "CAT28C65A.pdf p.2: no chip erase"},
+    /* CAT28C257.pdf p.2 Pin Configuration, DIP. The page: the row 64, the part
+     * 128. p.4 Mode Selection: no chip erase. */
+    {"cat28c257", cat28c257, &HOST_CAT28C257, 64, 0, false, "CAT28C257.pdf p.4: no chip erase"},
+    /* CAT28C010.pdf p.2 Pin Configuration, DIP. p.4 Mode Selection: no chip
+     * erase. */
+    {"cat28c010", cat28c010, &HOST_CAT28C010, 128, 0, false, "CAT28C010.pdf p.4: no chip erase"},
+    /* M28C64.pdf p.2 Figure 2A, DIP: RB on pin 1. p.6: the chip erase needs
+     * G at VCC + 7 V. The part has no six-byte erase sequence. */
+    {"m28c64", m28c64, &HOST_M28C64, 64, 0, false, "M28C64.pdf p.6: chip erase needs G at VCC + 7 V"},
+    /* p.6: no chip erase on the M28C64-A. */
+    {"m28c64a", m28c64a, &HOST_M28C64A, 64, 0, false, "M28C64.pdf p.6: no chip erase on the M28C64-A"},
+    /* M28256.pdf p.2 Figure 2A, DIP. p.4 Table 3: no chip erase. */
+    {"m28256", m28256, &HOST_M28256, 64, 0, false, "M28256.pdf p.4 Table 3: no chip erase"},
+    /* M28010.pdf p.2 Figure 2A, DIP: pins 1 and 30 are DU. */
+    {"m28010", m28010, &HOST_M28010, FIXTURE(128, 0)},
+    /* KM28C64.pdf p.1 Pin Configuration, DIP (N.C. on pin 1). p.3 Mode
+     * Selection: no chip erase, no SDP. */
+    {"km28c64", km28c64, &HOST_KM28C64, 32, 0, false, "KM28C64.pdf p.3: no chip erase"},
+    /* KM28C64A.pdf p.1 Pin Configuration, DIP: RDY/BUSY on pin 1 of the
+     * KM28C65A. p.3 Mode Selection: no chip erase. */
+    {"km28c64a", km28c64a, &HOST_KM28C64A, 64, 0, false, "KM28C64A.pdf p.3: no chip erase"},
+    {"km28c65a", km28c65a, &HOST_KM28C65A, 64, 0, false, "KM28C64A.pdf p.3: no chip erase"},
+    /* UPD28C64.pdf p.1 Pin Configuration, DIP (NC on pins 1 and 26). p.2,
+     * p.5: the chip erase needs /OE at VIHH. No SDP. */
+    {"upd28c64", upd28c64, &HOST_UPD28C64, 32, FLAG_SKIP_SDP_UNLOCK, false,
+     "UPD28C64.pdf p.5: chip erase needs /OE at VIHH"},
+    /* UPD28C256.pdf p.1 Pin Configuration, DIP. */
+    {"upd28c256", upd28c256, &HOST_UPD28C256, FIXTURE(64, 0)},
+    /* HN58C256A.pdf p.3 Pin Arrangement, HN58C256AP. p.4 Mode Selection: no
+     * chip erase. */
+    {"hn58c256ap", hn58c256a, &HOST_HN58C256AP, 64, 0, false, "HN58C256A.pdf p.4: no chip erase"},
+    {"wme128k8", wme128k8, &HOST_WME128K8, 128, 0, false, "WME128K8.pdf p.2: no chip erase"},
 };
 
 #undef FIXTURE
