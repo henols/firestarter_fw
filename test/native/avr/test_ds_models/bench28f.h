@@ -15,6 +15,7 @@
 #include <memory>
 #include <string>
 
+#include "../_shared/ds_models/intel28f.h"
 #include "../_shared/ds_models/pinout.h"
 #include "../_shared/ds_models/truth_table.h"
 #include "../_shared/ds_pins.h"
@@ -51,14 +52,22 @@ struct IntelBench {
 /* The adapter of the truth-table tests (truth_table.h) of these models.
  *   - The address is 0: an identifier row needs the other address pins at
  *     VIL (for example 28F010.pdf p.7 Table 2 note 2).
- *   - A Write row writes 90H, the identifier command of each command table.
- *     It is a command write and stores no byte: `did` is true when the
- *     command register took the write (Part::command_writes).
+ *   - A Write row writes the identifier command of the command table: 90H,
+ *     or the id_command of a QuickPulse28FSpec. It is a command write and
+ *     stores no byte: `did` is true when the command register took the
+ *     write (Part::command_writes).
  *   - mfr and dev are the codes of the identifier rows of the table.
  *   - step_us 10 us is longer than each setup and hold time that these
  *     tables use: the longest is tVPEL, 1 us (MX26C2000B.pdf p.12); the
  *     others are in ns. pulse_us 1 us is longer than tWP (ns).
  * The spec must outlive the adapter. */
+template <class Spec>
+uint8_t truth_id_command(const Spec&) {
+    return 0x90;
+}
+
+inline uint8_t truth_id_command(const QuickPulse28FSpec& s) { return s.id_command ? s.id_command : 0x90; }
+
 template <class Part, class Spec>
 TruthAdapter flash_truth(const Spec& spec, uint8_t mfr, uint8_t dev) {
     TruthAdapter a;
@@ -67,7 +76,7 @@ TruthAdapter flash_truth(const Spec& spec, uint8_t mfr, uint8_t dev) {
     a.step_us = 10;
     a.pulse_us = 1;
     a.address = 0;
-    a.data = 0x90;
+    a.data = truth_id_command(spec);
     a.seed = [](Chip& c, uint32_t at, uint8_t v) { static_cast<Part&>(c).mem[at] = v; };
     a.cell = [](Chip& c, uint32_t at) { return static_cast<Part&>(c).mem[at]; };
     a.did = [](Chip& c) { return static_cast<Part&>(c).command_writes > 0; };
