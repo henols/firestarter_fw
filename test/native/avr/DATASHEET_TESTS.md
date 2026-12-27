@@ -1213,8 +1213,8 @@ the same keys, but not `vpp_level`:
     AT28C04E and the AT28C04F. The E and the F have the same tWC (200 us max,
     p.5). The E has a higher endurance (p.9), which is not a model value, so
     the AT28C04E row runs as the AT28C04F.
-  - The XL2804A row has `vcc_mv` 5500. The datasheet gives VCC 5 V +- 5 %
-    (p.4).
+  - The XL2804A row has `vcc_mv` 5000, the datasheet VCC of 5 V +- 5 %
+    (p.4). A datasheet override in the app database sets it.
 - **28C datasheet conflicts** (a rule takes the less strict value):
   - X2864A: tWC is in the Min column (p.4), and p.6 gives typ 5 ms, max
     10 ms. The model takes 10 ms max. The p.6 waveform starts tWC at the
