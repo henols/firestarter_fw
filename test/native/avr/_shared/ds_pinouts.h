@@ -438,9 +438,9 @@ inline Pinout PINOUT_AT27C080() {
             0};
 }
 
-/* Memory_Datasheets/31/AT28C010.pdf p.1 Pin Configurations (PDIP) */
+/* AT28C010, AT28C010E: Memory_Datasheets/31/AT28C010.pdf p.1 Pin Configurations (PDIP); CAT28C010: Memory_Datasheets/48/CAT28C010.pdf p.2 Pin Configuration (DIP Package); M28010: Memory_Datasheets/48/M28010.pdf p.2 Figure 2A DIP Connections, DU at pins 1 and 30; WME128K8: Memory_Datasheets/48/WME128K8.pdf p.1 Figure 1 Pin Configuration (32 DIP) */
 inline Pinout PINOUT_AT28C010() {
-    return {"Memory_Datasheets/31/AT28C010.pdf p.1 Pin Configurations (PDIP)",
+    return {"AT28C010, AT28C010E: Memory_Datasheets/31/AT28C010.pdf p.1 Pin Configurations (PDIP); CAT28C010: Memory_Datasheets/48/CAT28C010.pdf p.2 Pin Configuration (DIP Package); M28010: Memory_Datasheets/48/M28010.pdf p.2 Figure 2A DIP Connections, DU at pins 1 and 30; WME128K8: Memory_Datasheets/48/WME128K8.pdf p.1 Figure 1 Pin Configuration (32 DIP)",
             32,
             {
                 "NC", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0",
@@ -462,9 +462,9 @@ inline Pinout PINOUT_AT28C040() {
             0};
 }
 
-/* Memory_Datasheets/32/AT28C16.pdf p.1 Pin Configurations (PDIP, SOIC) */
+/* AT28C16, AT28C16E: Memory_Datasheets/32/AT28C16.pdf p.1 Pin Configurations (PDIP, SOIC); AT28C16F: Memory_Datasheets/48/AT28C16F.pdf p.1 Pin Configurations; CAT28C16A: Memory_Datasheets/48/CAT28C16A.pdf p.2 Pin Configuration (DIP Package) */
 inline Pinout PINOUT_AT28C16() {
-    return {"Memory_Datasheets/32/AT28C16.pdf p.1 Pin Configurations (PDIP, SOIC)",
+    return {"AT28C16, AT28C16E: Memory_Datasheets/32/AT28C16.pdf p.1 Pin Configurations (PDIP, SOIC); AT28C16F: Memory_Datasheets/48/AT28C16F.pdf p.1 Pin Configurations; CAT28C16A: Memory_Datasheets/48/CAT28C16A.pdf p.2 Pin Configuration (DIP Package)",
             24,
             {
                 "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND", "DQ3",
@@ -473,9 +473,9 @@ inline Pinout PINOUT_AT28C16() {
             0};
 }
 
-/* Memory_Datasheets/33/AT28C17.pdf p.1 Pin Configurations (PDIP, SOIC) */
+/* AT28C17, AT28C17E: Memory_Datasheets/33/AT28C17.pdf p.1 Pin Configurations (PDIP, SOIC); AT28C17F: Memory_Datasheets/48/AT28C17F.pdf p.1 Pin Configurations; 28C17A, 28C17AF: Memory_Datasheets/48/28C17A.pdf p.1 Package Types (DIP/SOIC); CAT28C17A: Memory_Datasheets/48/CAT28C17A.pdf p.2 Pin Configuration (DIP Package) */
 inline Pinout PINOUT_AT28C17() {
-    return {"Memory_Datasheets/33/AT28C17.pdf p.1 Pin Configurations (PDIP, SOIC)",
+    return {"AT28C17, AT28C17E: Memory_Datasheets/33/AT28C17.pdf p.1 Pin Configurations (PDIP, SOIC); AT28C17F: Memory_Datasheets/48/AT28C17F.pdf p.1 Pin Configurations; 28C17A, 28C17AF: Memory_Datasheets/48/28C17A.pdf p.1 Package Types (DIP/SOIC); CAT28C17A: Memory_Datasheets/48/CAT28C17A.pdf p.2 Pin Configuration (DIP Package)",
             28,
             {
                 "RDY/BUSY", "NC", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1",
@@ -485,9 +485,9 @@ inline Pinout PINOUT_AT28C17() {
             0};
 }
 
-/* AT28C256.pdf p.4 1. Package Types (28-Lead PDIP/SOIC) */
+/* AT28C256, AT28C256E, AT28C256F: AT28C256.pdf p.4 1. Package Types (28-Lead PDIP/SOIC); HN58C256AP: Memory_Datasheets/48/HN58C256A.pdf p.3 Pin Arrangement (HN58C256AP); M28256: Memory_Datasheets/48/M28256.pdf p.2 Figure 2A DIP Pin Connections; UPD28C256: Memory_Datasheets/48/UPD28C256.pdf p.1 Pin Configuration (28-Pin Plastic DIP) */
 inline Pinout PINOUT_AT28C256() {
-    return {"AT28C256.pdf p.4 1. Package Types (28-Lead PDIP/SOIC)",
+    return {"AT28C256, AT28C256E, AT28C256F: AT28C256.pdf p.4 1. Package Types (28-Lead PDIP/SOIC); HN58C256AP: Memory_Datasheets/48/HN58C256A.pdf p.3 Pin Arrangement (HN58C256AP); M28256: Memory_Datasheets/48/M28256.pdf p.2 Figure 2A DIP Pin Connections; UPD28C256: Memory_Datasheets/48/UPD28C256.pdf p.1 Pin Configuration (28-Pin Plastic DIP)",
             28,
             {
                 "A14", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2",
@@ -497,9 +497,9 @@ inline Pinout PINOUT_AT28C256() {
             0};
 }
 
-/* Memory_Datasheets/33/AT28C64.pdf p.1 Pin Configurations (PDIP, SOIC) */
+/* AT28C64, AT28C64E: Memory_Datasheets/33/AT28C64.pdf p.1 Pin Configurations (PDIP, SOIC); AT28C64F: Memory_Datasheets/48/AT28C64F.pdf p.1 Pin Configurations; CAT28C65: Memory_Datasheets/48/CAT28C65A.pdf p.2 Pin Configuration (DIP Package); KM28C65A: Memory_Datasheets/48/KM28C64A.pdf p.1 Pin Configuration; M28C64, M28C64A: Memory_Datasheets/48/M28C64.pdf p.2 Figure 2A DIP Connections */
 inline Pinout PINOUT_AT28C64() {
-    return {"Memory_Datasheets/33/AT28C64.pdf p.1 Pin Configurations (PDIP, SOIC)",
+    return {"AT28C64, AT28C64E: Memory_Datasheets/33/AT28C64.pdf p.1 Pin Configurations (PDIP, SOIC); AT28C64F: Memory_Datasheets/48/AT28C64F.pdf p.1 Pin Configurations; CAT28C65: Memory_Datasheets/48/CAT28C65A.pdf p.2 Pin Configuration (DIP Package); KM28C65A: Memory_Datasheets/48/KM28C64A.pdf p.1 Pin Configuration; M28C64, M28C64A: Memory_Datasheets/48/M28C64.pdf p.2 Figure 2A DIP Connections",
             28,
             {
                 "RDY/BUSY", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1",
@@ -784,9 +784,9 @@ inline Pinout PINOUT_BQ4015() {
             0};
 }
 
-/* Memory_Datasheets/06/CAT28C256.pdf p.2 Pin Configuration (DIP Package) */
+/* CAT28C256: Memory_Datasheets/06/CAT28C256.pdf p.2 Pin Configuration (DIP Package); CAT28C257: Memory_Datasheets/48/CAT28C257.pdf p.2 Pin Configuration (DIP Package) */
 inline Pinout PINOUT_CAT28C256() {
-    return {"Memory_Datasheets/06/CAT28C256.pdf p.2 Pin Configuration (DIP Package)",
+    return {"CAT28C256: Memory_Datasheets/06/CAT28C256.pdf p.2 Pin Configuration (DIP Package); CAT28C257: Memory_Datasheets/48/CAT28C257.pdf p.2 Pin Configuration (DIP Package)",
             28,
             {
                 "A14", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2",
@@ -808,9 +808,9 @@ inline Pinout PINOUT_CAT28C512() {
             0};
 }
 
-/* CAT28C64B.pdf p.2 Pin Configuration (DIP Package) */
+/* CAT28C64B: CAT28C64B.pdf p.2 Pin Configuration (DIP Package); CAT28C64A: Memory_Datasheets/48/CAT28C64A.pdf p.2 Pin Configuration (DIP Package); KM28C64: Memory_Datasheets/48/KM28C64.pdf p.1 Pin Configuration; KM28C64A: Memory_Datasheets/48/KM28C64A.pdf p.1 Pin Configuration; UPD28C64: Memory_Datasheets/48/UPD28C64.pdf p.1 Pin Configuration (28-Pin Plastic DIP) */
 inline Pinout PINOUT_CAT28C64B() {
-    return {"CAT28C64B.pdf p.2 Pin Configuration (DIP Package)",
+    return {"CAT28C64B: CAT28C64B.pdf p.2 Pin Configuration (DIP Package); CAT28C64A: Memory_Datasheets/48/CAT28C64A.pdf p.2 Pin Configuration (DIP Package); KM28C64: Memory_Datasheets/48/KM28C64.pdf p.1 Pin Configuration; KM28C64A: Memory_Datasheets/48/KM28C64A.pdf p.1 Pin Configuration; UPD28C64: Memory_Datasheets/48/UPD28C64.pdf p.1 Pin Configuration (28-Pin Plastic DIP)",
             28,
             {
                 "NC", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2",
@@ -1646,9 +1646,9 @@ inline Pinout PINOUT_MBM28F010() {
             0};
 }
 
-/* Memory_Datasheets/44/28C04A.pdf p.1 Pin Configurations (DIP) */
+/* 28C04A, 28C04AF: Memory_Datasheets/44/28C04A.pdf p.1 Package Types (DIP); AT28C04, AT28C04E, AT28C04F: Memory_Datasheets/48/AT28C04.pdf p.1 Pin Configurations; UPD28C04: Memory_Datasheets/44/UPD28C04.pdf p.1 Pin Configuration; X2804A, X2804AI: Memory_Datasheets/44/X2804A.pdf p.1 Pin Configuration */
 inline Pinout PINOUT_MC28C04A() {
-    return {"Memory_Datasheets/44/28C04A.pdf p.1 Pin Configurations (DIP)",
+    return {"28C04A, 28C04AF: Memory_Datasheets/44/28C04A.pdf p.1 Package Types (DIP); AT28C04, AT28C04E, AT28C04F: Memory_Datasheets/48/AT28C04.pdf p.1 Pin Configurations; UPD28C04: Memory_Datasheets/44/UPD28C04.pdf p.1 Pin Configuration; X2804A, X2804AI: Memory_Datasheets/44/X2804A.pdf p.1 Pin Configuration",
             24,
             {
                 "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND", "DQ3",
