@@ -770,7 +770,7 @@ remove its row. When a new rule fails, open an issue and add a row.
 | [#360](https://github.com/henols/firestarter/issues/360) | database | `test_ds_flash_nor_unlock` | `test_<part>_chip_id` of `en29f010`, `en29f040`, `en29f512` | EN29F512, EN29F010, EN29F040 rows: chip ID 0x0000; the Eon manufacturer code 1Ch is at 100h, not at 0 |
 | [#361](https://github.com/henols/firestarter/issues/361) | firmware | `test_ds_flash_nor_unlock` | `test_<part>_lock_status` of `at49f002`, `at49f002a`, `at49f002an`, `at49f002ant`, `at49f002at`, `at49f002n`, `at49f002nt`, `at49f002t`, `at49f040`, `at49f040t`, `f29c51001t`, `f29c51004t`, `f49b002ua`, `pm29f002t`, `pm39f010`, `pm39f020`, `pm39f040`, `s29c51001t`, `s29c51002t`, `s29c51004t`, `sst39sf010a`, `sst39sf020a`, `v29c51002t`, `v29c51004t` | NOR flash (0x06): lock status reads 00002h and compares the whole byte |
 | [#362](https://github.com/henols/firestarter/issues/362) | firmware | `test_ds_flash_nor_unlock` | `test_<part>_chip_id` of `w39f010`, `w49f002u`; `test_<part>_lock_status` of `w39f010`, `w49f002u` | W39F010, W49F002U (0x06): no 10 us pause after the product ID entry and exit |
-| [#363](https://github.com/henols/firestarter/issues/363) | database | `test_ds_sram` | `test_<part>_read` of `m48t59`, `m48t59y`; `test_<part>_write_read` of `m48t02`, `m48t08`, `m48t12`, `m48t128y`, `m48t129y`, `m48t18`, `m48t512y`, `m48t59`, `m48t59y` | M48T TIMEKEEPER rows: a write or RAM test of the whole row writes the clock registers |
+| [#363](https://github.com/henols/firestarter/issues/363) | database | `test_ds_sram` | `test_<part>_write_read` of `m48t02`, `m48t08`, `m48t12`, `m48t128y`, `m48t129y`, `m48t18`, `m48t512y`, `m48t59`, `m48t59y` | M48T TIMEKEEPER rows: a write or RAM test of the whole row writes the clock registers |
 | [#364](https://github.com/henols/firestarter/issues/364) | database | `test_ds_sram` | `test_fm1208_pin_map_matches_the_datasheet`; `test_fm1208_read`; `test_fm1208_write_read` | FM1208 row: 2048 bytes on DIP24_6116; the part is 512 x 8 and pin 22 is D/NV |
 | [#365](https://github.com/henols/firestarter/issues/365) | firmware | `test_ds_eprom` | `test_<part>_write` of `at27c011`, `sst27sf256`, `sst27sf512`; `test_at27c011_write_in_page_7` | EPROM (0x07, 0x08): more program pulses than the datasheet algorithm allows (AT27C010, AT27C011, AT27C020, NM27C010, SST27SF256, SST27SF512, TMS27C010A, TMS27C020) |
 | [#366](https://github.com/henols/firestarter/issues/366) | database | `test_ds_eprom` | `test_<part>_check_chip_id` of `2764`, `m27c256b_2` | INTEL 2764 and ST M27C256B(2) rows: the chip IDs are not the datasheet codes |
@@ -794,7 +794,6 @@ remove its row. When a new rule fails, open an issue and add a row.
 | [#410](https://github.com/henols/firestarter/issues/410) | database | none: no suite is written for these rows | UPD27C1001A/2001/4001, HN27C101G, HN27C4001G and PT28C020 have programming values that differ from the datasheets |
 | [#411](https://github.com/henols/firestarter/issues/411) | firmware | none: the model has no Data Latch row | MBM27C4001 programs the data that /OE low with /CE high latches; the 27C write path has no latch step |
 | [#413](https://github.com/henols/firestarter/issues/413) | database | none: the part table of `test_ds_eprom_24pin` gives these rows the datasheet VPP | the M2732A (Intel), MBM2732A, NMC2732 (Fairchild and NSC), NMC27C32 and NMC27C32H rows program at a VPP that differs from the datasheet |
-| [#429](https://github.com/henols/firestarter/issues/429) | database | `test_ds_sram` | `test_m48z129y_read_with_a_low_battery` | M48T129Y, M48Z129Y rows: `DIP32_SRAM_CS2` holds pin 30 high, and pin 30 is the open-drain IRQ/FT or BL output |
 | [#430](https://github.com/henols/firestarter/issues/430) | database | none: no 32-pin spec can stand for the part | M48T513Y, M48T513V rows: `DIP32_SRAM` for a 36-pin module |
 
 ### Rule keys of the 0x08 parts from folder 47
@@ -1056,9 +1055,8 @@ the same keys, but not `vpp_level`:
     and the DS1250 have different VCC limits and tPD, so they have separate
     specs.
   - M48T129Y and M48Z129Y: pin 1 is the open-drain RST and pin 30 the
-    open-drain IRQ/FT (M48T129Y) or BL (M48Z129Y). The rows hold pin 30 high
-    ([#429](https://github.com/henols/firestarter/issues/429), host
-    database).
+    open-drain IRQ/FT (M48T129Y) or BL (M48Z129Y). Their rows use
+    `DIP32_NVRAM_128K`, which does not hold pin 30 high.
   - The database names the M48T35AY, not the M48T35 or M48T35Y of
     `Memory_Datasheets/39/M48T35.pdf`. Those two have self-tests only. The
     BQ401x rows name the Y parts only.

@@ -678,6 +678,41 @@ void test_m48t129y_alarm(void) {
     ASSERT_CLEAN(b.c);
 }
 
+/* p.13 Table 5, p.16 Table 6: RPT5-RPT1 = 00000 sets AF once per year, on
+ * a match of the alarm month, date, hours, minutes and seconds. 10000 sets
+ * AF once per month: the alarm month is not compared. */
+static bool m48t129y_alarm_at(uint8_t alarm_date, uint8_t alarm_month) {
+    Bench b(m48t129y_lines());
+    b.we_write(0x1FFF8, 0x80); /* W = 1 */
+    b.we_write(0x1FFF9, 0x00); /* ST = 0, seconds 00 */
+    b.we_write(0x1FFFA, 0x00);
+    b.we_write(0x1FFFB, 0x00);
+    b.we_write(0x1FFFD, 0x15); /* date 15 */
+    b.we_write(0x1FFFE, 0x06); /* month 06 */
+    b.we_write(0x1FFF8, 0x00); /* W = 0: the counters load */
+    b.we_write(0x1FFF2, 0x01); /* RPT1 = 0, alarm seconds 01 */
+    b.we_write(0x1FFF3, 0x00); /* RPT2 = 0 */
+    b.we_write(0x1FFF4, 0x00); /* RPT3 = 0 */
+    b.we_write(0x1FFF5, alarm_date);
+    b.we_write(0x1FFF6, alarm_month);
+    b.d.wait(1000001);
+    b.d.address(0);
+    const bool af = (b.read(0x1FFF0) & 0x40) != 0;
+    ASSERT_CLEAN(b.c);
+    return af;
+}
+
+void test_m48t129y_alarm_once_per_year(void) {
+    TEST_ASSERT_TRUE_MESSAGE(m48t129y_alarm_at(0x15, 0x06), "00000: month 06 matches");
+    TEST_ASSERT_FALSE_MESSAGE(m48t129y_alarm_at(0x15, 0x07), "00000: month 07 does not match");
+    TEST_ASSERT_FALSE_MESSAGE(m48t129y_alarm_at(0x16, 0x06), "00000: date 16 does not match");
+}
+
+void test_m48t129y_alarm_once_per_month(void) {
+    TEST_ASSERT_TRUE_MESSAGE(m48t129y_alarm_at(0x55, 0x07), "10000: the month is not compared");
+    TEST_ASSERT_FALSE_MESSAGE(m48t129y_alarm_at(0x56, 0x06), "10000: date 16 does not match");
+}
+
 /* p.14: ST = 0, FT = 1, AFE = 0 and the watchdog register 0: IRQ/FT toggles
  * at 512 Hz. */
 void test_m48t129y_ft(void) {
@@ -1149,6 +1184,8 @@ void run_sram_tests(void) {
     RUN_TEST(test_m48t129y_watchdog);
     RUN_TEST(test_m48t129y_watchdog_reset);
     RUN_TEST(test_m48t129y_alarm);
+    RUN_TEST(test_m48t129y_alarm_once_per_year);
+    RUN_TEST(test_m48t129y_alarm_once_per_month);
     RUN_TEST(test_m48t129y_ft);
     RUN_TEST(test_m48t129y_battery_low);
     RUN_TEST(test_m48t129y_power_on_defaults);

@@ -78,7 +78,8 @@ void test_fm16w08_write_then_read(void) {
  *               every byte that the part holds.
  * In each data operation, the model records no firmware violation.
  * The database rows (chip_database.json): DIP24_6116, DIP28_6264,
- * DIP28_NVRAM_8K, DIP28_28C256, DIP32_SRAM_CS2 and DIP32_SRAM, the size and
+ * DIP28_NVRAM_8K, DIP28_28C256, DIP32_SRAM_CS2, DIP32_NVRAM_128K and
+ * DIP32_SRAM, the size and
  * the protocol of each row.
  * Each data operation runs once for each chip group (_shared/ds_groups.json).
  * ------------------------------------------------------------------------ */
@@ -127,7 +128,7 @@ static const SramFwPart kSramParts[] = {
     {"bq4013y_test", bq4013y, &HOST_BQ4013Y_TEST, 0x20000, PROTO_SRAM_32PIN_NVRAM},
     {"bq4014y_test", bq4014y, &HOST_BQ4014Y_TEST, 0x40000, PROTO_SRAM_32PIN_NVRAM},
     {"ds1245ab_test", ds1245ab, &HOST_DS1245AB_TEST, 0x20000, PROTO_SRAM_32PIN_NVRAM},
-    /* 128K to 512K x 8, 32 pins (DIP32_SRAM_CS2, DIP32_SRAM) */
+    /* 128K to 512K x 8, 32 pins (DIP32_SRAM_CS2, DIP32_NVRAM_128K, DIP32_SRAM) */
     {"ds1245ab", ds1245ab, &HOST_DS1245AB, 0x20000, PROTO_SRAM_32PIN},
     {"ds1245y", ds1245y, &HOST_DS1245Y, 0x20000, PROTO_SRAM_32PIN},
     {"m48t128y", m48t128y, &HOST_M48T128Y, 0x20000, PROTO_SRAM_32PIN},
@@ -223,7 +224,8 @@ static void part_test(const SramFwPart& p, int op) {
 }
 
 /* M48Z129Y.pdf p.1, p.4 Table 1: BL is an open-drain output that warns of
- * the battery end-of-life. A read of the row with a low battery. */
+ * the battery end-of-life. A read of the row with a low battery: BL pulls
+ * pin 30 low, and the row must not drive pin 30 high. */
 void test_m48z129y_read_with_a_low_battery(void) {
     const SramSpec spec = socket_lines(m48z129y());
     Sram chip(spec);
