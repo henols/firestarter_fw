@@ -761,6 +761,42 @@ inline Pinout PINOUT_CAT28F001P_T() {
             0};
 }
 
+/* Memory_Datasheets/48/CAT28F010.pdf p.2 Pin Configuration (DIP Package (P, L)) */
+inline Pinout PINOUT_CAT28F010() {
+    return {"Memory_Datasheets/48/CAT28F010.pdf p.2 Pin Configuration (DIP Package (P, L))",
+            32,
+            {
+                "VPP", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0",
+                "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11",
+                "A9", "A8", "A13", "A14", "NC", "WE", "VCC",
+            },
+            0};
+}
+
+/* Memory_Datasheets/48/CAT28F020.pdf p.2 Pin Configuration (DIP Package (P, L)) */
+inline Pinout PINOUT_CAT28F020() {
+    return {"Memory_Datasheets/48/CAT28F020.pdf p.2 Pin Configuration (DIP Package (P, L))",
+            32,
+            {
+                "VPP", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0",
+                "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11",
+                "A9", "A8", "A13", "A14", "A17", "WE", "VCC",
+            },
+            0};
+}
+
+/* Memory_Datasheets/48/CAT28F512.pdf p.2 Pin Configuration (DIP Package (P, L)) */
+inline Pinout PINOUT_CAT28F512() {
+    return {"Memory_Datasheets/48/CAT28F512.pdf p.2 Pin Configuration (DIP Package (P, L))",
+            32,
+            {
+                "VPP", "NC", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0",
+                "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11",
+                "A9", "A8", "A13", "A14", "NC", "WE", "VCC",
+            },
+            0};
+}
+
 /* Memory_Datasheets/40/DS1220AB.pdf p.1 PIN ASSIGNMENT (24-pin encapsulated package) */
 inline Pinout PINOUT_DS1220AB() {
     return {"Memory_Datasheets/40/DS1220AB.pdf p.1 PIN ASSIGNMENT (24-pin encapsulated package)",
@@ -1138,6 +1174,18 @@ inline Pinout PINOUT_IS28F010() {
             0};
 }
 
+/* Memory_Datasheets/48/IS28F020.pdf p.2 Pin Configuration (32-Pin DIP), scanned */
+inline Pinout PINOUT_IS28F020() {
+    return {"Memory_Datasheets/48/IS28F020.pdf p.2 Pin Configuration (32-Pin DIP), scanned",
+            32,
+            {
+                "VPP", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0",
+                "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11",
+                "A9", "A8", "A13", "A14", "A17", "WE", "VCC",
+            },
+            0};
+}
+
 /* Memory_Datasheets/47/M2716.pdf p.2 Figure 2 DIP Pin Connections */
 inline Pinout PINOUT_M2716() {
     return {"Memory_Datasheets/47/M2716.pdf p.2 Figure 2 DIP Pin Connections",
@@ -1249,6 +1297,42 @@ inline Pinout PINOUT_M28F101() {
             32,
             {
                 "VPP", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0",
+                "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11",
+                "A9", "A8", "A13", "A14", "NC", "WE", "VCC",
+            },
+            0};
+}
+
+/* Memory_Datasheets/48/M28F256.pdf p.2 Figure 2A DIP Pin Connections */
+inline Pinout PINOUT_M28F256() {
+    return {"Memory_Datasheets/48/M28F256.pdf p.2 Figure 2A DIP Pin Connections",
+            32,
+            {
+                "VPP", "NC", "NC", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0",
+                "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11",
+                "A9", "A8", "A13", "A14", "NC", "WE", "VCC",
+            },
+            0};
+}
+
+/* Memory_Datasheets/48/M28F256-INTEL.pdf p.2 Figure 2 MD28F256 Pin Configuration (32-pin DIP), scanned */
+inline Pinout PINOUT_M28F256_INTEL() {
+    return {"Memory_Datasheets/48/M28F256-INTEL.pdf p.2 Figure 2 MD28F256 Pin Configuration (32-pin DIP), scanned",
+            32,
+            {
+                "VPP", "NC", "NC", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0",
+                "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11",
+                "A9", "A8", "A13", "A14", "NC", "WE", "VCC",
+            },
+            0};
+}
+
+/* Memory_Datasheets/48/M28F512.pdf p.2 Figure 2A DIP Pin Connections */
+inline Pinout PINOUT_M28F512() {
+    return {"Memory_Datasheets/48/M28F512.pdf p.2 Figure 2A DIP Pin Connections",
+            32,
+            {
+                "VPP", "NC", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0",
                 "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11",
                 "A9", "A8", "A13", "A14", "NC", "WE", "VCC",
             },
