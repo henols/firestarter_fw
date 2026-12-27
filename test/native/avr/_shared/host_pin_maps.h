@@ -214,9 +214,17 @@ static const HostRow HOST_AT27C080 = {"AT27C080", "DIP32_27C801", 32, 0x100000,
 static const HostRow HOST_AT28C010 = {"AT28C010", "DIP32_28C040", 32, 0x20000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}, 0x16, 0xFF, 0x0u)};
 
+/* AT28C04, AT28HC04 (ATMEL): DIP24_2816, 24 pins, 512 bytes */
+static const HostRow HOST_AT28C04 = {"AT28C04", "DIP24_2816", 24, 0x200,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8}, 0x0B, 0xFF, 0x2000u)};
+
 /* AT28C040, AT28C040E (ATMEL): DIP32_28C040, 32 pins, 524288 bytes */
 static const HostRow HOST_AT28C040 = {"AT28C040", "DIP32_28C040", 32, 0x80000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21}, 0x16, 0xFF, 0x0u)};
+
+/* AT28C04E, AT28C04F (ATMEL): DIP24_2816, 24 pins, 512 bytes */
+static const HostRow HOST_AT28C04F = {"AT28C04F", "DIP24_2816", 24, 0x200,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8}, 0x0B, 0xFF, 0x2000u)};
 
 /* AT28C16, AT28HC16, AT28HC16L (ATMEL): DIP24_2816, 24 pins, 2048 bytes */
 static const HostRow HOST_AT28C16 = {"AT28C16", "DIP24_2816", 24, 0x800,
@@ -1107,6 +1115,10 @@ static const HostRow HOST_X2864A = {"X2864AP", "DIP28_28C64", 28, 0x2000,
 static const HostRow HOST_X28C256 = {"X28C256", "DIP28_28C256", 28, 0x8000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15}, 0x0E, 0xFF, 0x0u)};
 
+/* XL2804A (EXEL): DIP24_2816, 24 pins, 512 bytes */
+static const HostRow HOST_XL2804A = {"XL2804A", "DIP24_2816", 24, 0x200,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8}, 0x0B, 0xFF, 0x2000u)};
+
 /* Each HOST_<id> with its id, as the chip groups name it
  * (_shared/ds_groups.json, "host"). */
 struct HostRowId {
@@ -1163,7 +1175,9 @@ static const HostRowId kHostRows[] = {
     {"AT27C040", &HOST_AT27C040},
     {"AT27C080", &HOST_AT27C080},
     {"AT28C010", &HOST_AT28C010},
+    {"AT28C04", &HOST_AT28C04},
     {"AT28C040", &HOST_AT28C040},
+    {"AT28C04F", &HOST_AT28C04F},
     {"AT28C16", &HOST_AT28C16},
     {"AT28C17", &HOST_AT28C17},
     {"AT28C256", &HOST_AT28C256},
@@ -1384,4 +1398,5 @@ static const HostRowId kHostRows[] = {
     {"X2816A", &HOST_X2816A},
     {"X2864A", &HOST_X2864A},
     {"X28C256", &HOST_X28C256},
+    {"XL2804A", &HOST_XL2804A},
 };

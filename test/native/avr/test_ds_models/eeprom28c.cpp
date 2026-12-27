@@ -918,6 +918,130 @@ void test_28c04a_chip_clear_with_oe_at_vh(void) {
     ASSERT_CLEAN(b.c);
 }
 
+/* ------------------------------------------------------ AT28C04, XL2804A */
+
+/* Memory_Datasheets/44/AT28C04.pdf p.2, p.5: a byte write with tWC 1.0 ms
+ * max. DATA polling shows the complement of I/O7 until the cycle ends. */
+void test_at28c04_byte_write(void) {
+    Bench b(at28c04());
+    b.byte(0x01FF, 0x00);
+    TEST_ASSERT_FALSE(b.c.idle(b.d.t));
+    TEST_ASSERT_EQUAL_HEX8(0x80, b.read(0x01FF) & 0x80);
+    b.d.wait(500);
+    TEST_ASSERT_FALSE_MESSAGE(b.c.idle(b.d.t), "the cycle runs for the whole tWC (1 ms)");
+    b.d.wait(499);
+    TEST_ASSERT_TRUE(b.c.idle(b.d.t));
+    TEST_ASSERT_EQUAL_HEX8(0x00, b.read(0x01FF));
+    TEST_ASSERT_EQUAL_UINT32(1, b.c.write_cycles);
+    ASSERT_CLEAN(b.c);
+}
+
+/* Memory_Datasheets/44/AT28C04.pdf p.2 FAST BYTE WRITE, p.5: the AT28C04E/F,
+ * tWC 200 us max. */
+void test_at28c04f_byte_write(void) {
+    Bench b(at28c04f());
+    b.byte(0x01FF, 0x00);
+    TEST_ASSERT_FALSE(b.c.idle(b.d.t));
+    TEST_ASSERT_EQUAL_HEX8(0x80, b.read(0x01FF) & 0x80);
+    b.d.wait(100);
+    TEST_ASSERT_FALSE_MESSAGE(b.c.idle(b.d.t), "the cycle runs for the whole tWC (200 us)");
+    b.d.wait(99);
+    TEST_ASSERT_TRUE(b.c.idle(b.d.t));
+    TEST_ASSERT_EQUAL_HEX8(0x00, b.read(0x01FF));
+    TEST_ASSERT_EQUAL_UINT32(1, b.c.write_cycles);
+    ASSERT_CLEAN(b.c);
+}
+
+/* Memory_Datasheets/44/AT28C04.pdf p.2 CHIP CLEAR, p.6: /CE low, /OE at
+ * 12 V, /WE low 10 ms, tS = tH = 1 us. Every byte goes to FFh. */
+void test_at28c04_chip_clear_with_oe_at_vh(void) {
+    Bench b(at28c04());
+    memset(b.c.mem.data(), 0x00, b.c.mem.size());
+    b.hv_erase(VPE, 1, 10000, 1);
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x0000]);
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x01FF]);
+    ASSERT_CLEAN(b.c);
+}
+
+/* p.6: tW is 10 ms min. */
+void test_at28c04_chip_clear_with_a_short_tw(void) {
+    Bench b(at28c04());
+    b.hv_erase(VPE, 1, 9999, 1);
+    ASSERT_ONLY_RULE(b.c, "erase_tw", "Memory_Datasheets/44/AT28C04.pdf p.2 CHIP CLEAR, p.6");
+}
+
+void test_at28c04_write_pulse_longer_than_t_wp_max(void) {
+    Bench b(at28c04());
+    b.we_byte(0x0000, 0x01, 2);
+    ASSERT_ONLY_RULE(b.c, "t_wp_max", "Memory_Datasheets/44/AT28C04.pdf p.5");
+}
+
+/* p.2 WRITE PROTECTION: a write in the 5 ms power-on delay is inhibited. */
+void test_at28c04_write_before_t_puw(void) {
+    Bench b(at28c04());
+    b.c.vcc_switched(false, b.d.t);
+    b.c.vcc_switched(true, b.d.t);
+    b.byte(0x0040, 0x12);
+    ASSERT_ONLY_RULE(b.c, "tPUW", "Memory_Datasheets/44/AT28C04.pdf p.2");
+    b.wait_cycle();
+    TEST_ASSERT_EQUAL_UINT32(0, b.c.write_cycles);
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x0040]);
+}
+
+/* The datasheet gives tWC (p.5) but not what the part does with a byte during
+ * it: the rule reports the time left of tWC. */
+void test_at28c04_write_during_the_write_cycle(void) {
+    Bench b(at28c04());
+    b.byte(0x0000, 0x01);
+    b.byte(0x0001, 0x02);
+    ASSERT_ONLY_RULE(b.c, "t_wc_write", "Memory_Datasheets/44/AT28C04.pdf p.2");
+    TEST_ASSERT_TRUE_MESSAGE(b.c.text_of("t_wc_write").find("(tWC 1000 us)") != std::string::npos,
+                             b.c.text_of("t_wc_write").c_str());
+}
+
+/* Memory_Datasheets/44/XL2804A.pdf p.3 (3-7): no DATA polling. The I/O pins
+ * are high impedance during the 10 ms cycle (the bus floats, FFh). */
+void test_xl2804a_byte_write_and_compare(void) {
+    Bench b(xl2804a());
+    b.byte(0x0100, 0x00);
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xFF, b.read(0x0100), "high impedance during the cycle");
+    b.d.wait(5000);
+    TEST_ASSERT_FALSE_MESSAGE(b.c.idle(b.d.t), "the cycle runs for tWC (10 ms max)");
+    b.d.wait(5000);
+    TEST_ASSERT_EQUAL_HEX8(0x00, b.read(0x0100));
+    TEST_ASSERT_EQUAL_UINT32(1, b.c.write_cycles);
+    ASSERT_CLEAN(b.c);
+}
+
+/* The chip erase (p.3 (3-7)) has no timing in the datasheet, so the model
+ * allows no high voltage on any pin. */
+void test_xl2804a_allows_no_high_voltage(void) {
+    Eeprom28 c(xl2804a());
+    TEST_ASSERT_EQUAL_HEX8(0, c.high_voltage_pins());
+}
+
+/* p.5 (3-9): a write in the 20 ms tINIT is inhibited. */
+void test_xl2804a_write_before_t_init(void) {
+    Bench b(xl2804a());
+    b.c.vcc_switched(false, b.d.t);
+    b.c.vcc_switched(true, b.d.t);
+    b.d.wait(19999);
+    b.byte(0x0040, 0x12);
+    ASSERT_ONLY_RULE(b.c, "tPUW", "Memory_Datasheets/44/XL2804A.pdf p.5 (3-9)");
+    b.wait_cycle();
+    TEST_ASSERT_EQUAL_UINT32(0, b.c.write_cycles);
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x0040]);
+}
+
+void test_xl2804a_write_during_the_write_cycle(void) {
+    Bench b(xl2804a());
+    b.byte(0x0000, 0x01);
+    b.d.wait(100);
+    b.byte(0x0001, 0x02);
+    ASSERT_ONLY_RULE(b.c, "t_wc_write", "Memory_Datasheets/44/XL2804A.pdf p.3 (3-7)");
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x0001]);
+}
+
 /* Memory_Datasheets/32/AT28C16.pdf p.3, p.6: a byte write with a /WE pulse of
  * 1 us (tWP 100-1000 ns). */
 void test_at28c16_byte_write(void) {
@@ -1040,6 +1164,10 @@ void test_28c16a_data_valid_too_late(void) {
 
 void test_x2816a_data_valid_too_late(void) {
     data_late(x2816a(), "Memory_Datasheets/32/X2816A.pdf p.4");
+}
+
+void test_xl2804a_data_valid_too_late(void) {
+    data_late(xl2804a(), "Memory_Datasheets/44/XL2804A.pdf p.5 (3-9)");
 }
 
 void test_x28c256_data_valid_too_late(void) {
@@ -1308,6 +1436,20 @@ void test_28c04af_truth_table(void) {
     check_28c_truth(mc28c04af());
 }
 
+/* AT28C04.pdf p.2 Operating Modes: every row. */
+void test_at28c04_truth_table(void) {
+    check_28c_truth(at28c04());
+}
+
+void test_at28c04f_truth_table(void) {
+    check_28c_truth(at28c04f());
+}
+
+/* XL2804A.pdf p.3 (3-7) Mode Selection: every row but Chip Erase. */
+void test_xl2804a_truth_table(void) {
+    check_28c_truth(xl2804a());
+}
+
 /* AT28C17.pdf p.4 Operating Modes: every row. */
 void test_at28c17_truth_table(void) {
     check_28c_truth(at28c17());
@@ -1325,7 +1467,8 @@ void test_at28c64_truth_table(void) {
 void test_eeprom28c_pinouts_agree_with_the_specs(void) {
     const Eeprom28Spec* parts[] = {&at28c256(), &at28c64b(), &cat28c64b(), &x2864a(),  &cat28c256(),
                                    &x28c256(),  &at28c010(), &at28c040(),  &mc28c16a(), &at28c16(),
-                                   &x2816a(),   &at28c17(),  &at28c64(), &mc28c04a(), &mc28c04af()};
+                                   &x2816a(),   &at28c17(),  &at28c64(), &mc28c04a(), &mc28c04af(),
+                                   &at28c04(),  &at28c04f(), &xl2804a()};
     static const char* const kOnce[] = {"DQ0", "DQ1", "DQ2", "DQ3", "DQ4", "DQ5", "DQ6",
                                         "DQ7", "CE",  "OE",  "WE",  "VCC", "GND"};
     for (const Eeprom28Spec* s : parts) {
@@ -1463,6 +1606,21 @@ void run_eeprom28c_tests(void) {
     RUN_TEST(test_28c04a_chip_clear_with_oe_at_vh);
     RUN_TEST(test_28c04a_truth_table);
     RUN_TEST(test_28c04af_truth_table);
+    RUN_TEST(test_at28c04_byte_write);
+    RUN_TEST(test_at28c04f_byte_write);
+    RUN_TEST(test_at28c04_chip_clear_with_oe_at_vh);
+    RUN_TEST(test_at28c04_chip_clear_with_a_short_tw);
+    RUN_TEST(test_at28c04_write_pulse_longer_than_t_wp_max);
+    RUN_TEST(test_at28c04_write_before_t_puw);
+    RUN_TEST(test_at28c04_write_during_the_write_cycle);
+    RUN_TEST(test_at28c04_truth_table);
+    RUN_TEST(test_at28c04f_truth_table);
+    RUN_TEST(test_xl2804a_byte_write_and_compare);
+    RUN_TEST(test_xl2804a_allows_no_high_voltage);
+    RUN_TEST(test_xl2804a_data_valid_too_late);
+    RUN_TEST(test_xl2804a_write_before_t_init);
+    RUN_TEST(test_xl2804a_write_during_the_write_cycle);
+    RUN_TEST(test_xl2804a_truth_table);
     RUN_TEST(test_at28c17_truth_table);
     RUN_TEST(test_at28c64_truth_table);
     RUN_TEST(test_eeprom28c_pinouts_agree_with_the_specs);

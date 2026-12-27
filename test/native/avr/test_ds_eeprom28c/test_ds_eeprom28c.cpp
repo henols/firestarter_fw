@@ -8,7 +8,8 @@
  * AT28C256 and AT28C64B, the Catalyst CAT28C64B and the Xicor X2864A
  * (_shared/ds_models/eeprom28c.h names every source page). The parts of
  * Memory_Datasheets folders 05, 06 and 31-33 (CAT28C256, X28C256, AT28C010,
- * AT28C040, 28C16A, AT28C16, X2816A, AT28C17, AT28C64) run the write, erase
+ * AT28C040, 28C16A, AT28C16, X2816A, AT28C17, AT28C64) and folder 44
+ * (28C04A, 28C04AF, AT28C04, AT28C04F, XL2804A) run the write, erase
  * and SDP operations through one part table. The X2864A runs its erase
  * through it. All parts run the read and the pin map test through it.
  *
@@ -287,6 +288,17 @@ static const Ee28FwPart kEe28Parts[] = {
      * the chip clear is OE at VH only, so the erase check takes this cite. */
     {"28c04a", mc28c04a, &HOST_28C04A, 1, FLAG_SKIP_SDP_UNLOCK, false, "28C04A.pdf p.6 2.6: no software chip erase"},
     {"28c04af", mc28c04af, &HOST_28C04AF, 1, FLAG_SKIP_SDP_UNLOCK, false, "28C04A.pdf p.6 2.6: no software chip erase"},
+    /* AT28C04.pdf p.1 Pin Configurations, DIP. p.2: no software chip erase;
+     * the chip clear is OE at 12 V only. The AT28C04E runs as the AT28C04F
+     * (same tWC, p.5). */
+    {"at28c04", at28c04, &HOST_AT28C04, 1, FLAG_SKIP_SDP_UNLOCK, false,
+     "AT28C04.pdf p.2 Operating Modes: no software chip erase"},
+    {"at28c04f", at28c04f, &HOST_AT28C04F, 1, FLAG_SKIP_SDP_UNLOCK, false,
+     "AT28C04.pdf p.2 Operating Modes: no software chip erase"},
+    /* XL2804A.pdf p.1 Pin Configuration, 24-pin PDIP. p.3 (3-7): no software
+     * chip erase and no DATA polling. */
+    {"xl2804a", xl2804a, &HOST_XL2804A, 1, FLAG_SKIP_SDP_UNLOCK, false,
+     "XL2804A.pdf p.3 (3-7) Mode Selection: no software chip erase"},
 };
 
 #undef FIXTURE
