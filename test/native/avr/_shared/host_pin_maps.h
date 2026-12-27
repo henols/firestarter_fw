@@ -626,6 +626,18 @@ static const HostRow HOST_IS28F010 = {"IS28F010", "DIP32_28F020", 32, 0x20000,
 static const HostRow HOST_IS28F020 = {"IS28F020", "DIP32_28F020", 32, 0x40000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20}, 0x16, 0x15, 0x0u)};
 
+/* KM28C64 (SAMSUNG): DIP28_28C64, 28 pins, 8192 bytes */
+static const HostRow HOST_KM28C64 = {"KM28C64", "DIP28_28C64", 28, 0x2000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}, 0x0E, 0xFF, 0x0u)};
+
+/* KM28C64A, KM28C65A (SAMSUNG): DIP28_28C64, 28 pins, 8192 bytes */
+static const HostRow HOST_KM28C64A = {"KM28C64A", "DIP28_28C64", 28, 0x2000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}, 0x0E, 0xFF, 0x0u)};
+
+/* KM28C64A, KM28C65A (SAMSUNG): DIP28_28C64, 28 pins, 8192 bytes */
+static const HostRow HOST_KM28C65A = {"KM28C65A", "DIP28_28C64", 28, 0x2000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}, 0x0E, 0xFF, 0x0u)};
+
 /* ETC2716, M2716 (ST): DIP24_2716, 24 pins, 2048 bytes */
 static const HostRow HOST_M2716_ST = {"M2716@ST", "DIP24_2716", 24, 0x800,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10}, 0xFF, 0x0B, 0x2000u)};
@@ -1395,6 +1407,9 @@ static const HostRowId kHostRows[] = {
     {"I27C010", &HOST_I27C010},
     {"IS28F010", &HOST_IS28F010},
     {"IS28F020", &HOST_IS28F020},
+    {"KM28C64", &HOST_KM28C64},
+    {"KM28C64A", &HOST_KM28C64A},
+    {"KM28C65A", &HOST_KM28C65A},
     {"M2716_ST", &HOST_M2716_ST},
     {"M2732A", &HOST_M2732A},
     {"M2732A_INTEL", &HOST_M2732A_INTEL},

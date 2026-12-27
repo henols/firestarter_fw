@@ -24572,9 +24572,6 @@
       "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14}, "chip-id": 0, "flags": 2, "memory-size": 8192, "needs-force": false, "pin-count": 28, "pinout": "DIP28_28C64", "protect-on-after": true, "pulse-delay": 0, "vpp_mv": 0},
       "members": [
         {"chip": "28C64B"},
-        {"chip": "KM28C64"},
-        {"chip": "KM28C64A"},
-        {"chip": "KM28C65A"},
         {"chip": "XLE28C64B"},
         {"chip": "XLS28C64B"}
       ]
@@ -24956,6 +24953,33 @@
       ]
     },
     {
+      "id": "erase:KM28C64",
+      "protocol": 13,
+      "operation": "erase",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14}, "chip-id": 0, "flags": 2, "memory-size": 8192, "model": "KM28C64", "needs-force": false, "pin-count": 28, "pinout": "DIP28_28C64", "protect-on-after": true, "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "KM28C64", "hosts": ["KM28C64"]}
+      ]
+    },
+    {
+      "id": "erase:KM28C64A",
+      "protocol": 13,
+      "operation": "erase",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14}, "chip-id": 0, "flags": 2, "memory-size": 8192, "model": "KM28C64A", "needs-force": false, "pin-count": 28, "pinout": "DIP28_28C64", "protect-on-after": true, "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "KM28C64A", "hosts": ["KM28C64A"]}
+      ]
+    },
+    {
+      "id": "erase:KM28C65A",
+      "protocol": 13,
+      "operation": "erase",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14}, "chip-id": 0, "flags": 2, "memory-size": 8192, "model": "KM28C65A", "needs-force": false, "pin-count": 28, "pinout": "DIP28_28C64", "protect-on-after": true, "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "KM28C65A", "hosts": ["KM28C65A"]}
+      ]
+    },
+    {
       "id": "erase:M28010",
       "protocol": 13,
       "operation": "erase",
@@ -25289,9 +25313,6 @@
         {"chip": "AT28LV64B"},
         {"chip": "CAT28LV64"},
         {"chip": "CAT28LV65"},
-        {"chip": "KM28C64"},
-        {"chip": "KM28C64A"},
-        {"chip": "KM28C65A"},
         {"chip": "M28C64-xxW"},
         {"chip": "M28LV64"},
         {"chip": "UPD28C64"},
@@ -25608,6 +25629,33 @@
       ]
     },
     {
+      "id": "read:KM28C64",
+      "protocol": 13,
+      "operation": "read",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14}, "memory-size": 8192, "model": "KM28C64", "pin-count": 28, "pinout": "DIP28_28C64"},
+      "members": [
+        {"chip": "KM28C64", "hosts": ["KM28C64"]}
+      ]
+    },
+    {
+      "id": "read:KM28C64A",
+      "protocol": 13,
+      "operation": "read",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14}, "memory-size": 8192, "model": "KM28C64A", "pin-count": 28, "pinout": "DIP28_28C64"},
+      "members": [
+        {"chip": "KM28C64A", "hosts": ["KM28C64A"]}
+      ]
+    },
+    {
+      "id": "read:KM28C65A",
+      "protocol": 13,
+      "operation": "read",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14}, "memory-size": 8192, "model": "KM28C65A", "pin-count": 28, "pinout": "DIP28_28C64"},
+      "members": [
+        {"chip": "KM28C65A", "hosts": ["KM28C65A"]}
+      ]
+    },
+    {
       "id": "read:M28010",
       "protocol": 13,
       "operation": "read",
@@ -25912,9 +25960,6 @@
       "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14}, "chip-id": 0, "flags": 2, "memory-size": 8192, "needs-force": false, "pin-count": 28, "pinout": "DIP28_28C64", "protect-on-after": true, "pulse-delay": 0, "vpp_mv": 0},
       "members": [
         {"chip": "28C64B"},
-        {"chip": "KM28C64"},
-        {"chip": "KM28C64A"},
-        {"chip": "KM28C65A"},
         {"chip": "XLE28C64B"},
         {"chip": "XLS28C64B"}
       ]
@@ -26296,6 +26341,33 @@
       ]
     },
     {
+      "id": "sdp_lock:KM28C64",
+      "protocol": 13,
+      "operation": "sdp_lock",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14}, "chip-id": 0, "flags": 2, "memory-size": 8192, "model": "KM28C64", "needs-force": false, "pin-count": 28, "pinout": "DIP28_28C64", "protect-on-after": true, "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "KM28C64", "hosts": ["KM28C64"]}
+      ]
+    },
+    {
+      "id": "sdp_lock:KM28C64A",
+      "protocol": 13,
+      "operation": "sdp_lock",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14}, "chip-id": 0, "flags": 2, "memory-size": 8192, "model": "KM28C64A", "needs-force": false, "pin-count": 28, "pinout": "DIP28_28C64", "protect-on-after": true, "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "KM28C64A", "hosts": ["KM28C64A"]}
+      ]
+    },
+    {
+      "id": "sdp_lock:KM28C65A",
+      "protocol": 13,
+      "operation": "sdp_lock",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14}, "chip-id": 0, "flags": 2, "memory-size": 8192, "model": "KM28C65A", "needs-force": false, "pin-count": 28, "pinout": "DIP28_28C64", "protect-on-after": true, "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "KM28C65A", "hosts": ["KM28C65A"]}
+      ]
+    },
+    {
       "id": "sdp_lock:M28010",
       "protocol": 13,
       "operation": "sdp_lock",
@@ -26610,9 +26682,6 @@
       "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14}, "chip-id": 0, "flags": 2, "memory-size": 8192, "needs-force": false, "pin-count": 28, "pinout": "DIP28_28C64", "protect-on-after": true, "pulse-delay": 0, "vpp_mv": 0},
       "members": [
         {"chip": "28C64B"},
-        {"chip": "KM28C64"},
-        {"chip": "KM28C64A"},
-        {"chip": "KM28C65A"},
         {"chip": "XLE28C64B"},
         {"chip": "XLS28C64B"}
       ]
@@ -26994,6 +27063,33 @@
       ]
     },
     {
+      "id": "sdp_unlock:KM28C64",
+      "protocol": 13,
+      "operation": "sdp_unlock",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14}, "chip-id": 0, "flags": 2, "memory-size": 8192, "model": "KM28C64", "needs-force": false, "pin-count": 28, "pinout": "DIP28_28C64", "protect-on-after": true, "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "KM28C64", "hosts": ["KM28C64"]}
+      ]
+    },
+    {
+      "id": "sdp_unlock:KM28C64A",
+      "protocol": 13,
+      "operation": "sdp_unlock",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14}, "chip-id": 0, "flags": 2, "memory-size": 8192, "model": "KM28C64A", "needs-force": false, "pin-count": 28, "pinout": "DIP28_28C64", "protect-on-after": true, "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "KM28C64A", "hosts": ["KM28C64A"]}
+      ]
+    },
+    {
+      "id": "sdp_unlock:KM28C65A",
+      "protocol": 13,
+      "operation": "sdp_unlock",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14}, "chip-id": 0, "flags": 2, "memory-size": 8192, "model": "KM28C65A", "needs-force": false, "pin-count": 28, "pinout": "DIP28_28C64", "protect-on-after": true, "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "KM28C65A", "hosts": ["KM28C65A"]}
+      ]
+    },
+    {
       "id": "sdp_unlock:M28010",
       "protocol": 13,
       "operation": "sdp_unlock",
@@ -27308,9 +27404,6 @@
       "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14}, "chip-id": 0, "flags": 2, "memory-size": 8192, "needs-force": false, "pin-count": 28, "pinout": "DIP28_28C64", "protect-on-after": true, "pulse-delay": 0, "vpp_mv": 0},
       "members": [
         {"chip": "28C64B"},
-        {"chip": "KM28C64"},
-        {"chip": "KM28C64A"},
-        {"chip": "KM28C65A"},
         {"chip": "XLE28C64B"},
         {"chip": "XLS28C64B"}
       ]
@@ -27689,6 +27782,33 @@
       "members": [
         {"chip": "FM28V020"},
         {"chip": "MB85R256H"}
+      ]
+    },
+    {
+      "id": "write:KM28C64",
+      "protocol": 13,
+      "operation": "write",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14}, "chip-id": 0, "flags": 2, "memory-size": 8192, "model": "KM28C64", "needs-force": false, "pin-count": 28, "pinout": "DIP28_28C64", "protect-on-after": true, "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "KM28C64", "hosts": ["KM28C64"]}
+      ]
+    },
+    {
+      "id": "write:KM28C64A",
+      "protocol": 13,
+      "operation": "write",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14}, "chip-id": 0, "flags": 2, "memory-size": 8192, "model": "KM28C64A", "needs-force": false, "pin-count": 28, "pinout": "DIP28_28C64", "protect-on-after": true, "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "KM28C64A", "hosts": ["KM28C64A"]}
+      ]
+    },
+    {
+      "id": "write:KM28C65A",
+      "protocol": 13,
+      "operation": "write",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14}, "chip-id": 0, "flags": 2, "memory-size": 8192, "model": "KM28C65A", "needs-force": false, "pin-count": 28, "pinout": "DIP28_28C64", "protect-on-after": true, "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "KM28C65A", "hosts": ["KM28C65A"]}
       ]
     },
     {

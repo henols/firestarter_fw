@@ -511,6 +511,35 @@
  *   tPUR 5 ms, tPUW 5 ms       p.4 T4A             tPUR tPUW   all operations
  *   Pins 1 and 30 are DU (do not use, p.2): not connected for the shield.
  *   No identification bytes.
+ *
+ * KM28C64 (Memory_Datasheets/48/KM28C64.pdf, 1988 Samsung MOS Memory Data
+ * Book p.209-216, 8 KB)
+ *   Page write (1-32 bytes; the page address A5-A12 latched on the last /WE;
+ *   t_BLC 30 us max from each /WE rise; tWC 5 ms)
+ *                              p.4, p.7            t_wc_write  km28c64_page_address_from_the_last_byte
+ *                                                              km28c64_t_blc_is_30_us  <part>_write
+ *   DATA polling on I/O8; I/O1-I/O7 high impedance during the cycle
+ *                              p.6 note 1, p.7     -           km28c64_status_bits     <part>_write
+ *   Writes inhibited 5 ms max after VCC reaches VWI
+ *                              p.7                 tPUW        all operations
+ *   No software data protection, no toggle bit, no identification bytes,
+ *   no chip erase. Not modelled: t_BLC min 0.2 us.
+ *
+ * KM28C64A, KM28C65A (Memory_Datasheets/48/KM28C64A.pdf, 1993 Samsung MOS
+ * Memory Data Book p.141-152, 8 KB)
+ *   Page write (1-64 bytes; the page address A6-A12 latched on the last /WE;
+ *   t_BLC 150 us max from each /WE rise; tWC 5 ms)
+ *                              p.4, p.8            t_wc_write  km28c64a_page_write     <part>_write
+ *   DATA polling on I/O7, the toggle bit on I/O6
+ *                              p.9                 -           km28c64a_status_bits    <part>_write
+ *   RDY/BUSY on pin 1 (KM28C65A only, open drain)
+ *                              p.1, p.9            -           km28c65a_rdy_busy       <part>_write
+ *   SDP (1555/0AAA), JEDEC standard
+ *                              p.8, p.10-11        -           km28c64a_sdp_enable     <part>_sdp_lock
+ *                                                                                      <part>_sdp_unlock
+ *   Writes inhibited 5 ms typ after VCC reaches VWI
+ *                              p.8                 tPUW        all operations
+ *   No identification bytes, no chip erase. Not modelled: t_BLC min 0.2 us.
  */
 
 #pragma once
@@ -1978,6 +2007,87 @@ inline const Eeprom28Spec& m28010() {
         /* p.4 Table 3 prints the six rows of the Atmel table. */
         e.truth = atmel_modes("Memory_Datasheets/48/M28010.pdf p.4 Table 3", false);
         e.pinout = PINOUT_AT28C010();
+        return e;
+    }();
+    return s;
+}
+
+/* The Samsung "Mode Selection" table: KM28C64.pdf p.3, KM28C64A.pdf p.3. The
+ * Data Polling and Toggle Bit rows are reads during the write cycle; the
+ * status tests check them. */
+inline TruthTable samsung_modes(const char* cite) {
+    return TruthTable{cite,
+                      {
+                          row28("Read", T::L, T::L, T::H, T::X, Mode::READ),
+                          row28("Write", T::L, T::H, T::L, T::X, Mode::WRITE),
+                          row28("Standby and Write Inhibit", T::H, T::X, T::X, T::X, Mode::STANDBY),
+                          row28("Write Inhibit", T::X, T::L, T::X, T::X, Mode::WRITE_INHIBIT),
+                          row28("Write Inhibit", T::X, T::X, T::H, T::X, Mode::WRITE_INHIBIT),
+                      }};
+}
+
+/* Memory_Datasheets/48/KM28C64.pdf: 1988 Samsung MOS Memory Data Book
+ * p.209-216. No software data protection and no toggle bit. */
+inline const Eeprom28Spec& km28c64() {
+    static Eeprom28Spec s = [] {
+        Eeprom28Spec e{};
+        e.part = "KM28C64";
+        e.cite = "Memory_Datasheets/48/KM28C64.pdf p.4 Write Cycle, p.7 Page Write Mode";
+        e.cite_poll = "Memory_Datasheets/48/KM28C64.pdf p.7 Data Polling";
+        e.size = 0x2000;
+        e.page_size = 32;              /* p.7: X address A5-A12 */
+        e.t_wc_us = 5000;              /* p.4 tWC 5 ms max */
+        e.t_blc_us = 30;               /* p.4 tBLC 0.2-30 us, restarts at each WE rise */
+        e.page_from_last_byte = true;  /* p.7: the X address latched on the last WE */
+        e.status_float_mask = 0x7F;    /* p.7: I/O1-I/O7 high impedance during the write */
+        e.cite_status = "Memory_Datasheets/48/KM28C64.pdf p.7 Data Polling, p.6 Note 1";
+        e.t_puw_us = 5000;             /* p.7: writes inhibited 5 ms max after VCC reaches VWI */
+        e.cite_pu = "Memory_Datasheets/48/KM28C64.pdf p.7 Data Protection";
+        e.truth = samsung_modes("Memory_Datasheets/48/KM28C64.pdf p.3 Mode Selection");
+        e.pinout = PINOUT_CAT28C64B();
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/48/KM28C64A.pdf: 1993 Samsung MOS Memory (EEPROM, Mask
+ * ROM) Data Book p.141-152. KM28C64A and KM28C65A on one sheet; the KM28C65A
+ * has RDY/BUSY on pin 1. */
+inline Eeprom28Spec km28c6xa(const char* part) {
+    Eeprom28Spec e{};
+    e.part = part;
+    e.cite = "Memory_Datasheets/48/KM28C64A.pdf p.4 Write Cycle, p.8 Page Write Mode";
+    e.cite_poll = "Memory_Datasheets/48/KM28C64A.pdf p.9 Data Polling, Toggle Bit";
+    e.cite_sdp = "Memory_Datasheets/48/KM28C64A.pdf p.8, p.10-11";
+    e.size = 0x2000;
+    e.page_size = 64;              /* p.8: X address A6-A12 */
+    e.t_wc_us = 5000;              /* p.4 tWC 5 ms max */
+    e.t_blc_us = 150;              /* p.4 tBLC 0.2-150 us, restarts at each WE rise */
+    e.page_from_last_byte = true;  /* p.8: the X address latched on the last WE */
+    e.has_toggle_bit = true;       /* p.9 I/O6 */
+    e.has_sdp = true;              /* p.10: 1555H/0AAAH */
+    e.t_puw_us = 5000;             /* p.8: writes inhibited 5 ms typ after VCC reaches VWI */
+    e.cite_pu = "Memory_Datasheets/48/KM28C64A.pdf p.8 Data Protection";
+    e.truth = samsung_modes("Memory_Datasheets/48/KM28C64A.pdf p.3 Mode Selection");
+    return e;
+}
+
+inline const Eeprom28Spec& km28c64a() {
+    static Eeprom28Spec s = [] {
+        Eeprom28Spec e = km28c6xa("KM28C64A");
+        e.pinout = PINOUT_CAT28C64B();
+        return e;
+    }();
+    return s;
+}
+
+inline const Eeprom28Spec& km28c65a() {
+    static Eeprom28Spec s = [] {
+        Eeprom28Spec e = km28c6xa("KM28C65A");
+        e.has_rdy_busy = true;
+        e.rdy_busy_line = 15;
+        e.cite_rdy = "Memory_Datasheets/48/KM28C64A.pdf p.1 Pin Configuration, p.9 Ready/Busy";
+        e.pinout = PINOUT_AT28C64();
         return e;
     }();
     return s;

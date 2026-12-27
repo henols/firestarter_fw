@@ -381,6 +381,13 @@ static const Ee28FwPart kEe28Parts[] = {
     {"m28256", m28256, &HOST_M28256, 64, 0, false, "M28256.pdf p.4 Table 3: no chip erase"},
     /* M28010.pdf p.2 Figure 2A, DIP: pins 1 and 30 are DU. */
     {"m28010", m28010, &HOST_M28010, FIXTURE(128, 0)},
+    /* KM28C64.pdf p.1 Pin Configuration, DIP (N.C. on pin 1). p.3 Mode
+     * Selection: no chip erase, no SDP. */
+    {"km28c64", km28c64, &HOST_KM28C64, 32, 0, false, "KM28C64.pdf p.3: no chip erase"},
+    /* KM28C64A.pdf p.1 Pin Configuration, DIP: RDY/BUSY on pin 1 of the
+     * KM28C65A. p.3 Mode Selection: no chip erase. */
+    {"km28c64a", km28c64a, &HOST_KM28C64A, 64, 0, false, "KM28C64A.pdf p.3: no chip erase"},
+    {"km28c65a", km28c65a, &HOST_KM28C65A, 64, 0, false, "KM28C64A.pdf p.3: no chip erase"},
 };
 
 #undef FIXTURE

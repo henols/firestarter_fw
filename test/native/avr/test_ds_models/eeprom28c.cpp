@@ -3000,6 +3000,141 @@ void test_m28010_truth_table(void) {
     check_28c_truth(m28010());
 }
 
+/* ------------------------------------------------------------ Samsung KM28C */
+
+/* Memory_Datasheets/48/KM28C64.pdf p.7: "The page address for the write is
+ * the "X" address (A5-A12) latched on the last WE." A0-A4 of each byte select
+ * the byte. */
+void test_km28c64_page_address_from_the_last_byte(void) {
+    Bench b(km28c64());
+    b.byte(0x0001, 0x11);
+    b.byte(0x0022, 0x22);
+    b.wait_cycle();
+    TEST_ASSERT_EQUAL_HEX8(0x11, b.c.mem[0x0021]);
+    TEST_ASSERT_EQUAL_HEX8(0x22, b.c.mem[0x0022]);
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.c.mem[0x0001]);
+    TEST_ASSERT_EQUAL_UINT32(1, b.c.write_cycles);
+    ASSERT_CLEAN(b.c);
+}
+
+/* p.4, p.7: t_BLC 30 us max, reset at the /WE fall and started at the /WE
+ * rise. A gap above 30 us ends the load and starts the write cycle. */
+void test_km28c64_t_blc_is_30_us(void) {
+    Bench b(km28c64());
+    b.byte(0x0000, 0x01);
+    b.d.wait(25);
+    b.byte(0x0001, 0x02);
+    b.wait_cycle();
+    TEST_ASSERT_EQUAL_UINT32(1, b.c.write_cycles);
+    b.byte(0x0040, 0x03);
+    b.d.wait(31);
+    TEST_ASSERT_TRUE(b.c.busy(b.d.t));
+    b.wait_cycle();
+    TEST_ASSERT_EQUAL_UINT32(2, b.c.write_cycles);
+    TEST_ASSERT_EQUAL_HEX8(0x03, b.c.mem[0x0040]);
+    ASSERT_CLEAN(b.c);
+}
+
+/* p.7 DATA Polling, p.6 note 1: during the write I/O8 gives the complement
+ * of the last byte and I/O1-I/O7 are high impedance. No toggle bit. */
+void test_km28c64_status_bits(void) {
+    Bench b(km28c64());
+    b.byte(0x0100, 0x00);
+    b.d.wait(b.s.t_blc_us + 1);
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.read(0x0100));
+    TEST_ASSERT_EQUAL_HEX8(0xFF, b.read(0x0100));
+    b.wait_cycle();
+    TEST_ASSERT_EQUAL_HEX8(0x00, b.read(0x0100));
+    ASSERT_CLEAN(b.c);
+}
+
+/* The KM28C64 has no software data protection: the bytes of an SDP
+ * sequence are data. p.7: they go to the page of the last byte. */
+void test_km28c64_sdp_bytes_are_data(void) {
+    Bench b(km28c64());
+    b.sdp_enable_code();
+    b.wait_cycle();
+    TEST_ASSERT_FALSE(b.c.sdp_enabled.any());
+    TEST_ASSERT_EQUAL_HEX8(0x55, b.c.mem[0x154A]);
+    TEST_ASSERT_EQUAL_HEX8(0xA0, b.c.mem[0x1555]);
+    ASSERT_CLEAN(b.c);
+}
+
+/* Memory_Datasheets/48/KM28C64A.pdf p.8: 1 to 64 bytes, the page address
+ * A6-A12, one write cycle. */
+void test_km28c64a_page_write(void) {
+    Bench b(km28c64a());
+    for (uint32_t i = 0; i < 64; i++) {
+        b.byte(0x1FC0 + i, (uint8_t)i);
+    }
+    b.wait_cycle();
+    for (uint32_t i = 0; i < 64; i++) {
+        TEST_ASSERT_EQUAL_HEX8((uint8_t)i, b.c.mem[0x1FC0 + i]);
+    }
+    TEST_ASSERT_EQUAL_UINT32(1, b.c.write_cycles);
+    ASSERT_CLEAN(b.c);
+}
+
+/* p.9: DATA polling on I/O7, the toggle bit on I/O6. */
+void test_km28c64a_status_bits(void) {
+    Bench b(km28c64a());
+    b.byte(0x0100, 0x00);
+    b.d.wait(b.s.t_blc_us + 1);
+    const uint8_t first = b.read(0x0100);
+    const uint8_t second = b.read(0x0100);
+    TEST_ASSERT_EQUAL_HEX8(0x80, first & 0x80);
+    TEST_ASSERT_EQUAL_HEX8(0x40, (first ^ second) & 0x40);
+    b.wait_cycle();
+    TEST_ASSERT_EQUAL_HEX8(0x00, b.read(0x0100));
+    ASSERT_CLEAN(b.c);
+}
+
+/* p.8, p.10: AA/55/A0 at 1555H/0AAAH/1555H turns SDP on with the write that
+ * follows. */
+void test_km28c64a_sdp_enable(void) {
+    Bench b(km28c64a());
+    TEST_ASSERT_FALSE(b.c.sdp_enabled.any());
+    b.byte(0x1555, 0xAA);
+    b.byte(0x0AAA, 0x55);
+    b.byte(0x1555, 0xA0);
+    b.byte(0x0100, 0x10);
+    b.wait_cycle();
+    TEST_ASSERT_TRUE(b.c.sdp_enabled.any());
+    TEST_ASSERT_EQUAL_HEX8(0x10, b.c.mem[0x0100]);
+    ASSERT_CLEAN(b.c);
+}
+
+/* p.1, p.9: the KM28C65A RDY/BUSY on pin 1 is low while the cycle runs. */
+void test_km28c65a_rdy_busy(void) {
+    Bench b(km28c65a());
+    b.byte(0x0234, 0x5A);
+    b.d.wait(b.s.t_blc_us + 1);
+    TEST_ASSERT_TRUE(b.c.busy(b.d.t));
+    b.wait_cycle();
+    TEST_ASSERT_FALSE(b.c.busy(b.d.t));
+    TEST_ASSERT_EQUAL_HEX8(0x5A, b.read(0x0234));
+    ASSERT_CLEAN(b.c);
+}
+
+/* KM28C64.pdf, KM28C64A.pdf: no identification bytes and no chip erase. */
+void test_km28c_allow_no_high_voltage(void) {
+    TEST_ASSERT_EQUAL_HEX8(0, Eeprom28(km28c64()).high_voltage_pins());
+    TEST_ASSERT_EQUAL_HEX8(0, Eeprom28(km28c64a()).high_voltage_pins());
+    TEST_ASSERT_EQUAL_HEX8(0, Eeprom28(km28c65a()).high_voltage_pins());
+}
+
+void test_km28c64_truth_table(void) {
+    check_28c_truth(km28c64());
+}
+
+void test_km28c64a_truth_table(void) {
+    check_28c_truth(km28c64a());
+}
+
+void test_km28c65a_truth_table(void) {
+    check_28c_truth(km28c65a());
+}
+
 void test_eeprom28c_pinouts_agree_with_the_specs(void) {
     const Eeprom28Spec* parts[] = {&at28c256(), &at28c64b(), &cat28c64b(), &x2864a(),  &cat28c256(),
                                    &x28c256(),  &at28c010(), &at28c040(),  &mc28c16a(), &at28c16(),
@@ -3010,7 +3145,7 @@ void test_eeprom28c_pinouts_agree_with_the_specs(void) {
                                    &x28hc64(), &x28c64(), &x28256(), &x28c010(), &at28hc64(), &at28pc64(),
                                    &at28hc16(), &at28hc256l(), &at28mc010(), &at28c04(), &at28c04e(),
                                    &cat28c16a(), &cat28c17a(), &cat28c64a(), &cat28c65(), &cat28c257(), &cat28c010(),
-                                   &m28c64(), &m28c64a(), &m28256(), &m28010()};
+                                   &m28c64(), &m28c64a(), &m28256(), &m28010(), &km28c64(), &km28c64a(), &km28c65a()};
     static const char* const kOnce[] = {"DQ0", "DQ1", "DQ2", "DQ3", "DQ4", "DQ5", "DQ6",
                                         "DQ7", "CE",  "OE",  "WE",  "VCC", "GND"};
     for (const Eeprom28Spec* s : parts) {
@@ -3318,5 +3453,17 @@ void run_eeprom28c_tests(void) {
     RUN_TEST(test_m28c64a_truth_table);
     RUN_TEST(test_m28256_truth_table);
     RUN_TEST(test_m28010_truth_table);
+    RUN_TEST(test_km28c64_page_address_from_the_last_byte);
+    RUN_TEST(test_km28c64_t_blc_is_30_us);
+    RUN_TEST(test_km28c64_status_bits);
+    RUN_TEST(test_km28c64_sdp_bytes_are_data);
+    RUN_TEST(test_km28c64a_page_write);
+    RUN_TEST(test_km28c64a_status_bits);
+    RUN_TEST(test_km28c64a_sdp_enable);
+    RUN_TEST(test_km28c65a_rdy_busy);
+    RUN_TEST(test_km28c_allow_no_high_voltage);
+    RUN_TEST(test_km28c64_truth_table);
+    RUN_TEST(test_km28c64a_truth_table);
+    RUN_TEST(test_km28c65a_truth_table);
     RUN_TEST(test_eeprom28c_pinouts_agree_with_the_specs);
 }
