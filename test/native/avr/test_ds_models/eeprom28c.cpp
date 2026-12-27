@@ -994,12 +994,13 @@ void test_28c04a_chip_clear_with_oe_at_vh(void) {
  * max. DATA polling shows the complement of I/O7 until the cycle ends. */
 void test_at28c04_byte_write(void) {
     Bench b(at28c04());
+    const uint64_t t0 = b.d.t;
     b.byte(0x01FF, 0x00);
     TEST_ASSERT_FALSE(b.c.idle(b.d.t));
     TEST_ASSERT_EQUAL_HEX8(0x80, b.read(0x01FF) & 0x80);
-    b.d.wait(500);
+    b.d.wait(t0 + 999 - b.d.t);
     TEST_ASSERT_FALSE_MESSAGE(b.c.idle(b.d.t), "the cycle runs for the whole tWC (1 ms)");
-    b.d.wait(499);
+    b.d.wait(2);
     TEST_ASSERT_TRUE(b.c.idle(b.d.t));
     TEST_ASSERT_EQUAL_HEX8(0x00, b.read(0x01FF));
     TEST_ASSERT_EQUAL_UINT32(1, b.c.write_cycles);
@@ -1010,12 +1011,13 @@ void test_at28c04_byte_write(void) {
  * tWC 200 us max. */
 void test_at28c04f_byte_write(void) {
     Bench b(at28c04f());
+    const uint64_t t0 = b.d.t;
     b.byte(0x01FF, 0x00);
     TEST_ASSERT_FALSE(b.c.idle(b.d.t));
     TEST_ASSERT_EQUAL_HEX8(0x80, b.read(0x01FF) & 0x80);
-    b.d.wait(100);
+    b.d.wait(t0 + 199 - b.d.t);
     TEST_ASSERT_FALSE_MESSAGE(b.c.idle(b.d.t), "the cycle runs for the whole tWC (200 us)");
-    b.d.wait(99);
+    b.d.wait(2);
     TEST_ASSERT_TRUE(b.c.idle(b.d.t));
     TEST_ASSERT_EQUAL_HEX8(0x00, b.read(0x01FF));
     TEST_ASSERT_EQUAL_UINT32(1, b.c.write_cycles);
@@ -1073,11 +1075,13 @@ void test_at28c04_write_during_the_write_cycle(void) {
  * are high impedance during the 10 ms cycle (the bus floats, FFh). */
 void test_xl2804a_byte_write_and_compare(void) {
     Bench b(xl2804a());
+    const uint64_t t0 = b.d.t;
     b.byte(0x0100, 0x00);
     TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xFF, b.read(0x0100), "high impedance during the cycle");
-    b.d.wait(5000);
+    b.d.wait(t0 + 9999 - b.d.t);
     TEST_ASSERT_FALSE_MESSAGE(b.c.idle(b.d.t), "the cycle runs for tWC (10 ms max)");
-    b.d.wait(5000);
+    b.d.wait(2);
+    TEST_ASSERT_TRUE(b.c.idle(b.d.t));
     TEST_ASSERT_EQUAL_HEX8(0x00, b.read(0x0100));
     TEST_ASSERT_EQUAL_UINT32(1, b.c.write_cycles);
     ASSERT_CLEAN(b.c);
