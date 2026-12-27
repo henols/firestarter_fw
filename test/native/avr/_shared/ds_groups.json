@@ -24541,7 +24541,6 @@
       "members": [
         {"chip": "28C256"},
         {"chip": "28C256F"},
-        {"chip": "HN58C256AP"},
         {"chip": "XLE28C256"},
         {"chip": "XLS28C256"}
       ]
@@ -24951,6 +24950,15 @@
       ]
     },
     {
+      "id": "erase:HN58C256AP",
+      "protocol": 13,
+      "operation": "erase",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15], "rw-pin": 14}, "chip-id": 0, "flags": 2, "memory-size": 32768, "model": "HN58C256AP", "needs-force": false, "pin-count": 28, "pinout": "DIP28_28C256", "protect-on-after": true, "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "HN58C256AP", "hosts": ["HN58C256AP"]}
+      ]
+    },
+    {
       "id": "erase:KM28C64",
       "protocol": 13,
       "operation": "erase",
@@ -25286,7 +25294,6 @@
         {"chip": "AT28LV256"},
         {"chip": "CAT28LV256"},
         {"chip": "FM28V020"},
-        {"chip": "HN58C256AP"},
         {"chip": "MB85R256H"},
         {"chip": "XLE28C256"},
         {"chip": "XLS28C256"}
@@ -25643,6 +25650,15 @@
       ]
     },
     {
+      "id": "read:HN58C256AP",
+      "protocol": 13,
+      "operation": "read",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15], "rw-pin": 14}, "memory-size": 32768, "model": "HN58C256AP", "pin-count": 28, "pinout": "DIP28_28C256"},
+      "members": [
+        {"chip": "HN58C256AP", "hosts": ["HN58C256AP"]}
+      ]
+    },
+    {
       "id": "read:KM28C64",
       "protocol": 13,
       "operation": "read",
@@ -25961,7 +25977,6 @@
       "members": [
         {"chip": "28C256"},
         {"chip": "28C256F"},
-        {"chip": "HN58C256AP"},
         {"chip": "XLE28C256"},
         {"chip": "XLS28C256"}
       ]
@@ -26371,6 +26386,15 @@
       ]
     },
     {
+      "id": "sdp_lock:HN58C256AP",
+      "protocol": 13,
+      "operation": "sdp_lock",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15], "rw-pin": 14}, "chip-id": 0, "flags": 2, "memory-size": 32768, "model": "HN58C256AP", "needs-force": false, "pin-count": 28, "pinout": "DIP28_28C256", "protect-on-after": true, "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "HN58C256AP", "hosts": ["HN58C256AP"]}
+      ]
+    },
+    {
       "id": "sdp_lock:KM28C64",
       "protocol": 13,
       "operation": "sdp_lock",
@@ -26699,7 +26723,6 @@
       "members": [
         {"chip": "28C256"},
         {"chip": "28C256F"},
-        {"chip": "HN58C256AP"},
         {"chip": "XLE28C256"},
         {"chip": "XLS28C256"}
       ]
@@ -27109,6 +27132,15 @@
       ]
     },
     {
+      "id": "sdp_unlock:HN58C256AP",
+      "protocol": 13,
+      "operation": "sdp_unlock",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15], "rw-pin": 14}, "chip-id": 0, "flags": 2, "memory-size": 32768, "model": "HN58C256AP", "needs-force": false, "pin-count": 28, "pinout": "DIP28_28C256", "protect-on-after": true, "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "HN58C256AP", "hosts": ["HN58C256AP"]}
+      ]
+    },
+    {
       "id": "sdp_unlock:KM28C64",
       "protocol": 13,
       "operation": "sdp_unlock",
@@ -27437,7 +27469,6 @@
       "members": [
         {"chip": "28C256"},
         {"chip": "28C256F"},
-        {"chip": "HN58C256AP"},
         {"chip": "XLE28C256"},
         {"chip": "XLS28C256"}
       ]
@@ -27844,6 +27875,15 @@
       "members": [
         {"chip": "FM28V020"},
         {"chip": "MB85R256H"}
+      ]
+    },
+    {
+      "id": "write:HN58C256AP",
+      "protocol": 13,
+      "operation": "write",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15], "rw-pin": 14}, "chip-id": 0, "flags": 2, "memory-size": 32768, "model": "HN58C256AP", "needs-force": false, "pin-count": 28, "pinout": "DIP28_28C256", "protect-on-after": true, "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "HN58C256AP", "hosts": ["HN58C256AP"]}
       ]
     },
     {

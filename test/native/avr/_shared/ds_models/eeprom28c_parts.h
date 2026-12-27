@@ -574,6 +574,21 @@
  *                                                                                      <part>_erase
  *   No chip erase with a high voltage, no tPUW. Not modelled: the silicon
  *   signature (p.1 names it, the sheet gives no access), tECS 500 ns.
+ *
+ * HN58C256AP (Memory_Datasheets/48/HN58C256A.pdf, 1996 Hitachi Nonvolatile
+ * Memory Data Book, preliminary rev. 0.0, 32 KB, the 28-pin HN58C256A)
+ *   Page write (1-64 bytes; the page address A6-A14 latched at the first /WE
+ *   fall; each byte within t_BLC 30 us of the /WE fall before it; tWC 10 ms)
+ *                              p.9, p.12, p.17     t_wc_write  hn58c256a_t_blc_is_30_us
+ *                                                  page_leave  hn58c256a_page_leave    <part>_write
+ *   DATA polling on I/O7, the toggle bit on I/O6
+ *                              p.14, p.15, p.17    -           hn58c256a_status_bits   <part>_write
+ *   SDP (5555/2AAA), shipped off
+ *                              p.16, p.18-19       -           hn58c256a_sdp_enable    <part>_sdp_lock
+ *                                                                                      <part>_sdp_unlock
+ *   No identification bytes, no chip erase, no tPUW. RDY/BUSY and RES are on
+ *   the 32-pin HN58C257A only. Not modelled: t_BLC min 0.2 us, the byte load
+ *   window tBL 100 us (the cycle starts t_BLC after the last /WE fall).
  */
 
 #pragma once
@@ -2185,6 +2200,45 @@ inline const Eeprom28Spec& upd28c256() {
         e.t_ec_us = 20;                /* p.4 tECH 20 us: the erase ends at the end of tECH */
         e.cite_erase = "Memory_Datasheets/48/UPD28C256.pdf p.4 Software Chip Erase Operation, p.9 Figure 5";
         e.truth = xicor_modes("Memory_Datasheets/48/UPD28C256.pdf p.2 Truth Table");
+        e.pinout = PINOUT_AT28C256();
+        return e;
+    }();
+    return s;
+}
+
+/* The Hitachi "Mode Selection" table: HN58C256A.pdf p.4. The Data Polling row
+ * is a read during the write cycle; the status test checks it. The RES rows
+ * are for the HN58C257A only. */
+inline TruthTable hitachi_modes(const char* cite) {
+    return TruthTable{cite,
+                      {
+                          row28("Read", T::L, T::L, T::H, T::X, Mode::READ),
+                          row28("Standby", T::H, T::X, T::X, T::X, Mode::STANDBY),
+                          row28("Write", T::L, T::H, T::L, T::X, Mode::WRITE),
+                          row28("Deselect", T::L, T::H, T::H, T::X, Mode::OUTPUT_DISABLE),
+                          row28("Write Inhibit", T::X, T::X, T::H, T::X, Mode::WRITE_INHIBIT),
+                          row28("Write Inhibit", T::X, T::L, T::X, T::X, Mode::WRITE_INHIBIT),
+                      }};
+}
+
+/* Memory_Datasheets/48/HN58C256A.pdf: 1996 Hitachi Nonvolatile Memory Data
+ * Book p.57-77, the HN58C256A/HN58C257A preliminary sheet. The 28-pin
+ * HN58C256AP has no RDY/BUSY and no RES pin. */
+inline const Eeprom28Spec& hn58c256a() {
+    static Eeprom28Spec s = [] {
+        Eeprom28Spec e{};
+        e.part = "HN58C256AP";
+        e.cite = "Memory_Datasheets/48/HN58C256A.pdf p.9 Write Cycle, p.17 Automatic Page Write";
+        e.cite_poll = "Memory_Datasheets/48/HN58C256A.pdf p.14 Data Polling, p.15 Toggle bit";
+        e.cite_sdp = "Memory_Datasheets/48/HN58C256A.pdf p.16, p.18-19 Software data protection";
+        e.size = 0x8000;
+        e.page_size = 64;      /* p.12 note 1: page address A6-A14 at the first /WE fall */
+        e.t_wc_us = 10000;     /* p.9 tWC 10 ms max */
+        e.t_blc_us = 30;       /* p.9 tBLC 0.2-30 us; p.17: from the preceding /WE fall */
+        e.blc_from_fall = true;
+        e.has_toggle_bit = true; /* p.15 I/O6 */
+        e.has_sdp = true;        /* p.18-19: 5555/2AAA, not enabled at shipment */
+        e.truth = hitachi_modes("Memory_Datasheets/48/HN58C256A.pdf p.4 Mode Selection");
         e.pinout = PINOUT_AT28C256();
         return e;
     }();

@@ -394,6 +394,9 @@ static const Ee28FwPart kEe28Parts[] = {
      "UPD28C64.pdf p.5: chip erase needs /OE at VIHH"},
     /* UPD28C256.pdf p.1 Pin Configuration, DIP. */
     {"upd28c256", upd28c256, &HOST_UPD28C256, FIXTURE(64, 0)},
+    /* HN58C256A.pdf p.3 Pin Arrangement, HN58C256AP. p.4 Mode Selection: no
+     * chip erase. */
+    {"hn58c256ap", hn58c256a, &HOST_HN58C256AP, 64, 0, false, "HN58C256A.pdf p.4: no chip erase"},
 };
 
 #undef FIXTURE
