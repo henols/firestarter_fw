@@ -306,6 +306,41 @@
  *                                                              <part>_allows_no_high_voltage
  *   Not modelled: VCC sense, the WE noise filter. No tPLW is given: a long page
  *   load is valid while each byte comes within t_BLC.
+ *
+ * X28C64, X28256 (Memory_Datasheets/48, 1990 Xicor Data Book; 8 KB, 32 KB)
+ *   Page write (2-64 bytes, each byte within 100 us of the preceding WE fall,
+ *   t_WC 10 ms max; tBLC min X28C64 1 us, X28256 2 us)
+ *                              p.4, p.7            page_leave t_blc_min
+ *                                                              <part>_page_write       <part>_write
+ *                                                              <part>_write_cycle_is_10_ms
+ *   SDP (X28C64 1555/0AAA, X28256 5555/2AAA), the protected write gives no cycle
+ *                              p.7, p.10-12        -           <part>_protected_write_gives_no_cycle
+ *                                                                                      <part>_sdp_lock
+ *                                                                                      <part>_sdp_unlock
+ *   tWPH2 1 us (X28C64 only)   p.4, p.11           t_wph2      x28c64_sdp_data_byte_before_t_wph2
+ *   t_DV (X28C64 1 us, X28256 300 ns)
+ *                              p.4                 t_dv        <part>_data_valid_too_late
+ *   tDW 10 us                  p.4                 t_dw        <part>_write_sooner_than_t_dw
+ *   tPUR 100 us, tPUW 5 ms     p.2                 tPUR tPUW   <part>_power_up_times   all operations
+ *   No high voltage (7 V)      p.2                 stray_hv    <part>_allows_no_high_voltage
+ *   Not modelled: VCC sense, the WE noise filter. The model takes a page of
+ *   1-64 bytes: p.7 also describes a single byte write.
+ *
+ * X28C010 (Memory_Datasheets/48, Renesas FN8105 Rev 1.00, 128 KB)
+ *   Page write (1-256 bytes, A8-A16, each byte within 100 us of the preceding
+ *   WE fall, t_WC 10 ms max)   p.4, p.12           page_leave  x28c010_page_write      x28c010_write
+ *   SDP (5555/2AAA, A15 and A16 don't care), the protected write gives no cycle
+ *                              p.4, p.6-8          -           x28c010_sdp_ignores_a15_a16
+ *                                                              x28c010_protected_write_gives_no_cycle
+ *                                                                                      x28c010_sdp_lock
+ *                                                                                      x28c010_sdp_unlock
+ *   t_DV 1 us, tDW 10 us       p.12                t_dv t_dw   x28c010_data_valid_too_late
+ *                                                              x28c010_write_sooner_than_t_dw
+ *   tPUR 100 us, tPUW 5 ms     p.10                tPUR tPUW   x28c010_power_up_times  all operations
+ *   No high voltage (7 V)      p.10                stray_hv    x28c010_allows_no_high_voltage
+ *   Not modelled: VCC sense, tBLC min 0.2 us (below the 1 us unit). Conflict:
+ *   the 1990 Xicor Data Book fact sheet (p.3-112) gives a 128-byte page; the
+ *   model takes the 256-byte page of FN8105.
  */
 
 #pragma once
@@ -1054,6 +1089,100 @@ inline const Eeprom28Spec& x28hc64() {
         e.cite_pu = "Memory_Datasheets/48/X28HC64.pdf p.10 tPUR, tPUW";
         e.truth = xicor_modes("Memory_Datasheets/48/X28HC64.pdf p.10 Table 2 Mode Selection");
         e.pinout = PINOUT_X28HC64();
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/48/X28C64.pdf: the 1990 Xicor Data Book, 8 KB. */
+inline const Eeprom28Spec& x28c64() {
+    static Eeprom28Spec s = [] {
+        Eeprom28Spec e{};
+        e.part = "X28C64";
+        e.cite = "Memory_Datasheets/48/X28C64.pdf p.4 tBLC, p.7 Page Write Operation";
+        e.cite_poll = "Memory_Datasheets/48/X28C64.pdf p.7";
+        e.cite_sdp = "Memory_Datasheets/48/X28C64.pdf p.10-12";
+        e.size = 0x2000;
+        e.page_size = 64;              /* p.7: A6-A12 */
+        e.t_wc_us = 10000;             /* p.4 tWC max */
+        e.t_blc_us = 100;              /* p.4, p.7 */
+        e.t_blc_min_us = 1;            /* p.4 */
+        e.blc_from_fall = true;        /* p.7: "within 100 us of the falling edge of the preceding WE" */
+        e.has_toggle_bit = true;       /* p.7 */
+        e.has_sdp = true;              /* p.10-12: 1555/0AAA */
+        e.protected_write_no_cycle = true; /* p.7: "DATA Polling will not operate" */
+        e.t_dv_ns = 1000;              /* p.4 tDV */
+        e.cite_wp = "Memory_Datasheets/48/X28C64.pdf p.4";
+        e.t_wph2_us = 1;               /* p.4, p.11 Figure tWPH2 */
+        e.t_dw_us = 10;                /* p.4 tDW */
+        e.cite_ac = "Memory_Datasheets/48/X28C64.pdf p.4";
+        e.t_pur_us = 100;
+        e.t_puw_us = 5000;
+        e.cite_pu = "Memory_Datasheets/48/X28C64.pdf p.2 tPUR, tPUW";
+        e.truth = xicor_modes("Memory_Datasheets/48/X28C64.pdf p.3 Mode Selection");
+        e.pinout = PINOUT_X28C64();
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/48/X28256.pdf: the 1990 Xicor Data Book, 32 KB. */
+inline const Eeprom28Spec& x28256() {
+    static Eeprom28Spec s = [] {
+        Eeprom28Spec e{};
+        e.part = "X28256";
+        e.cite = "Memory_Datasheets/48/X28256.pdf p.4 tBLC, p.7 Page Write Operation";
+        e.cite_poll = "Memory_Datasheets/48/X28256.pdf p.7";
+        e.cite_sdp = "Memory_Datasheets/48/X28256.pdf p.10-12";
+        e.size = 0x8000;
+        e.page_size = 64;              /* p.7: A6-A14 */
+        e.t_wc_us = 10000;             /* p.4 tWC max */
+        e.t_blc_us = 100;              /* p.4, p.7 */
+        e.t_blc_min_us = 2;            /* p.4 */
+        e.blc_from_fall = true;        /* p.7: "within 100 us of the falling edge of the preceding WE" */
+        e.has_toggle_bit = true;       /* p.7 */
+        e.has_sdp = true;              /* p.10-12: 5555/2AAA */
+        e.protected_write_no_cycle = true; /* p.7: "DATA Polling will not operate" */
+        e.t_dv_ns = 300;               /* p.4 tDV max */
+        e.cite_wp = "Memory_Datasheets/48/X28256.pdf p.4";
+        e.t_dw_us = 10;                /* p.4 tDW */
+        e.cite_ac = "Memory_Datasheets/48/X28256.pdf p.4";
+        e.t_pur_us = 100;
+        e.t_puw_us = 5000;
+        e.cite_pu = "Memory_Datasheets/48/X28256.pdf p.2 tPUR, tPUW";
+        e.truth = xicor_modes("Memory_Datasheets/48/X28256.pdf p.2 Mode Selection");
+        e.pinout = PINOUT_X28256();
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/48/X28C010.pdf: Renesas FN8105 Rev 1.00, 128 KB. */
+inline const Eeprom28Spec& x28c010() {
+    static Eeprom28Spec s = [] {
+        Eeprom28Spec e{};
+        e.part = "X28C010";
+        e.cite = "Memory_Datasheets/48/X28C010.pdf p.4 Page Write Operation";
+        e.cite_poll = "Memory_Datasheets/48/X28C010.pdf p.4";
+        e.cite_sdp = "Memory_Datasheets/48/X28C010.pdf p.6-8";
+        e.size = 0x20000;
+        e.page_size = 256;             /* p.1, p.4: A8-A16 */
+        e.t_wc_us = 10000;             /* p.12 tWC max */
+        e.t_blc_us = 100;              /* p.4, p.12 */
+        e.blc_from_fall = true;        /* p.4: "within 100us of the falling edge of the preceding WE" */
+        e.has_toggle_bit = true;       /* p.4 */
+        e.has_sdp = true;              /* p.6-8: 5555/2AAA */
+        e.sdp_address_mask = 0x7FFF;   /* p.7: "The state of A15 and A16 ... is don't care" */
+        e.protected_write_no_cycle = true; /* p.4: "DATA Polling will not operate" */
+        e.t_dv_ns = 1000;              /* p.12 tDV */
+        e.cite_wp = "Memory_Datasheets/48/X28C010.pdf p.12";
+        e.t_dw_us = 10;                /* p.12 tDW */
+        e.cite_ac = "Memory_Datasheets/48/X28C010.pdf p.12";
+        e.t_pur_us = 100;
+        e.t_puw_us = 5000;
+        e.cite_pu = "Memory_Datasheets/48/X28C010.pdf p.10 tPUR, tPUW";
+        e.truth = xicor_modes("Memory_Datasheets/48/X28C010.pdf p.11 Mode Selection");
+        e.pinout = PINOUT_X28C010();
         return e;
     }();
     return s;

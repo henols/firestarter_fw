@@ -1136,13 +1136,25 @@ static const HostRow HOST_X2816B = {"X2816B", "DIP24_2816", 24, 0x800,
 static const HostRow HOST_X2816C = {"X2816C", "DIP24_2816", 24, 0x800,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10}, 0x0B, 0xFF, 0x2000u)};
 
+/* X28256, X28C256 (XICOR): DIP28_28C256, 28 pins, 32768 bytes */
+static const HostRow HOST_X28256 = {"X28256", "DIP28_28C256", 28, 0x8000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15}, 0x0E, 0xFF, 0x0u)};
+
 /* X2864AP (XICOR): DIP28_28C64, 28 pins, 8192 bytes */
 static const HostRow HOST_X2864A = {"X2864AP", "DIP28_28C64", 28, 0x2000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}, 0x0E, 0xFF, 0x0u)};
 
+/* X28C010 (XICOR): DIP32_28C040, 32 pins, 131072 bytes */
+static const HostRow HOST_X28C010 = {"X28C010", "DIP32_28C040", 32, 0x20000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}, 0x16, 0xFF, 0x0u)};
+
 /* X28256, X28C256 (XICOR): DIP28_28C256, 28 pins, 32768 bytes */
 static const HostRow HOST_X28C256 = {"X28C256", "DIP28_28C256", 28, 0x8000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15}, 0x0E, 0xFF, 0x0u)};
+
+/* X28C64, X28HC64 (XICOR): DIP28_28C64, 28 pins, 8192 bytes */
+static const HostRow HOST_X28C64 = {"X28C64", "DIP28_28C64", 28, 0x2000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}, 0x0E, 0xFF, 0x0u)};
 
 /* X28C64, X28HC64 (XICOR): DIP28_28C64, 28 pins, 8192 bytes */
 static const HostRow HOST_X28HC64 = {"X28HC64", "DIP28_28C64", 28, 0x2000,
@@ -1432,7 +1444,10 @@ static const HostRowId kHostRows[] = {
     {"X2816A", &HOST_X2816A},
     {"X2816B", &HOST_X2816B},
     {"X2816C", &HOST_X2816C},
+    {"X28256", &HOST_X28256},
     {"X2864A", &HOST_X2864A},
+    {"X28C010", &HOST_X28C010},
     {"X28C256", &HOST_X28C256},
+    {"X28C64", &HOST_X28C64},
     {"X28HC64", &HOST_X28HC64},
 };

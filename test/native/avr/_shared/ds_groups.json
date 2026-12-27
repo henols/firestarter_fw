@@ -24490,8 +24490,7 @@
         {"chip": "28C011T"},
         {"chip": "CAT28C010"},
         {"chip": "M28010"},
-        {"chip": "WME128K8"},
-        {"chip": "X28C010"}
+        {"chip": "WME128K8"}
       ]
     },
     {
@@ -24543,7 +24542,6 @@
         {"chip": "HN58C256AP"},
         {"chip": "M28256"},
         {"chip": "UPD28C256"},
-        {"chip": "X28256"},
         {"chip": "XLE28C256"},
         {"chip": "XLS28C256"}
       ]
@@ -24578,8 +24576,6 @@
         {"chip": "KM28C65A"},
         {"chip": "M28C64"},
         {"chip": "M28C64A"},
-        {"chip": "X28C64"},
-        {"chip": "X28C64(NonStandard)"},
         {"chip": "XLE28C64B"},
         {"chip": "XLS28C64B"}
       ]
@@ -24925,6 +24921,15 @@
       ]
     },
     {
+      "id": "erase:X28256",
+      "protocol": 13,
+      "operation": "erase",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15], "rw-pin": 14}, "chip-id": 0, "flags": 2, "memory-size": 32768, "model": "X28256", "needs-force": false, "pin-count": 28, "pinout": "DIP28_28C256", "protect-on-after": true, "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "X28256", "hosts": ["X28256"]}
+      ]
+    },
+    {
       "id": "erase:X2864AP",
       "protocol": 13,
       "operation": "erase",
@@ -24934,12 +24939,31 @@
       ]
     },
     {
+      "id": "erase:X28C010",
+      "protocol": 13,
+      "operation": "erase",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 0, "flags": 2, "memory-size": 131072, "model": "X28C010", "needs-force": false, "page-size": 128, "pin-count": 32, "pinout": "DIP32_28C040", "protect-on-after": true, "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "X28C010", "hosts": ["X28C010"]}
+      ]
+    },
+    {
       "id": "erase:X28C256",
       "protocol": 13,
       "operation": "erase",
       "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15], "rw-pin": 14}, "chip-id": 0, "flags": 2, "memory-size": 32768, "model": "X28C256", "needs-force": false, "pin-count": 28, "pinout": "DIP28_28C256", "protect-on-after": true, "pulse-delay": 0, "vpp_mv": 0},
       "members": [
         {"chip": "X28C256", "hosts": ["X28C256"]}
+      ]
+    },
+    {
+      "id": "erase:X28C64",
+      "protocol": 13,
+      "operation": "erase",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14}, "chip-id": 0, "flags": 2, "memory-size": 8192, "model": "X28C64", "needs-force": false, "pin-count": 28, "pinout": "DIP28_28C64", "protect-on-after": true, "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "X28C64", "hosts": ["X28C64"]},
+        {"chip": "X28C64(NonStandard)"}
       ]
     },
     {
@@ -25024,8 +25048,7 @@
         {"chip": "AT28MC010"},
         {"chip": "CAT28C010"},
         {"chip": "M28010"},
-        {"chip": "WME128K8"},
-        {"chip": "X28C010"}
+        {"chip": "WME128K8"}
       ]
     },
     {
@@ -25082,7 +25105,6 @@
         {"chip": "M28256"},
         {"chip": "MB85R256H"},
         {"chip": "UPD28C256"},
-        {"chip": "X28256"},
         {"chip": "XLE28C256"},
         {"chip": "XLS28C256"}
       ]
@@ -25138,8 +25160,6 @@
         {"chip": "M28C64A"},
         {"chip": "M28LV64"},
         {"chip": "UPD28C64"},
-        {"chip": "X28C64"},
-        {"chip": "X28C64(NonStandard)"},
         {"chip": "XLE2865A"},
         {"chip": "XLE28C64A"},
         {"chip": "XLE28C64B"},
@@ -25401,6 +25421,15 @@
       ]
     },
     {
+      "id": "read:X28256",
+      "protocol": 13,
+      "operation": "read",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15], "rw-pin": 14}, "memory-size": 32768, "model": "X28256", "pin-count": 28, "pinout": "DIP28_28C256"},
+      "members": [
+        {"chip": "X28256", "hosts": ["X28256"]}
+      ]
+    },
+    {
       "id": "read:X2864AP",
       "protocol": 13,
       "operation": "read",
@@ -25410,12 +25439,31 @@
       ]
     },
     {
+      "id": "read:X28C010",
+      "protocol": 13,
+      "operation": "read",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "memory-size": 131072, "model": "X28C010", "pin-count": 32, "pinout": "DIP32_28C040"},
+      "members": [
+        {"chip": "X28C010", "hosts": ["X28C010"]}
+      ]
+    },
+    {
       "id": "read:X28C256",
       "protocol": 13,
       "operation": "read",
       "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15], "rw-pin": 14}, "memory-size": 32768, "model": "X28C256", "pin-count": 28, "pinout": "DIP28_28C256"},
       "members": [
         {"chip": "X28C256", "hosts": ["X28C256"]}
+      ]
+    },
+    {
+      "id": "read:X28C64",
+      "protocol": 13,
+      "operation": "read",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14}, "memory-size": 8192, "model": "X28C64", "pin-count": 28, "pinout": "DIP28_28C64"},
+      "members": [
+        {"chip": "X28C64", "hosts": ["X28C64"]},
+        {"chip": "X28C64(NonStandard)"}
       ]
     },
     {
@@ -25486,8 +25534,7 @@
         {"chip": "28C011T"},
         {"chip": "CAT28C010"},
         {"chip": "M28010"},
-        {"chip": "WME128K8"},
-        {"chip": "X28C010"}
+        {"chip": "WME128K8"}
       ]
     },
     {
@@ -25539,7 +25586,6 @@
         {"chip": "HN58C256AP"},
         {"chip": "M28256"},
         {"chip": "UPD28C256"},
-        {"chip": "X28256"},
         {"chip": "XLE28C256"},
         {"chip": "XLS28C256"}
       ]
@@ -25574,8 +25620,6 @@
         {"chip": "KM28C65A"},
         {"chip": "M28C64"},
         {"chip": "M28C64A"},
-        {"chip": "X28C64"},
-        {"chip": "X28C64(NonStandard)"},
         {"chip": "XLE28C64B"},
         {"chip": "XLS28C64B"}
       ]
@@ -25921,6 +25965,15 @@
       ]
     },
     {
+      "id": "sdp_lock:X28256",
+      "protocol": 13,
+      "operation": "sdp_lock",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15], "rw-pin": 14}, "chip-id": 0, "flags": 2, "memory-size": 32768, "model": "X28256", "needs-force": false, "pin-count": 28, "pinout": "DIP28_28C256", "protect-on-after": true, "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "X28256", "hosts": ["X28256"]}
+      ]
+    },
+    {
       "id": "sdp_lock:X2864AP",
       "protocol": 13,
       "operation": "sdp_lock",
@@ -25930,12 +25983,31 @@
       ]
     },
     {
+      "id": "sdp_lock:X28C010",
+      "protocol": 13,
+      "operation": "sdp_lock",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 0, "flags": 2, "memory-size": 131072, "model": "X28C010", "needs-force": false, "page-size": 128, "pin-count": 32, "pinout": "DIP32_28C040", "protect-on-after": true, "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "X28C010", "hosts": ["X28C010"]}
+      ]
+    },
+    {
       "id": "sdp_lock:X28C256",
       "protocol": 13,
       "operation": "sdp_lock",
       "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15], "rw-pin": 14}, "chip-id": 0, "flags": 2, "memory-size": 32768, "model": "X28C256", "needs-force": false, "pin-count": 28, "pinout": "DIP28_28C256", "protect-on-after": true, "pulse-delay": 0, "vpp_mv": 0},
       "members": [
         {"chip": "X28C256", "hosts": ["X28C256"]}
+      ]
+    },
+    {
+      "id": "sdp_lock:X28C64",
+      "protocol": 13,
+      "operation": "sdp_lock",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14}, "chip-id": 0, "flags": 2, "memory-size": 8192, "model": "X28C64", "needs-force": false, "pin-count": 28, "pinout": "DIP28_28C64", "protect-on-after": true, "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "X28C64", "hosts": ["X28C64"]},
+        {"chip": "X28C64(NonStandard)"}
       ]
     },
     {
@@ -26016,8 +26088,7 @@
         {"chip": "28C011T"},
         {"chip": "CAT28C010"},
         {"chip": "M28010"},
-        {"chip": "WME128K8"},
-        {"chip": "X28C010"}
+        {"chip": "WME128K8"}
       ]
     },
     {
@@ -26069,7 +26140,6 @@
         {"chip": "HN58C256AP"},
         {"chip": "M28256"},
         {"chip": "UPD28C256"},
-        {"chip": "X28256"},
         {"chip": "XLE28C256"},
         {"chip": "XLS28C256"}
       ]
@@ -26104,8 +26174,6 @@
         {"chip": "KM28C65A"},
         {"chip": "M28C64"},
         {"chip": "M28C64A"},
-        {"chip": "X28C64"},
-        {"chip": "X28C64(NonStandard)"},
         {"chip": "XLE28C64B"},
         {"chip": "XLS28C64B"}
       ]
@@ -26451,6 +26519,15 @@
       ]
     },
     {
+      "id": "sdp_unlock:X28256",
+      "protocol": 13,
+      "operation": "sdp_unlock",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15], "rw-pin": 14}, "chip-id": 0, "flags": 2, "memory-size": 32768, "model": "X28256", "needs-force": false, "pin-count": 28, "pinout": "DIP28_28C256", "protect-on-after": true, "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "X28256", "hosts": ["X28256"]}
+      ]
+    },
+    {
       "id": "sdp_unlock:X2864AP",
       "protocol": 13,
       "operation": "sdp_unlock",
@@ -26460,12 +26537,31 @@
       ]
     },
     {
+      "id": "sdp_unlock:X28C010",
+      "protocol": 13,
+      "operation": "sdp_unlock",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 0, "flags": 2, "memory-size": 131072, "model": "X28C010", "needs-force": false, "page-size": 128, "pin-count": 32, "pinout": "DIP32_28C040", "protect-on-after": true, "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "X28C010", "hosts": ["X28C010"]}
+      ]
+    },
+    {
       "id": "sdp_unlock:X28C256",
       "protocol": 13,
       "operation": "sdp_unlock",
       "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15], "rw-pin": 14}, "chip-id": 0, "flags": 2, "memory-size": 32768, "model": "X28C256", "needs-force": false, "pin-count": 28, "pinout": "DIP28_28C256", "protect-on-after": true, "pulse-delay": 0, "vpp_mv": 0},
       "members": [
         {"chip": "X28C256", "hosts": ["X28C256"]}
+      ]
+    },
+    {
+      "id": "sdp_unlock:X28C64",
+      "protocol": 13,
+      "operation": "sdp_unlock",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14}, "chip-id": 0, "flags": 2, "memory-size": 8192, "model": "X28C64", "needs-force": false, "pin-count": 28, "pinout": "DIP28_28C64", "protect-on-after": true, "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "X28C64", "hosts": ["X28C64"]},
+        {"chip": "X28C64(NonStandard)"}
       ]
     },
     {
@@ -26546,8 +26642,7 @@
         {"chip": "28C011T"},
         {"chip": "CAT28C010"},
         {"chip": "M28010"},
-        {"chip": "WME128K8"},
-        {"chip": "X28C010"}
+        {"chip": "WME128K8"}
       ]
     },
     {
@@ -26599,7 +26694,6 @@
         {"chip": "HN58C256AP"},
         {"chip": "M28256"},
         {"chip": "UPD28C256"},
-        {"chip": "X28256"},
         {"chip": "XLE28C256"},
         {"chip": "XLS28C256"}
       ]
@@ -26634,8 +26728,6 @@
         {"chip": "KM28C65A"},
         {"chip": "M28C64"},
         {"chip": "M28C64A"},
-        {"chip": "X28C64"},
-        {"chip": "X28C64(NonStandard)"},
         {"chip": "XLE28C64B"},
         {"chip": "XLS28C64B"}
       ]
@@ -26981,6 +27073,15 @@
       ]
     },
     {
+      "id": "write:X28256",
+      "protocol": 13,
+      "operation": "write",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15], "rw-pin": 14}, "chip-id": 0, "flags": 2, "memory-size": 32768, "model": "X28256", "needs-force": false, "pin-count": 28, "pinout": "DIP28_28C256", "protect-on-after": true, "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "X28256", "hosts": ["X28256"]}
+      ]
+    },
+    {
       "id": "write:X2864AP",
       "protocol": 13,
       "operation": "write",
@@ -26990,12 +27091,31 @@
       ]
     },
     {
+      "id": "write:X28C010",
+      "protocol": 13,
+      "operation": "write",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "rw-pin": 22}, "chip-id": 0, "flags": 2, "memory-size": 131072, "model": "X28C010", "needs-force": false, "page-size": 128, "pin-count": 32, "pinout": "DIP32_28C040", "protect-on-after": true, "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "X28C010", "hosts": ["X28C010"]}
+      ]
+    },
+    {
       "id": "write:X28C256",
       "protocol": 13,
       "operation": "write",
       "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15], "rw-pin": 14}, "chip-id": 0, "flags": 2, "memory-size": 32768, "model": "X28C256", "needs-force": false, "pin-count": 28, "pinout": "DIP28_28C256", "protect-on-after": true, "pulse-delay": 0, "vpp_mv": 0},
       "members": [
         {"chip": "X28C256", "hosts": ["X28C256"]}
+      ]
+    },
+    {
+      "id": "write:X28C64",
+      "protocol": 13,
+      "operation": "write",
+      "key": {"algorithm": 13, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14}, "chip-id": 0, "flags": 2, "memory-size": 8192, "model": "X28C64", "needs-force": false, "pin-count": 28, "pinout": "DIP28_28C64", "protect-on-after": true, "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "X28C64", "hosts": ["X28C64"]},
+        {"chip": "X28C64(NonStandard)"}
       ]
     },
     {

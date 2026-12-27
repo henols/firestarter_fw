@@ -335,6 +335,12 @@ static const Ee28FwPart kEe28Parts[] = {
     /* AT28C64B.pdf p.2 2.1 28-lead PDIP. The database row of this name has
      * one-byte pages and no SDP option. */
     {"at28c64b_ns", at28c64b, &HOST_AT28C64B_NS, FIXTURE(1, FLAG_SKIP_SDP_UNLOCK)},
+    /* X28C64.pdf p.1 Pin Configurations, Plastic DIP. */
+    {"x28c64", x28c64, &HOST_X28C64, FIXTURE(64, 0)},
+    /* X28256.pdf p.1 Pin Configurations, DIP. */
+    {"x28256", x28256, &HOST_X28256, FIXTURE(64, 0)},
+    /* X28C010.pdf p.1 Pinouts, CERDIP. The page: the row 128, the part 256. */
+    {"x28c010", x28c010, &HOST_X28C010, FIXTURE(128, 0)},
 };
 
 #undef FIXTURE

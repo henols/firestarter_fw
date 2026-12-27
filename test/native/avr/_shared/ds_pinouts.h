@@ -2558,6 +2558,18 @@ inline Pinout PINOUT_X2816C() {
             0};
 }
 
+/* Memory_Datasheets/48/X28256.pdf p.1 Pin Configurations (DIP) */
+inline Pinout PINOUT_X28256() {
+    return {"Memory_Datasheets/48/X28256.pdf p.1 Pin Configurations (DIP)",
+            28,
+            {
+                "A14", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2",
+                "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8",
+                "A13", "WE", "VCC",
+            },
+            0};
+}
+
 /* X2864A.pdf p.1 (3-41) Pin Configurations (DIP) */
 inline Pinout PINOUT_X2864A() {
     return {"X2864A.pdf p.1 (3-41) Pin Configurations (DIP)",
@@ -2570,6 +2582,18 @@ inline Pinout PINOUT_X2864A() {
             0};
 }
 
+/* Memory_Datasheets/48/X28C010.pdf p.1 Pinouts (CERDIP) */
+inline Pinout PINOUT_X28C010() {
+    return {"Memory_Datasheets/48/X28C010.pdf p.1 Pinouts (CERDIP)",
+            32,
+            {
+                "NC", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0",
+                "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11",
+                "A9", "A8", "A13", "A14", "NC", "WE", "VCC",
+            },
+            0};
+}
+
 /* Memory_Datasheets/06/X28C256.pdf p.1 Pin Configuration (Plastic DIP) */
 inline Pinout PINOUT_X28C256() {
     return {"Memory_Datasheets/06/X28C256.pdf p.1 Pin Configuration (Plastic DIP)",
@@ -2578,6 +2602,18 @@ inline Pinout PINOUT_X28C256() {
                 "A14", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2",
                 "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8",
                 "A13", "WE", "VCC",
+            },
+            0};
+}
+
+/* Memory_Datasheets/48/X28C64.pdf p.1 Pin Configurations (Plastic CERDIP) */
+inline Pinout PINOUT_X28C64() {
+    return {"Memory_Datasheets/48/X28C64.pdf p.1 Pin Configurations (Plastic CERDIP)",
+            28,
+            {
+                "NC", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2",
+                "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8",
+                "NC", "WE", "VCC",
             },
             0};
 }
