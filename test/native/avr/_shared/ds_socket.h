@@ -92,7 +92,10 @@
  *     voltage values are not modelled.
  *       The rail: Q7 low (regulator off) gives LOGIC_HIGH (+5 V through L1
  *       and D1). Q7 high gives VPP with Q0 (VPE_TO_VPP, the drop divider)
- *       high, else VPE. Rev 0/1: Q0 is also A16.
+ *       high, else VPE. Rev 0/1: Q0 is also A16. The drop divider gives at
+ *       most kDropDividerMaxVppMv. For a part whose datasheet VPP is
+ *       higher (Chip::vpp_min_mv), the rail at VPE on the VPP pin is VPP.
+ *       A9 and every other pin keep VPE.
  *       VCC: socket pin 32 is always LOGIC_HIGH. On Rev 2.2 the VCC pin of
  *       a 28-pin part is LOGIC_HIGH while line 20 is high, and of a 24-pin
  *       part while line 13 is high, else LOGIC_LOW. On Rev 0/1 JP1 and JP2
@@ -162,6 +165,13 @@ struct Violation {
  *   VPP         the program voltage (VPP, VPPH)
  *   VPE         the other high voltages: VID, VHH, the erase voltage */
 enum Level : uint8_t { LOGIC_LOW, LOGIC_HIGH, VPP, VPE };
+
+/* The highest VPP that the shield gives through the drop divider (Q0
+ * VPE_TO_VPP): 17.5 V. The boost converter cannot make more on that path. A
+ * part whose datasheet VPP is higher gets the rail without the divider, at
+ * the VPE level. For such a part (Chip::vpp_min_mv above this value) the
+ * socket reports the rail at VPE on the VPP pin as VPP. */
+constexpr uint16_t kDropDividerMaxVppMv = 17500;
 
 /* VPP or VPE: a high voltage. */
 inline bool is_hv(Level l) {
@@ -282,6 +292,11 @@ public:
         (void)pins;
         return 0;
     }
+
+    /* The lowest program voltage (VPP) that the datasheet gives on the VPP
+     * pin, in mV. 0: not given. Above kDropDividerMaxVppMv the socket
+     * reports the rail at VPE on the VPP pin as VPP. */
+    virtual uint16_t vpp_min_mv() const { return 0; }
 
     /* VCC of the part switched (Rev 2.x: P28 or P30). The socket calls this
      * before pins(). A part with VCC on at attach() was powered before the
