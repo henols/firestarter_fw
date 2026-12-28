@@ -786,7 +786,6 @@ remove its row. When a new rule fails, open an issue and add a row.
 | [#376](https://github.com/henols/firestarter/issues/376) | firmware | `test_ds_eprom`, `test_ds_eprom_24pin` | `test_<part>_write` of `27128`, `2716`, `2732`, `2732a`, `2764`, `am2716`, `am2716b`, `am2732b`, `etc2732`, `m2716`, `m2732a`, `m2732a_intel`, `mbm2716`, `mbm2732`, `mbm2732a`, `nmc2732`, `nmc2732_nsc`, `nmc27c16`, `nmc27c16b`, `nmc27c32`, `nmc27c32b`, `nmc27c32b_nsc`, `nmc27c32h`, `tms2516`, `tms2732a`, `upd2764` | 24-pin EPROMs (0x0B) and the 18 V rows of 0x07: the program pulse runs with the rail at VPE, not VPP |
 | [#377](https://github.com/henols/firestarter/issues/377) | firmware | `test_ds_flash_intel` | `test_28f001bx_main_block_erase_that_takes_the_datasheet_maximum_succeeds`, `test_28f010_write_with_quick_pulse_programming`; `test_<part>_boot_block_write` of `28f001bx`, `28f001bx_b`, `cat28f001p_b`; `test_<part>_erase` of `28f001bx`, `28f001bx_b`, `28f010_erase_with_quick`, `am28f010`, `am28f010a`, `am28f020`, `am28f020a`, `am28f256`, `am28f512`, `cat28f001p_t`, `cat28f010`, `cat28f020`, `cat28f512`, `hn28f101`, `is28f010`, `is28f020`, `m28f101`, `m28f201`, `m28f256`, `m28f256_intel`, `m28f512`, `m5m28f101a`, `mbm28f010`, `mx28f1000p`, `mx28f2000p`, `mx28f2000t`, `p28f020`, `p28f256a`, `p28f512`, `tms28f010a`; `test_<part>_write` of `28f001bx`, `28f001bx_b`, `28f001bx_program_error_fails_the`, `am28f010`, `am28f010a`, `am28f020`, `am28f020a`, `am28f256`, `am28f512`, `cat28f001p_t`, `cat28f010`, `cat28f020`, `cat28f512`, `hn28f101`, `is28f010`, `is28f020`, `m28f101`, `m28f201`, `m28f256`, `m28f256_intel`, `m28f512`, `m5m28f101a`, `mbm28f010`, `mx28f1000p`, `mx28f2000p`, `mx28f2000t`, `p28f020`, `p28f256a`, `p28f512`, `tms28f010a` | 28F flash (0x10): each program and erase runs with the rail at VPE, not VPP |
 | [#378](https://github.com/henols/firestarter/issues/378) | database | `test_ds_sram` | `test_<part>_read` of `ds1220ab`, `ds1220y`, `ds1225ab`, `ds1225y`; `test_<part>_write_read` of `ds1220ab`, `ds1220y`, `ds1225ab`, `ds1225y` | DS1220(RW), DS1225(RW) rows: one name for two datasheets (AB and Y) with different tREC |
-| [#405](https://github.com/henols/firestarter/issues/405) | database | none: no suite is written for these rows | AT27BV010/020/040 and AT27LV010A/020A/040A (and the AT27BV/AT27LV aliases of the same rows) program at 12.0 V; the datasheets give 13.0 V |
 | [#406](https://github.com/henols/firestarter/issues/406) | database | none: no suite is written for these rows | FM27C010 and FM27C040 program at 12.0 V, and the datasheets give 12.5 to 13.0 V; the NM27C020 row has ID 0x8F07, and the datasheet gives 8F8E |
 | [#407](https://github.com/henols/firestarter/issues/407) | database | none: no suite is written for these rows | EN27C010, HT27C010/020/040, CY27C010/CY27H010, A27020, MSM27C201/401 and WS27C010L have a programming supply that differs from the datasheet |
 | [#408](https://github.com/henols/firestarter/issues/408) | database | none: no suite is written for these rows | W27L010, W27L01, W27L02 and NM27LV010 read at 5 V; the datasheets give a 3.3 V supply |
@@ -875,6 +874,15 @@ the same keys, but not `vpp_level`:
   and `TMS28F020.pdf` give no DIP package. No DIP drawing is available
   for the DIP32_28F020 rows, so these names have no host row and no tests. `Memory_Datasheets/Missing.txt` records the missing DIP
   drawing.
+- **AT27BV010, AT27BV020, AT27BV040, AT27LV010A, AT27LV020A and AT27LV040A**
+  (note): their datasheets in `Memory_Datasheets/47/` give PLCC, TSOP, VSOP
+  and CBGA packages only, no DIP package. These names have no host row and
+  no tests. `Memory_Datasheets/Missing.txt` records the missing DIP drawing.
+- **AT27LV010, AT27LV020 and AT27LV040** (note): `Memory_Datasheets/Missing.txt`
+  lists these names (no A suffix) with no datasheet in the library. Their
+  0x08 rows give VPP 12000 mV. These groups have no model. The AT27LV010A,
+  AT27LV020A and AT27LV040A sheets give VPP 13.0 V, but they do not name the
+  part without the suffix.
 - **0x10 names with no datasheet** (note): `Memory_Datasheets/Missing.txt`
   lists the CAT28F256, M28F010, M28F512B, M5M28F101 and TMS28F010 (no
   suffix). These groups have no model. The M5M28F101A and TMS28F010A sheets
