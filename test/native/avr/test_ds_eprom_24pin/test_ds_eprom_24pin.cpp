@@ -112,10 +112,11 @@ static const Eprom24Part kEprom24Parts[] = {
      * p.5: one 45-55 ms CE/PGM high pulse.
      * Memory_Datasheets/29/MBM2716.pdf p.1 PIN ASSIGNMENT. */
     {"mbm2716", mbm2716, &HOST_MBM2716, WRITE(0x100, 12000, 500), nullptr},
-    /* FAIRCHILD and NSC NMC27C16 rows (18 V, 500 us).
-     * Memory_Datasheets/29/NMC27C16.pdf p.5, p.7: one 45-55 ms CE/PGM high pulse.
+    /* FAIRCHILD and NSC NMC27C16 rows (25 V, 500 us).
+     * Memory_Datasheets/29/NMC27C16.pdf p.5, p.7: one 45-55 ms CE/PGM high pulse,
+     * VPP 25 V (p.5).
      * Memory_Datasheets/29/NMC27C16.pdf p.2 Connection Diagram. */
-    {"nmc27c16", nmc27c16, &HOST_NMC27C16, WRITE(0x100, 18000, 500), nullptr},
+    {"nmc27c16", nmc27c16, &HOST_NMC27C16, WRITE(0x100, 25000, 500), nullptr},
     /* FAIRCHILD and NSC NMC27C16B rows (13 V, 500 us).
      * Memory_Datasheets/29/NMC27C16B.pdf p.5-7: 100 us high pulses on CE/PGM,
      * up to 25, at VCC 6.25 V; then a verify of all bytes at 5 V.

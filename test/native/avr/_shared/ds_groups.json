@@ -24257,7 +24257,7 @@
       "id": "write:AM2732",
       "protocol": 11,
       "operation": "write",
-      "key": {"algorithm": 11, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], "static-high": [13]}, "chip-id": 0, "flags": 0, "memory-size": 4096, "model": "AM2732", "needs-force": false, "pin-count": 24, "pinout": "DIP24_2732", "pulse-delay": 500, "vpp_mv": 18000},
+      "key": {"algorithm": 11, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], "static-high": [13]}, "chip-id": 0, "flags": 0, "memory-size": 4096, "model": "AM2732", "needs-force": false, "pin-count": 24, "pinout": "DIP24_2732", "pulse-delay": 500, "vpp_mv": 21000},
       "members": [
         {"chip": "AM2732", "hosts": ["AM2732"]}
       ]
@@ -24266,7 +24266,7 @@
       "id": "write:AM2732A",
       "protocol": 11,
       "operation": "write",
-      "key": {"algorithm": 11, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], "static-high": [13]}, "chip-id": 0, "flags": 0, "memory-size": 4096, "model": "AM2732A", "needs-force": false, "pin-count": 24, "pinout": "DIP24_2732", "pulse-delay": 500, "vpp_mv": 18000},
+      "key": {"algorithm": 11, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], "static-high": [13]}, "chip-id": 0, "flags": 0, "memory-size": 4096, "model": "AM2732A", "needs-force": false, "pin-count": 24, "pinout": "DIP24_2732", "pulse-delay": 500, "vpp_mv": 21000},
       "members": [
         {"chip": "AM2732A", "hosts": ["AM2732A"]}
       ]
@@ -24406,7 +24406,7 @@
       "id": "write:NMC27C16",
       "protocol": 11,
       "operation": "write",
-      "key": {"algorithm": 11, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], "static-high": [13], "vpp-pin": 11}, "chip-id": 0, "flags": 0, "memory-size": 2048, "model": "NMC27C16", "needs-force": false, "pin-count": 24, "pinout": "DIP24_2716", "pulse-delay": 500, "vpp_mv": 18000},
+      "key": {"algorithm": 11, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], "static-high": [13], "vpp-pin": 11}, "chip-id": 0, "flags": 0, "memory-size": 2048, "model": "NMC27C16", "needs-force": false, "pin-count": 24, "pinout": "DIP24_2716", "pulse-delay": 500, "vpp_mv": 25000},
       "members": [
         {"chip": "NMC27C16", "hosts": ["NMC27C16"]},
         {"chip": "NMC27C16Q"}
@@ -24426,7 +24426,7 @@
       "id": "write:NMC27C32",
       "protocol": 11,
       "operation": "write",
-      "key": {"algorithm": 11, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], "static-high": [13]}, "chip-id": 0, "flags": 0, "memory-size": 4096, "model": "NMC27C32", "needs-force": false, "pin-count": 24, "pinout": "DIP24_2732", "pulse-delay": 200, "vpp_mv": 18000},
+      "key": {"algorithm": 11, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], "static-high": [13]}, "chip-id": 0, "flags": 0, "memory-size": 4096, "model": "NMC27C32", "needs-force": false, "pin-count": 24, "pinout": "DIP24_2732", "pulse-delay": 200, "vpp_mv": 25000},
       "members": [
         {"chip": "NMC27C32", "hosts": ["NMC27C32"]},
         {"chip": "NMC27C32E"},
@@ -24456,7 +24456,7 @@
       "id": "write:NMC27C32EH",
       "protocol": 11,
       "operation": "write",
-      "key": {"algorithm": 11, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], "static-high": [13]}, "chip-id": 0, "flags": 0, "memory-size": 4096, "model": "NMC27C32H", "needs-force": false, "pin-count": 24, "pinout": "DIP24_2732", "pulse-delay": 200, "vpp_mv": 18000},
+      "key": {"algorithm": 11, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], "static-high": [13]}, "chip-id": 0, "flags": 0, "memory-size": 4096, "model": "NMC27C32H", "needs-force": false, "pin-count": 24, "pinout": "DIP24_2732", "pulse-delay": 200, "vpp_mv": 25000},
       "members": [
         {"chip": "NMC27C32EH"},
         {"chip": "NMC27C32H", "hosts": ["NMC27C32H"]}
