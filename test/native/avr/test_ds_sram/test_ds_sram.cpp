@@ -87,7 +87,7 @@ void test_fm16w08_write_then_read(void) {
 /* The firmware gets the pin map that the host sends for the part's row
  * (host_pin_maps.h). The model is wired as its DIP pinout shows (ds::wiring),
  * and the bus lines of its special pins (CS2 or E2, FM1208 D/NV, M48T59 and
- * M48T129Y /IRQ/FT and /RST, M48Z129Y /RST and BL, M48T08 /INT) are the socket lines of their DIP pins
+ * M48T129Y /IRQ/FT and /RST, M48Z129Y and M48Z59 /RST, M48Z129Y BL, M48T08 /INT) are the socket lines of their DIP pins
  * (socket_lines() in sram.h). A part with no row of its own runs on the
  * generic row that an operator selects for it. */
 
@@ -115,14 +115,21 @@ static const SramFwPart kSramParts[] = {
     {"m48t59", m48t59, &HOST_M48T59, 0x2000, PROTO_SRAM_28PIN},
     {"m48t59y", m48t59y, &HOST_M48T59Y, 0x2000, PROTO_SRAM_28PIN},
     {"bq4010y", bq4010y, &HOST_BQ4010Y, 0x2000, PROTO_SRAM_28PIN},
+    {"m48z08y", m48z08y, &HOST_M48Z08Y, 0x2000, PROTO_SRAM_28PIN},
+    {"m48z59", m48z59, &HOST_M48Z59, 0x2000, PROTO_SRAM_28PIN},
+    {"m48z59y", m48z59y, &HOST_M48Z59Y, 0x2000, PROTO_SRAM_28PIN},
     /* 32K x 8, 28 pins (DIP28_28C256) */
     {"ds1230ab", ds1230ab, &HOST_DS1230AB, 0x8000, PROTO_SRAM_28PIN},
     {"ds1230y", ds1230y, &HOST_DS1230Y, 0x8000, PROTO_SRAM_28PIN},
     {"fm1808", fm1808, &HOST_FM1808, 0x8000, PROTO_SRAM_28PIN},
     {"bq4011y", bq4011y, &HOST_BQ4011Y, 0x8000, PROTO_SRAM_28PIN},
+    {"m48t35ay", m48t35ay, &HOST_M48T35AY, 0x8000, PROTO_SRAM_28PIN},
+    {"m48z35ay", m48z35ay, &HOST_M48Z35AY, 0x8000, PROTO_SRAM_28PIN},
     /* The volatile parts: the rows of 0x27, 0x28 and 0x29. */
     {"hm6116", hm6116, &HOST_HM6116, 0x800, PROTO_SRAM_24PIN},
     {"hm62256b", hm62256b, &HOST_HM62256B, 0x8000, PROTO_SRAM_28PIN},
+    {"w24256", w24256, &HOST_W24256, 0x8000, PROTO_SRAM_28PIN},
+    {"w2464", w2464, &HOST_W2464, 0x2000, PROTO_SRAM_28PIN},
     {"hm628128d", hm628128d, &HOST_HM628128D, 0x20000, PROTO_SRAM_32PIN_NVRAM},
     /* The (TEST) rows of 0x29: the datasheets of the (RW) rows. */
     {"bq4013y_test", bq4013y, &HOST_BQ4013Y_TEST, 0x20000, PROTO_SRAM_32PIN_NVRAM},
