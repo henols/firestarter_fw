@@ -1268,6 +1268,18 @@ inline Pinout PINOUT_I27C010() {
             0};
 }
 
+/* Memory_Datasheets/47/IM29F001.pdf p.2 Pin-out Assignments (32-pin PDIP) */
+inline Pinout PINOUT_IM29F001T() {
+    return {"Memory_Datasheets/47/IM29F001.pdf p.2 Pin-out Assignments (32-pin PDIP)",
+            32,
+            {
+                "NC", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0",
+                "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11",
+                "A9", "A8", "A13", "A14", "NC", "WE", "VCC",
+            },
+            0};
+}
+
 /* Memory_Datasheets/37/IS28F010.pdf p.2 Pin Configurations (32-Pin DIP) */
 inline Pinout PINOUT_IS28F010() {
     return {"Memory_Datasheets/37/IS28F010.pdf p.2 Pin Configurations (32-Pin DIP)",

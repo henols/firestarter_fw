@@ -2858,6 +2858,89 @@ inline const NorSpec& f29c51001b() {
     return s;
 }
 
+/* IM29F001.pdf p.3 Table 1 Operation Modes (no RESET pin). VH -> VPE. The
+ * A1 column: "Verify Hardwired Data Protect" and "Manufacturer ID Byte 2"
+ * have A1 VIH (truth_address 0x2), the other rows have A1 VIL or Ain. */
+inline TruthTable nor_tt_im29f001() {
+    return {"Memory_Datasheets/47/IM29F001.pdf p.3 Table 1 Operation Modes",
+            {
+                nor_row("Read", T::L, T::L, T::H, T::X, T::X, T::X, Mode::READ),
+                nor_row("Standby", T::H, T::X, T::X, T::X, T::X, T::X, Mode::STANDBY),
+                nor_row("Output Disable", T::L, T::H, T::H, T::X, T::X, T::X, Mode::OUTPUT_DISABLE),
+                nor_row("Write", T::L, T::H, T::L, T::X, T::X, T::X, Mode::WRITE),
+                /* The enable programs the hardwired protection of the 32 pages. */
+                nor_row("Enable Hardwired Data Protect", T::L, T::VPE, T::L, T::VPE, T::X, T::X, Mode::PROGRAM),
+                /* Not here: "Disable Hardwired Data Protect" (CE# at VH). */
+                nor_row("Verify Hardwired Data Protect", T::L, T::L, T::H, T::VPE, T::L, T::X, Mode::ID),
+                nor_row("Manufacturer ID Byte 1", T::L, T::L, T::H, T::VPE, T::L, T::X, Mode::ID),
+                nor_row("Manufacturer ID Byte 2", T::L, T::L, T::H, T::VPE, T::H, T::X, Mode::ID),
+                nor_row("Device ID", T::L, T::L, T::H, T::VPE, T::H, T::X, Mode::ID),
+            }};
+}
+
+/* Memory_Datasheets/47/IM29F001.pdf: IMT Preliminary Specification Rev.
+ * 0.27. 256 pages of 512 bytes (p.3); the hardwired protection of the first
+ * 32 pages from the top address (IM29F001T) or from the bottom address
+ * (IM29F001B), 16 KB (p.3). The Table 2 command cycles at 5555H and 2AAAH
+ * (p.4). Table 4 (p.5): the manufacturer ID 7FH at A1-A0 = 00 and 1FH at
+ * A1-A0 = 11, the device ID at A1-A0 = 01, A16-A2 X. Table 3 (p.5): the
+ * protection status in D0 at A1-A0 = 10, A16-A2 and D7-D1 don't care. DQ7
+ * and DQ6 only (p.4). The program and page erase times are the p.7 maxima;
+ * the chip erase is the p.3 typical 2 s (p.7: max 3 s). */
+inline NorSpec im29f001(const char* part, uint8_t device, uint32_t boot_start) {
+    NorSpec e{};
+    e.part = part;
+    e.truth_ids = {{0x0, 0x7F}, {0x1, device}, {0x2, 0xFE}, {0x3, 0x1F}};
+    e.truth = nor_tt_im29f001();
+    e.pinout = PINOUT_IM29F001T();
+    e.truth_address = {{"Verify Hardwired Data Protect", 0x2}, {"Manufacturer ID Byte 2", 0x2}};
+    e.cite_cmd = "Memory_Datasheets/47/IM29F001.pdf p.4 Table 2";
+    e.cite_status = "Memory_Datasheets/47/IM29F001.pdf p.4";
+    e.cite_erase = "Memory_Datasheets/47/IM29F001.pdf p.3";
+    e.cite_program = "Memory_Datasheets/47/IM29F001.pdf p.4";
+    e.cite_id = "Memory_Datasheets/47/IM29F001.pdf p.5 Tables 3-4";
+    e.cite_lockout = "Memory_Datasheets/47/IM29F001.pdf p.3";
+    e.size = 0x20000;
+    e.cmd_mask = 0x7FFF;           /* the decoded bits are not given: A14-A0 */
+    e.unlock1 = 0x5555;
+    e.unlock2 = 0x2AAA;
+    e.sector_starts = nor_uniform_sectors(0x20000, 0x200);
+    e.sector_count = 256;
+    e.manufacturer_id = 0x7F;
+    e.device_id = device;
+    static const NorId ids_t[] = {{0x0, 0x7F}, {0x1, 0xA0}, {0x3, 0x1F}};
+    static const NorId ids_b[] = {{0x0, 0x7F}, {0x1, 0xA3}, {0x3, 0x1F}};
+    e.ids = device == 0xA0 ? ids_t : ids_b;
+    e.id_count = 3;
+    e.id_mask = 0x3;               /* Table 4: A16-A2 X */
+    e.program_us = 30;             /* p.7: tWHWH1 max */
+    e.program_max_us = 30;
+    e.sector_erase_us = 9000;      /* p.7: tWHWH2 max 9 ms */
+    e.chip_erase_us = 2000000ULL;  /* p.3: typ 2 s (p.7 max 3 s) */
+    e.lock_query = NOR_LQ_BOOT;
+    e.lock_address = 0x00002;
+    e.lock_dont_care = 0x1FFFC;
+    e.lock_bits = 0x01;
+    e.boot_start = boot_start;
+    e.boot_size = 0x4000;
+    e.has_vid = true;              /* p.6: VH 11.5-12.5 V on A9 and OE# */
+    e.oe_vid = true;
+    e.hw_id_low_mask = kNorNoLowBits;
+    e.protect_unit = NOR_PROTECT_BOOT;
+    e.protect_pulse_us = 1;        /* no width given: the model locks on any pulse */
+    return e;
+}
+
+inline const NorSpec& im29f001t() {
+    static NorSpec s = im29f001("IM29F001T", 0xA0, 0x1C000);
+    return s;
+}
+
+inline const NorSpec& im29f001b() {
+    static NorSpec s = im29f001("IM29F001B", 0xA3, 0x00000);
+    return s;
+}
+
 /* Mosel Vitelic Rev 0.8, October 2000. p.11: the boot block status is at
  * XXX2h, and Table 3 gives A2-A16 as X for both boot locations. The
  * "must be first erased" text is on p.10. */
