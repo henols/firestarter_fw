@@ -7,7 +7,7 @@
  * Protocol 0x05 (configure_flash_5v_page) against datasheet models of the
  * Atmel AT29C010A, the Winbond W29C020C and the SST SST29EE010, and of the
  * parts of Memory_Datasheets/ folders 08-10 that have a row: AT29C256,
- * AT29C020, AT29C040A, AT29C512, W29C040 and W29EE011
+ * AT29C020, AT29C040A, AT29C512, W29C010, W29C040 and W29EE011
  * (_shared/ds_models/page_flash.h names every source page).
  *
  * Not here: the AT29LV256 (the host refuses a 3.3 V row), and the W29C010M
@@ -236,6 +236,12 @@ static const PagePart kPageParts[] = {
     {"w29c040", w29c040, &HOST_W29C040, OPS(OP_WRITE, OP_CHIP_ERASE, OP_CHECK_CHIP_ID, OP_READ, OP_LOCK_STATUS),
      0x80000 - 2 * 256, 2 * 256, nullptr, nullptr, nullptr, 0xDA46,
      "Memory_Datasheets/10/W29C040.pdf p.8 note 4: FF = lockout on", nullptr},
+    /* Memory_Datasheets/10/W29C010.pdf p. 8: the 3-byte and the 6-byte
+     * product ID entry, Pause 10 mS.
+     * Memory_Datasheets/10/W29C010.pdf p.2 Pin Configurations (32-pin DIP). */
+    {"w29c010", w29c010, &HOST_W29C010,
+     OPS(OP_WRITE, OP_CHIP_ERASE, OP_CHECK_CHIP_ID, OP_READ), 0x20000 - 2 * 128, 2 * 128, nullptr,
+     nullptr, nullptr, 0xDAC1, nullptr, nullptr},
     /* Memory_Datasheets/10/W29EE011.pdf p. 4, p. 8: the product ID entry is
      * AA/55/80/AA/55/60 only.
      * Memory_Datasheets/10/W29EE011.pdf p.2 Pin Configurations (32-pin DIP). */
