@@ -800,7 +800,6 @@ remove its row. When a new rule fails, open an issue and add a row.
 | [#409](https://github.com/henols/firestarter/issues/409) | database | none: no suite is written for this row | the MBM27C1001 row has ID 0x04E5; the datasheet signature is 04h E6h |
 | [#410](https://github.com/henols/firestarter/issues/410) | database | none: no suite is written for these rows | UPD27C1001A/2001/4001, HN27C101G, HN27C4001G and PT28C020 have programming values that differ from the datasheets |
 | [#411](https://github.com/henols/firestarter/issues/411) | firmware | none: the model has no Data Latch row | MBM27C4001 programs the data that /OE low with /CE high latches; the 27C write path has no latch step |
-| [#413](https://github.com/henols/firestarter/issues/413) | database | none: the part table of `test_ds_eprom_24pin` gives these rows the datasheet VPP | the M2732A (Intel), MBM2732A, NMC2732 (Fairchild and NSC), NMC27C32 and NMC27C32H rows program at a VPP that differs from the datasheet |
 | [#426](https://github.com/henols/firestarter/issues/426) | firmware | `test_ds_eeprom28c` | `test_<part>_erase` of `we128k8`, `we256k8`, `we512k8`; `test_<part>_sdp_lock` of `at28mc010`, `we128k8`, `we256k8`, `we512k8`; `test_<part>_sdp_unlock` of `at28mc010`, `we128k8`, `we256k8`, `we512k8`; `test_<part>_write` of `at28mc010`, `we128k8`, `we256k8`, `we512k8` | WE128K8, WE256K8, WE512K8, AT28MC010 (0x0D): the SDP code reaches block 0 only, and the SDP wait polls a toggle bit the WE parts do not have |
 | [#430](https://github.com/henols/firestarter/issues/430) | database | none: no 32-pin spec can stand for the part | M48T513Y, M48T513V rows: `DIP32_SRAM` for a 36-pin module |
 | [#435](https://github.com/henols/firestarter/issues/435) | database | `test_ds_eeprom28c` | `test_at28c64b_ns_write` | AT28C64B(Non-Standard) row (0x0D): no SDP disable; an AT28C64B with SDP on is not written |
@@ -899,11 +898,11 @@ the same keys, but not `vpp_level`:
   the 28LF040 and 2.7-3.6 V for the 28VF040). The host refuses them without
   `--force`, and the suites send no `--force`, so these groups are
   needs-force and have no model.
-- **24-pin rows** ([#376](https://github.com/henols/firestarter/issues/376), host database): the pulse width and the
-  VPP of the 24-pin rows are not the datasheet values
-  ([#413](https://github.com/henols/firestarter/issues/413) has the VPP). The write tests stop first at the
+- **24-pin rows** ([#376](https://github.com/henols/firestarter/issues/376), host database): the pulse width of the
+  24-pin rows is not the datasheet value. The write tests stop first at the
   program pulse with the rail at VPE, so #376 holds this rule under "Rules
-  that this failure hides".
+  that this failure hides". The VPP of the part table of `test_ds_eprom_24pin`
+  is the database VPP of the chip group: a write test fails when they differ.
 - **TMS2716** ([#272](https://github.com/henols/firestarter/issues/272), shield): a
   three-supply part on the 2716 pin map. The shield cannot supply VBB -5 V or
   VDD +12 V, so the test gives only a warning.

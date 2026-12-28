@@ -182,6 +182,7 @@ struct ChipGroup {
     std::string operation;
     std::string model; /* the id of the HOST_<id> row of the group model ("": none) */
     unsigned flags = 0; /* key.flags: the control flags that the host sends for the members (0: not in the key) */
+    long vpp_mv = -1;  /* the database VPP of the key ("vpp_mv"; -1: the key has none) */
     std::vector<GroupMember> members;
     std::vector<SameSpec> same_spec;
 };
@@ -241,6 +242,12 @@ inline bool read_groups(const std::string& text, std::vector<ChipGroup>* out, st
             return false;
         }
         if (flags) c.flags = (unsigned)flags->number;
+        const JsonValue* vpp = key ? key->field("vpp_mv") : nullptr;
+        if (vpp && vpp->type != JsonValue::NUMBER) {
+            *error = "the vpp_mv of " + c.id + " is not a number";
+            return false;
+        }
+        if (vpp) c.vpp_mv = (long)vpp->number;
         for (const JsonValue& m : members->items) {
             const JsonValue* chip = m.field("chip");
             const JsonValue* hosts = m.field("hosts");
