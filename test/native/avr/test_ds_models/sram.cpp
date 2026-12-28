@@ -789,11 +789,12 @@ void test_m48t35ay_century(void) {
     const uint32_t tb = s.size - 8;
     b.we_write(tb + 1, 0x00); /* ST = 0 */
     b.we_write(tb, 0x80);     /* W */
-    const uint8_t t[8] = {0x80, 0x59, 0x59, 0x23, 0x27, 0x31, 0x12, 0x99};
+    const uint8_t t[8] = {0x80, 0x59, 0x59, 0x23, 0x07, 0x31, 0x12, 0x99};
     for (uint32_t i = 1; i < 8; i++) {
         b.we_write(tb + i, t[i]);
     }
     b.we_write(tb, 0x00);
+    b.we_write(tb + 4, 0x27); /* CEB with W = 0 */
     b.d.wait(1000001);
     TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x31, b.read(tb + 4), "CEB set, CB toggled to 1, day 1");
     TEST_ASSERT_EQUAL_HEX8(0x00, b.read(tb + 7));
