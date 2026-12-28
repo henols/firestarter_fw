@@ -1209,6 +1209,11 @@ static const HostRow HOST_W27E040 = {"W27E040", "DIP32_STD", 32, 0x80000,
 
 /* W29C010, W29C011, W29C011A, W29EE010, W29EE012 (WINBOND): DIP32_SST39SF040, 32 pins, 131072
  * bytes */
+static const HostRow HOST_W29C010 = {"W29C010", "DIP32_SST39SF040", 32, 0x20000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}, 0x16, 0xFF, 0x0u)};
+
+/* W29C010, W29C011, W29C011A, W29EE010, W29EE012 (WINBOND): DIP32_SST39SF040, 32 pins, 131072
+ * bytes */
 static const HostRow HOST_W29C011A = {"W29C011A", "DIP32_SST39SF040", 32, 0x20000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}, 0x16, 0xFF, 0x0u)};
 
@@ -1615,6 +1620,7 @@ static const HostRowId kHostRows[] = {
     {"W27C020", &HOST_W27C020},
     {"W27C512", &HOST_W27C512},
     {"W27E040", &HOST_W27E040},
+    {"W29C010", &HOST_W29C010},
     {"W29C011A", &HOST_W29C011A},
     {"W29C020", &HOST_W29C020},
     {"W29C020C", &HOST_W29C020C},

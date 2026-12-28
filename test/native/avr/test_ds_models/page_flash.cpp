@@ -982,6 +982,58 @@ void test_w29c010m_hardware_product_id(void) {
     ref_hardware_product_id(w29c010m());
 }
 
+/* ------------------------------------------- W29C010 */
+
+/* Memory_Datasheets/10/W29C010.pdf p.3, p.11: page write, 128-byte load, TBLCO 300 uS. */
+void test_w29c010_page_write(void) {
+    ref_page_write(w29c010());
+}
+
+/* Memory_Datasheets/10/W29C010.pdf p.3: a byte not loaded is erased to FFh. */
+void test_w29c010_bytes_not_loaded_read_ff(void) {
+    ref_bytes_not_loaded_read_ff(w29c010());
+}
+
+/* Memory_Datasheets/10/W29C010.pdf p.3, p.6: shipped with SDP on; a load
+ * with no 3-byte code is not activated. */
+void test_w29c010_sdp_enable_and_protected_write(void) {
+    ref_sdp_enable_and_protected_write(w29c010());
+}
+
+/* Memory_Datasheets/10/W29C010.pdf p.6: the 6-byte SDP disable code. */
+void test_w29c010_sdp_disable(void) {
+    ref_sdp_disable(w29c010());
+}
+
+/* Memory_Datasheets/10/W29C010.pdf p.4, p.7: the 6-byte chip erase, Pause 50 mS. */
+void test_w29c010_chip_erase(void) {
+    ref_chip_erase(w29c010());
+}
+
+/* Memory_Datasheets/10/W29C010.pdf p.8 note (5): the 3-byte entry
+ * AA/55/90, Pause 10 mS, DA/C1. */
+void test_w29c010_three_byte_product_id_entry(void) {
+    ref_software_product_id(w29c010());
+}
+
+/* Memory_Datasheets/10/W29C010.pdf p.8: the 6-byte entry AA/55/80/AA/55/60,
+ * Pause 10 mS, DA/C1 at 00000/00001 (note (2): A1-A16 low), the exit. */
+void test_w29c010_six_byte_product_id_entry(void) {
+    Bench b(w29c010());
+    b.code6(0x60);
+    b.wait(b.s.t_ida_us);
+    TEST_ASSERT_EQUAL_HEX8(0xDA, b.read(0x00000));
+    TEST_ASSERT_EQUAL_HEX8(0xC1, b.read(0x00001));
+    b.id_exit();
+    TEST_ASSERT_FALSE(b.c.in_id_mode());
+    ASSERT_CLEAN(b.c);
+}
+
+/* Memory_Datasheets/10/W29C010.pdf p.4, p.5: A9 at VHH 12 V. */
+void test_w29c010_hardware_product_id(void) {
+    ref_hardware_product_id(w29c010());
+}
+
 /* Memory_Datasheets/10/W29EE011.pdf p.3, p.6, p.11: as the W29C010M. */
 void test_w29ee011_page_write(void) {
     ref_page_write(w29ee011());
@@ -1334,6 +1386,11 @@ void test_at29c512_truth_table(void) {
 /* Memory_Datasheets/10/W29C010M.pdf p.5 Table of Operating Modes: every row that the check can run. */
 void test_w29c010m_truth_table(void) {
     check_truth_table(w29c010m().truth, page_flash_truth_adapter(w29c010m()));
+}
+
+/* Memory_Datasheets/10/W29C010.pdf p.5 Table of Operating Modes. */
+void test_w29c010_truth_table(void) {
+    check_truth_table(w29c010().truth, page_flash_truth_adapter(w29c010()));
 }
 
 /* Memory_Datasheets/10/W29EE011.pdf p.5 Table of Operating Modes: every row that the check can run. */
@@ -1846,8 +1903,9 @@ void test_page_flash_pinouts_agree_with_the_specs(void) {
     const PageFlashSpec* const parts[] = {&at29c010a(), &w29c020c(), &sst29ee010(), &at29c256(),
                                           &at29lv256(), &at29c020(),  &at29c040a(),  &at29c512(),
                                           &w29c010m(),  &w29ee011(),  &w29c040(),    &w29c512a(),
-                                          &at29c257(), &sst29ee020(), &sst29ee512(), &w29c011a(),
-                                          &w29ee012(), &w29c020(),    &w29c022(),    &w29c042(), &w29ee512()};
+                                          &at29c257(), &sst29ee020(), &sst29ee512(), &w29c010(),
+                                          &w29c011a(), &w29ee012(),   &w29c020(),    &w29c022(),
+                                          &w29c042(),  &w29ee512()};
     for (const PageFlashSpec* sp : parts) {
         const Pinout& p = sp->pinout;
         if (!p.cite) {
@@ -1973,6 +2031,14 @@ void run_page_flash_tests(void) {
     RUN_TEST(test_w29c010m_chip_erase);
     RUN_TEST(test_w29c010m_six_byte_product_id_entry);
     RUN_TEST(test_w29c010m_hardware_product_id);
+    RUN_TEST(test_w29c010_page_write);
+    RUN_TEST(test_w29c010_bytes_not_loaded_read_ff);
+    RUN_TEST(test_w29c010_sdp_enable_and_protected_write);
+    RUN_TEST(test_w29c010_sdp_disable);
+    RUN_TEST(test_w29c010_chip_erase);
+    RUN_TEST(test_w29c010_three_byte_product_id_entry);
+    RUN_TEST(test_w29c010_six_byte_product_id_entry);
+    RUN_TEST(test_w29c010_hardware_product_id);
     RUN_TEST(test_w29ee011_page_write);
     RUN_TEST(test_w29ee011_sdp_enable_and_protected_write);
     RUN_TEST(test_w29ee011_sdp_disable);
@@ -2005,6 +2071,7 @@ void run_page_flash_tests(void) {
     RUN_TEST(test_at29c040a_truth_table);
     RUN_TEST(test_at29c512_truth_table);
     RUN_TEST(test_w29c010m_truth_table);
+    RUN_TEST(test_w29c010_truth_table);
     RUN_TEST(test_w29ee011_truth_table);
     RUN_TEST(test_w29c040_truth_table);
     RUN_TEST(test_w29c512a_truth_table);
