@@ -513,6 +513,7 @@
  *   27C010      /PGM   p.7 T1, p.9 F4            25      final_check id_vpp (Intel, i27c010_*)
  *   27C020      /PGM   p.6 T1, p.8 F4            25      final_check id_vpp (Intel, i27c020_*)
  *   27C040      /CE    p.5 T1, p.8 F3            25      verify_ce_high final_check id_vpp (Intel, i27c040_*)
+ *   IS27C010    /PGM   p.4, p.10                 25      final_check id_vpp
  *   IS27HC010   /PGM   p.4, p.10                 25      final_check id_vpp
  *   MSM27C2000  /PGM   p.2, p.7                  25      final_check id_vpp
  *   NM27P040    /CE    p.9 T1, p.7 F1            25      verify_ce_high final_check id_vpp
@@ -3306,6 +3307,58 @@ inline const EpromSpec& i27c040() {
                        row("inteligent Identifier, Device", L, L, X, H, VE, H, Mode::ID),
                    }};
         e.pinout = PINOUT_I27C040(); /* p.2 Figure 2 */
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/47/IS27C010.pdf (ISSI IS27C010, EP014-1G). PGM on pin 31. 100 us PGM pulses with a byte
+ * verify after each, at most 25, at VCC 6 V and VPP 12.5 V, then all bytes verified at VCC = VPP = 5.25 V. */
+inline const EpromSpec& is27c010() {
+    static EpromSpec s = [] {
+        EpromSpec e{};
+        e.part = "IS27C010";
+        e.size = 0x20000;
+        e.kind = PGM_LOW;
+        e.cite_modes = "Memory_Datasheets/47/IS27C010.pdf p.4 Truth Table";
+        e.cite_flow = "Memory_Datasheets/47/IS27C010.pdf p.10 Programming Flow Chart";
+        e.cite_dc = "Memory_Datasheets/47/IS27C010.pdf p.8 DC Programming Characteristics";
+        e.cite_ac = "Memory_Datasheets/47/IS27C010.pdf p.8 Switch Programming Characteristics";
+        e.cite_read = "Memory_Datasheets/47/IS27C010.pdf p.7 Switching Characteristics";
+        e.cite_vcc_seq = "Memory_Datasheets/47/IS27C010.pdf p.8 note 1";
+        e.cite_id = "Memory_Datasheets/47/IS27C010.pdf p.3 Auto Select Mode";
+        e.cite_verify = "Memory_Datasheets/47/IS27C010.pdf p.3 Program Verify";
+        e.has_vid = true;                /* p.4 note 1: VH 12.0 V +- 0.5 V on A9 */
+        e.tpw_min_us = 95;               /* p.8: tPW 95-105 us */
+        e.tpw_max_us = 105;
+        e.t_as_us = 2;                   /* tAS */
+        e.t_oes_us = 2;                  /* tOES */
+        e.t_ds_us = 2;                   /* tDS */
+        e.t_ah_us = 0;                   /* tAH */
+        e.t_dh_us = 2;                   /* tDH */
+        e.t_vps_us = 2;                  /* tVPS */
+        e.t_vcs_us = 2;                  /* tVCS */
+        e.t_ces_us = 2;                  /* tCES */
+        e.t_acc_us = 1;
+        e.max_pulses = 25;               /* p.10: X = 25 */
+        e.verify_with_vpp = true;        /* p.4: Program Verify row VPP = VPP */
+        e.final_check = true;            /* p.10: all bytes verified at VCC = VPP = 5.25 V */
+        e.id_vpp_at_vcc = true;          /* p.4: VPP = VCC in Auto Select */
+        e.manufacturer_id = 0xD5;        /* p.4 Auto Select */
+        e.device_id = 0x0E;
+        using namespace tt27;
+        e.truth = {"Memory_Datasheets/47/IS27C010.pdf p.4 Truth Table",
+                   {
+                       row("Read", L, L, X, H, X, X, Mode::READ),
+                       row("Output Disable", L, H, X, H, X, X, Mode::OUTPUT_DISABLE),
+                       row("Standby", H, X, X, H, X, X, Mode::STANDBY),
+                       row("Program", L, H, L, VP, X, X, Mode::PROGRAM, Pulse::WE),
+                       row("Program Verify", L, L, H, VP, X, X, Mode::VERIFY),
+                       row("Program Inhibit", H, X, X, VP, X, X, Mode::PROGRAM_INHIBIT),
+                       row("Auto Select, Manufacturer Code", L, L, X, H, VE, L, Mode::ID),
+                       row("Auto Select, Device Code", L, L, X, H, VE, H, Mode::ID),
+                   }};
+        e.pinout = PINOUT_IS27C010(); /* p.2 */
         return e;
     }();
     return s;

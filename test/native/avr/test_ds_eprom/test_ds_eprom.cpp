@@ -366,6 +366,11 @@ static const EpromPart kEpromParts[] = {
      * Memory_Datasheets/47/I27C040.pdf p.2 Figure 2 DIP Pin Configuration */
     {"i27c040", E27(i27c040), ROW(PROTO_EPROM_32PIN, &HOST_I27C040, 12750, 100, 0x7FF00, DB_FLAGS_NONE),
      OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0x893D},
+    /* Memory_Datasheets/47/IS27C010.pdf p.10 Programming Flow Chart (100 us pulses with a verify, at most 25), p.4 Truth Table, p.8 tPW.
+     * The row VPP 12.75 V is the maximum of the p.8 range 12.25 V to 12.75 V. Chip ID: Memory_Datasheets/47/IS27C010.pdf p.4
+     * Auto Select: A9 at VH, codes D5h 0Eh. Pin map: Memory_Datasheets/47/IS27C010.pdf p.2 */
+    {"is27c010", E27(is27c010), ROW(PROTO_EPROM_32PIN, &HOST_IS27C010, 12750, 100, 0x1FF00, DB_FLAGS_NONE),
+     OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0xD50E},
     /* Memory_Datasheets/47/IS27HC010.pdf p.10 Programming Flow Chart (100 us pulses with a verify, at most 25), p.4 Function Table, p.8 tPW.
      * Chip ID: Memory_Datasheets/47/IS27HC010.pdf p.4 Auto Select: A9 at VH, codes D5h 0Eh. Pin map:
      * Memory_Datasheets/47/IS27HC010.pdf p.2 */
