@@ -16,8 +16,9 @@
  * of intel28f.h), and folder 47 (ST M27C2001, M27C4001; AMD AM27C010,
  * AM27H010, AM27C040; Macronix MX27C1000, MX27C2000, MX27C4000, MX27C2000A,
  * MX27C8000, MX27C8000A; Atmel AT27C010, AT27C020, AT27C040, AT27C080; TI
- * TMS27C010A, TMS27C020, TMS27C040; National NM27C010, NM27C040; Intel
- * 27C010; Winbond W27C010, W27C020, W27E040; Hitachi HN482764G).
+ * TMS27C010A, TMS27C020, TMS27C040; National NM27C010, NM27C040; Fairchild
+ * NM27C020, FM27C010, FM27C040; Intel 27C010; Winbond W27C010, W27C020,
+ * W27E040; Hitachi HN482764G).
  *
  * Each test runs the real handler through the virtual socket and asserts what
  * the datasheet requires. Every voltage is correct: a pin is at LOGIC_LOW,
@@ -332,6 +333,21 @@ static const EpromPart kEpromParts[] = {
      * Chip ID: Memory_Datasheets/47/NM27C040.pdf p.7, p.8 Table 2: A9 at 12 V, codes 8Fh 08h. Pin map:
      * Memory_Datasheets/47/NM27C040.pdf p.2 DIP pin configurations */
     {"nm27c040", E27(nm27c040), ROW(PROTO_EPROM_32PIN, &HOST_NM27C040, 13000, 100, 0x7FF00, DB_FLAGS_NONE),
+     OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0x8F08},
+    /* Memory_Datasheets/47/NM27C020.pdf p.9 Figure 1 Turbo Programming Algorithm (at most 10 pulses), p.10 Table 1, p.7 tPW.
+     * Chip ID: Memory_Datasheets/47/NM27C020.pdf p.11 Table 2: A9 at 12 V, codes 8Fh 07h. Pin map:
+     * Memory_Datasheets/47/NM27C020.pdf p.2 DIP pin configurations */
+    {"nm27c020", E27(nm27c020), ROW(PROTO_EPROM_32PIN, &HOST_NM27C020, 13000, 100, 0x3FF00, DB_FLAGS_NONE),
+     OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0x8F07},
+    /* Memory_Datasheets/47/FM27C010.pdf p.6 Figure 1 Turbo Programming Algorithm (at most 10 pulses), p.8 Table 1, p.4 tPW.
+     * Chip ID: Memory_Datasheets/47/FM27C010.pdf p.7, p.8 Table 2: A9 at 12 V, codes 8Fh 86h. Pin map:
+     * Memory_Datasheets/47/FM27C010.pdf p.2 DIP pin configurations */
+    {"fm27c010", E27(fm27c010), ROW(PROTO_EPROM_32PIN, &HOST_FM27C010, 12750, 100, 0x1FF00, DB_FLAGS_NONE),
+     OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0x8F86},
+    /* Memory_Datasheets/47/FM27C040.pdf p.6 Figure 1 Turbo Programming Algorithm (at most 10 pulses), p.8 Table 1, p.5 tPW.
+     * Chip ID: Memory_Datasheets/47/FM27C040.pdf p.7, p.8 Table 2: A9 at 12 V, codes 8Fh 08h. Pin map:
+     * Memory_Datasheets/47/FM27C040.pdf p.2 DIP pin configurations */
+    {"fm27c040", E27(fm27c040), ROW(PROTO_EPROM_32PIN, &HOST_FM27C040, 12750, 100, 0x7FF00, DB_FLAGS_NONE),
      OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0x8F08},
     /* Memory_Datasheets/47/AT27C080.pdf p.8 Rapid Programming Algorithm (one 50 us /CE pulse, then at most 10 with a verify), p.3 Operating Modes, p.7 tPW.
      * Chip ID: Memory_Datasheets/47/AT27C080.pdf p.3 note 4, p.7: A9 at VH, codes 1Eh 8Ah. Pin map:
