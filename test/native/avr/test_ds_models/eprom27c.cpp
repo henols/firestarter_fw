@@ -1271,16 +1271,18 @@ void test_nm27p040_truth_table(void) {
     t27::check(nm27p040(), w);
 }
 
-/* The page data latch and the page program rows are the page programming
- * method. The model has no page latch. */
+/* The truth table lists the page data latch and page program rows, the page
+ * programming method. The model has no page data latch, so the check skips
+ * these rows. */
 void test_tms27c010_truth_table(void) {
     t27::Widths w;
     w.program_us = 500;
     t27::check(tms27c010(), w, {"Page Data Latch", "Programming Four Byte"});
 }
 
-/* The page data latch and the page program rows are the page programming
- * method. The model has no page latch. */
+/* The truth table lists the page data latch and page program rows, the page
+ * programming method. The model has no page data latch, so the check skips
+ * these rows. */
 void test_hn27c101ag_truth_table(void) {
     t27::Widths w;
     w.program_us = 200;

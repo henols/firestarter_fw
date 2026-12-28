@@ -520,9 +520,10 @@
  *   TMS27C010   /PGM   p.2, p.5 F2               15      final_check id_vpp inhibit_all_low
  *   HN27C101AG  /PGM   p.5, p.9                  25      overprogram final_check id_vpp read_pgm
  *                                                        inhibit_all_low
- *   TMS27C010 and HN27C101AG: the page data latch and the four-byte or page
- *   program rows are the page programming method. The model has no page
- *   latch: the truth table self-tests skip these rows. HN27C101AG p.10 note 4
+ *   TMS27C010 and HN27C101AG: the truth tables list the page data latch and
+ *   the four-byte or page program rows, the page programming method. The
+ *   model has no page data latch, so the truth-table self-tests skip these
+ *   rows. HN27C101AG p.10 note 4
  *   (VPP not switched between VIL and 12.5 V with /CE low) is not modelled.
  *   W27C010     /PGM   p.3, p.10                 25      final_check id_vpp erase_vpe erase_verify_vpe
  *   W27C020     /PGM   p.3, p.10                 25      final_check id_vpp erase_vpe erase_verify_vpe

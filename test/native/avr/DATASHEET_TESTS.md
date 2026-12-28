@@ -1209,15 +1209,15 @@ the same keys, but not `vpp_level`:
     The model takes tER 500 ms and the p.3 text.
   - MX26C2000B: tVPPR and tVPPF (500 ns) and the write times (tWP, tAS,
     tDS) are in ns.
-  - TMS27C010, HN27C101AG: the page data latch and the page (four byte)
-    program modes are not modelled. The truth-table self-tests skip these
-    rows. The 8-bit algorithm (TMS27C010.pdf p.5 Figure 2) and the fast
+  - TMS27C010, HN27C101AG: the truth tables list the page data latch and
+    the page (four byte) program rows. The model has no page data latch,
+    so the truth-table self-tests skip these rows. The 8-bit algorithm (TMS27C010.pdf p.5 Figure 2) and the fast
     high-reliability algorithm (HN27C101AG.pdf p.9) use the byte program
     row.
   - HN27C101AG: VPP must not change between VIL and 12.5 V while /CE is
     low (p.10 note 4). The model has no rule for it. The part table has
     no row for the model, and the chip groups of the HN27C101AG,
-    HN27C101AFP, HN27C101AP and HN27C101ATT have no pin map: their
+    HN27C101AFP, HN27C101AP and HN27C101ATT have no host pin map: their
     database row programs at VPP 13.0 V and 100 us, and the datasheet
     gives VPP 12.5 V and 0.2 ms (p.9).
 - **28C rows** (notes):
