@@ -240,16 +240,16 @@ static const EpromPart kEpromParts[] = {
      * 1 ms /PGM pulses with /CE low, at most 15, a 4X ms overprogram pulse).
      * Chip ID: Memory_Datasheets/21/2764.pdf p.10: A9 at VID 11.5-12.5 V, codes 89h 02h. Pin map:
      * Memory_Datasheets/21/2764.pdf p.1 Figure 2 Pin Configurations. */
-    {"2764", E27(i2764), ROW(PROTO_EPROM_28PIN, &HOST_I2764, 18000, 1000, 0x1F00, DB_FLAGS_NONE),
+    {"2764", E27(i2764), ROW(PROTO_EPROM_28PIN, &HOST_I2764, 21000, 1000, 0x1F00, DB_FLAGS_NONE),
      OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0x8908},
     /* Memory_Datasheets/21/27128.pdf p.7 Figure 3, p.8: as the 2764. The extract has no identifier
      * codes: no chip ID test. Pin map: Memory_Datasheets/21/27128.pdf p.1 Figure 2 Pin
      * Configurations. */
-    {"27128", E27(i27128), ROW(PROTO_EPROM_28PIN, &HOST_I27128, 18000, 1000, 0x3F00, DB_FLAGS_NONE),
+    {"27128", E27(i27128), ROW(PROTO_EPROM_28PIN, &HOST_I27128, 21000, 1000, 0x3F00, DB_FLAGS_NONE),
      OPS(OP_WRITE, OP_READ)},
     /* Memory_Datasheets/21/UPD2764.pdf p.1, p.3: VPP 21 V, high-speed mode at VCC 6 V. No identifier:
      * no chip ID test. Pin map: Memory_Datasheets/21/UPD2764.pdf p.1 Pin Configuration. */
-    {"upd2764", E27(upd2764), ROW(PROTO_EPROM_28PIN, &HOST_UPD2764, 18000, 1000, 0x1F00, DB_FLAGS_NONE),
+    {"upd2764", E27(upd2764), ROW(PROTO_EPROM_28PIN, &HOST_UPD2764, 21000, 1000, 0x1F00, DB_FLAGS_NONE),
      OPS(OP_WRITE, OP_READ)},
     /* Memory_Datasheets/47/HN482764G.pdf p.1, p.4: VPP 21 V, high performance programming at
      * VCC 6 V. No identifier: no chip ID test. Pin map: Memory_Datasheets/47/HN482764G.pdf p.1 Pin
@@ -354,7 +354,7 @@ static const EpromPart kEpromParts[] = {
     /* Memory_Datasheets/47/I27C010.pdf p.9 Figure 4 Quick-Pulse Programming (100 us pulses with a verify, at most 25), p.7 Table 1, p.10 tPW.
      * Chip ID: Memory_Datasheets/47/I27C010.pdf p.8, p.7 Table 1: A9 at VID, codes 89h 35h. Pin map:
      * Memory_Datasheets/47/I27C010.pdf p.2 Figure 2 DIP Pin Configuration */
-    {"i27c010", E27(i27c010), ROW(PROTO_EPROM_32PIN, &HOST_I27C010, 12000, 100, 0x1FF00, DB_FLAGS_NONE),
+    {"i27c010", E27(i27c010), ROW(PROTO_EPROM_32PIN, &HOST_I27C010, 12750, 100, 0x1FF00, DB_FLAGS_NONE),
      OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0x8935},
     /* Memory_Datasheets/47/MX27C2000A.pdf p.4 Figure 1 (one 10 us /PGM pulse with a verify, at most 25), p.3 Mode Select Table, p.7 tPW 10-50 us. Chip ID: Memory_Datasheets/47/MX27C2000A.pdf p.2, p.3: A9 at VH, codes C2h C3h. */
     {"mx27c2000a", E27(mx27c2000a), ROW(PROTO_EPROM_32PIN, &HOST_MX27C2000A, 13000, 10, 0x3FF00, DB_FLAGS_NONE),

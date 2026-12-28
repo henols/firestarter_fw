@@ -146,10 +146,10 @@ static const Eprom24Part kEprom24Parts[] = {
      * most 55 ms. The file gives no minimum pulse width.
      * Memory_Datasheets/30/2732.pdf p.3 2732 PIN CONFIGURATION. */
     {"2732", i2732, &HOST_2732, WRITE(0x200, 25000, 500), nullptr},
-    /* SGS-THOMSON and ST ETC2732 rows (18 V, 1000 us).
-     * Memory_Datasheets/30/ETC2732.pdf p.2, p.8: tPW 45-55 ms.
+    /* SGS-THOMSON and ST ETC2732 rows (25 V, 1000 us).
+     * Memory_Datasheets/30/ETC2732.pdf p.8: VPP 25 V +-1 V, tPW 45-55 ms (also p.2).
      * Memory_Datasheets/30/ETC2732.pdf p.1 PIN CONNECTIONS. */
-    {"etc2732", etc2732, &HOST_ETC2732, WRITE(0x200, 18000, 1000), nullptr},
+    {"etc2732", etc2732, &HOST_ETC2732, WRITE(0x200, 25000, 1000), nullptr},
     /* SGS-THOMSON and ST M2732A rows (21 V, 500 us).
      * Memory_Datasheets/30/M2732A.pdf p.6: tPW 45-55 ms, tDH 2 us.
      * Memory_Datasheets/30/M2732A.pdf p.2 Figure 2 DIP Pin Connections. */
