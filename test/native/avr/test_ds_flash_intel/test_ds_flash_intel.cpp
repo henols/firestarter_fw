@@ -348,6 +348,16 @@ static uint32_t chip_id_of(const IntelPart& p, const Spec& spec) {
 }
 
 
+/* The VPP of a part table row is in the VPPH limits of the datasheet, when
+ * the spec gives them. */
+static void check_vpph(const QuickPulse28FSpec& spec, const IntelPart& p) {
+    if (!spec.vpph_min_mv) return;
+    char msg[192];
+    snprintf(msg, sizeof msg, "%s: the part table gives VPP %lu mV; %s", spec.part, (unsigned long)p.vpp_mv,
+             spec.cite_vpph);
+    TEST_ASSERT_TRUE_MESSAGE(p.vpp_mv >= spec.vpph_min_mv && p.vpp_mv <= spec.vpph_max_mv, msg);
+}
+
 /* The command of the part's row, with the VPP of the part table. */
 template <class Spec>
 static Target part_target(const Spec& spec, const IntelPart& p) {
@@ -527,12 +537,21 @@ static void test_28f010_erase_with_quick_erase(void) {
     part_test(*find_part("28f010"), OP_ERASE);
 }
 
+/* M28F256-INTEL.pdf p.13, p.14: VPPH 12.50 V to 13.00 V. The socket gives
+ * the VPP level and not a voltage, so the write, erase and chip ID tests of
+ * the part table do not see the VPP value that they send: this test checks it. */
+static void test_m28f256_intel_vpp_is_in_vpph(void) {
+    const IntelPart& p = *find_part("m28f256_intel");
+    check_vpph(p.qp(), p);
+}
+
 static void run_scenarios(void) {
     RUN_GROUP_TEST(test_28f001bx_main_block_erase_that_takes_the_datasheet_maximum_succeeds, HOST_P28F001BX_T, "erase");
     RUN_GROUP_TEST(test_28f001bx_vpp_low_status_fails_the_write, HOST_P28F001BX_T, "write");
     RUN_GROUP_TEST(test_28f001bx_program_error_fails_the_write, HOST_P28F001BX_T, "write");
     RUN_GROUP_TEST(test_28f010_write_with_quick_pulse_programming, HOST_P28F010, "write");
     RUN_GROUP_TEST(test_28f010_erase_with_quick_erase, HOST_P28F010, "erase");
+    RUN_GROUP_TEST(test_m28f256_intel_vpp_is_in_vpph, HOST_M28F256_INTEL, "write");
 }
 
 static void run_part_tests(void) {
