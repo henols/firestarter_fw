@@ -291,7 +291,9 @@ switch itself, so the read puts VPE on pin 1. With the regulator off, +5 V holds
 4.8 V through L1 and D1. Two rules apply:
 
 - The read drives line 21 high only while `CTRL_VPP_REGULATOR_ENABLE` is off
-  (`read_high_needs_reg_off`). The chip-ID read and every read in the write path keep pin 1 low.
+  (`read_high_needs_reg_off`). The chip-ID read and the reads in the write path do not drive it
+  high. In the write path only the program route puts VPP on pin 1 (refer to "VPP during the
+  verify").
 - A `CMD_READ` waits until `RURP_VPE_DISCHARGE_MS` (200 ms) has passed since the regulator was
   last switched off (`rurp_get_regulator_off_ms()`), so that C9 can discharge.
 
