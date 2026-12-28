@@ -377,7 +377,7 @@ static const EpromPart kEpromParts[] = {
      OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0xAE89},
     /* Memory_Datasheets/47/NM27P040.pdf p.7 Figure 1 (100 us CE/PGM pulses with a verify, at most 25), p.9 Table I, p.6 tPW.
      * Chip ID: Memory_Datasheets/47/NM27P040.pdf p.8, p.9 Table II: A9 at 12 V, codes 8Fh 08h. Pin map:
-     * Memory_Datasheets/47/NM27P040.pdf p.2 */
+     * Memory_Datasheets/47/NM27P040.pdf p.2. The row VPP 13.0 V is in the p.6 VPP range, 12.5 V to 13.0 V. */
     {"nm27p040", E27(nm27p040), ROW(PROTO_EPROM_32PIN, &HOST_NM27P040, 13000, 100, 0x7FF00, DB_FLAGS_NONE),
      OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0x8F08},
     /* Memory_Datasheets/47/TMS27C010.pdf p.5 Figure 2 8-bit programming (0.5 ms pulses with a verify, at most 15), p.2 mode table, p.9 tw(PGM).

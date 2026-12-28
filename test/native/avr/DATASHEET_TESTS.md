@@ -1206,9 +1206,10 @@ the same keys, but not `vpp_level`:
     high-reliability algorithm (HN27C101AG.pdf p.9) use the byte program
     row.
   - HN27C101AG: VPP must not change between VIL and 12.5 V while /CE is
-    low (p.10 note 4). The model has no rule for it. The HN27C101AFP,
-    HN27C101AP and HN27C101ATT rows use this model
-    (`Memory_Datasheets/45/HN27C301A.pdf` gives the same values).
+    low (p.10 note 4). The model has no rule for it. The model has no
+    chip group: the database row of the HN27C101AG, HN27C101AFP,
+    HN27C101AP and HN27C101ATT programs at VPP 13.0 V and 100 us, and
+    the datasheet gives VPP 12.5 V and 0.2 ms (p.9).
 - **28C rows** (notes):
   - `Memory_Datasheets/05/X2864A.pdf` is the same scan as `X2864A.pdf`.
     `Memory_Datasheets/06/AT28C256.pdf` is Atmel 0006F, an older revision

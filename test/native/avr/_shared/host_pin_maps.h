@@ -601,11 +601,6 @@ static const HostRow HOST_HM6264A = {"6264", "DIP28_6264", 28, 0x2000,
 static const HostRow HOST_HM628128D = {"628128", "DIP32_SRAM_CS2", 32, 0x20000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 22, 16}, 0x0E, 0xFF, 0x100000u)};
 
-/* HN27C101AG, HN27C101AP, HN27C101AFP, HN27C101ATT, HN27C101G, HN27C101P (HITACHI): DIP32_27C020,
- * 32 pins, 131072 bytes */
-static const HostRow HOST_HN27C101AG = {"HN27C101AG", "DIP32_27C020", 32, 0x20000,
-    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}, 0x16, 0x15, 0x0u)};
-
 /* HN28F101P, HN28F101FP (HITACHI): DIP32_28F020, 32 pins, 131072 bytes */
 static const HostRow HOST_HN28F101 = {"HN28F101P", "DIP32_28F020", 32, 0x20000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}, 0x16, 0x15, 0x0u)};
@@ -1486,7 +1481,6 @@ static const HostRowId kHostRows[] = {
     {"HM62256B", &HOST_HM62256B},
     {"HM6264A", &HOST_HM6264A},
     {"HM628128D", &HOST_HM628128D},
-    {"HN27C101AG", &HOST_HN27C101AG},
     {"HN28F101", &HOST_HN28F101},
     {"HN482764G", &HOST_HN482764G},
     {"HN58C256AP", &HOST_HN58C256AP},

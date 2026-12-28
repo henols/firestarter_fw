@@ -3419,8 +3419,8 @@ inline const EpromSpec& msm27c2000() {
 
 /* Memory_Datasheets/47/NM27P040.pdf (National NM27P040, TL/D/11367). CE/PGM on pin 22, no PGM pin (A18 on
  * pin 31): the program pulse is on CE/PGM with OE at VIH. Fast programming: 100 us pulses with a byte
- * verify after each, at most 25, at VCC 6.25 V and VPP 12.75 V, then all bytes verified at
- * VCC = VPP = 5.0 V. Program Verify is CE/PGM at VIH and OE at VIL. */
+ * verify after each, at most 25, at VCC 6.25 V and VPP 12.75 V (p.6 range 12.5 V to 13.0 V), then all
+ * bytes verified at VCC = VPP = 5.0 V. Program Verify is CE/PGM at VIH and OE at VIL. */
 inline const EpromSpec& nm27p040() {
     static EpromSpec s = [] {
         EpromSpec e{};
