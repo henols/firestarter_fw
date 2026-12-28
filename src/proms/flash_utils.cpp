@@ -6,6 +6,7 @@
  */
 
 #include "flash_utils.h"
+#include "proto_constants.h"
 #include "rurp_platform.h"
 #include "rurp_serial_port.h"
 #include "memory_utils.h"
@@ -67,9 +68,23 @@ bool flash_util_copy_P(byte_flip_t* dst, const byte_flip_t* src_P, size_t size) 
     return true;
 }
 
+// The command tables hold only the cycle addresses 5555h and 2AAAh, and the
+// low 11 bits of these are 555h and 2AAh.
+bool flash_util_load_command_P(firestarter_handle_t* handle, byte_flip_t* dst, const byte_flip_t* src_P, size_t size) {
+    if (!flash_util_copy_P(dst, src_P, size)) {
+        return false;
+    }
+    if (handle->protocol == PROTO_FLASH_NOR_UNLOCK && is_flag_set(FLAG_UNLOCK_555)) {
+        for (size_t i = 0; i < size; i++) {
+            dst[i].address &= 0x07FF;
+        }
+    }
+    return true;
+}
+
 void flash_util_byte_flipping_P(firestarter_handle_t* handle, const byte_flip_t* byte_flips_P, size_t size) {
     byte_flip_t byte_flips[FLASH_COMMAND_MAX_LEN];
-    if (!flash_util_copy_P(byte_flips, byte_flips_P, size)) {
+    if (!flash_util_load_command_P(handle, byte_flips, byte_flips_P, size)) {
         return;
     }
     flash_util_byte_flipping(handle, byte_flips, size);

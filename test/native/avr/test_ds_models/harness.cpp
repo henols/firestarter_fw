@@ -83,6 +83,25 @@ void test_groups_reader_refuses_a_file_that_is_not_a_groups_file(void) {
         &groups, &error));
 }
 
+void test_groups_reader_reads_the_flags_of_the_key(void) {
+    std::vector<ChipGroup> groups;
+    std::string error;
+    TEST_ASSERT_TRUE_MESSAGE(read_groups(
+        "{\"format\": 1, \"groups\": ["
+        "{\"id\": \"write:a\", \"protocol\": 6, \"operation\": \"write\", \"key\": {\"flags\": 2050},"
+        " \"members\": [{\"chip\": \"a\"}]},"
+        "{\"id\": \"write:b\", \"protocol\": 6, \"operation\": \"write\", \"key\": {},"
+        " \"members\": [{\"chip\": \"b\"}]}]}",
+        &groups, &error), error.c_str());
+    TEST_ASSERT_EQUAL_HEX16(0x0802, groups[0].flags);
+    TEST_ASSERT_EQUAL_HEX16(0, groups[1].flags);
+    TEST_ASSERT_FALSE(read_groups(
+        "{\"format\": 1, \"groups\": [{\"id\": \"w\", \"protocol\": 6, \"operation\": \"write\","
+        " \"key\": {\"flags\": \"2\"}, \"members\": [{\"chip\": \"a\"}]}]}",
+        &groups, &error));
+    TEST_ASSERT_EQUAL_STRING("the flags of w are not a 16-bit number", error.c_str());
+}
+
 void test_groups_file_of_the_suites_has_groups(void) {
     TEST_ASSERT_TRUE(chip_groups().size() > 0);
     TEST_ASSERT_NOT_NULL(group_of("M27C512", "read"));
@@ -207,6 +226,7 @@ void test_warning_switch_does_not_apply_to_a_self_test_suite(void) {
 void run_harness_tests(void) {
     RUN_TEST(test_groups_reader_reads_the_groups);
     RUN_TEST(test_groups_reader_refuses_a_file_that_is_not_a_groups_file);
+    RUN_TEST(test_groups_reader_reads_the_flags_of_the_key);
     RUN_TEST(test_groups_file_of_the_suites_has_groups);
     RUN_TEST(test_each_group_of_the_suites_has_at_most_one_model);
     RUN_TEST(test_parts_with_other_datasheets_have_groups_of_their_own);

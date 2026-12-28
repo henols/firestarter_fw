@@ -173,6 +173,7 @@ struct ChipGroup {
     std::string id; /* <operation>:<first member> */
     int protocol = 0;
     std::string operation;
+    unsigned flags = 0; /* key.flags: the control flags that the host sends for the members (0: not in the key) */
     std::vector<GroupMember> members;
 };
 
@@ -210,6 +211,14 @@ inline bool read_groups(const std::string& text, std::vector<ChipGroup>* out, st
         c.id = id->text;
         c.protocol = (int)protocol->number;
         c.operation = operation->text;
+        if (const JsonValue* key = g.field("key")) {
+            const JsonValue* flags = key->field("flags");
+            if (flags && (flags->type != JsonValue::NUMBER || flags->number < 0 || flags->number > 0xFFFF)) {
+                *error = "the flags of " + c.id + " are not a 16-bit number";
+                return false;
+            }
+            if (flags) c.flags = (unsigned)flags->number;
+        }
         for (const JsonValue& m : members->items) {
             const JsonValue* chip = m.field("chip");
             const JsonValue* hosts = m.field("hosts");
