@@ -256,8 +256,9 @@ static const IntelPart kIntelParts[] = {
     {"m28f256", QP_SPEC(m28f256), &HOST_M28F256, OPS_PROGRAM | OPS_READ, 12000, 0},
     /* Memory_Datasheets/48/M28F512.pdf p.2 Figure 2A DIP Pin Connections. */
     {"m28f512", QP_SPEC(m28f512), &HOST_M28F512, OPS_PROGRAM | OPS_READ, 12000, 0},
-    /* Memory_Datasheets/48/M28F256-INTEL.pdf p.2 Figure 2 (MD28F256). */
-    {"m28f256_intel", QP_SPEC(m28f256_intel), &HOST_M28F256_INTEL, OPS_PROGRAM | OPS_READ, 12000, 0},
+    /* Memory_Datasheets/48/M28F256-INTEL.pdf p.2 Figure 2 (MD28F256);
+     * p.1 12.75V VPP, p.13 VPPH 12.50-13.00 V. */
+    {"m28f256_intel", QP_SPEC(m28f256_intel), &HOST_M28F256_INTEL, OPS_PROGRAM | OPS_READ, 12750, 0},
     /* Memory_Datasheets/34/AM28F010A.pdf p.4 Connection Diagrams (PDIP). */
     {"am28f010a", AUTO_SPEC(am28f010a), &HOST_AM28F010A, OPS_PROGRAM | OPS_READ, 12000, 0},
     /* Memory_Datasheets/34/AM28F020A.pdf p.4 Connection Diagrams (PDIP). */
