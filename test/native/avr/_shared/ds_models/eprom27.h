@@ -250,6 +250,10 @@ struct EpromSpec {
      * that begins on /PGM. */
     bool pgm_overlap;
     bool pgm_oe_any;             /* PGM_LOW: /OE is X in the program row */
+    /* PGM_LOW: /CE, /OE and /PGM at VIL with VPP at the program level is a
+     * Program Inhibit row with the outputs at High-Z (HN27C101AG p.5,
+     * TMS27C010 p.2). */
+    bool inhibit_all_low;
     /* The program verify row: /CE at VIH, /OE at VIL, VPP at the program
      * level (AM27C256, M27C256B, MX27C4000A). */
     bool verify_ce_high;
@@ -612,6 +616,9 @@ public:
          * are DIN. CE# and PGM# at VIL with VPP on is a program pulse, also
          * with OE# low. */
         if (s.kind == PGM_LOW && s.pgm_oe_any && p.ce_low && p.we_low && p.vpp == VPP) {
+            return false;
+        }
+        if (s.kind == PGM_LOW && s.inhibit_all_low && p.ce_low && p.oe_low && p.we_low && p.vpp == VPP) {
             return false;
         }
         return p.ce_low && g_low(p);
