@@ -139,6 +139,28 @@ inline Pinout PINOUT_AM2716B() {
             0};
 }
 
+/* Memory_Datasheets/47/AM2732.pdf p.2 CONNECTION DIAGRAM (D-24) */
+inline Pinout PINOUT_AM2732() {
+    return {"Memory_Datasheets/47/AM2732.pdf p.2 CONNECTION DIAGRAM (D-24)",
+            24,
+            {
+                "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND", "DQ3",
+                "DQ4", "DQ5", "DQ6", "DQ7", "CE/PGM", "A10", "OE/VPP", "A11", "A9", "A8", "VCC",
+            },
+            0};
+}
+
+/* Memory_Datasheets/47/AM2732A.pdf p.2 CONNECTION DIAGRAM (D-24-4) */
+inline Pinout PINOUT_AM2732A() {
+    return {"Memory_Datasheets/47/AM2732A.pdf p.2 CONNECTION DIAGRAM (D-24-4)",
+            24,
+            {
+                "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND", "DQ3",
+                "DQ4", "DQ5", "DQ6", "DQ7", "CE/PGM", "A10", "OE/VPP", "A11", "A9", "A8", "VCC",
+            },
+            0};
+}
+
 /* Memory_Datasheets/29/AM2716B-AM2732B.pdf p.2 CONNECTION DIAGRAMS (DIP, notes 1 and 2) */
 inline Pinout PINOUT_AM2732B() {
     return {"Memory_Datasheets/29/AM2716B-AM2732B.pdf p.2 CONNECTION DIAGRAMS (DIP, notes 1 and 2)",

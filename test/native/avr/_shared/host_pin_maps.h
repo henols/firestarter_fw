@@ -118,6 +118,14 @@ static const HostRow HOST_AM2716 = {"AM2716", "DIP24_2716", 24, 0x800,
 static const HostRow HOST_AM2716B = {"AM2716B", "DIP24_2716", 24, 0x800,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10}, 0xFF, 0x0B, 0x2000u)};
 
+/* AM2732, AM2732A (AMD): DIP24_2732, 24 pins, 4096 bytes */
+static const HostRow HOST_AM2732 = {"AM2732", "DIP24_2732", 24, 0x1000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11}, 0xFF, 0xFF, 0x2000u)};
+
+/* AM2732, AM2732A (AMD): DIP24_2732, 24 pins, 4096 bytes */
+static const HostRow HOST_AM2732A = {"AM2732A", "DIP24_2732", 24, 0x1000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11}, 0xFF, 0xFF, 0x2000u)};
+
 /* AM2732B (AMD): DIP24_2732, 24 pins, 4096 bytes */
 static const HostRow HOST_AM2732B = {"AM2732B", "DIP24_2732", 24, 0x1000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11}, 0xFF, 0xFF, 0x2000u)};
@@ -1337,6 +1345,8 @@ static const HostRowId kHostRows[] = {
     {"A29512", &HOST_A29512},
     {"AM2716", &HOST_AM2716},
     {"AM2716B", &HOST_AM2716B},
+    {"AM2732", &HOST_AM2732},
+    {"AM2732A", &HOST_AM2732A},
     {"AM2732B", &HOST_AM2732B},
     {"AM27C010", &HOST_AM27C010},
     {"AM27C020", &HOST_AM27C020},

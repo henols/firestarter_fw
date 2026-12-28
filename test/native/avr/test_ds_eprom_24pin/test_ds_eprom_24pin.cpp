@@ -206,6 +206,16 @@ static const Eprom24Part kEprom24Parts[] = {
      * overprogram pulse per byte (tOPW 1.9-55 ms), a verify of all bytes at 5 V.
      * Memory_Datasheets/29/AM2716B-AM2732B.pdf p.2 CONNECTION DIAGRAMS (DIP, notes 1 and 2). */
     {"am2732b", am2732b, &HOST_AM2732B, WRITE(0x200, 13000, 500), nullptr},
+    /* AMD AM2732 row (500 us). Memory_Datasheets/47/AM2732.pdf p.3, p.4: one
+     * 45-55 ms /CE low pulse with OE/VPP at 25 V. The command sends the
+     * datasheet VPP, 25 V (p.3).
+     * Memory_Datasheets/47/AM2732.pdf p.2 CONNECTION DIAGRAM. */
+    {"am2732", am2732, &HOST_AM2732, WRITE(0x200, 25000, 500), nullptr},
+    /* AMD AM2732A row (500 us). Memory_Datasheets/47/AM2732A.pdf p.3, p.4: one
+     * 45-55 ms /CE low pulse with OE/VPP at 21 V. The command sends the
+     * datasheet VPP, 21 V (p.3).
+     * Memory_Datasheets/47/AM2732A.pdf p.2 CONNECTION DIAGRAM. */
+    {"am2732a", am2732a, &HOST_AM2732A, WRITE(0x200, 21000, 500), nullptr},
 };
 
 #undef WRITE

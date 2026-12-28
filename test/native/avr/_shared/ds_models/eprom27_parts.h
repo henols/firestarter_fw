@@ -1667,6 +1667,76 @@ inline const EpromSpec& nmc2732() {
     return s;
 }
 
+/* Memory_Datasheets/47/AM2732.pdf (AMD 1984 data book). VPP 25 V, one CE low
+ * pulse of 45-55 ms per byte. The p.3 text calls the pulse "TTL high level";
+ * the p.1 mode table and the p.4 waveform give CE/PGM low to program. The file
+ * has no rule for the order of VCC and VPP. tVR is 2 ns (p.4), below the model
+ * clock. */
+inline const EpromSpec& am2732() {
+    static EpromSpec s = [] {
+        EpromSpec e = g2732("AM2732", 45000, 55000);
+        e.cite_modes = "Memory_Datasheets/47/AM2732.pdf p.1";      /* MODE SELECT TABLE */
+        e.cite_flow = "Memory_Datasheets/47/AM2732.pdf p.3";
+        e.cite_dc = "Memory_Datasheets/47/AM2732.pdf p.4, p.5";
+        e.cite_ac = "Memory_Datasheets/47/AM2732.pdf p.4";
+        e.cite_read = "Memory_Datasheets/47/AM2732.pdf p.6";
+        e.cite_id = "Memory_Datasheets/47/AM2732.pdf p.1";
+        e.cite_verify = "Memory_Datasheets/47/AM2732.pdf p.3";
+        e.t_as_us = 2;                   /* p.4 */
+        e.t_ds_us = 2;
+        e.t_ah_us = 2;
+        e.t_dh_us = 2;
+        e.t_vps_us = 2;                  /* tOES */
+        e.t_vph_us = 2;                  /* tOEH */
+        using namespace tt27;
+        e.truth = {"Memory_Datasheets/47/AM2732.pdf p.1 MODE SELECT TABLE",
+                   {
+                       row("Read", L, L, X, X, X, X, Mode::READ),
+                       row("Standby", H, X, X, X, X, X, Mode::STANDBY),
+                       row("Program", L, VP, X, X, X, X, Mode::PROGRAM, Pulse::CE),
+                       row("Program Verify", L, L, X, X, X, X, Mode::VERIFY),
+                       row("Program Inhibit", H, VP, X, X, X, X, Mode::PROGRAM_INHIBIT),
+                   }};
+        e.pinout = PINOUT_AM2732(); /* 17-24 */
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/47/AM2732A.pdf (AMD 1984 data book). VPP 21 V, one CE low
+ * pulse of 45-55 ms per byte. tVR is 2 ns (p.4), below the model clock. */
+inline const EpromSpec& am2732a() {
+    static EpromSpec s = [] {
+        EpromSpec e = g2732("AM2732A", 45000, 55000);
+        e.cite_modes = "Memory_Datasheets/47/AM2732A.pdf p.1";     /* MODE SELECT TABLE */
+        e.cite_flow = "Memory_Datasheets/47/AM2732A.pdf p.3";
+        e.cite_dc = "Memory_Datasheets/47/AM2732A.pdf p.4, p.5";
+        e.cite_ac = "Memory_Datasheets/47/AM2732A.pdf p.4";
+        e.cite_read = "Memory_Datasheets/47/AM2732A.pdf p.6";
+        e.cite_vcc_seq = "Memory_Datasheets/47/AM2732A.pdf p.6 note 1";
+        e.cite_id = "Memory_Datasheets/47/AM2732A.pdf p.1";
+        e.cite_verify = "Memory_Datasheets/47/AM2732A.pdf p.3";
+        e.t_as_us = 2;                   /* p.4 */
+        e.t_ds_us = 2;
+        e.t_ah_us = 0;
+        e.t_dh_us = 2;
+        e.t_vps_us = 2;                  /* tOES */
+        e.t_vph_us = 2;                  /* tOEH */
+        using namespace tt27;
+        e.truth = {"Memory_Datasheets/47/AM2732A.pdf p.1 MODE SELECT TABLE",
+                   {
+                       row("Read", L, L, X, X, X, X, Mode::READ),
+                       row("Standby", H, X, X, X, X, X, Mode::STANDBY),
+                       row("Program", L, VP, X, X, X, X, Mode::PROGRAM, Pulse::CE),
+                       row("Program Verify", L, L, X, X, X, X, Mode::VERIFY),
+                       row("Program Inhibit", H, VP, X, X, X, X, Mode::PROGRAM_INHIBIT),
+                   }};
+        e.pinout = PINOUT_AM2732A(); /* 17-24 */
+        return e;
+    }();
+    return s;
+}
+
 /* Memory_Datasheets/47/NMC27C32.pdf (National). VPP 25 V, one CE low pulse
  * per byte: 45-55 ms on the NMC27C32, 9-11 ms on the NMC27C32H (p.5). */
 inline EpromSpec nmc27c32_kind(const char* part, uint64_t tpw_min_us, uint64_t tpw_max_us) {
