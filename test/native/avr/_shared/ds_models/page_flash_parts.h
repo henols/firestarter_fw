@@ -312,6 +312,27 @@
  *                              p.1, p.4, p.10       t_wc_write id_pause id_address vh_level hw_id_address
  *                                                              at29c257_chip_erase at29c257_software_product_id
  *
+ * W29C010 (Memory_Datasheets/10/W29C010.pdf, Winbond Revision A1, April 1997). 128 KB, 128-byte page.
+ *   Page write (A7-A16, TBLC 150 us in the table, 200 us in the text: the model takes 200 us;
+ *   TBLCO 300 us, TWC 10 ms); bytes not loaded are FFh
+ *                              p.3, p.11           t_wc_write page_leave t_blc
+ *                                                              w29c010_page_write w29c010_bytes_not_loaded_read_ff
+ *                                                                                      w29c010_write
+ *   SDP shipped on; a load with no code is not activated; SDP disable (no data)
+ *                              p.3, p.6            disable_data
+ *                                                              w29c010_sdp_enable_and_protected_write
+ *                                                              w29c010_sdp_disable     w29c010_write
+ *   Software chip erase (50 mS)
+ *                              p.4, p.7            t_wc_write  w29c010_chip_erase w29c010_chip_erase
+ *   Software product ID: the 3-byte and the 6-byte entry, Pause 10 mS, DA/C1
+ *                              p.4, p.8            id_pause id_address
+ *                                                              w29c010_six_byte_product_id_entry
+ *                                                              w29c010_three_byte_product_id_entry
+ *                                                                                      w29c010_check_chip_id
+ *   Hardware product ID (A9 at VHH 12 V)
+ *                              p.4, p.5, p.9       vh_level hw_id_address
+ *                                                              w29c010_hardware_product_id -
+ *
  * W29C011A (Memory_Datasheets/47/W29C011A.pdf, Winbond Revision A1, December 1997). 128 KB, 128-byte page.
  *   Page write (A7-A16, tBLC 200 us, tBLCO 300 us); SDP shipped on; enable and protected write
  *                              p.3, p.6, p.11      t_wc_write t_blc
@@ -975,6 +996,29 @@ inline const PageFlashSpec& at29c257() {
         e.truth = at29_truth("Memory_Datasheets/08/AT29C257.pdf p.4 Operating Modes", true, true, "Write Inhibit");
         /* p.1 shows only the PLCC top view. No DIP drawing: the row bus gives the pins. */
         e.pinout = {nullptr, 0, {}};
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/10/W29C010.pdf: Winbond Revision A1, April 1997. */
+inline const PageFlashSpec& w29c010() {
+    static PageFlashSpec s = [] {
+        PageFlashSpec e = winbond_128k(
+            "W29C010", "Memory_Datasheets/10/W29C010.pdf p.3, p.11", "Memory_Datasheets/10/W29C010.pdf p.3, p.6",
+            "Memory_Datasheets/10/W29C010.pdf p.4, p.8", "Memory_Datasheets/10/W29C010.pdf p.4, p.7",
+            "Memory_Datasheets/10/W29C010.pdf p.5", "Memory_Datasheets/10/W29C010.pdf p.9",
+            "Memory_Datasheets/10/W29C010.pdf p.9");
+        /* p.11 gives TBLC max 150 uS, p.3 gives 200 uS. The model takes
+         * 200 us (winbond_128k). */
+        e.t_ida_us = 10000;            /* p.8: Pause 10 mS */
+        e.no_short_id_entry = false;   /* p.8 note 5: AA/55/90 and AA/55/80/AA/55/60 */
+        e.t_pur_us = 100;
+        e.t_puw_us = 5000;
+        e.cite_pu = "Memory_Datasheets/10/W29C010.pdf p.10 TPU.READ, TPU.WRITE";
+        e.truth = winbond_truth("Memory_Datasheets/10/W29C010.pdf p.5 Table of Operating Modes", true);
+        /* VDD (the power supply, p.2 Pin Description) is VCC. */
+        e.pinout = PINOUT_W29C010();
         return e;
     }();
     return s;

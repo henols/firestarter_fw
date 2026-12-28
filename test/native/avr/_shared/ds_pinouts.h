@@ -2607,6 +2607,18 @@ inline Pinout PINOUT_W27E040() {
             0};
 }
 
+/* Memory_Datasheets/10/W29C010.pdf p.2 Pin Configurations (32-pin DIP) */
+inline Pinout PINOUT_W29C010() {
+    return {"Memory_Datasheets/10/W29C010.pdf p.2 Pin Configurations (32-pin DIP)",
+            32,
+            {
+                "NC", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0",
+                "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11",
+                "A9", "A8", "A13", "A14", "NC", "WE", "VCC",
+            },
+            0};
+}
+
 /* Memory_Datasheets/10/W29C010M.pdf p.2 Pin Configurations (32-pin DIP) */
 inline Pinout PINOUT_W29C010M() {
     return {"Memory_Datasheets/10/W29C010M.pdf p.2 Pin Configurations (32-pin DIP)",
