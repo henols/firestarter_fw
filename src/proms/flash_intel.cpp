@@ -27,6 +27,11 @@ void flash_intel_check_chip_id(firestarter_handle_t* handle);
 static bool flash_intel_poll_sr(firestarter_handle_t* handle, uint16_t timeout_ms);
 
 #define FLASH_INTEL_HV_MASK (CTRL_VPP_REGULATOR_ENABLE | CTRL_VPP_P1_ENABLE)
+#define FLASH_INTEL_ID_HV_MASK (CTRL_VPP_REGULATOR_ENABLE | CTRL_VPP_A9_ENABLE)
+// The identifier needs A9 at VID, 11.50 V to 13.00 V (28F010.pdf p.15, DC
+// characteristics). A row without a VPP pin carries no vpp_mv, so this is the
+// target the chip-ID step measures the rail against.
+#define FLASH_INTEL_A9_ID_MV 12000
 
 // Brings the program voltage up for a write or an erase. Returns true when the
 // caller may continue with the rail on socket pin 1, and false when it refused.
@@ -96,16 +101,21 @@ void configure_flash_intel(firestarter_handle_t* handle) {
     }
 }
 
+// The chip ID runs before the rail goes to pin 1: the identifier needs VPP at a
+// logic level, and the ID switches its own rail off on every path. A row
+// without a vpp_mv is refused first, before the ID raises A9.
 void flash_intel_write_init(firestarter_handle_t* handle) {
-    if (!flash_intel_vpp_up(handle)) {
+    if (mem_util_refuse_missing_vpp(handle)) {
         return;
     }
     if (handle->chip_id > 0) {
         flash_intel_check_chip_id(handle);
         if (handle->response_code == RESPONSE_CODE_ERROR) {
-            handle->firestarter_set_control_register(handle, FLASH_INTEL_HV_MASK, 0);
             return;
         }
+    }
+    if (!flash_intel_vpp_up(handle)) {
+        return;
     }
     if (is_flag_set(FLAG_CAN_ERASE) && !is_flag_set(FLAG_SKIP_ERASE)) {
         flash_intel_erase_execute(handle);
@@ -193,9 +203,52 @@ static bool flash_intel_poll_sr(firestarter_handle_t* handle, uint16_t timeout_m
     return false;
 }
 
+// Reads the intelligent identifier with A9 at VID, VPP at a logic level and A0
+// selecting the code: 00000H gives the manufacturer, 00001H the device
+// (28F010.pdf p.7 Table 2). No command is written. A part without a status
+// register decodes a command only with VPP at VPPH, and with VPP low its
+// command register stays at read array (28F010.pdf p.8), so a 90H write
+// would read array data.
+//
+// The regulator is asserted alone and measured before A9 is raised, so an
+// over-voltage rail never reaches the socket. The pin 1 route stays off. Rev 0
+// cannot measure the rail, so it skips the measurement. A row without a
+// vpp_mv measures against FLASH_INTEL_A9_ID_MV; handle->vpp_mv is restored
+// before return, so a later write or erase still refuses that row.
 void flash_intel_check_chip_id(firestarter_handle_t* handle) {
-    handle->firestarter_set_data(handle, 0, 0x90);  // enter autoselect
+    LOG_DEBUG_ID_SUB(DBG_CHECK_CHIP_ID);
+    bool measure = true;
+#ifdef HARDWARE_REVISION
+    if (rurp_get_hardware_revision() == REVISION_0) {
+        measure = false;
+    }
+#endif
+    if (measure && mem_util_refuse_bad_calibration(handle)) {
+        return;
+    }
+    const uint16_t row_vpp_mv = handle->vpp_mv;
+    if (handle->vpp_mv == 0) {
+        handle->vpp_mv = FLASH_INTEL_A9_ID_MV;
+    }
+    bool rail_ok = mem_util_vpp_regulate(handle, handle->vpp_mv);
+    if (rail_ok) {
+        handle->firestarter_set_control_register(handle, CTRL_VPP_REGULATOR_ENABLE, 1);
+        RURP_DELAY_MS(50);
+        if (measure) {
+            uint16_t vpp_mv = rurp_read_voltage_mv();
+            LOG_DEBUG_ID_SUB_U16(DBG_CHECKING_VPP_VOLTAGE, vpp_mv);
+            mem_util_check_vpp_window(handle, vpp_mv);
+            rail_ok = handle->response_code != RESPONSE_CODE_ERROR;
+        }
+    }
+    handle->vpp_mv = row_vpp_mv;
+    if (!rail_ok) {
+        handle->firestarter_set_control_register(handle, FLASH_INTEL_ID_HV_MASK, 0);
+        return;
+    }
+    handle->firestarter_set_control_register(handle, CTRL_VPP_A9_ENABLE, 1);
+    RURP_DELAY_MS(100);
     uint16_t chip_id = mem_util_read_u16_be(handle, 0x0000);
-    handle->firestarter_set_data(handle, 0, 0xFF);  // exit autoselect
+    handle->firestarter_set_control_register(handle, FLASH_INTEL_ID_HV_MASK, 0);
     mem_util_report_chip_id(handle, chip_id, is_flag_set(FLAG_FORCE));
 }

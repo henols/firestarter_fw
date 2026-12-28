@@ -364,9 +364,9 @@ The decoder checks the full frame before it writes any handle field. The refusal
   255. A memory command (`is_memory_cmd()`) also needs a non-zero `mem_size`, `protocol` and `pins`.
   `vpp_mv` 0 is valid: a chip with no VPP sends none. Each high-voltage step (the 27C pre-flight
   `eprom_check_vpp`, the `0x10` `flash_intel_vpp_up`) refuses a `vpp_mv` of 0 with the same
-  `MISSING_FIELD` code (`mem_util_refuse_missing_vpp`). The `0x0D` chip-ID step measures its rail
-  against `AT28C_A9_ID_MV` (12 V, the datasheet A9 identification voltage) when the frame has no
-  `vpp_mv`.
+  `MISSING_FIELD` code (`mem_util_refuse_missing_vpp`). The `0x0D` and `0x10` chip-ID steps
+  measure their rail against `AT28C_A9_ID_MV` and `FLASH_INTEL_A9_ID_MV` (12 V, the datasheet A9
+  identification voltage) when the frame has no `vpp_mv`.
 
 Before the binary protocol, the JSON parser clamped the read timings to 1000 µs. The decoder
 refuses them. It also refuses the bus-line values that the JSON parser used as unchecked shift

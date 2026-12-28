@@ -46,6 +46,10 @@ static const Wsm28FSpec& P28F001BX_T = p28f001bx_t();
  * same time. The shield has one rail. */
 #define I_BOOT_BLOCK "#263"
 
+/* An identifier that needs VPP = VCC on pin 1 while A9 is at VID. On Rev 2.x
+ * pin 1 of a 32-pin part is the P1 switch output: the rail or 0 V. */
+#define I_IDVPP "#254"
+
 void setUp(void) {
     install_fakes();
 }
@@ -415,7 +419,7 @@ template <class Spec>
 static void vpp_id_check_chip_id(const Spec& spec, const IntelPart& p, const Expect& e, const std::string& cite) {
     typename ChipOf<Spec>::type chip(spec);
     memset(chip.mem.data(), 0x00, 2);
-    base_chip_id(chip, part_target(spec, p), chip_id_of(p, spec), Expect(e).source(cite.c_str()));
+    base_chip_id(chip, part_target(spec, p), chip_id_of(p, spec), Expect(e).warn(I_IDVPP).source(cite.c_str()));
 }
 
 static void part_check_chip_id(const QuickPulse28FSpec& spec, const IntelPart& p, const Expect& e) {
