@@ -172,6 +172,19 @@ the byte matches the data or a budget ends.
 **Pulse width.** The database `pulse-delay` field sets the width. The row fallback applies only
 when `pulse_delay == 0`.
 
+**Pulse pin.** The program pulse is on /CE (`memory_set_data`), with /PGM held low through the
+address latch. /PGM is a latch bit, and the latches share the data bus with the part: a /PGM edge
+puts the latch byte on the data pins while /CE is low. The erase pulse of a row with a /PGM line
+(`bus_config.rw_line` not `0xFF`) is on /PGM, inside a window where /CE is already low:
+/CE falls `EPROM_PGM_CE_SETUP_US` (3 µs) before /PGM falls and rises the same time after /PGM
+rises. The data pins are don't-care in the erase row of these parts.
+
+**VPP during the verify.** A 28-pin or 32-pin row with its own VPP pin (`using_p1_as_vpp`) reads
+each per-pulse verify with VPP at the program level, as the Program Verify row of its datasheet
+needs. The route goes up at the first pulse pass of a group and comes down when the group is at
+target. Every other row drops the route after each pulse pass. The final verify pass always reads
+with the route down. The route switches only with /OE and /CE high.
+
 **Route selection.** The function `eprom_hv_route_mask()` selects the high-voltage route from the
 `vpp_path` value of the row. `eprom_check_vpp()` and the write path both call it, so the firmware
 measures the same route that it applies. The option `--vpe-as-vpp` changes the route to the direct
