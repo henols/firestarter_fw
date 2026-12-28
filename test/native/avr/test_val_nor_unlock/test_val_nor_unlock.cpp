@@ -44,6 +44,7 @@ static const bus_config_t DIP32_FLASH_BUS = {
 };
 
 #include "../_shared/bus_recording.h"
+#include "../_shared/delay_recording.h"
 #include "../_shared/dispatch_expect.h"
 
 static std::vector<uint8_t> s_wire_bytes;
@@ -88,7 +89,7 @@ void setUp(void) {
         });
     When(Method(ArduinoFake(Serial), flush)).AlwaysReturn();
     When(Method(ArduinoFake(), delayMicroseconds)).AlwaysReturn();
-    When(Method(ArduinoFake(), delay)).AlwaysReturn();
+    record_delays();
     s_millis = 0;
     When(Method(ArduinoFake(), millis)).AlwaysDo([]() -> unsigned long { return s_millis++; });
     s_status_value = 0xFF;
@@ -239,6 +240,35 @@ void test_nor_unlock_lock_status_mode_bracketing(void) {
         {BUS_CYCLE_WRITE, 0x5555, 0xAA}, {BUS_CYCLE_WRITE, 0x2AAA, 0x55}, {BUS_CYCLE_WRITE, 0x5555, 0xF0},
     };
     assert_bus_cycles(want, 7, "ID entry (AA/55/90), the status read at 0x0002, then ID exit (AA/55/F0)");
+}
+
+/* W39F010 p.13 and W49F002U p.10: Pause 10 us after the product ID entry and
+ * after the exit. A pause of 1 ms or more meets it. */
+static const unsigned long kIdPauseMs = 1UL;
+
+void test_nor_unlock_lock_status_pauses_after_id_entry_and_exit(void) {
+    firestarter_handle_t h = make_handle(CMD_LOCK_STATUS);
+    configure_memory(&h);
+    clear_bus_recording();
+
+    flash_nor_unlock_read_protection_execute(&h);
+
+    TEST_ASSERT_EQUAL_INT(7, bus_cycle_count());
+    assert_pause_after_cycles(3, kIdPauseMs, "ID entry, then the status read");
+    assert_pause_after_cycles(7, kIdPauseMs, "ID exit, then the next command");
+}
+
+void test_nor_unlock_chip_id_init_pauses_after_id_entry_and_exit(void) {
+    firestarter_handle_t h = make_handle(CMD_READ);
+    h.chip_id = 0xDA31; /* W39F010 */
+    configure_memory(&h);
+    clear_bus_recording();
+
+    h.firestarter_operation_init(&h);
+
+    TEST_ASSERT_EQUAL_INT(8, bus_cycle_count());
+    assert_pause_after_cycles(3, kIdPauseMs, "ID entry, then the ID read");
+    assert_pause_after_cycles(8, kIdPauseMs, "ID exit, then the next command");
 }
 
 /* The sector-select cycle of a sector erase must drive A16+.
@@ -497,6 +527,8 @@ int main(int argc, char** argv) {
     RUN_TEST(test_nor_unlock_lock_status_no_vpp);
     RUN_TEST(test_nor_unlock_lock_status_raw_byte_fidelity);
     RUN_TEST(test_nor_unlock_lock_status_mode_bracketing);
+    RUN_TEST(test_nor_unlock_lock_status_pauses_after_id_entry_and_exit);
+    RUN_TEST(test_nor_unlock_chip_id_init_pauses_after_id_entry_and_exit);
 
     RUN_TEST(test_nor_unlock_sector_erase_drives_a16);
     RUN_TEST(test_nor_unlock_sector_erase_drives_a17);
