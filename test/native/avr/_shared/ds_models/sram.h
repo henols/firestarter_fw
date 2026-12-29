@@ -109,8 +109,9 @@ struct ClockSpec {
     enum Ft { FT_NONE, FT_DQ0, FT_PIN, FT_NO_FUNCTION } ft;
     bool power_up_clears_wr;
     bool power_up_clears_ft;
-    bool bok;              /* M48T02: a low battery blocks the first write */
+    bool bok;              /* M48T02, M48T35AY, M48Z35AY: a low battery blocks the first write */
     bool alarm_month;      /* M48T129Y: RPT5 (D6 of the alarm date) and the alarm month */
+    bool century;          /* M48T35AY: CEB (D5) and CB (D4) of the day register */
 };
 
 struct SramSpec {
@@ -225,6 +226,8 @@ public:
     /* M48T: the counters (BCD), index 1 seconds .. 7 year as the
      * registers. */
     uint8_t counter[8] = {0, 0, 0, 0, 1, 1, 1, 0};
+    /* M48T35AY: the century bit CB (0x10 of the day register). */
+    uint8_t century_bit = 0;
     /* M48T59 1FF0h, M48T129Y 1FFF0h: the flags are the last 16-byte block's
      * first cell, so held() gives what a read gives. */
     uint8_t& flags() { return cells[s.size - 16]; }
@@ -475,6 +478,7 @@ private:
         if (s.rst_out) {
             rst_until = t + s.trec_us; /* M48T59 p.10, M48Z129Y p.12: /RST is low for tREC */
         }
+        bok_block = s.clock.bok && battery_low;
         if (!s.clock.regs) {
             return;
         }
@@ -495,7 +499,6 @@ private:
                 flags() |= 0x10; /* BL */
             }
         }
-        bok_block = s.clock.bok && battery_low;
     }
 
     /* ----------------------------------------------------------- stores */
@@ -579,6 +582,7 @@ private:
                 counter[5] = cells[tb() + 5] & 0x3F;
                 counter[6] = cells[tb() + 6] & 0x1F;
                 counter[7] = cells[tb() + 7];
+                century_bit = s.clock.century ? (uint8_t)(cells[tb() + 4] & 0x10) : 0;
                 next_tick = oscillator_running() ? t + 1000000 : 0;
             }
             if (k == 1 && st_was && !(v & 0x80)) {
@@ -655,7 +659,11 @@ private:
             bcd_step(counter[4], 0x07, 0x01);
             if (bcd_step(counter[5], month_days(counter[6], counter[7]), 0x01) &&
                 bcd_step(counter[6], 0x12, 0x01)) {
-                bcd_step(counter[7], 0x99, 0x00);
+                /* M48T35AY p.15 Table 11: with CEB = 1, CB toggles at the
+                 * turn of the century. */
+                if (bcd_step(counter[7], 0x99, 0x00) && s.clock.century && (cells[tb() + 4] & 0x20)) {
+                    century_bit ^= 0x10;
+                }
             }
         }
         if (!(cells[tb()] & 0xC0)) {
@@ -663,7 +671,9 @@ private:
             cells[tb() + 1] = (uint8_t)((cells[tb() + 1] & 0x80) | counter[1]);
             cells[tb() + 2] = counter[2];
             cells[tb() + 3] = counter[3];
-            cells[tb() + 4] = (uint8_t)(ft | counter[4]);
+            /* CEB is a register bit: a write sets it without W. */
+            const uint8_t cen = s.clock.century ? (uint8_t)((cells[tb() + 4] & 0x20) | century_bit) : 0;
+            cells[tb() + 4] = (uint8_t)(ft | cen | counter[4]);
             cells[tb() + 5] = counter[5];
             cells[tb() + 6] = counter[6];
             cells[tb() + 7] = counter[7];

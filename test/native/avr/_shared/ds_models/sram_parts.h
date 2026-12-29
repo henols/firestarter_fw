@@ -32,7 +32,7 @@
  *   Truth table (every row)     p.13         -                        fm16w08_truth_table                   -
  *   DIP pinout                  p.1, p.3     -                        - (SOIC only: no DIP pinout)          -
  *
- * THE PARTS OF Memory_Datasheets FOLDERS 01-03, 38-40, 46 AND 47. <p> is each
+ * THE PARTS OF Memory_Datasheets FOLDERS 01-03, 38-40 AND 46-48. <p> is each
  * part's self-test prefix (sram.cpp SRAM_PART_SELFTESTS) and its row in the
  * firmware part table (test_ds_sram kSramParts). The pages are in each spec.
  *   Function                    Keys                     Self-tests                              Firmware tests
@@ -50,6 +50,11 @@
  *   FM1208 /OE low in a write   oe_low_in_write          fm1208_oe_low_in_write                  fm1208_write_read
  *   M48T59 watchdog, alarm, IRQ open_drain_driven        m48t59_watchdog, m48t59_alarm, ..._ft   m48t59_write_read
  *   M48T02 BOK, M48T59 BL       -                        m48t02_bok, m48t59_battery_low          -
+ *   M48T35AY, M48Z35AY BOK      -                        m48t35ay_bok, m48z35ay_bok              -
+ *   M48T35AY CEB, CB            -                        m48t35ay_century                        m48t35ay_write_read
+ *   M48Z59 RST, E2              open_drain_driven        m48z59_rst, m48z59_e2_low_deselects,    m48z59_write_read
+ *                                                        sram_rule_open_drain_driven_rst
+ *   W2464 CS2                   -                        w2464_cs2_low_deselects                 w2464_write
  *   M48T08 /INT                 open_drain_driven        m48t08_int                              -
  *   M48T129Y RST, watchdog,     open_drain_driven        m48t129y_power_on_reset, ..._watchdog,  m48t129y_write_read
  *     alarm (RPT5), IRQ/FT, BL                           ..._alarm, ..._ft, ..._battery_low
@@ -88,9 +93,10 @@
  * the calibration byte. The F-RAM endurance (10^8 to 10^10 cycles).
  *
  * Data sheet conflicts (the model takes the less strict value):
- *   M48T08, M48T35, M48T512Y: "write protection continues until VCC reaches
- *   VPFD (min) plus tREC (min)" and "normal RAM operation can resume tREC
- *   after VCC exceeds VPFD (max)". The model: tREC after VPFD max.
+ *   M48T08, M48T35, M48T512Y, M48T35AY, M48Z35AY, M48Z08Y: "write
+ *   protection continues until VCC reaches VPFD (min) plus tREC (min)" and
+ *   "normal RAM operation can resume tREC after VCC exceeds VPFD (max)". The
+ *   model: tREC after VPFD max.
  *   M48T59 p.4: the clock is "the upper eight memory locations"; Table 11
  *   (p.9) has 16 registers. The model: 16.
  *   M48T59 p.12: alarm code 0000 is "a specific day of the month", and
@@ -294,6 +300,60 @@ inline const SramSpec& hm62256b() {
     return s;
 }
 
+/* Memory_Datasheets/47/W24256.pdf (Winbond, Rev. A1). p.1: 32K x 8, 28-pin
+ * DIP, the 62256 pins. p.2 Truth Table: CS H not selected; CS L, OE H, WE H
+ * output disable; CS L, OE L, WE H read; CS L, WE L write (OE X). p.2: VDD
+ * 5 V +/-10%. p.6: the write cycle waveforms, Write Cycle 1 and Write
+ * Cycle 2. p.7: data retention, VDR 2.0 V. */
+inline const SramSpec& w24256() {
+    static SramSpec s = [] {
+        SramSpec e = sram_spec();
+        e.part = "W24256";
+        e.cite_write = "Memory_Datasheets/47/W24256.pdf p.6";
+        e.size = 0x8000;
+        e.retention = true;
+        e.cite_vdr = "Memory_Datasheets/47/W24256.pdf p.7";
+        e.pinout = PINOUT_W24256();
+        e.truth = {"Memory_Datasheets/47/W24256.pdf p.2 Truth Table",
+                   {
+                       sram_row("Not Selected", T::H, T::X, T::X, Mode::STANDBY),
+                       sram_row("Output Disable", T::L, T::H, T::H, Mode::OUTPUT_DISABLE),
+                       sram_row("Read", T::L, T::L, T::H, Mode::READ),
+                       sram_row("Write", T::L, T::X, T::L, Mode::WRITE),
+                   }};
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/47/W2464.pdf (Winbond, September 1990, a scan without a text
+ * layer). p.1: 8K x 8, 28-pin DIP, pin 1 NC, CS1 on pin 20, CS2 (active
+ * high) on pin 26. p.2 Truth Table: CS1 H or CS2 L not selected; CS1 L, CS2
+ * H, OE H, WE H output disable; OE L, WE H read; WE L write (OE X). p.2: VDD
+ * 5 V +/-10%. p.6: Write Cycle 1 and Write Cycle 2. p.7: data retention, VDR
+ * 2.0 V. The suite sets the bus line of CS2. */
+inline const SramSpec& w2464() {
+    static SramSpec s = [] {
+        SramSpec e = sram_spec();
+        e.part = "W2464";
+        e.cite_write = "Memory_Datasheets/47/W2464.pdf p.6";
+        e.size = 0x2000;
+        e.retention = true;
+        e.cite_vdr = "Memory_Datasheets/47/W2464.pdf p.7";
+        e.pinout = PINOUT_W2464();
+        e.truth = {"Memory_Datasheets/47/W2464.pdf p.2 Truth Table",
+                   {
+                       sram_row2("Not Selected", T::H, T::X, T::X, T::X, Mode::STANDBY),
+                       sram_row2("Not Selected", T::X, T::L, T::X, T::X, Mode::STANDBY),
+                       sram_row2("Output Disable", T::L, T::H, T::H, T::H, Mode::OUTPUT_DISABLE),
+                       sram_row2("Read", T::L, T::H, T::L, T::H, Mode::READ),
+                       sram_row2("Write", T::L, T::H, T::X, T::L, Mode::WRITE),
+                   }};
+        return e;
+    }();
+    return s;
+}
+
 /* Memory_Datasheets/03/HM628128D.pdf (ADE-203-996 Rev. 0.0). p.3: 32-pin
  * DIP, CS2 (active high) on pin 30. p.5: the operation table, VCC -0.5 to
  * +7.0 V absolute, VCC 4.5-5.5 V. p.8 note 4: the write is the overlap of
@@ -318,6 +378,33 @@ inline const SramSpec& hm628128d() {
                        sram_row2("Write", T::L, T::H, T::H, T::L, Mode::WRITE),
                        sram_row2("Write", T::L, T::H, T::L, T::L, Mode::WRITE),
                        sram_row2("Output disable", T::L, T::H, T::H, T::H, Mode::OUTPUT_DISABLE),
+                   }};
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/48/W24010.pdf (Winbond, Revision A6). p.1: 32-pin DIP,
+ * CS2 (active high) on pin 30. p.2: the truth table, VDD -0.5 to +7.0 V
+ * absolute. p.4: VDD 5 V or 3 V +-10 %, tWP 50 ns at 5 V. p.6: the write
+ * is the overlap of a low CS1, a high CS2 and a low WE. p.7: VDR 2.0 V. */
+inline const SramSpec& w24010() {
+    static SramSpec s = [] {
+        SramSpec e = sram_spec();
+        e.part = "W24010";
+        e.cite_write = "Memory_Datasheets/48/W24010.pdf p.6 Write Cycle 1";
+        e.size = 0x20000;
+        e.retention = true;
+        e.cite_vdr = "Memory_Datasheets/48/W24010.pdf p.7";
+        e.pinout = PINOUT_W24010();
+        /* p.2 Truth Table (CS1, CS2, OE, WE), as printed. */
+        e.truth = {"Memory_Datasheets/48/W24010.pdf p.2 Truth Table",
+                   {
+                       sram_row2("Not selected", T::H, T::X, T::X, T::X, Mode::STANDBY),
+                       sram_row2("Not selected", T::X, T::L, T::X, T::X, Mode::STANDBY),
+                       sram_row2("Output disable", T::L, T::H, T::H, T::H, Mode::OUTPUT_DISABLE),
+                       sram_row2("Read", T::L, T::H, T::L, T::H, Mode::READ),
+                       sram_row2("Write", T::L, T::H, T::X, T::L, Mode::WRITE),
                    }};
         return e;
     }();
@@ -585,6 +672,28 @@ inline const SramSpec& m48t35y() {
     return s;
 }
 
+/* Memory_Datasheets/47/M48T35AY.pdf (M48T35AY, M48T35AV). p.5 Figure 4:
+ * the DIP pinout. p.7: VCC 4.5-5.5 V (AY). p.9 Table 6: the operating
+ * modes. p.11: the write starts at the later fall of W or E. p.13: with a
+ * battery below about 2.5 V the BOK flag blocks the first write after
+ * power-up; write protection continues until VPFD (min) plus tREC (min),
+ * and RAM operation resumes tREC after VCC exceeds VPFD (max). p.14 Table
+ * 10: VPFD 4.2-4.5 V (AY), tREC 40-200 ms. p.15 Table 11: the clock at
+ * 7FF8h-7FFFh, day D7 and D3 "0", FT, CEB and CB; CB toggles at the turn
+ * of the century when CEB = 1; "The WRITE Bit does not need to be set to
+ * write to CEB". p.16: FT toggles DQ0 at 512 Hz; "Reset on power-down". */
+inline const SramSpec& m48t35ay() {
+    static SramSpec s = [] {
+        ClockSpec c = m48t_clock(ClockSpec::FT_DQ0, 0x88, false, true, true, 8);
+        c.century = true;
+        return m48t("M48T35AY", 0x8000, 200000, "Memory_Datasheets/47/M48T35AY.pdf p.11",
+                    "Memory_Datasheets/47/M48T35AY.pdf p.13, p.14", "Memory_Datasheets/47/M48T35AY.pdf p.13, p.15-16",
+                    c, m48t_truth("Memory_Datasheets/47/M48T35AY.pdf p.9 Table 6. Operating Modes"),
+                    PINOUT_M48T35AY());
+    }();
+    return s;
+}
+
 /* Memory_Datasheets/39/M48T59.pdf (M48T59, M48T59Y; October 1998). p.2:
  * /RST on pin 1, /IRQ/FT on pin 26 (open drain). p.4: VPFD 4.5-4.75 V
  * (M48T59), 4.2-4.5 V (59Y). p.5: tREC 40-200 ms. p.9: Table 11 (16
@@ -756,6 +865,79 @@ inline const SramSpec& m48z512y() {
                              "Memory_Datasheets/47/M48Z512.pdf p.5, p.7",
                              m48t_truth("Memory_Datasheets/47/M48Z512.pdf p.2 Table 3. Operating Modes"),
                              PINOUT_M48Z512());
+    return s;
+}
+
+/* Memory_Datasheets/47/M48Z35AY.pdf (M48Z35AY, M48Z35AV). p.4 Figure 4:
+ * the DIP pinout. p.6: VCC 4.5-5.5 V (AY). p.7 Table 6: the operating
+ * modes. p.10: the write starts at the later fall of W or E. p.12: with a
+ * battery below about 2.5 V the BOK flag blocks the first write after
+ * power-up; write protection continues until VPFD (min) plus tREC (min),
+ * and RAM operation resumes tREC after VCC exceeds VPFD (max). p.13 Table
+ * 10: VPFD 4.2-4.5 V (AY), tREC 40-200 ms. The data sheet gives no delay
+ * from VPFD to the write protection. */
+inline const SramSpec& m48z35ay() {
+    static SramSpec s = [] {
+        SramSpec e = m48z("M48Z35AY", 0x8000, 0, 200000, "Memory_Datasheets/47/M48Z35AY.pdf p.10",
+                          "Memory_Datasheets/47/M48Z35AY.pdf p.12, p.13",
+                          m48t_truth("Memory_Datasheets/47/M48Z35AY.pdf p.7 Table 6. Operating Modes"),
+                          PINOUT_M48Z35AY());
+        e.clock.bok = true;
+        e.cite_clock = "Memory_Datasheets/47/M48Z35AY.pdf p.12";
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/47/M48Z08Y.pdf (M48Z08, M48Z18, M48Z08Y). p.4 Figure
+ * 4: pins 1 and 26 NC. p.5: VCC -0.3 to 7 V. p.6: VCC 4.5-5.5 V (Z08Y).
+ * p.7 Table 6: the operating modes. p.9: the write starts at the later fall
+ * of W or E. p.11: write protection continues until VPFD (min) plus tREC
+ * (min), and RAM operation resumes tREC after VCC exceeds VPFD (max).
+ * p.12 Table 9: tREC 2 ms (min); VPFD 4.2-4.5 V (Z08Y). The data sheet gives
+ * no delay from VPFD to the write protection. */
+inline const SramSpec& m48z08y() {
+    static SramSpec s = m48z("M48Z08Y", 0x2000, 0, 2000, "Memory_Datasheets/47/M48Z08Y.pdf p.9",
+                             "Memory_Datasheets/47/M48Z08Y.pdf p.11, p.12",
+                             m48t_truth("Memory_Datasheets/47/M48Z08Y.pdf p.7 Table 6. Operating Modes"),
+                             PINOUT_M48Z08Y());
+    return s;
+}
+
+/* Memory_Datasheets/47/M48Z59.pdf (M48Z59, M48Z59Y). p.1: RST is an open
+ * drain output. p.2 Figure 2A: RST on pin 1, E2 (active high) on pin 26;
+ * Table 3, the operating modes (Mode, VCC, E1, E2, G, W). p.4 Table 7: VPFD
+ * 4.5-4.75 V (M48Z59), 4.2-4.5 V (59Y). p.5 Table 8: tREC (VPFD (max) to
+ * RST high) 40-200 ms. p.9: the write starts at the later fall of W or E1,
+ * or the rise of E2; RST is low for 40 to 200 ms after VCC passes VPFD; the
+ * part is write protected below VPFD (min). The data sheet gives no delay
+ * from VPFD to the write protection. The suite sets the bus lines of E2 and
+ * RST. */
+inline TruthTable m48z59_truth() {
+    return {"Memory_Datasheets/47/M48Z59.pdf p.2 Table 3. Operating Modes",
+            {
+                sram_row2("Deselect", T::H, T::X, T::X, T::X, Mode::STANDBY),
+                sram_row2("Deselect", T::X, T::L, T::X, T::X, Mode::STANDBY),
+                sram_row2("Write", T::L, T::H, T::X, T::L, Mode::WRITE),
+                sram_row2("Read", T::L, T::H, T::L, T::H, Mode::READ),
+                sram_row2("Read (DQ High Z)", T::L, T::H, T::H, T::H, Mode::OUTPUT_DISABLE),
+                sram_row_vcc_off("Deselect (VCC VSO to VPFD (min))", Mode::STANDBY),
+                sram_row_vcc_off("Deselect (VCC <= VSO)", Mode::STANDBY),
+            }};
+}
+inline SramSpec m48z59_spec(const char* part) {
+    SramSpec e = m48z(part, 0x2000, 0, 200000, "Memory_Datasheets/47/M48Z59.pdf p.9",
+                      "Memory_Datasheets/47/M48Z59.pdf p.5, p.9", m48z59_truth(), PINOUT_M48Z59());
+    e.cite_od = "Memory_Datasheets/47/M48Z59.pdf p.1, p.9";
+    e.rst_out = true;
+    return e;
+}
+inline const SramSpec& m48z59() {
+    static SramSpec s = m48z59_spec("M48Z59");
+    return s;
+}
+inline const SramSpec& m48z59y() {
+    static SramSpec s = m48z59_spec("M48Z59Y");
     return s;
 }
 

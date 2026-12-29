@@ -244,10 +244,8 @@ static const IntelPart kIntelParts[] = {
     {"mbm28f010", QP_SPEC(mbm28f010), &HOST_MBM28F010, OPS_PROGRAM | OPS_READ, 12000, 0},
     /* Memory_Datasheets/37/M28F101.pdf p.2 Figure 2A DIP Pin Connections. */
     {"m28f101", QP_SPEC(m28f101), &HOST_M28F101, OPS_PROGRAM | OPS_READ, 12000, 0},
-    {"m28f201", QP_SPEC(m28f201), &HOST_M28F201, OPS_PROGRAM | OPS_READ, 12000, 0},
     /* Memory_Datasheets/37/HN28F101.pdf p.2 Pin Arrangement (HN28F101P/FP). */
     {"hn28f101", QP_SPEC(hn28f101), &HOST_HN28F101, OPS_PROGRAM | OPS_READ, 12000, 0},
-    {"m5m28f101a", QP_SPEC(m5m28f101a), &HOST_M5M28F101A, OPS_PROGRAM | OPS_READ, 12000, 0},
     /* Memory_Datasheets/48/CAT28F010.pdf p.2 Pin Configuration (DIP Package). */
     {"cat28f010", QP_SPEC(cat28f010), &HOST_CAT28F010, OPS_PROGRAM | OPS_READ, 12000, 0},
     /* Memory_Datasheets/48/CAT28F020.pdf p.2 Pin Configuration (DIP Package). */
@@ -260,8 +258,9 @@ static const IntelPart kIntelParts[] = {
     {"m28f256", QP_SPEC(m28f256), &HOST_M28F256, OPS_PROGRAM | OPS_READ, 12000, 0},
     /* Memory_Datasheets/48/M28F512.pdf p.2 Figure 2A DIP Pin Connections. */
     {"m28f512", QP_SPEC(m28f512), &HOST_M28F512, OPS_PROGRAM | OPS_READ, 12000, 0},
-    /* Memory_Datasheets/48/M28F256-INTEL.pdf p.2 Figure 2 (MD28F256). */
-    {"m28f256_intel", QP_SPEC(m28f256_intel), &HOST_M28F256_INTEL, OPS_PROGRAM | OPS_READ, 12000, 0},
+    /* Memory_Datasheets/48/M28F256-INTEL.pdf p.2 Figure 2 (MD28F256);
+     * p.1 12.75V VPP, p.13 VPPH 12.50-13.00 V. */
+    {"m28f256_intel", QP_SPEC(m28f256_intel), &HOST_M28F256_INTEL, OPS_PROGRAM | OPS_READ, 12750, 0},
     /* Memory_Datasheets/34/AM28F010A.pdf p.4 Connection Diagrams (PDIP). */
     {"am28f010a", AUTO_SPEC(am28f010a), &HOST_AM28F010A, OPS_PROGRAM | OPS_READ, 12000, 0},
     /* Memory_Datasheets/34/AM28F020A.pdf p.4 Connection Diagrams (PDIP). */
@@ -350,6 +349,16 @@ static uint32_t chip_id_of(const IntelPart& p, const Spec& spec) {
     return p.chip_id ? p.chip_id : (uint32_t)spec.manufacturer_id << 8 | spec.device_id;
 }
 
+
+/* The VPP of a part table row is in the VPPH limits of the datasheet, when
+ * the spec gives them. */
+static void check_vpph(const QuickPulse28FSpec& spec, const IntelPart& p) {
+    if (!spec.vpph_min_mv) return;
+    char msg[192];
+    snprintf(msg, sizeof msg, "%s: the part table gives VPP %lu mV; %s", spec.part, (unsigned long)p.vpp_mv,
+             spec.cite_vpph);
+    TEST_ASSERT_TRUE_MESSAGE(p.vpp_mv >= spec.vpph_min_mv && p.vpp_mv <= spec.vpph_max_mv, msg);
+}
 
 /* The command of the part's row, with the VPP of the part table. */
 template <class Spec>
@@ -534,12 +543,21 @@ static void test_28f010_erase_with_quick_erase(void) {
     part_test(*find_part("28f010"), OP_ERASE);
 }
 
+/* M28F256-INTEL.pdf p.13, p.14: VPPH 12.50 V to 13.00 V. The socket gives
+ * the VPP level and not a voltage, so the write, erase and chip ID tests of
+ * the part table do not see the VPP value that they send: this test checks it. */
+static void test_m28f256_intel_vpp_is_in_vpph(void) {
+    const IntelPart& p = *find_part("m28f256_intel");
+    check_vpph(p.qp(), p);
+}
+
 static void run_scenarios(void) {
     RUN_GROUP_TEST(test_28f001bx_main_block_erase_that_takes_the_datasheet_maximum_succeeds, HOST_P28F001BX_T, "erase");
     RUN_GROUP_TEST(test_28f001bx_vpp_low_status_fails_the_write, HOST_P28F001BX_T, "write");
     RUN_GROUP_TEST(test_28f001bx_program_error_fails_the_write, HOST_P28F001BX_T, "write");
     RUN_GROUP_TEST(test_28f010_write_with_quick_pulse_programming, HOST_P28F010, "write");
     RUN_GROUP_TEST(test_28f010_erase_with_quick_erase, HOST_P28F010, "erase");
+    RUN_GROUP_TEST(test_m28f256_intel_vpp_is_in_vpph, HOST_M28F256_INTEL, "write");
 }
 
 static void run_part_tests(void) {

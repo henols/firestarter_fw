@@ -454,11 +454,12 @@ void test_hm6264a_retention(void) {
     RUN_TEST(test_##name##_clock_ft)
 
 #define SRAM_PARTS(X)                                                                                     \
-    X(hm6116) X(hm62256b) X(hm628128d) X(ds1245ab) X(ds1245y) X(ds1220ab) X(ds1220y) X(ds1225ab) X(ds1225y)  \
+    X(hm6116) X(hm62256b) X(hm628128d) X(w24010) X(ds1245ab) X(ds1245y) X(ds1220ab) X(ds1220y) X(ds1225ab) X(ds1225y)  \
     X(ds1230ab) X(ds1230y) X(ds1230w) X(bq4010) X(bq4010y) X(bq4011) X(bq4011y) X(bq4013) X(bq4013y)        \
     X(bq4014) X(bq4014y) X(m48t02) X(m48t12) X(m48t08) X(m48t18) X(m48t35) X(m48t35y) X(m48t59) X(m48t59y) \
     X(m48t128y) X(m48t128v) X(m48t512y) X(m48t512v) X(fm1208) X(fm1608) X(fm1808) X(ds1249ab) X(ds1249y)    \
-    X(ds1250ab) X(ds1250y) X(bq4015y) X(m48t129y) X(m48z128y) X(m48z129y) X(m48z512y)
+    X(ds1250ab) X(ds1250y) X(bq4015y) X(m48t129y) X(m48z128y) X(m48z129y) X(m48z512y) X(w24256) X(w2464)    \
+    X(m48t35ay) X(m48z35ay) X(m48z08y) X(m48z59) X(m48z59y)
 
 #define SRAM_DEFINE(name) SRAM_PART_SELFTESTS(name, name())
 SRAM_PARTS(SRAM_DEFINE)
@@ -753,6 +754,117 @@ void test_m48t129y_power_on_defaults(void) {
     ASSERT_CLEAN(b.c);
 }
 
+/* --------------------------------------------- M48T35AY, M48Z35AY */
+
+/* With a low battery, the first write after power-up is blocked, and the
+ * flag clears. */
+static void ref_bok(const SramSpec& s) {
+    Bench b(s);
+    b.c.battery_low = true;
+    b.d.vcc(LOGIC_LOW);
+    b.d.vcc(LOGIC_HIGH);
+    b.d.wait(s.trec_us + 1);
+    b.we_write(0x10, 0x11);
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x00, b.read(0x10), "the first write is blocked");
+    b.we_write(0x10, 0x11);
+    TEST_ASSERT_EQUAL_HEX8(0x11, b.read(0x10));
+    ASSERT_CLEAN(b.c);
+}
+
+/* M48T35AY.pdf p.13 Figure 11. */
+void test_m48t35ay_bok(void) {
+    ref_bok(m48t35ay());
+}
+
+/* M48Z35AY.pdf p.12 Figure 11. */
+void test_m48z35ay_bok(void) {
+    ref_bok(m48z35ay());
+}
+
+/* M48T35AY.pdf p.15 Table 11: with CEB = 1, CB toggles when the year rolls
+ * over from 99 to 00. CEB is written without W. */
+void test_m48t35ay_century(void) {
+    const SramSpec& s = m48t35ay();
+    Bench b(s);
+    const uint32_t tb = s.size - 8;
+    b.we_write(tb + 1, 0x00); /* ST = 0 */
+    b.we_write(tb, 0x80);     /* W */
+    const uint8_t t[8] = {0x80, 0x59, 0x59, 0x23, 0x07, 0x31, 0x12, 0x99};
+    for (uint32_t i = 1; i < 8; i++) {
+        b.we_write(tb + i, t[i]);
+    }
+    b.we_write(tb, 0x00);
+    b.we_write(tb + 4, 0x27); /* CEB with W = 0 */
+    b.d.wait(1000001);
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x31, b.read(tb + 4), "CEB set, CB toggled to 1, day 1");
+    TEST_ASSERT_EQUAL_HEX8(0x00, b.read(tb + 7));
+    ASSERT_CLEAN(b.c);
+}
+
+/* -------------------------------------------------------------- M48Z59 */
+
+/* M48Z59.pdf p.2 Figure 2A: E2 on pin 26 (line 13), RST on pin 1 (socket
+ * 3, line 15). */
+static const SramSpec& m48z59_lines() {
+    static const SramSpec s = socket_lines(m48z59());
+    return s;
+}
+static const SramSpec& m48z59y_lines() {
+    static const SramSpec s = socket_lines(m48z59y());
+    return s;
+}
+
+/* M48Z59.pdf p.5 Table 8, p.9: RST is low for tREC after VCC passes VPFD. */
+void test_m48z59_rst(void) {
+    Bench b(m48z59_lines());
+    TEST_ASSERT_FALSE(b.c.rst_low(b.d.t));
+    b.d.vcc(LOGIC_LOW);
+    b.d.vcc(LOGIC_HIGH);
+    TEST_ASSERT_TRUE(b.c.rst_low(b.d.t));
+    b.d.wait(m48z59().trec_us + 1);
+    TEST_ASSERT_FALSE(b.c.rst_low(b.d.t));
+    ASSERT_CLEAN(b.c);
+}
+
+/* M48Z59.pdf p.1, p.9: RST is an open-drain output. RST pulls low while the
+ * shield drives pin 1 (line 15) high. */
+void test_sram_rule_open_drain_driven_rst(void) {
+    Bench b(m48z59_lines());
+    b.d.vcc(LOGIC_LOW);
+    b.d.vcc(LOGIC_HIGH);
+    b.d.lines((1u << kCs2Line) | (1u << 15));
+    b.d.address(0);
+    assert_only_rule(b.c, "open_drain_driven", "Memory_Datasheets/47/M48Z59.pdf p.1, p.9");
+}
+
+/* M48Z59.pdf p.2 Table 3: E2 low deselects; no write. */
+void test_m48z59_e2_low_deselects(void) {
+    Bench b(m48z59_lines());
+    b.d.lines(0);
+    b.d.write(0x10, 0x00);
+    TEST_ASSERT_EQUAL_UINT32(0, b.c.writes);
+    ASSERT_CLEAN(b.c);
+}
+
+/* --------------------------------------------------------------- W2464 */
+
+/* W2464.pdf p.1: CS2 on pin 26 (line 13). */
+static const SramSpec& w2464_lines() {
+    static const SramSpec s = socket_lines(w2464());
+    return s;
+}
+
+/* W2464.pdf p.2 Truth Table: CS2 low, not selected; no write, outputs off. */
+void test_w2464_cs2_low_deselects(void) {
+    Bench b(w2464_lines());
+    b.d.lines(0);
+    b.d.write(0x10, 0x00);
+    TEST_ASSERT_EQUAL_UINT32(0, b.c.writes);
+    b.c.cells[0x10] = 0x42;
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xFF, b.read(0x10), "the bus floats");
+    ASSERT_CLEAN(b.c);
+}
+
 /* ---------------------------------------------------------- M48Z129Y */
 
 /* p.4 Table 1, p.9, p.12: RST low for tREC after the power-up. p.1, p.4: BL
@@ -965,6 +1077,16 @@ static const SramSpec& hm628128d_cs2() {
     return s;
 }
 
+/* W24010 p.1: CS2 on pin 30, here on bus line 13. */
+static const SramSpec& w24010_cs2() {
+    static SramSpec s = [] {
+        SramSpec e = w24010();
+        e.cs2_line = kCs2Line;
+        return e;
+    }();
+    return s;
+}
+
 /* M48T08.pdf p.4: E2 on pin 26, here on bus line 13. */
 static const SramSpec& m48t08_e2() {
     static const SramSpec s = m48t08_lines(-1);
@@ -983,6 +1105,7 @@ FRAM_TRUTH_TEST(fm16w08, fm16w08())
 SRAM_TRUTH_TEST(hm6116, hm6116())
 SRAM_TRUTH_TEST(hm62256b, hm62256b())
 SRAM_TRUTH_TEST(hm628128d, hm628128d_cs2())
+SRAM_TRUTH_TEST(w24010, w24010_cs2())
 SRAM_TRUTH_TEST(ds1245ab, ds1245ab())
 SRAM_TRUTH_TEST(ds1245y, ds1245y())
 SRAM_TRUTH_TEST(ds1220ab, ds1220ab())
@@ -1021,6 +1144,13 @@ SRAM_TRUTH_TEST(m48t129y, m48t129y())
 SRAM_TRUTH_TEST(m48z128y, m48z128y())
 SRAM_TRUTH_TEST(m48z129y, m48z129y())
 SRAM_TRUTH_TEST(m48z512y, m48z512y())
+SRAM_TRUTH_TEST(w24256, w24256())
+SRAM_TRUTH_TEST(w2464, w2464_lines())
+SRAM_TRUTH_TEST(m48t35ay, m48t35ay())
+SRAM_TRUTH_TEST(m48z35ay, m48z35ay())
+SRAM_TRUTH_TEST(m48z08y, m48z08y())
+SRAM_TRUTH_TEST(m48z59, m48z59_lines())
+SRAM_TRUTH_TEST(m48z59y, m48z59y_lines())
 FRAM_TRUTH_TEST(fm1208, fm1208_dnv())
 FRAM_TRUTH_TEST(fm1608, fm1608())
 FRAM_TRUTH_TEST(fm1808, fm1808())
@@ -1091,6 +1221,9 @@ void test_sram_special_pins_match_the_pinouts(void) {
     /* HM628128D.pdf p.3: CS2 on pin 30, socket 30, line 20. */
     TEST_ASSERT_EQUAL_UINT8(30, pin_with(hm628128d().pinout, "CS2"));
     TEST_ASSERT_EQUAL_INT(20, socket_lines(hm628128d()).cs2_line);
+    /* W24010.pdf p.1: CS2 on pin 30, socket 30, line 20. */
+    TEST_ASSERT_EQUAL_UINT8(30, pin_with(w24010().pinout, "CS2"));
+    TEST_ASSERT_EQUAL_INT(20, socket_lines(w24010()).cs2_line);
     /* M48T08.pdf p.4: E2 on pin 26 (line 13), /INT on pin 1 (socket 3,
      * line 15). */
     for (const SramSpec* e : {&m48t08(), &m48t18()}) {
@@ -1149,6 +1282,19 @@ void test_sram_special_pins_match_the_pinouts(void) {
     /* DS1245Y-AB.pdf p.1: pin 30 is NC (no CS2). FM16W08.pdf p.3: pin 26
      * is NC; the part has no DIP package. */
     TEST_ASSERT_EQUAL_INT(-1, socket_lines(ds1245ab()).cs2_line);
+    /* M48Z59.pdf p.2 Figure 2A: RST on pin 1 (line 15), E2 on pin 26 (line
+     * 13). W2464.pdf p.1: CS2 on pin 26. M48Z08Y.pdf p.4 Figure 4: pins 1
+     * and 26 NC. */
+    for (const SramSpec* e : {&m48z59(), &m48z59y()}) {
+        TEST_ASSERT_EQUAL_UINT8(1, pin_with(e->pinout, "RST"));
+        TEST_ASSERT_EQUAL_UINT8(26, pin_with(e->pinout, "CS2"));
+        TEST_ASSERT_EQUAL_INT(15, socket_lines(*e).rst_line);
+        TEST_ASSERT_EQUAL_INT(13, socket_lines(*e).cs2_line);
+    }
+    TEST_ASSERT_EQUAL_UINT8(26, pin_with(w2464().pinout, "CS2"));
+    TEST_ASSERT_EQUAL_INT(13, socket_lines(w2464()).cs2_line);
+    TEST_ASSERT_EQUAL_INT(-1, socket_lines(m48z08y()).cs2_line);
+    TEST_ASSERT_EQUAL_INT(-1, socket_lines(w24256()).cs2_line);
     TEST_ASSERT_NULL(fm16w08().pinout.cite);
     TEST_ASSERT_EQUAL_INT(-1, socket_lines(fm16w08()).cs2_line);
 }
@@ -1189,6 +1335,13 @@ void run_sram_tests(void) {
     RUN_TEST(test_m48t129y_ft);
     RUN_TEST(test_m48t129y_battery_low);
     RUN_TEST(test_m48t129y_power_on_defaults);
+    RUN_TEST(test_m48t35ay_bok);
+    RUN_TEST(test_m48z35ay_bok);
+    RUN_TEST(test_m48t35ay_century);
+    RUN_TEST(test_m48z59_rst);
+    RUN_TEST(test_sram_rule_open_drain_driven_rst);
+    RUN_TEST(test_m48z59_e2_low_deselects);
+    RUN_TEST(test_w2464_cs2_low_deselects);
     RUN_TEST(test_m48z129y_rst_and_bl);
     RUN_TEST(test_sram_rule_open_drain_driven_bl);
     RUN_TEST(test_fm1208_nonvolatile);
@@ -1205,6 +1358,7 @@ void run_sram_tests(void) {
     RUN_TEST(test_hm6116_truth_table);
     RUN_TEST(test_hm62256b_truth_table);
     RUN_TEST(test_hm628128d_truth_table);
+    RUN_TEST(test_w24010_truth_table);
     RUN_TEST(test_ds1245ab_truth_table);
     RUN_TEST(test_ds1245y_truth_table);
     RUN_TEST(test_ds1220ab_truth_table);
@@ -1243,6 +1397,13 @@ void run_sram_tests(void) {
     RUN_TEST(test_m48z128y_truth_table);
     RUN_TEST(test_m48z129y_truth_table);
     RUN_TEST(test_m48z512y_truth_table);
+    RUN_TEST(test_w24256_truth_table);
+    RUN_TEST(test_w2464_truth_table);
+    RUN_TEST(test_m48t35ay_truth_table);
+    RUN_TEST(test_m48z35ay_truth_table);
+    RUN_TEST(test_m48z08y_truth_table);
+    RUN_TEST(test_m48z59_truth_table);
+    RUN_TEST(test_m48z59y_truth_table);
     RUN_TEST(test_fm1208_truth_table);
     RUN_TEST(test_fm1608_truth_table);
     RUN_TEST(test_fm1808_truth_table);
