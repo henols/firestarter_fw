@@ -183,6 +183,7 @@ struct ChipGroup {
     std::string model; /* the id of the HOST_<id> row of the group model ("": none) */
     unsigned flags = 0; /* key.flags: the control flags that the host sends for the members (0: not in the key) */
     long vpp_mv = -1;  /* the database VPP of the key ("vpp_mv"; -1: the key has none) */
+    long pulse_us = -1; /* the database pulse width of the key ("pulse-delay"; -1: the key has none) */
     std::vector<GroupMember> members;
     std::vector<SameSpec> same_spec;
 };
@@ -248,6 +249,12 @@ inline bool read_groups(const std::string& text, std::vector<ChipGroup>* out, st
             return false;
         }
         if (vpp) c.vpp_mv = (long)vpp->number;
+        const JsonValue* pulse = key ? key->field("pulse-delay") : nullptr;
+        if (pulse && (pulse->type != JsonValue::NUMBER || pulse->number < 0)) {
+            *error = "the pulse-delay of " + c.id + " is not a number";
+            return false;
+        }
+        if (pulse) c.pulse_us = (long)pulse->number;
         for (const JsonValue& m : members->items) {
             const JsonValue* chip = m.field("chip");
             const JsonValue* hosts = m.field("hosts");
