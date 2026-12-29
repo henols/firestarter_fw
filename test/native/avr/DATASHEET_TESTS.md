@@ -909,6 +909,15 @@ the same keys, but not `vpp_level`:
   part has its own database row with the decoded values, because no sheet
   shows that it has the rules of the NMC27C32. It has no model and is not
   tested. Its groups (`write:MBM27C32`, `read:27C32A`) have no model.
+- **NMC27C32 and NMC27C32H pulse count** (accepted, firmware): the sheet
+  gives one program pulse for each byte, 50 ms for the NMC27C32 and 10 ms
+  for the NMC27C32H, then a verify. It gives no second pulse for a byte that
+  does not verify (`Memory_Datasheets/47/NMC27C32.pdf` p.7). The 0x0B row
+  applies one more pulse to a byte that does not verify, until the energy
+  cap of 50 ms. The NMC27C32 therefore gets one pulse. The NMC27C32H can get
+  five 10 ms pulses on a byte that does not program. Only a byte that already
+  failed gets a second pulse, and the total is not more than the one pulse
+  of the NMC27C32.
 - **TMS2716** ([#272](https://github.com/henols/firestarter/issues/272), shield): a
   three-supply part on the 2716 pin map. The shield cannot supply VBB -5 V or
   VDD +12 V, so the test gives only a warning.
