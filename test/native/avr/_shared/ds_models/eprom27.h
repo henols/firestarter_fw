@@ -339,6 +339,8 @@ public:
     const std::vector<uint8_t>* memory() const override { return &mem; }
     std::map<uint32_t, uint32_t> pulses_needed; /* fault: valid pulses this byte needs (default 1) */
     std::map<uint32_t, uint32_t> pulses;        /* initial program pulses per byte */
+    uint64_t pulse_min_us = UINT64_MAX;         /* the narrowest initial program pulse */
+    uint64_t pulse_max_us = 0;                  /* the widest initial program pulse */
     uint32_t erase_pulses_needed = 1;           /* fault: valid erase pulses the part needs */
     uint32_t erases = 0;                        /* valid erase pulses */
     uint32_t erase_pulses = 0;                  /* every erase pulse */
@@ -1269,6 +1271,8 @@ private:
         /* The final check comes after the last pulse of the operation. */
         final_read.clear();
         pulses[a]++;
+        pulse_min_us = width < pulse_min_us ? width : pulse_min_us;
+        pulse_max_us = width > pulse_max_us ? width : pulse_max_us;
         target[a] = data;
         if (width < s.tpw_min_us || width > s.tpw_max_us) {
             rule(t, FIRMWARE, "tPW", "%s: program pulse of %llu us; tPW is %llu-%llu us [%s]", s.part, ull(width),

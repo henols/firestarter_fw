@@ -585,6 +585,14 @@ static const HostRow HOST_FM16W08 = {"FM16W08", "DIP28_NVRAM_8K", 28, 0x2000,
 static const HostRow HOST_FM1808 = {"FM1808", "DIP28_28C256", 28, 0x8000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15}, 0x0E, 0xFF, 0x0u)};
 
+/* FM27C010 (FAIRCHILD): DIP32_27C020, 32 pins, 131072 bytes */
+static const HostRow HOST_FM27C010 = {"FM27C010", "DIP32_27C020", 32, 0x20000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}, 0x16, 0x15, 0x0u)};
+
+/* FM27C040 (FAIRCHILD): DIP32_STD, 32 pins, 524288 bytes */
+static const HostRow HOST_FM27C040 = {"FM27C040", "DIP32_STD", 32, 0x80000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 22}, 0xFF, 0x15, 0x0u)};
+
 /* 6116 (Standard SRAM): DIP24_6116, 24 pins, 2048 bytes */
 static const HostRow HOST_HM6116 = {"6116", "DIP24_6116", 24, 0x800,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10}, 0x0B, 0xFF, 0x2000u)};
@@ -936,6 +944,10 @@ static const HostRow HOST_MX29F022T = {"MX29F022T", "DIP32_29F002", 32, 0x40000,
  * bytes */
 static const HostRow HOST_NM27C010 = {"NM27C010", "DIP32_27C020", 32, 0x20000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}, 0x16, 0x15, 0x0u)};
+
+/* NM27C020, NM27LV020, NM27P020 (FAIRCHILD): DIP32_27C020, 32 pins, 262144 bytes */
+static const HostRow HOST_NM27C020 = {"NM27C020", "DIP32_27C020", 32, 0x40000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20}, 0x16, 0x15, 0x0u)};
 
 /* NM27C040, NM27LV040, NM27P040 (FAIRCHILD): DIP32_STD, 32 pins, 524288 bytes */
 static const HostRow HOST_NM27C040 = {"NM27C040", "DIP32_STD", 32, 0x80000,
@@ -1450,6 +1462,8 @@ static const HostRowId kHostRows[] = {
     {"FM1608", &HOST_FM1608},
     {"FM16W08", &HOST_FM16W08},
     {"FM1808", &HOST_FM1808},
+    {"FM27C010", &HOST_FM27C010},
+    {"FM27C040", &HOST_FM27C040},
     {"HM6116", &HOST_HM6116},
     {"HM62256B", &HOST_HM62256B},
     {"HM6264A", &HOST_HM6264A},
@@ -1537,6 +1551,7 @@ static const HostRowId kHostRows[] = {
     {"MX29F022NT", &HOST_MX29F022NT},
     {"MX29F022T", &HOST_MX29F022T},
     {"NM27C010", &HOST_NM27C010},
+    {"NM27C020", &HOST_NM27C020},
     {"NM27C040", &HOST_NM27C040},
     {"NMC2732_FAIRCHILD", &HOST_NMC2732_FAIRCHILD},
     {"NMC2732_NSC", &HOST_NMC2732_NSC},

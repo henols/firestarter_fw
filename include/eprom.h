@@ -91,6 +91,16 @@ extern "C" {
      */
     #define EPROM_ERASE_PULSE_US 100000UL
 
+    /*
+     * /CE low time before /PGM falls and after /PGM rises, for the erase pulse
+     * of a row with a /PGM line (bus_config.rw_line). The erase pulse of these
+     * parts is on /PGM, inside a window where /CE is already low.
+     *
+     * Datasheet floors: TCES 1 us before /PGM falls and TCEH 1 us after /PGM
+     * rises (SST27SF010).
+     */
+    #define EPROM_PGM_CE_SETUP_US 3
+
 #ifdef __cplusplus
 }
 #endif

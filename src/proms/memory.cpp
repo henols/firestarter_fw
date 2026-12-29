@@ -541,8 +541,8 @@ uint32_t mem_util_remap_address_bus(const firestarter_handle_t* handle, uint32_t
  * VPP line high. On Rev 2.x line 21 is also the pin-1 VPP switch, so the high
  * level is VPE: about 4.8 V while the regulator is off. read_high_needs_reg_off
  * makes the per-byte remap hold the line low while the regulator is on (the
- * chip-ID read and every read in the write path). Any other VPP line is
- * always driven high. */
+ * chip-ID read and every read in the write path, where only the program route
+ * switches VPP onto pin 1). Any other VPP line is always driven high. */
 void mem_util_set_read_high_mask(firestarter_handle_t* handle) {
     bus_config_t* config = &handle->bus_config;
     uint8_t line = config->vpp_line;

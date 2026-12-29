@@ -17,8 +17,9 @@
  * rurp_map_ctrl_reg_for_hardware_revision() maps it onto the pin-1 VPP
  * switch, so driving it high switches VPE onto pin 1. With the
  * regulator off VPE idles at about 4.8 V, so a plain read turns the switch
- * on, after VPE has had RURP_VPE_DISCHARGE_MS to discharge. Every read with
- * the regulator on (the chip-ID read, the write path) keeps it off.
+ * on, after VPE has had RURP_VPE_DISCHARGE_MS to discharge. A read with the
+ * regulator on (the chip-ID read, the write path) does not drive line 21 high.
+ * In the write path only the program route switches VPP onto pin 1.
  *
  * test_val_eprom checks the remap output. This suite checks the PHYSICAL
  * control byte that the board latches while the chip is read.
@@ -127,20 +128,32 @@ void test_rev2_32pin_plain_read_holds_pin1_at_idle_vpe(void) {
     }
 }
 
-/* The verify reads of a write run with the regulator on. The pin-1 switch
- * must be off for each of them, or the programming voltage reaches pin 1
- * while the chip drives its outputs. */
-void test_rev2_32pin_write_reads_keep_p1_vpp_switch_off(void) {
+/* The reads of a write run with the regulator on. The read-high level of
+ * line 21 never switches the regulated rail onto pin 1. Only the program
+ * route does: the per-pulse verify reads of a part with VPP on pin 1 run with
+ * VPP at the program level (Program Verify row). The scan before the first
+ * pulse reads with the switch off. The stub data never matches, so every
+ * read after the first scan is a per-pulse verify read. */
+void test_rev2_32pin_write_reads_switch_p1_only_through_the_program_route(void) {
     firestarter_handle_t h = make_handle(0x08, 32, VPP_P1_32_DIP, 0x20000, CMD_WRITE);
     h.address = 0;
     h.data_size = 4;
     memset(h.data_buffer, 0x00, 4);
     h.firestarter_operation_main(&h);
+    TEST_ASSERT_TRUE_MESSAGE(read_snapshot_count() > 4, "no per-pulse verify read was observed");
     for (int i = 0; i < read_snapshot_count(); i++) {
-        TEST_ASSERT_TRUE_MESSAGE(read_snapshot_ctrl_logical(i) & CTRL_VPP_REGULATOR_ENABLE,
+        rurp_register_t logical = read_snapshot_ctrl_logical(i);
+        TEST_ASSERT_TRUE_MESSAGE(logical & CTRL_VPP_REGULATOR_ENABLE,
                                  "precondition: the regulator is on during the write-path read");
+        TEST_ASSERT_EQUAL_HEX8_MESSAGE(0, logical & CTRL_ADDRESS_LINE_18,
+                                       "a write-path read drives line 21 high with the regulator on");
+        uint8_t expected = i < 4 ? 0 : CTRL_VPP_P1_ENABLE_REV2;
+        TEST_ASSERT_EQUAL_HEX8_MESSAGE(expected, read_snapshot_ctrl_physical(i) & CTRL_VPP_P1_ENABLE_REV2,
+                                       i < 4 ? "the scan before the first pulse reads with VPP on pin 1"
+                                             : "a per-pulse verify read has VPP off pin 1");
+        TEST_ASSERT_EQUAL_HEX8_MESSAGE(i < 4 ? 0 : CTRL_VPP_P1_ENABLE, logical & CTRL_VPP_P1_ENABLE,
+                                       "pin 1 switch state does not come from the program route");
     }
-    assert_p1_switch_off_on_every_read("the regulated rail is switched onto pin 1 during a write-path read");
 }
 
 /* ─── Rev 2 board: VPE discharges before a read switches it onto pin 1 ───── */
@@ -296,7 +309,7 @@ int main(int argc, char** argv) {
 
     RUN_TEST(test_rev2_32pin_chip_id_read_keeps_p1_vpp_switch_off);
     RUN_TEST(test_rev2_32pin_plain_read_holds_pin1_at_idle_vpe);
-    RUN_TEST(test_rev2_32pin_write_reads_keep_p1_vpp_switch_off);
+    RUN_TEST(test_rev2_32pin_write_reads_switch_p1_only_through_the_program_route);
     RUN_TEST(test_rev2_28pin_chip_id_read_holds_pin1_high_with_switch_off);
     RUN_TEST(test_rev1_32pin_plain_read_holds_pin1_high_with_switch_off);
 
