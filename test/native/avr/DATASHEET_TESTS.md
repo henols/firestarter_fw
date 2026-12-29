@@ -898,11 +898,17 @@ the same keys, but not `vpp_level`:
   the 28LF040 and 2.7-3.6 V for the 28VF040). The host refuses them without
   `--force`, and the suites send no `--force`, so these groups are
   needs-force and have no model.
-- **24-pin rows** ([#376](https://github.com/henols/firestarter/issues/376), host database): the pulse width of the
+- **24-pin rows** ([#376](https://github.com/henols/firestarter/issues/376), host database): the pulse width of some
   24-pin rows is not the datasheet value. The write tests stop first at the
   program pulse with the rail at VPE, so #376 holds this rule under "Rules
-  that this failure hides". The VPP of the part table of `test_ds_eprom_24pin`
-  is the database VPP of the chip group: a write test fails when they differ.
+  that this failure hides". The VPP and the pulse width of the part table of
+  `test_ds_eprom_24pin` are the database values of the chip group: a write
+  test fails when they differ.
+- **NMC27C32Q** (note): `Memory_Datasheets/Missing.txt` lists no sheet for the
+  NMC27C32Q: the National sheets give order numbers without the Q suffix. The
+  part shares its database row with the NMC27C32, but no sheet shows that it
+  has the same rules, so it has no model and is not tested. Its groups
+  (`write:M2732`, `read:27C32A`) have no model.
 - **TMS2716** ([#272](https://github.com/henols/firestarter/issues/272), shield): a
   three-supply part on the 2716 pin map. The shield cannot supply VBB -5 V or
   VDD +12 V, so the test gives only a warning.
