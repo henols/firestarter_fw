@@ -124,6 +124,7 @@ static const SramFwPart kSramParts[] = {
     {"hm6116", hm6116, &HOST_HM6116, 0x800, PROTO_SRAM_24PIN},
     {"hm62256b", hm62256b, &HOST_HM62256B, 0x8000, PROTO_SRAM_28PIN},
     {"hm628128d", hm628128d, &HOST_HM628128D, 0x20000, PROTO_SRAM_32PIN_NVRAM},
+    {"w24010", w24010, &HOST_W24010, 0x20000, PROTO_SRAM_32PIN_NVRAM},
     /* The (TEST) rows of 0x29: the datasheets of the (RW) rows. */
     {"bq4013y_test", bq4013y, &HOST_BQ4013Y_TEST, 0x20000, PROTO_SRAM_32PIN_NVRAM},
     {"bq4014y_test", bq4014y, &HOST_BQ4014Y_TEST, 0x40000, PROTO_SRAM_32PIN_NVRAM},

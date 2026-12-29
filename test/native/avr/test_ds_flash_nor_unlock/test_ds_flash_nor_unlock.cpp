@@ -41,9 +41,12 @@ void setUp(void) {
 void tearDown(void) {}
 
 /* The command of the part's row, as the host sends it, with the part wired
- * as its datasheet shows. The part has no VPP pin. */
+ * as its datasheet shows. The part has no VPP pin. FLAG_UNLOCK_555 comes
+ * from the database row (the key of the test's chip group). */
 static Target row(const NorSpec& spec, const HostRow& r) {
-    return row_target(PROTO_FLASH_NOR_UNLOCK, r, DB_FLAGS_ERASABLE).wired(wiring(spec, r));
+    const ChipGroup* group = test_chips().group;
+    const uint16_t unlock = group ? (uint16_t)(group->flags & FLAG_UNLOCK_555) : 0;
+    return row_target(PROTO_FLASH_NOR_UNLOCK, r, (uint16_t)(DB_FLAGS_ERASABLE | unlock)).wired(wiring(spec, r));
 }
 
 /* A write from address 0 with FLAG_CAN_ERASE: the chip erase, then the
