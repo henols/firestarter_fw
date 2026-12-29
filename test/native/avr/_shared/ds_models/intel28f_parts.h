@@ -77,12 +77,12 @@
  *   HN28F101 erase pulse max   t_whwh2_max         qp_rule_t_whwh2_max                     test_hn28f101_erase
  *   HN28F101 auto erase (30H 30H) erase_setup      qp_hn28f101_auto_erase                  -
  *                              write_while_busy    qp_rule_auto_erase_setup
- *   M5M28F101A internal timer  write_while_busy    qp_rule_write_while_busy                test_m5m28f101a_write
+ *   M5M28F101A internal timer  write_while_busy    qp_rule_write_while_busy                -
  *   M5M28F101A auto program    write_while_busy    qp_m5m28f101a_auto_program              -
  *     (10H, 50H)                                   qp_rule_write_while_busy_auto
  *   M5M28F101A auto erase      erase_setup         qp_m5m28f101a_auto_erase                -
  *   M5M28F101A erase lockout   -                   qp_m5m28f101a_over_erase_protection     -
- *   M5M28F101A codes D0H, D9H  -                   qp_m5m28f101a_identifiers               test_m5m28f101a_check_chip_id
+ *   M5M28F101A codes D0H, D9H  -                   qp_m5m28f101a_identifiers               -
  *   Truth table of each part   -                   <part>_truth_table                      -
  *   AMD Read at VPPL, WE# X    -                   qp_am28f010_read_with_we_low_at_vppl    -
  *   MBM28F010 identifier,      -                   qp_mbm28f010_identifier_with_a1_high    -
