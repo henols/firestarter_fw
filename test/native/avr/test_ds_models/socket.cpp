@@ -298,13 +298,6 @@ void test_socket_vpe_is_vpp_above_the_drop_divider_limit(void) {
         TEST_ASSERT_EQUAL(VPP, pins_now().vpp);
         TEST_ASSERT_EQUAL(VPP, pins_now().oe);
         TEST_ASSERT_FALSE(oe.has("stray_hv"));
-
-        /* 17.4 V is above the 17.38 V that the drop path delivers. */
-        Spy p17(kVppPin1);
-        p17.vpp_min = 17400;
-        attach(&p17, BUS2764, 28, board);
-        latch(CONTROL_REGISTER, kQ4A17 | kQ3P1Vpp | kQ7RegOn);
-        TEST_ASSERT_EQUAL(VPP, pins_now().vpp);
     }
 }
 

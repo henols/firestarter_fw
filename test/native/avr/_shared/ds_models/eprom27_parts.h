@@ -16,7 +16,7 @@
  * value, so the specs keep no voltage ranges. One exception: vpp_min_mv, the
  * lowest program VPP of the datasheet, with its page. The socket uses it to
  * report the rail at VPE on the VPP pin as VPP when the part needs more than
- * the drop divider gives (kDropDividerMaxVppMv in ds_drop_path.h).
+ * the drop divider gives (kDropDividerMaxVppMv in ds_socket.h).
  *
  * FEATURE MATRIX. A row is a function of the part, the rule keys of the
  * model (eprom27.h), the reference self-test (test_ds_models/eprom27.cpp,
