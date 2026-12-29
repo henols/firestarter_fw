@@ -34,7 +34,7 @@
  *   -B memory map, 95H         p.11 Figure 7    -                   wsm_bottom_boot_map                     -
  *   Truth table (Table 2)      p.12             -                   28f001bx_t_truth_table                  -
  *                                                                   28f001bx_b_truth_table
- *   DIP pinout, RP# on pin 30  p.8 Figure 2     -                   wsm_pinouts_agree_with_the_specs        test_28f001bx_t_pin_map_matches_the_datasheet
+ *   DIP pinout, RP# on pin 30  p.8 Figure 2     -                   wsm_pinouts_agree_with_the_specs        -
  *
  * 28F010 (28F010.pdf)
  *   Function                   Pages            Keys                Self-tests                              Firmware tests
@@ -51,16 +51,23 @@
  *   Reserved codes             p.8 Table 3      reserved_command    -                                       -
  *   Truth table (Table 2)      p.7              -                   28f010_truth_table                      -
  *                                                                   qp_read_needs_we_high
- *   DIP pinout                 p.3 Figure 2     -                   qp_pinouts_agree_with_the_specs         test_28f010_pin_map_matches_the_datasheet
+ *   DIP pinout                 p.3 Figure 2     -                   qp_pinouts_agree_with_the_specs         -
  *
- * The 28F010 kind in Memory_Datasheets/ folders 35 and 37 (28F020, 28F256A,
- * 28F512, Am28F010/020/256/512, IS28F010, TMS28F010A, MBM28F010, M28F101,
- * M28F201, HN28F101, M5M28F101A). The pages are in the spec of each part.
+ * The 28F010 kind in Memory_Datasheets/ folders 35, 37 and 48 (28F020,
+ * 28F256A, 28F512, Am28F010/020/256/512, IS28F010, TMS28F010A, MBM28F010,
+ * M28F101, M28F201, HN28F101, M5M28F101A, CAT28F010/020/512, IS28F020,
+ * M28F256 and M28F512 of ST, M28F256 of Intel). The
+ * pages are in the spec of each part.
  * Each part also has the 28F010 rows above, in test_qp_<part>_algorithms.
  *   Function                   Keys                Self-tests                              Firmware tests
  *   Program pulse limit        program_pulses      qp_25_program_pulses                    test_<part>_write
  *   Erase pulse limit          erase_pulses        qp_1000_erase_pulses                    test_<part>_erase
  *                                                  qp_mbm28f010_3000_erase_pulses
+ *                                                  qp_m28f256_erase_has_no_pulse_limit
+ *                                                  qp_m28f256_intel_80_erase_pulses
+ *                                                  qp_m28f256_intel_rule_erase_pulses
+ *   M28F256 (Intel) 80H only   reserved_command    qp_m28f256_intel_rule_90h_is_reserved   test_m28f256_intel_check_chip_id
+ *   tVPEL (IS28F020)           tVPEL               qp_is28f020_ce_low_right_after_vpp      -
  *   Identifier VPP (A9 at VID) id_vpp              qp_am28f010_identifier_with_a9_at_vid   -
  *   80H identifier (AMD, M28F201, M5M) -           qp_am28f010_identifier_with_80h         -
  *                                                  qp_m28f201_identifier_with_80h
@@ -326,167 +333,6 @@ inline TruthTable wsm_truth(const char* cite, bool cat) {
  * TSOP only) have no DIP drawing: their specs have no pinout.
  * ------------------------------------------------------------------------ */
 
-/* 28F001BX.pdf p.8 Figure 2 DIP Pin Configuration (P28F001BX 32-pin PDIP). */
-inline Pinout pinout_28f001bx() {
-    return {"28F001BX.pdf p.8 Figure 2 DIP Pin Configuration (32-pin PDIP)", 32,
-            {"VPP", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
-             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "A13", "A14", "RP", "WE", "VCC"}};
-}
-
-/* 28F010.pdf p.3 Figure 2 28F010 Pin Configurations (P28F010 32-lead PDIP). */
-inline Pinout pinout_28f010() {
-    return {"28F010.pdf p.3 Figure 2 Pin Configurations (32-lead PDIP)", 32,
-            {"VPP", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
-             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "A13", "A14", "NC", "WE", "VCC"}};
-}
-
-/* Memory_Datasheets/35/28F020.pdf p.3 Figure 2 (P28F020 32-pin PDIP). A
- * scanned page with no text layer. */
-inline Pinout pinout_28f020() {
-    return {"Memory_Datasheets/35/28F020.pdf p.3 Figure 2 28F020 Pin Configurations (32-pin PDIP)", 32,
-            {"VPP", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
-             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "A13", "A14", "A17", "WE", "VCC"}};
-}
-
-/* Memory_Datasheets/35/28F256A.pdf p.2 Figure 2 (P28F256A 32-pin PDIP). A
- * scanned page with no text layer. */
-inline Pinout pinout_28f256a() {
-    return {"Memory_Datasheets/35/28F256A.pdf p.2 Figure 2 28F256A Pin Configurations (32-pin PDIP)", 32,
-            {"VPP", "NC", "NC", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
-             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "A13", "A14", "NC", "WE", "VCC"}};
-}
-
-/* Memory_Datasheets/35/28F512.pdf p.3 Figure 2 (P28F512 32-pin PDIP). A
- * scanned page with no text layer. */
-inline Pinout pinout_28f512() {
-    return {"Memory_Datasheets/35/28F512.pdf p.3 Figure 2 28F512 Pin Configurations (32-pin PDIP)", 32,
-            {"VPP", "NC", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
-             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "A13", "A14", "NC", "WE", "VCC"}};
-}
-
-/* Memory_Datasheets/35/AM28F010.pdf p.3 Connection Diagrams (PDIP). */
-inline Pinout pinout_am28f010() {
-    return {"Memory_Datasheets/35/AM28F010.pdf p.3 Connection Diagrams (PDIP)", 32,
-            {"VPP", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
-             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "A13", "A14", "NC", "WE", "VCC"}};
-}
-
-/* Memory_Datasheets/35/AM28F020.pdf p.3 Connection Diagrams (PDIP). */
-inline Pinout pinout_am28f020() {
-    return {"Memory_Datasheets/35/AM28F020.pdf p.3 Connection Diagrams (PDIP)", 32,
-            {"VPP", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
-             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "A13", "A14", "A17", "WE", "VCC"}};
-}
-
-/* Memory_Datasheets/35/AM28F256.pdf p.3 Connection Diagrams (PDIP). */
-inline Pinout pinout_am28f256() {
-    return {"Memory_Datasheets/35/AM28F256.pdf p.3 Connection Diagrams (PDIP)", 32,
-            {"VPP", "NC", "NC", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
-             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "A13", "A14", "NC", "WE", "VCC"}};
-}
-
-/* Memory_Datasheets/35/AM28F512.pdf p.3 Connection Diagrams (PDIP). */
-inline Pinout pinout_am28f512() {
-    return {"Memory_Datasheets/35/AM28F512.pdf p.3 Connection Diagrams (PDIP)", 32,
-            {"VPP", "NC", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
-             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "A13", "A14", "NC", "WE", "VCC"}};
-}
-
-/* Memory_Datasheets/37/IS28F010.pdf p.2 Pin Configurations (32-Pin DIP). */
-inline Pinout pinout_is28f010() {
-    return {"Memory_Datasheets/37/IS28F010.pdf p.2 Pin Configurations (32-Pin DIP)", 32,
-            {"VPP", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
-             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "A13", "A14", "NC", "WE", "VCC"}};
-}
-
-/* Memory_Datasheets/37/TMS28F010A.pdf p.1 N Package (the plastic DIP). */
-inline Pinout pinout_tms28f010a() {
-    return {"Memory_Datasheets/37/TMS28F010A.pdf p.1 N Package (Top View)", 32,
-            {"VPP", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
-             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "A13", "A14", "NC", "WE", "VCC"}};
-}
-
-/* Memory_Datasheets/37/MBM28F010.pdf p.3 Pin Assignment (32-pin DIP/SOP). A
- * low-resolution scan: the subscripts of pins 6, 7, 18-20, 26 and 27 are
- * read from the shape of the digits. */
-inline Pinout pinout_mbm28f010() {
-    return {"Memory_Datasheets/37/MBM28F010.pdf p.3 Pin Assignment (32-pin DIP/SOP)", 32,
-            {"VPP", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
-             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "A13", "A14", "NC", "WE", "VCC"}};
-}
-
-/* Memory_Datasheets/37/M28F101.pdf p.2 Figure 2A DIP Pin Connections. */
-inline Pinout pinout_m28f101() {
-    return {"Memory_Datasheets/37/M28F101.pdf p.2 Figure 2A DIP Pin Connections", 32,
-            {"VPP", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
-             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "A13", "A14", "NC", "WE", "VCC"}};
-}
-
-/* Memory_Datasheets/37/HN28F101.pdf p.2 Pin Arrangement (HN28F101P/FP). */
-inline Pinout pinout_hn28f101() {
-    return {"Memory_Datasheets/37/HN28F101.pdf p.2 Pin Arrangement (HN28F101P/FP Series)", 32,
-            {"VPP", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
-             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "A13", "A14", "NC", "WE", "VCC"}};
-}
-
-/* Memory_Datasheets/37/CAT28F001P.pdf p.2 Pin Configuration (DIP Package). */
-inline Pinout pinout_cat28f001p() {
-    return {"Memory_Datasheets/37/CAT28F001P.pdf p.2 Pin Configuration (DIP Package (L))", 32,
-            {"VPP", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
-             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "A13", "A14", "RP", "WE", "VCC"}};
-}
-
-/* Memory_Datasheets/34/AM28F010A.pdf p.4 Connection Diagrams (PDIP). */
-inline Pinout pinout_am28f010a() {
-    return {"Memory_Datasheets/34/AM28F010A.pdf p.4 Connection Diagrams (PDIP)", 32,
-            {"VPP", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
-             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "A13", "A14", "NC", "WE", "VCC"}};
-}
-
-/* Memory_Datasheets/34/AM28F020A.pdf p.4 Connection Diagrams (PDIP). */
-inline Pinout pinout_am28f020a() {
-    return {"Memory_Datasheets/34/AM28F020A.pdf p.4 Connection Diagrams (PDIP)", 32,
-            {"VPP", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
-             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "A13", "A14", "A17", "WE", "VCC"}};
-}
-
-/* Memory_Datasheets/37/MX28F1000P.pdf p.3 Pin Configurations (32 PDIP). */
-inline Pinout pinout_mx28f1000p() {
-    return {"Memory_Datasheets/37/MX28F1000P.pdf p.3 Pin Configurations (32 PDIP)", 32,
-            {"VPP", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
-             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "A13", "A14", "NC", "WE", "VCC"}};
-}
-
-/* Memory_Datasheets/37/MX28F2000P.pdf p.3 Pin Configurations (32 PDIP). */
-inline Pinout pinout_mx28f2000p() {
-    return {"Memory_Datasheets/37/MX28F2000P.pdf p.3 Pin Configurations (32 PDIP)", 32,
-            {"VPP", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
-             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "A13", "A14", "A17", "WE", "VCC"}};
-}
-
-/* Memory_Datasheets/37/MX28F2000T.pdf p.3 Pin Configurations (32 PDIP). */
-inline Pinout pinout_mx28f2000t() {
-    return {"Memory_Datasheets/37/MX28F2000T.pdf p.3 Pin Configurations (32 PDIP)", 32,
-            {"VPP", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
-             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "A13", "A14", "A17", "WE", "VCC"}};
-}
-
-/* Memory_Datasheets/36/SST28SF040A.pdf p.5 Figure 3 Pin Assignments for
- * 32-pin PDIP. Pin 32 is VDD, the 5.0 V power supply of the SST28SF040A
- * (p.5 Table 2): VCC. The part has no VPP pin. */
-inline Pinout pinout_sst28sf040a() {
-    return {"Memory_Datasheets/36/SST28SF040A.pdf p.5 Figure 3 Pin Assignments for 32-pin PDIP", 32,
-            {"A18", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
-             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "A13", "A14", "A17", "WE", "VCC"}};
-}
-
-/* Memory_Datasheets/25/MX26C2000B.pdf p.1 Pin Configurations (32 PDIP/SOP). */
-inline Pinout pinout_mx26c2000b() {
-    return {"Memory_Datasheets/25/MX26C2000B.pdf p.1 Pin Configurations (32 PDIP/SOP)", 32,
-            {"VPP", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2", "GND",
-             "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8", "A13", "A14", "A17", "WE", "VCC"}};
-}
-
 inline const Wsm28FSpec& p28f001bx_t() {
     static Wsm28FSpec s = [] {
         Wsm28FSpec e{};
@@ -514,7 +360,7 @@ inline const Wsm28FSpec& p28f001bx_t() {
         e.cite_id = "28F001BX.pdf p.12 Table 2 note 4, p.13";
         /* p.12 Table 2. Note 4: A1-A8 and A10-A16 at VIL for the identifier. */
         e.truth = wsm_truth("28F001BX.pdf p.12 Table 2 28F001BX Bus Operations", false);
-        e.pinout = pinout_28f001bx();
+        e.pinout = PINOUT_P28F001BX_T();
         return e;
     }();
     return s;
@@ -554,7 +400,7 @@ inline const QuickPulse28FSpec& p28f010() {
         /* p.7 Table 2; p.15 VPPL 0.00-6.5 V. Note 2: all other addresses low. */
         e.truth = qp_intel_truth("28F010.pdf p.7 Table 2 28F010 Bus Operations", "Intelligent Identifier (Mfr)",
                                  "Intelligent Identifier (Device)", "Write", T::X);
-        e.pinout = pinout_28f010();
+        e.pinout = PINOUT_P28F010();
         return e;
     }();
     return s;
@@ -600,7 +446,7 @@ inline const QuickPulse28FSpec& p28f020() {
         /* p.6 Table 2 (a scanned page); p.14 VPPL 0.00-6.5 V. */
         e.truth = qp_intel_truth("Memory_Datasheets/35/28F020.pdf p.6 Table 2 28F020 Bus Operations",
                                  "Intelligent Identifier (Mfr)", "Intelligent Identifier (Device)", "Write", T::X);
-        e.pinout = pinout_28f020();
+        e.pinout = PINOUT_P28F020();
         return e;
     }();
     return s;
@@ -620,7 +466,7 @@ inline const QuickPulse28FSpec& p28f256a() {
         /* p.6 Table 2 (a scanned page); p.14 VPPL 0.00-6.5 V. */
         e.truth = qp_intel_truth("Memory_Datasheets/35/28F256A.pdf p.6 Table 2 28F256A Bus Operations",
                                  "Intelligent ID Manufacturer", "Intelligent ID Device", "Write", T::X);
-        e.pinout = pinout_28f256a();
+        e.pinout = PINOUT_P28F256A();
         return e;
     }();
     return s;
@@ -640,7 +486,7 @@ inline const QuickPulse28FSpec& p28f512() {
         /* p.6 Table 2 (a scanned page); p.14 VPPL 0.00-6.5 V. */
         e.truth = qp_intel_truth("Memory_Datasheets/35/28F512.pdf p.6 Table 2 28F512 Bus Operations",
                                  "Intelligent Identifier (Mfr)", "Intelligent Identifier (Device)", "Write", T::X);
-        e.pinout = pinout_28f512();
+        e.pinout = PINOUT_P28F512();
         return e;
     }();
     return s;
@@ -674,7 +520,7 @@ inline const QuickPulse28FSpec& am28f010() {
         /* p.8 Table 1; Legend: VPPL is at most VCC + 2 V. */
         e.truth = amd_truth("Memory_Datasheets/35/AM28F010.pdf p.8 Table 1 Am28F010 Device Bus Operations",
                             "Auto-Select Manufacturer Code", "Auto-Select Device Code");
-        e.pinout = pinout_am28f010();
+        e.pinout = PINOUT_AM28F010();
         return e;
     }();
     return s;
@@ -696,7 +542,7 @@ inline const QuickPulse28FSpec& am28f020() {
         /* p.8 Table 1; Legend: VPPL is at most VCC + 2 V. */
         e.truth = amd_truth("Memory_Datasheets/35/AM28F020.pdf p.8 Table 1 Am28F020 Device Bus Operations",
                             "Auto-Select Manufacturer Code", "Auto-Select Device Code");
-        e.pinout = pinout_am28f020();
+        e.pinout = PINOUT_AM28F020();
         return e;
     }();
     return s;
@@ -718,7 +564,7 @@ inline const QuickPulse28FSpec& am28f256() {
         /* p.8 Table 1; Legend: VPPL is at most VCC + 2 V. */
         e.truth = amd_truth("Memory_Datasheets/35/AM28F256.pdf p.8 Table 1 Am28F256 Device Bus Operations",
                             "Auto-select Manufacturer Code", "Auto-select Device Code");
-        e.pinout = pinout_am28f256();
+        e.pinout = PINOUT_AM28F256();
         return e;
     }();
     return s;
@@ -740,7 +586,7 @@ inline const QuickPulse28FSpec& am28f512() {
         /* p.8 Table 1; Legend: VPPL is at most VCC + 2 V. */
         e.truth = amd_truth("Memory_Datasheets/35/AM28F512.pdf p.8 Table 1 Am28F512 User Bus Operations",
                             "Auto-select Manufacturer Code", "Auto-select Device Code");
-        e.pinout = pinout_am28f512();
+        e.pinout = PINOUT_AM28F512();
         return e;
     }();
     return s;
@@ -762,7 +608,7 @@ inline const QuickPulse28FSpec& is28f010() {
         /* p.4 Table 1 (a scanned page); p.10 VPPL 0.0 V to VCC + 2.0 V. */
         e.truth = qp_intel_truth("Memory_Datasheets/37/IS28F010.pdf p.4 Table 1 IS28F010 Bus Operations",
                                  "ISSI Identifier Mfr", "ISSI Identifier Device", "Write", T::X);
-        e.pinout = pinout_is28f010();
+        e.pinout = PINOUT_IS28F010();
         return e;
     }();
     return s;
@@ -809,7 +655,7 @@ inline const QuickPulse28FSpec& tms28f010a() {
                        /* A command write (p.7). */
                        {"Write", T::L, T::H, T::L, T::X, T::VPP, T::X, T::X, T::X, Mode::WRITE, Pulse::NONE},
                    }};
-        e.pinout = pinout_tms28f010a();
+        e.pinout = PINOUT_TMS28F010A();
         return e;
     }();
     return s;
@@ -857,7 +703,7 @@ inline const QuickPulse28FSpec& mbm28f010() {
                        {"BYTE0", T::L, T::L, T::H, T::X, T::X, T::VPE, T::L, T::X, Mode::ID, Pulse::NONE},
                        {"BYTE1", T::L, T::L, T::H, T::X, T::X, T::VPE, T::H, T::X, Mode::ID, Pulse::NONE},
                    }};
-        e.pinout = pinout_mbm28f010();
+        e.pinout = PINOUT_MBM28F010();
         return e;
     }();
     return s;
@@ -880,7 +726,7 @@ inline const QuickPulse28FSpec& m28f101() {
         e.cite_vpp_level = "Memory_Datasheets/37/M28F101.pdf p.4 Table 3"; /* Write: VPP at VPPH */
         /* p.4 Table 3 and Table 4; p.6 VPPL 0-6.5 V. */
         e.truth = m28f_truth("Memory_Datasheets/37/M28F101.pdf p.4 Table 3 Operations, Table 4 Electronic Signature");
-        e.pinout = pinout_m28f101();
+        e.pinout = PINOUT_M28F101();
         return e;
     }();
     return s;
@@ -955,7 +801,7 @@ inline const QuickPulse28FSpec& hn28f101() {
                        /* A command write (p.6). */
                        {"Write", T::L, T::H, T::L, T::X, T::VPP, T::X, T::X, T::X, Mode::WRITE, Pulse::NONE},
                    }};
-        e.pinout = pinout_hn28f101();
+        e.pinout = PINOUT_HN28F101();
         return e;
     }();
     return s;
@@ -1016,6 +862,202 @@ inline const QuickPulse28FSpec& m5m28f101a() {
     return s;
 }
 
+/* The Catalyst function table of the CAT28F010, CAT28F020 and CAT28F512:
+ * CE, OE, WE, VPP, A0, A9. VPPL is 0 V to 6.5 V during read (p.4), so a
+ * row at VPPL has VPP X. The Signature rows have A9 at 12 V (VID) and VPP
+ * X. The Write Cycle and Read Cycle rows are the command writes and the
+ * reads at VPPH. */
+inline TruthTable cat28f_truth(const char* cite) {
+    return {cite,
+            {
+                {"Read", T::L, T::L, T::H, T::X, T::X, T::X, T::X, T::X, Mode::READ, Pulse::NONE},
+                {"Output Disable", T::L, T::H, T::H, T::X, T::X, T::X, T::X, T::X, Mode::OUTPUT_DISABLE, Pulse::NONE},
+                {"Standby", T::H, T::X, T::X, T::X, T::X, T::X, T::X, T::X, Mode::STANDBY, Pulse::NONE},
+                {"Signature (MFG)", T::L, T::L, T::H, T::X, T::X, T::VPE, T::L, T::X, Mode::ID, Pulse::NONE},
+                {"Signature (Device)", T::L, T::L, T::H, T::X, T::X, T::VPE, T::H, T::X, Mode::ID, Pulse::NONE},
+                {"Program/Erase", T::L, T::H, T::L, T::X, T::VPP, T::X, T::X, T::X, Mode::WRITE, Pulse::NONE},
+                {"Write Cycle", T::L, T::H, T::L, T::X, T::VPP, T::X, T::X, T::X, Mode::WRITE, Pulse::NONE},
+                {"Read Cycle", T::L, T::L, T::H, T::X, T::VPP, T::X, T::X, T::X, Mode::READ, Pulse::NONE},
+            }};
+}
+
+/* The CAT28F010-kind datasheets (Catalyst): the 28F010 commands with
+ * manufacturer code 31H (p.7), 10 us program pulses up to 25 per byte
+ * (p.12 Figure 7), 9.5 ms erase pulses up to 1000 (p.10 Figure 5: the
+ * printed box is "PLSCNT = 1000"), tWHGL 6 us (p.6). tVPEL is 100 ns,
+ * less than one clock step of the model: no rule. */
+inline QuickPulse28FSpec cat28f(const char* part, uint32_t size, uint8_t device_id) {
+    return qp_base(part, size, 0x31, device_id);
+}
+
+/* Memory_Datasheets/48/CAT28F010.pdf (Catalyst Doc. No. 1019, Rev. D).
+ * Pin 30 is NC (p.2). */
+inline const QuickPulse28FSpec& cat28f010() {
+    static QuickPulse28FSpec s = [] {
+        QuickPulse28FSpec e = cat28f("CAT28F010", 0x20000, 0xB4);  /* p.7 */
+        e.cite_cmd = "Memory_Datasheets/48/CAT28F010.pdf p.7 Write Command Table";
+        e.cite_program = "Memory_Datasheets/48/CAT28F010.pdf p.12 Figure 7";
+        e.cite_erase = "Memory_Datasheets/48/CAT28F010.pdf p.10 Figure 5";
+        e.cite_dc = "Memory_Datasheets/48/CAT28F010.pdf p.4";
+        e.cite_ac = "Memory_Datasheets/48/CAT28F010.pdf p.6";
+        e.cite_id = "Memory_Datasheets/48/CAT28F010.pdf p.7";
+        e.cite_vpp_level = "Memory_Datasheets/48/CAT28F010.pdf p.7 Function Table"; /* Program/Erase: VPPH */
+        e.truth = cat28f_truth("Memory_Datasheets/48/CAT28F010.pdf p.7 Function Table");
+        e.pinout = PINOUT_CAT28F010();
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/48/CAT28F020.pdf (Catalyst Doc. No. 1029, Rev. C).
+ * Pin 30 is A17 (p.2). */
+inline const QuickPulse28FSpec& cat28f020() {
+    static QuickPulse28FSpec s = [] {
+        QuickPulse28FSpec e = cat28f("CAT28F020", 0x40000, 0xBD);  /* p.7 */
+        e.cite_cmd = "Memory_Datasheets/48/CAT28F020.pdf p.7 Write Command Table";
+        e.cite_program = "Memory_Datasheets/48/CAT28F020.pdf p.12 Figure 7";
+        e.cite_erase = "Memory_Datasheets/48/CAT28F020.pdf p.10 Figure 5";
+        e.cite_dc = "Memory_Datasheets/48/CAT28F020.pdf p.4";
+        e.cite_ac = "Memory_Datasheets/48/CAT28F020.pdf p.6";
+        e.cite_id = "Memory_Datasheets/48/CAT28F020.pdf p.7";
+        e.cite_vpp_level = "Memory_Datasheets/48/CAT28F020.pdf p.7 Function Table"; /* Program/Erase: VPPH */
+        e.truth = cat28f_truth("Memory_Datasheets/48/CAT28F020.pdf p.7 Function Table");
+        e.pinout = PINOUT_CAT28F020();
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/48/CAT28F512.pdf (Catalyst Doc. No. 1084, Rev. H).
+ * Pins 2 and 30 are NC (p.2). */
+inline const QuickPulse28FSpec& cat28f512() {
+    static QuickPulse28FSpec s = [] {
+        QuickPulse28FSpec e = cat28f("CAT28F512", 0x10000, 0xB8);  /* p.7 */
+        e.cite_cmd = "Memory_Datasheets/48/CAT28F512.pdf p.7 Write Command Table";
+        e.cite_program = "Memory_Datasheets/48/CAT28F512.pdf p.12 Figure 7";
+        e.cite_erase = "Memory_Datasheets/48/CAT28F512.pdf p.10 Figure 5";
+        e.cite_dc = "Memory_Datasheets/48/CAT28F512.pdf p.4";
+        e.cite_ac = "Memory_Datasheets/48/CAT28F512.pdf p.6";
+        e.cite_id = "Memory_Datasheets/48/CAT28F512.pdf p.7";
+        e.cite_vpp_level = "Memory_Datasheets/48/CAT28F512.pdf p.7 Function Table"; /* Program/Erase: VPPH */
+        e.truth = cat28f_truth("Memory_Datasheets/48/CAT28F512.pdf p.7 Function Table");
+        e.pinout = PINOUT_CAT28F512();
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/48/IS28F020.pdf (ISSI, Preliminary Data Rev. C 1195, a
+ * scanned document). The ISSI codes D5H and B4H (p.4 Table 1 and Table 2).
+ * 10 us program pulses up to 25 per byte (p.7 Figure 1), 9.5 ms erase pulses
+ * up to 1000 (p.8 Figure 2), tWHGL 6 us and tVPEL 1.0 us (p.13). As on the
+ * IS28F010, the p.8 box "Apply VPPL" before the erase is a misprint: the
+ * comment column says VPP ramps to VPPH. */
+inline const QuickPulse28FSpec& is28f020() {
+    static QuickPulse28FSpec s = [] {
+        QuickPulse28FSpec e = qp_base("IS28F020", 0x40000, 0xD5, 0xB4); /* p.4 Table 2 */
+        e.t_vpel_us = 1; /* p.13 tVPEL */
+        e.cite_cmd = "Memory_Datasheets/48/IS28F020.pdf p.4 Table 2";
+        e.cite_program = "Memory_Datasheets/48/IS28F020.pdf p.7 Figure 1";
+        e.cite_erase = "Memory_Datasheets/48/IS28F020.pdf p.8 Figure 2";
+        e.cite_dc = "Memory_Datasheets/48/IS28F020.pdf p.10";
+        e.cite_ac = "Memory_Datasheets/48/IS28F020.pdf p.13";
+        e.cite_id = "Memory_Datasheets/48/IS28F020.pdf p.4";
+        e.cite_vpp_level = "Memory_Datasheets/48/IS28F020.pdf p.4 Table 1"; /* Write: VPP at VPPH */
+        /* p.4 Table 1; p.10 VPPL 0.0 V to VCC + 2.0 V. */
+        e.truth = qp_intel_truth("Memory_Datasheets/48/IS28F020.pdf p.4 Table 1 IS28F020 Bus Operations",
+                                 "ISSI Identifier Mfr", "ISSI Identifier Device", "Write", T::X);
+        e.pinout = PINOUT_IS28F020();
+        return e;
+    }();
+    return s;
+}
+
+/* The ST M28F256 and M28F512 (PRESTO F): the 28F010 commands with
+ * manufacturer code 20h (p.4 Table 4, Table 5). Program: 10 us pulses up to
+ * 25 per byte (p.16 Figure 13). Erase: 10 ms pulses (p.16 Figure 12). The
+ * erase loop of Figure 12 ends at a "LIMIT" that the datasheet does not
+ * give a value for: the model has no erase pulse limit. tWHWH1 is 9.5 us
+ * and tWHWH2 9.5 ms (p.10, p.11); the clock counts whole microseconds, so
+ * 10 us is the same limit. tWHGL is 6 us (p.10, p.11). */
+inline QuickPulse28FSpec st28f(const char* part, uint32_t size, uint8_t device_id) {
+    QuickPulse28FSpec e = qp_base(part, size, 0x20, device_id);
+    e.max_erase_pulses = 0;
+    return e;
+}
+
+/* Memory_Datasheets/48/M28F256.pdf (ST). Pins 2 and 3 are NC (p.2). The
+ * same datasheet covers the SGS-THOMSON and ST names. */
+inline const QuickPulse28FSpec& m28f256() {
+    static QuickPulse28FSpec s = [] {
+        QuickPulse28FSpec e = st28f("M28F256", 0x8000, 0xA8); /* p.4 Table 4 */
+        e.cite_cmd = "Memory_Datasheets/48/M28F256.pdf p.4 Table 5";
+        e.cite_program = "Memory_Datasheets/48/M28F256.pdf p.16 Figure 13";
+        e.cite_erase = "Memory_Datasheets/48/M28F256.pdf p.16 Figure 12";
+        e.cite_dc = "Memory_Datasheets/48/M28F256.pdf p.6";
+        e.cite_ac = "Memory_Datasheets/48/M28F256.pdf p.10";
+        e.cite_id = "Memory_Datasheets/48/M28F256.pdf p.4 Table 4";
+        e.cite_vpp_level = "Memory_Datasheets/48/M28F256.pdf p.3 Table 3"; /* Write: VPP at VPPH */
+        /* p.3 Table 3 and Table 4; p.6 VPPL 0-6.5 V. */
+        e.truth = m28f_truth("Memory_Datasheets/48/M28F256.pdf p.3 Table 3 Operations, Table 4 Electronic Signature");
+        e.pinout = PINOUT_M28F256();
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/48/M28F512.pdf (ST). Pin 2 is NC (p.2). */
+inline const QuickPulse28FSpec& m28f512() {
+    static QuickPulse28FSpec s = [] {
+        QuickPulse28FSpec e = st28f("M28F512", 0x10000, 0x02); /* p.4 Table 4 */
+        e.cite_cmd = "Memory_Datasheets/48/M28F512.pdf p.4 Table 5";
+        e.cite_program = "Memory_Datasheets/48/M28F512.pdf p.16 Figure 13";
+        e.cite_erase = "Memory_Datasheets/48/M28F512.pdf p.16 Figure 12";
+        e.cite_dc = "Memory_Datasheets/48/M28F512.pdf p.6";
+        e.cite_ac = "Memory_Datasheets/48/M28F512.pdf p.10";
+        e.cite_id = "Memory_Datasheets/48/M28F512.pdf p.4 Table 4";
+        e.cite_vpp_level = "Memory_Datasheets/48/M28F512.pdf p.3 Table 3"; /* Write: VPP at VPPH */
+        /* p.3 Table 3 and Table 4; p.6 VPPL 0-6.5 V. */
+        e.truth = m28f_truth("Memory_Datasheets/48/M28F512.pdf p.3 Table 3 Operations, Table 4 Electronic Signature");
+        e.pinout = PINOUT_M28F512();
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/48/M28F256-INTEL.pdf (Intel 271086-003, preliminary, a
+ * scanned document). The identifier command is 80H, and Table 3 has no
+ * 90H (p.6 Table 3). Quick-Pulse Programming: up to 25 pulses per byte
+ * (p.9 Figure 5); tWHWH1 is 95-150 us (p.17). Quick-Erase: the first pulse
+ * TEW is 10 ms, then INT(CUMTEW/8), up to 80 pulses (p.10 Figure 6). The
+ * model takes 10 ms as the shortest erase pulse and does not model the
+ * length of the later pulses. tWHGL is 6 us (p.17). tVPEL is 100 ns, less
+ * than one clock step of the model: no rule. VPPH is 12.50-13.00 V (p.14).
+ * p.5 Table 2 note 2: the device code B2H needs VPP at VPPH; the table has
+ * the identifier rows at VPPL, and the model gives B2H at both levels. */
+inline const QuickPulse28FSpec& m28f256_intel() {
+    static QuickPulse28FSpec s = [] {
+        QuickPulse28FSpec e = qp_base("M28F256 (Intel)", 0x8000, 0x89, 0xB2); /* p.5 Table 2 */
+        e.id_command = 0x80;
+        e.t_whwh1_us = 95;
+        e.t_whwh2_us = 10000;
+        e.max_erase_pulses = 80;
+        e.cite_cmd = "Memory_Datasheets/48/M28F256-INTEL.pdf p.6 Table 3";
+        e.cite_program = "Memory_Datasheets/48/M28F256-INTEL.pdf p.9 Figure 5";
+        e.cite_erase = "Memory_Datasheets/48/M28F256-INTEL.pdf p.10 Figure 6";
+        e.cite_dc = "Memory_Datasheets/48/M28F256-INTEL.pdf p.14";
+        e.cite_ac = "Memory_Datasheets/48/M28F256-INTEL.pdf p.17";
+        e.cite_id = "Memory_Datasheets/48/M28F256-INTEL.pdf p.5 Table 2, p.6 Table 3";
+        e.cite_vpp_level = "Memory_Datasheets/48/M28F256-INTEL.pdf p.5 Table 2"; /* Write: VPP at VPPH */
+        /* p.5 Table 2; p.14 VPPL 0.00 V to VCC + 2.0 V. */
+        e.truth = qp_intel_truth("Memory_Datasheets/48/M28F256-INTEL.pdf p.5 Table 2 M28F256 Bus Operations",
+                                 "Intelligent Identifier (Mfr)", "Intelligent Identifier (Device)", "Write", T::X);
+        e.pinout = PINOUT_M28F256_INTEL();
+        return e;
+    }();
+    return s;
+}
+
 /* Memory_Datasheets/37/CAT28F001P.pdf (Catalyst MD-1078 Rev. K), a "Licensed
  * Intel second source" (p.1) of the 28F001BX: manufacturer code 31H, the
  * Intel device codes (p.7, p.8), and 10H as a second Program Setup code
@@ -1047,7 +1089,7 @@ inline const Wsm28FSpec& cat28f001p_t() {
         /* p.7 Function Table: RP, CE, OE, WE, VPP. The Signature rows give
          * A0 and A9 = 12V in the Notes column. */
         e.truth = wsm_truth("Memory_Datasheets/37/CAT28F001P.pdf p.7 Function Table", true);
-        e.pinout = pinout_cat28f001p();
+        e.pinout = PINOUT_CAT28F001P_T();
         return e;
     }();
     return s;
@@ -1114,7 +1156,7 @@ inline Auto28FSpec amd28fa(const char* part, uint32_t size, uint8_t dev, const c
 inline const Auto28FSpec& am28f010a() {
     static Auto28FSpec s = [] {
         Auto28FSpec e = amd28fa("Am28F010A", 0x20000, 0xA2, "Memory_Datasheets/34/AM28F010A.pdf");
-        e.pinout = pinout_am28f010a();
+        e.pinout = PINOUT_AM28F010A();
         return e;
     }();
     return s;
@@ -1125,7 +1167,7 @@ inline const Auto28FSpec& am28f010a() {
 inline const Auto28FSpec& am28f020a() {
     static Auto28FSpec s = [] {
         Auto28FSpec e = amd28fa("Am28F020A", 0x40000, 0x29, "Memory_Datasheets/34/AM28F020A.pdf");
-        e.pinout = pinout_am28f020a();
+        e.pinout = PINOUT_AM28F020A();
         return e;
     }();
     return s;
@@ -1191,7 +1233,7 @@ inline const Auto28FSpec& mx28f1000p() {
         Auto28FSpec e = mx28f("MX28F1000P", 0x20000, 0x1A, "Memory_Datasheets/37/MX28F1000P.pdf", "p.10, p.16", 200);
         e.blocks = blocks;
         e.nblocks = sizeof(blocks) / sizeof(blocks[0]);
-        e.pinout = pinout_mx28f1000p();
+        e.pinout = PINOUT_MX28F1000P();
         return e;
     }();
     return s;
@@ -1208,7 +1250,7 @@ inline const Auto28FSpec& mx28f2000p() {
         Auto28FSpec e = mx28f("MX28F2000P", 0x40000, 0x2A, "Memory_Datasheets/37/MX28F2000P.pdf", "p.9-10, p.16", 100);
         e.blocks = blocks;
         e.nblocks = sizeof(blocks) / sizeof(blocks[0]);
-        e.pinout = pinout_mx28f2000p();
+        e.pinout = PINOUT_MX28F2000P();
         return e;
     }();
     return s;
@@ -1225,7 +1267,7 @@ inline const Auto28FSpec& mx28f2000t() {
         Auto28FSpec e = mx28f("MX28F2000T", 0x40000, 0x3C, "Memory_Datasheets/37/MX28F2000T.pdf", "p.9-10, p.16", 100);
         e.blocks = blocks;
         e.nblocks = sizeof(blocks) / sizeof(blocks[0]);
-        e.pinout = pinout_mx28f2000t();
+        e.pinout = PINOUT_MX28F2000T();
         return e;
     }();
     return s;
@@ -1283,7 +1325,7 @@ inline const Sst28SFSpec& sst28sf040a() {
                         Pulse::NONE},
                        {"Reset", T::L, T::H, T::L, T::X, T::X, T::X, T::X, T::X, Mode::WRITE, Pulse::NONE},
                    }};
-        e.pinout = pinout_sst28sf040a();
+        e.pinout = PINOUT_SST28SF040A();
         return e;
     }();
     return s;
@@ -1319,7 +1361,7 @@ inline const QuickPulse28FSpec& mx26c2000b() {
          * (p.11), so VPPL is VIH. */
         e.truth = qp_intel_truth("Memory_Datasheets/25/MX26C2000B.pdf p.5 Table 1 Bus Operations",
                                  "Manufacturer Identification", "Device Identification", "Program", T::H);
-        e.pinout = pinout_mx26c2000b();
+        e.pinout = PINOUT_MX26C2000B();
         return e;
     }();
     return s;

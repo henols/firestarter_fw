@@ -51,6 +51,10 @@
  * The suite filter of pio (-f native/avr/<suite>) selects the suites. The
  * program argument (-a) selects the tests in them. Without -a, every test
  * runs. A test that the filter does not select is not counted.
+ *
+ * After its tests run, a suite exits with 0, also when a test fails: the
+ * Unity summary gives the failures. A program argument that is not valid
+ * stops the suite with exit code 100 (kUsageExitCode).
  */
 #pragma once
 
@@ -162,13 +166,18 @@ inline void split_list(const std::string& list, std::vector<std::string>* out) {
     }
 }
 
+/* The exit code of a suite whose program arguments are not valid. pio reads
+ * an exit code that is a signal number (1-31, 34, 64 on Linux) as a signal,
+ * so the code is above 64. */
+static const int kUsageExitCode = 100;
+
 inline int filter_usage(const std::string& error) {
     UnityPrint(("ERROR: " + error).c_str());
     UNITY_PRINT_EOL();
     UnityPrint(
         "Options: -f LIST, -x LIST, -n NAME, -c NAME, -W, -l (LIST: comma list, * is any run of characters)");
     UNITY_PRINT_EOL();
-    return 1;
+    return kUsageExitCode;
 }
 
 /* The kind of a suite. A firmware suite tests the firmware against the
@@ -222,6 +231,15 @@ inline int select_tests(int argc, char** argv, SuiteKind kind = SELF_TEST_SUITE)
         return filter_usage("no chip group has " + f.chip);
     }
     test_filter() = f;
+    return 0;
+}
+
+/* Call last in main() and return its value. The Unity summary gives the
+ * failures, and pio counts them from it. pio reads a nonzero exit code as a
+ * signal or an error of the program and adds an ERRORED case, so the suite
+ * exits with 0 after its tests run, also when a test fails. */
+inline int end_tests() {
+    UNITY_END();
     return 0;
 }
 

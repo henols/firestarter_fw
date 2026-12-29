@@ -378,7 +378,9 @@ public:
         return "";
     }
 
-    /* The violations of one category, for an assertion message. */
+    /* The violations of one category, for an assertion message. Each
+     * violation starts with its rule key in braces. After six violations,
+     * only the keys of the others follow "... more:". */
     std::string violations_text(Category category = FIRMWARE) const {
         std::string out;
         size_t shown = 0;
@@ -386,13 +388,19 @@ public:
             if (v.category != category) {
                 continue;
             }
+            const std::string key = "{" + (v.key.empty() ? std::string("?") : v.key) + "}";
             if (shown == 6) {
-                out += "...";
-                break;
+                out += "... more:";
+            }
+            if (shown >= 6) {
+                out += " " + key;
+                shown++;
+                continue;
             }
             char head[48];
             snprintf(head, sizeof(head), "[t=%llu us] ", (unsigned long long)v.t_us);
             out += head;
+            out += key + " ";
             out += v.rule;
             out += "; ";
             shown++;

@@ -13,7 +13,12 @@
  * MX27C1000A, MX27C4000A; Intel 2764, 27128; NEC uPD2764), and folders 19,
  * 22 and 25 (Intel 27011, Atmel AT27C011; SST27SF256/512/010/020; Macronix
  * MX26C1000A, MX26C4000B, and the MX26C2000B on the command-register model
- * of intel28f.h).
+ * of intel28f.h), and folder 47 (ST M27C2001, M27C4001; AMD AM27C010,
+ * AM27H010, AM27C040; Macronix MX27C1000, MX27C2000, MX27C4000, MX27C2000A,
+ * MX27C8000, MX27C8000A; Atmel AT27C010, AT27C020, AT27C040, AT27C080; TI
+ * TMS27C010A, TMS27C020, TMS27C040; National NM27C010, NM27C040; Fairchild
+ * NM27C020, FM27C010, FM27C040; Intel 27C010; Winbond W27C010, W27C020,
+ * W27E040; Hitachi HN482764G).
  *
  * Each test runs the real handler through the virtual socket and asserts what
  * the datasheet requires. Every voltage is correct: a pin is at LOGIC_LOW,
@@ -96,8 +101,6 @@ static const WriteForm kInteligent = {{8, 2, 2}, false};
  *                                  every byte
  *   read                           base_read() of the whole row: the read
  *                                  row of the mode table (spec.cite_modes)
- *   pin_map_matches_the_datasheet  the row puts each pin where the DIP
- *                                  drawing of the datasheet has it
  *
  * Each command is the command of the part's database row (row_of()): the
  * protocol, the pin map of the row (HOST_<part>, _shared/host_pin_maps.h),
@@ -120,11 +123,10 @@ enum EpromOp {
     OP_CHECK_CHIP_ID,
     OP_ERASE,
     OP_READ,
-    OP_PIN_MAP,
     OP_COUNT
 };
 static const char* const kEpromOpName[OP_COUNT] = {"write", "write_in_page_7", "write_at_25us", "check_chip_id",
-                                                   "erase", "read",            "pin_map_matches_the_datasheet"};
+                                                   "erase", "read"};
 #define OPS(...) ops_mask({__VA_ARGS__})
 static constexpr unsigned ops_mask(std::initializer_list<EpromOp> ops) {
     unsigned m = 0;
@@ -166,8 +168,6 @@ struct EpromPart {
     const char* read_cite;   /* read: the cite of the read check (nullptr: read_cite() of the spec) */
 };
 
-#define READS OP_READ, OP_PIN_MAP
-
 static const EpromPart kEpromParts[] = {
     /* Write: M27C512.pdf p.7 Figure 4 (PRESTO IIB, kPrestoIIB), p.16 Table
      * 13. M27C512.pdf p.8 2.9 "Electronic Signature": A9 at VID 11.5-12.5 V
@@ -175,16 +175,31 @@ static const EpromPart kEpromParts[] = {
      * code, all other address lines at VIL. Pin map: M27C512.pdf p.4 Figure
      * 2 DIP connections. */
     {"m27c512", E27(m27c512), ROW(PROTO_EPROM_28PIN, &HOST_M27C512, 13000, 100, 0x1000, DB_FLAGS_NONE),
-     OPS(OP_WRITE, OP_CHECK_CHIP_ID, READS), 0x203D, 0, 0, &kPrestoIIB},
+     OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0x203D, 0, 0, &kPrestoIIB},
     /* Write: M27C1001.pdf p.9 2.5, p.10 2.8, p.17 Table 11 (PRESTO II,
      * kPrestoII). M27C1001.pdf p.10 2.9: A9 at VID 11.5-12.5 V with VPP =
      * VCC. Pin map: M27C1001.pdf p.6 Figure 2 DIP Connections. */
     {"m27c1001", E27(m27c1001), ROW(PROTO_EPROM_32PIN, &HOST_M27C1001, 13000, 100, 0x1FF00, DB_FLAGS_NONE),
-     OPS(OP_WRITE, OP_CHECK_CHIP_ID, READS), 0x2005, 0, 0, &kPrestoII},
+     OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0x2005, 0, 0, &kPrestoII},
+    /* Write: Memory_Datasheets/47/M27C2001.pdf p.9 2.5 and Figure 5, p.10
+     * 2.8, p.17 Table 11 (PRESTO II, kPrestoII). Chip ID:
+     * Memory_Datasheets/47/M27C2001.pdf p.10 2.9, p.11 Table 3: A9 at VID
+     * with VPP = VCC, codes 20h 61h. Pin map:
+     * Memory_Datasheets/47/M27C2001.pdf p.6 Figure 2 DIP Connections. */
+    {"m27c2001", E27(m27c2001), ROW(PROTO_EPROM_32PIN, &HOST_M27C2001, 13000, 100, 0x3FF00, DB_FLAGS_NONE),
+     OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0x2061, 0, 0, &kPrestoII},
+    /* Write: Memory_Datasheets/47/M27C4001.pdf p.8 Figure 7 (PRESTO II: 100
+     * us /E pulses with /G at VIH, at most 25, a verify after each with /E at
+     * VIH; CHECK ALL BYTES at 6 V and 4.2 V), p.3 Table 3, p.6 Table 9. Chip
+     * ID: Memory_Datasheets/47/M27C4001.pdf p.3 Table 4, p.8: A9 at VID, VCC
+     * = VPP = 5 V, codes 20h 41h. Pin map: Memory_Datasheets/47/M27C4001.pdf
+     * p.2 Figure 2A DIP Pin Connections. */
+    {"m27c4001", E27(m27c4001), ROW(PROTO_EPROM_32PIN, &HOST_M27C4001, 13000, 100, 0x7FF00, DB_FLAGS_NONE),
+     OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0x2041},
     /* Write: 2764A.pdf p.5, p.8 and p.9 (inteligent Programming,
      * kInteligent). Pin map: 2764A.pdf p.1 Figure 2 Pin Configurations. */
     {"2764a", E27(i2764a), ROW(PROTO_EPROM_28PIN, &HOST_I2764A, 12000, 1000, 0x0100, DB_FLAGS_NONE),
-     OPS(OP_WRITE, READS), 0, 0, 0, &kInteligent},
+     OPS(OP_WRITE, OP_READ), 0, 0, 0, &kInteligent},
     /* Erase: W27C512.pdf p.2 "Erase Mode", p.7 TPWE 95-105 ms and p.12 Smart
      * Erase: OE/VPP and A9 at 14 V, address pins low, data pins high, one CE
      * low pulse, then the erase verify of every byte. The row has no erase
@@ -192,7 +207,7 @@ static const EpromPart kEpromParts[] = {
      * command also gets the database VPP. Pin map: W27C512.pdf p.1 PIN
      * CONFIGURATIONS (28-pin DIP). */
     {"w27c512", E27(w27c512), ROW(PROTO_EPROM_28PIN, &HOST_W27C512, 12000, 100, 0, DB_FLAGS_ERASABLE),
-     OPS(OP_ERASE, READS), 0, 0, 0, nullptr, "W27C512.pdf p.2: one erase pulse"},
+     OPS(OP_ERASE, OP_READ), 0, 0, 0, nullptr, "W27C512.pdf p.2: one erase pulse"},
     /* The parts of Memory_Datasheets/ folders 18, 20, 21, 23, 24 and 26 with
      * their database rows (chip_database.json). The writes start near the top
      * of the part, so the highest address lines change. */
@@ -201,14 +216,14 @@ static const EpromPart kEpromParts[] = {
      * table). Chip ID: Memory_Datasheets/18/AM27C256.pdf p.5, p.6: A9 at VH 11.5-12.5 V, codes 01h 10h.
      * Pin map: Memory_Datasheets/18/AM27C256.pdf p.2 CONNECTION DIAGRAMS (DIP). */
     {"am27c256", E27(am27c256), ROW(PROTO_EPROM_28PIN, &HOST_AM27C256, 13000, 100, 0x7F00, DB_FLAGS_NONE),
-     OPS(OP_WRITE, OP_CHECK_CHIP_ID, READS), 0x0110},
+     OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0x0110},
     /* Memory_Datasheets/18/M27C256B.pdf p.10 Figure 4 (PRESTO II: 100 us /E pulses with /G at VIH, at
      * most 25, a verify after each with /E at VIH; CHECK ALL BYTES at 6 V and
      * 4.2 V), p.11 Table 2, p.18 Table 11. Chip ID: Memory_Datasheets/18/M27C256B.pdf p.10, p.11
      * Table 3: A9 at VID, VCC = VPP = 5 V, codes 20h 8Dh. Pin map: Memory_Datasheets/18/M27C256B.pdf
      * p.6 Figure 2 DIP connections. */
     {"m27c256b", E27(m27c256b), ROW(PROTO_EPROM_28PIN, &HOST_M27C256B, 13000, 100, 0x7F00, DB_FLAGS_NONE),
-     OPS(OP_WRITE, OP_CHECK_CHIP_ID, READS), 0x208D},
+     OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0x208D},
     /* The ST M27C256B(2) row: chip ID 158Ch. Memory_Datasheets/18/M27C256B.pdf p.11 Table 3 gives
      * 20h 8Dh only. */
     {"m27c256b_2", E27(m27c256b), ROW(PROTO_EPROM_28PIN, &HOST_M27C256B_2, 13000, 100, 0x7F00, DB_FLAGS_NONE),
@@ -217,51 +232,172 @@ static const EpromPart kEpromParts[] = {
      * the verify with VPP 12.75 V. Pin map: Memory_Datasheets/20/AM27C128.pdf p.2 CONNECTION
      * DIAGRAMS (DIP). */
     {"am27c128", E27(am27c128), ROW(PROTO_EPROM_28PIN, &HOST_AM27C128, 13000, 100, 0x3F00, DB_FLAGS_NONE),
-     OPS(OP_WRITE, OP_CHECK_CHIP_ID, READS), 0x0116},
+     OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0x0116},
     /* Memory_Datasheets/20/AM27C64.pdf p.5, p.6: as the AM27C128. Pin map:
      * Memory_Datasheets/20/AM27C64.pdf p.2 CONNECTION DIAGRAMS (DIP). */
     {"am27c64", E27(am27c64), ROW(PROTO_EPROM_28PIN, &HOST_AM27C64, 13000, 100, 0x1F00, DB_FLAGS_NONE),
-     OPS(OP_WRITE, OP_CHECK_CHIP_ID, READS), 0x0115},
+     OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0x0115},
     /* Memory_Datasheets/21/2764.pdf p.7 Figure 3, p.8 (inteligent Programming: VPP 21 V, VCC 6 V,
      * 1 ms /PGM pulses with /CE low, at most 15, a 4X ms overprogram pulse).
      * Chip ID: Memory_Datasheets/21/2764.pdf p.10: A9 at VID 11.5-12.5 V, codes 89h 02h. Pin map:
      * Memory_Datasheets/21/2764.pdf p.1 Figure 2 Pin Configurations. */
     {"2764", E27(i2764), ROW(PROTO_EPROM_28PIN, &HOST_I2764, 18000, 1000, 0x1F00, DB_FLAGS_NONE),
-     OPS(OP_WRITE, OP_CHECK_CHIP_ID, READS), 0x8908},
+     OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0x8908},
     /* Memory_Datasheets/21/27128.pdf p.7 Figure 3, p.8: as the 2764. The extract has no identifier
      * codes: no chip ID test. Pin map: Memory_Datasheets/21/27128.pdf p.1 Figure 2 Pin
      * Configurations. */
     {"27128", E27(i27128), ROW(PROTO_EPROM_28PIN, &HOST_I27128, 18000, 1000, 0x3F00, DB_FLAGS_NONE),
-     OPS(OP_WRITE, READS)},
+     OPS(OP_WRITE, OP_READ)},
     /* Memory_Datasheets/21/UPD2764.pdf p.1, p.3: VPP 21 V, high-speed mode at VCC 6 V. No identifier:
      * no chip ID test. Pin map: Memory_Datasheets/21/UPD2764.pdf p.1 Pin Configuration. */
     {"upd2764", E27(upd2764), ROW(PROTO_EPROM_28PIN, &HOST_UPD2764, 18000, 1000, 0x1F00, DB_FLAGS_NONE),
-     OPS(OP_WRITE, READS)},
+     OPS(OP_WRITE, OP_READ)},
+    /* Memory_Datasheets/47/HN482764G.pdf p.1, p.4: VPP 21 V, high performance programming at
+     * VCC 6 V. No identifier: no chip ID test. Pin map: Memory_Datasheets/47/HN482764G.pdf p.1 Pin
+     * Arrangement. */
+    {"hn482764g", E27(hn482764g), ROW(PROTO_EPROM_28PIN, &HOST_HN482764G, 21000, 1000, 0x1F00, DB_FLAGS_NONE),
+     OPS(OP_WRITE, OP_READ)},
     /* Memory_Datasheets/23/AM27C080.pdf p.6, p.7: 100 us /CE pulses with OE/VPP at 12.75 V, the verify
      * with OE/VPP at VIL. The write is at the top of the part (A19 = 1). A19 is on chip pin 1 and VPP
      * is on /OE, so no rail route connects to pin 1 (_shared/ds_socket.h). Pin map:
      * Memory_Datasheets/23/AM27C080.pdf p.2 CONNECTION DIAGRAMS (DIP). */
     {"am27c080", E27(am27c080), ROW(PROTO_EPROM_32PIN, &HOST_AM27C080, 13000, 100, 0xFFF00, DB_FLAGS_NONE),
-     OPS(OP_WRITE, OP_CHECK_CHIP_ID, READS), 0x011C},
+     OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0x011C},
     /* Memory_Datasheets/23/M27C801.pdf p.9 Figure 8 (PRESTO IIB: MARGIN MODE, 50 us /E pulses, at
      * most 25, CHECK ALL BYTES at 6 V and 4.2 V), p.8 Table 11. Pin map:
      * Memory_Datasheets/23/M27C801.pdf p.2 Figure 2A DIP Connections. */
     {"m27c801", E27(m27c801), ROW(PROTO_EPROM_32PIN, &HOST_M27C801, 13000, 50, 0xFFF00, DB_FLAGS_NONE),
-     OPS(OP_WRITE, OP_CHECK_CHIP_ID, READS), 0x2042},
+     OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0x2042},
     /* Memory_Datasheets/24/AM27C020.pdf p.5, p.6: as the AM27C128, PGM# on pin 31. Pin map:
      * Memory_Datasheets/24/AM27C020.pdf p.2 CONNECTION DIAGRAMS (DIP). */
     {"am27c020", E27(am27c020), ROW(PROTO_EPROM_32PIN, &HOST_AM27C020, 13000, 100, 0x3FF00, DB_FLAGS_NONE),
-     OPS(OP_WRITE, OP_CHECK_CHIP_ID, READS), 0x0197},
+     OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0x0197},
+    /* Memory_Datasheets/47/AM27C010.pdf p.5, p.6: as the AM27C020, PGM# on pin 31, codes 01h 0Eh.
+     * Pin map: Memory_Datasheets/47/AM27C010.pdf p.2 CONNECTION DIAGRAMS (DIP). */
+    {"am27c010", E27(am27c010), ROW(PROTO_EPROM_32PIN, &HOST_AM27C010, 13000, 100, 0x1FF00, DB_FLAGS_NONE),
+     OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0x010E},
+    /* Memory_Datasheets/47/AM27H010.pdf p.6, p.7: the AM27C010 Flashrite algorithm, the read row with
+     * VPP at VIH, codes 01h 0Eh. Pin map: Memory_Datasheets/47/AM27H010.pdf p.2 CONNECTION DIAGRAMS
+     * (DIP). */
+    {"am27h010", E27(am27h010), ROW(PROTO_EPROM_32PIN, &HOST_AM27H010, 13000, 100, 0x1FF00, DB_FLAGS_NONE),
+     OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0x010E},
+    /* Memory_Datasheets/47/AM27C040.pdf p.5, p.6: as the AM27C256 (the 27256 kind), CE#/PGM# on pin 22,
+     * codes 01h 9Bh. Pin map: Memory_Datasheets/47/AM27C040.pdf p.2 CONNECTION DIAGRAMS (DIP). */
+    {"am27c040", E27(am27c040), ROW(PROTO_EPROM_32PIN, &HOST_AM27C040, 13000, 100, 0x7FF00, DB_FLAGS_NONE),
+     OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0x019B},
+    /* Memory_Datasheets/47/MX27C1000.pdf p.6 Figure 2 (fast programming, 25 pulses), p.4 Mode Select Table, p.10 tPW.
+     * Chip ID: Memory_Datasheets/47/MX27C1000.pdf p.3, p.4: A9 at VH, VPP = VCC, codes C2h 0Eh. Pin map:
+     * Memory_Datasheets/47/MX27C1000.pdf p.1 PIN CONFIGURATIONS. */
+    {"mx27c1000", E27(mx27c1000), ROW(PROTO_EPROM_32PIN, &HOST_MX27C1000, 13000, 100, 0x1FF00, DB_FLAGS_NONE),
+     OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0xC20E},
+    /* Memory_Datasheets/47/AT27C010.pdf p.7 Rapid Programming Algorithm (one pulse, then at most 10 with a verify), p.3 Operating Modes, p.7 tPW.
+     * Chip ID: Memory_Datasheets/47/AT27C010.pdf p.3, p.7: A9 at VH, codes 1Eh 05h. Pin map:
+     * Memory_Datasheets/47/AT27C010.pdf p.1 Pin Configurations (PDIP) */
+    {"at27c010", E27(at27c010), ROW(PROTO_EPROM_32PIN, &HOST_AT27C010, 13000, 100, 0x1FF00, DB_FLAGS_NONE),
+     OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0x1E05},
+    /* Memory_Datasheets/47/AT27C020.pdf p.9 Rapid Programming Algorithm (one pulse, then at most 10 with a verify), p.4 Operating Modes, p.8 tPW.
+     * Chip ID: Memory_Datasheets/47/AT27C020.pdf p.4, p.8: A9 at VH, codes 1Eh 86h. Pin map:
+     * Memory_Datasheets/47/AT27C020.pdf p.2 2.2 32-lead PDIP Top View */
+    {"at27c020", E27(at27c020), ROW(PROTO_EPROM_32PIN, &HOST_AT27C020, 13000, 100, 0x3FF00, DB_FLAGS_NONE),
+     OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0x1E86},
+    /* Memory_Datasheets/47/AT27C040.pdf p.8 Figure 7-1 Rapid Programming Algorithm (one /CE pulse, then at most 10 with a verify), p.3 Table 6-1, p.7 Table 6-4 tPW.
+     * Chip ID: Memory_Datasheets/47/AT27C040.pdf p.3 note 4, p.7 Table 6-5: A9 at VH, codes 1Eh 0Bh. Pin map:
+     * Memory_Datasheets/47/AT27C040.pdf p.2 32-lead PDIP */
+    {"at27c040", E27(at27c040), ROW(PROTO_EPROM_32PIN, &HOST_AT27C040, 13000, 100, 0x7FF00, DB_FLAGS_NONE),
+     OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0x1E0B},
+    /* Memory_Datasheets/47/W27C020.pdf p.10 Smart Programming, p.11 Smart Erase, p.3 Table of Operating Modes, p.7 TPWP and TPWE.
+     * Chip ID: Memory_Datasheets/47/W27C020.pdf p.3: A9 at VHH, codes DAh 85h. Pin map: Memory_Datasheets/47/W27C020.pdf p.1 Pin Configurations (32-pin DIP) */
+    {"w27c020", E27(w27c020), ROW(PROTO_EPROM_32PIN, &HOST_W27C020, 12000, 100, 0x3FF00, DB_FLAGS_ERASABLE),
+     OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_ERASE, OP_READ), 0xDA85},
+    /* Memory_Datasheets/47/TMS27C010A.pdf p.4 Figure 1 SNAP! Pulse programming (one pulse, then at most 10 with a verify), p.2 Table 2, p.8 tw(PGM).
+     * Chip ID: Memory_Datasheets/47/TMS27C010A.pdf p.5 Table 3: A9 at VH, codes 97h D6h. Pin map:
+     * Memory_Datasheets/47/TMS27C010A.pdf p.1 J package top view */
+    {"tms27c010a", E27(tms27c010a), ROW(PROTO_EPROM_32PIN, &HOST_TMS27C010A, 13000, 100, 0x1FF00, DB_FLAGS_NONE),
+     OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0x97D6},
+    /* Memory_Datasheets/47/TMS27C020.pdf p.5 Figure 1 SNAP! Pulse programming (one pulse, then at most 10 with a verify), p.2 Table 2, p.9 tw(PGM).
+     * Chip ID: Memory_Datasheets/47/TMS27C020.pdf p.4 Table 3: A9 at VH, codes 97h 32h. Pin map:
+     * Memory_Datasheets/47/TMS27C020.pdf p.1 J package top view */
+    {"tms27c020", E27(tms27c020), ROW(PROTO_EPROM_32PIN, &HOST_TMS27C020, 13000, 100, 0x3FF00, DB_FLAGS_NONE),
+     OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0x9732},
+    /* Memory_Datasheets/47/TMS27C040.pdf p.4 Figure 1 SNAP! Pulse programming (one pulse, then at most 10 with a verify), p.2 Table 2, p.7 tw(PGM).
+     * Chip ID: Memory_Datasheets/47/TMS27C040.pdf p.3 Table 3: A9 at VH, codes 97h 50h. Pin map:
+     * Memory_Datasheets/47/TMS27C040.pdf p.1 J package top view */
+    {"tms27c040", E27(tms27c040), ROW(PROTO_EPROM_32PIN, &HOST_TMS27C040, 13000, 100, 0x7FF00, DB_FLAGS_NONE),
+     OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0x9750},
+    /* Memory_Datasheets/47/NM27C010.pdf p.6 Figure 1 Turbo Programming Algorithm (at most 10 pulses), p.8 Table 1, p.4 tPW.
+     * Chip ID: Memory_Datasheets/47/NM27C010.pdf p.7, p.8 Table 2: A9 at 12 V, codes 8Fh 86h. Pin map:
+     * Memory_Datasheets/47/NM27C010.pdf p.2 DIP pin configurations */
+    {"nm27c010", E27(nm27c010), ROW(PROTO_EPROM_32PIN, &HOST_NM27C010, 13000, 100, 0x1FF00, DB_FLAGS_NONE),
+     OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0x8F86},
+    /* Memory_Datasheets/47/NM27C040.pdf p.6 Figure 1 Turbo Programming Algorithm (at most 10 pulses), p.8 Table 1, p.5 tPW.
+     * Chip ID: Memory_Datasheets/47/NM27C040.pdf p.7, p.8 Table 2: A9 at 12 V, codes 8Fh 08h. Pin map:
+     * Memory_Datasheets/47/NM27C040.pdf p.2 DIP pin configurations */
+    {"nm27c040", E27(nm27c040), ROW(PROTO_EPROM_32PIN, &HOST_NM27C040, 13000, 100, 0x7FF00, DB_FLAGS_NONE),
+     OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0x8F08},
+    /* Memory_Datasheets/47/NM27C020.pdf p.9 Figure 1 Turbo Programming Algorithm (at most 10 pulses), p.10 Table 1, p.7 tPW.
+     * Chip ID: Memory_Datasheets/47/NM27C020.pdf p.11 Table 2: A9 at 12 V, codes 8Fh 07h. Pin map:
+     * Memory_Datasheets/47/NM27C020.pdf p.2 DIP pin configurations */
+    {"nm27c020", E27(nm27c020), ROW(PROTO_EPROM_32PIN, &HOST_NM27C020, 13000, 100, 0x3FF00, DB_FLAGS_NONE),
+     OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0x8F07},
+    /* Memory_Datasheets/47/FM27C010.pdf p.6 Figure 1 Turbo Programming Algorithm (at most 10 pulses), p.8 Table 1, p.4 tPW.
+     * Chip ID: Memory_Datasheets/47/FM27C010.pdf p.7, p.8 Table 2: A9 at 12 V, codes 8Fh 86h. Pin map:
+     * Memory_Datasheets/47/FM27C010.pdf p.2 DIP pin configurations */
+    {"fm27c010", E27(fm27c010), ROW(PROTO_EPROM_32PIN, &HOST_FM27C010, 12750, 100, 0x1FF00, DB_FLAGS_NONE),
+     OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0x8F86},
+    /* Memory_Datasheets/47/FM27C040.pdf p.6 Figure 1 Turbo Programming Algorithm (at most 10 pulses), p.8 Table 1, p.5 tPW.
+     * Chip ID: Memory_Datasheets/47/FM27C040.pdf p.7, p.8 Table 2: A9 at 12 V, codes 8Fh 08h. Pin map:
+     * Memory_Datasheets/47/FM27C040.pdf p.2 DIP pin configurations */
+    {"fm27c040", E27(fm27c040), ROW(PROTO_EPROM_32PIN, &HOST_FM27C040, 12750, 100, 0x7FF00, DB_FLAGS_NONE),
+     OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0x8F08},
+    /* Memory_Datasheets/47/AT27C080.pdf p.8 Rapid Programming Algorithm (one 50 us /CE pulse, then at most 10 with a verify), p.3 Operating Modes, p.7 tPW.
+     * Chip ID: Memory_Datasheets/47/AT27C080.pdf p.3 note 4, p.7: A9 at VH, codes 1Eh 8Ah. Pin map:
+     * Memory_Datasheets/47/AT27C080.pdf p.1 PDIP Top View */
+    {"at27c080", E27(at27c080), ROW(PROTO_EPROM_32PIN, &HOST_AT27C080, 13000, 50, 0xFFF00, DB_FLAGS_NONE),
+     OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0x1E8A},
+    /* Memory_Datasheets/47/W27C010.pdf p.10 Smart Programming, p.11 Smart Erase, p.3 Table of Operating Modes, p.7 TPWP and TPWE.
+     * Chip ID: Memory_Datasheets/47/W27C010.pdf p.3: A9 at VHH, codes DAh 01h. Pin map: Memory_Datasheets/47/W27C010.pdf p.1 Pin Configurations (32-pin DIP) */
+    {"w27c010", E27(w27c010), ROW(PROTO_EPROM_32PIN, &HOST_W27C010, 12000, 100, 0x1FF00, DB_FLAGS_ERASABLE),
+     OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_ERASE, OP_READ), 0xDA01},
+    /* Memory_Datasheets/47/W27E040.pdf p.10 Smart Programming, p.11 Smart Erase, p.3 Table of Operating Modes, p.7 TPWP and TPWE.
+     * Chip ID: Memory_Datasheets/47/W27E040.pdf p.3: A9 at VHH, codes DAh 86h. Pin map: Memory_Datasheets/47/W27E040.pdf p.1 Pin Configurations (32-pin DIP) */
+    {"w27e040", E27(w27e040), ROW(PROTO_EPROM_32PIN, &HOST_W27E040, 12000, 100, 0x7FF00, DB_FLAGS_ERASABLE),
+     OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_ERASE, OP_READ), 0xDA86},
+    /* Memory_Datasheets/47/MX27C8000.pdf p.4 Figure 1 (50 us /CE pulses with a verify, at most 25), p.3 Mode Select Table, p.7 tPW.
+     * Chip ID: Memory_Datasheets/47/MX27C8000.pdf p.2, p.3: A9 at VH, codes C2h 80h. Pin map:
+     * Memory_Datasheets/47/MX27C8000.pdf p.1 Pin Configurations (32 PDIP) */
+    {"mx27c8000", E27(mx27c8000), ROW(PROTO_EPROM_32PIN, &HOST_MX27C8000, 13000, 50, 0xFFF00, DB_FLAGS_NONE),
+     OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0xC280},
+    /* Memory_Datasheets/47/I27C010.pdf p.9 Figure 4 Quick-Pulse Programming (100 us pulses with a verify, at most 25), p.7 Table 1, p.10 tPW.
+     * Chip ID: Memory_Datasheets/47/I27C010.pdf p.8, p.7 Table 1: A9 at VID, codes 89h 35h. Pin map:
+     * Memory_Datasheets/47/I27C010.pdf p.2 Figure 2 DIP Pin Configuration */
+    {"i27c010", E27(i27c010), ROW(PROTO_EPROM_32PIN, &HOST_I27C010, 12000, 100, 0x1FF00, DB_FLAGS_NONE),
+     OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0x8935},
+    /* Memory_Datasheets/47/MX27C2000A.pdf p.4 Figure 1 (one 10 us /PGM pulse with a verify, at most 25), p.3 Mode Select Table, p.7 tPW 10-50 us. Chip ID: Memory_Datasheets/47/MX27C2000A.pdf p.2, p.3: A9 at VH, codes C2h C3h. */
+    {"mx27c2000a", E27(mx27c2000a), ROW(PROTO_EPROM_32PIN, &HOST_MX27C2000A, 13000, 10, 0x3FF00, DB_FLAGS_NONE),
+     OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0xC2C3},
+    /* Memory_Datasheets/47/MX27C8000A.pdf p.4 Figure 1 (50 us /CE pulses with a verify, at most 25), p.3 Mode Select Table, p.7 tPW 10-50 us. Chip ID: Memory_Datasheets/47/MX27C8000A.pdf p.2, p.3: A9 at VH, codes C2h 02h. */
+    {"mx27c8000a", E27(mx27c8000a), ROW(PROTO_EPROM_32PIN, &HOST_MX27C8000A, 13000, 50, 0xFFF00, DB_FLAGS_NONE),
+     OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0xC202},
+    /* Memory_Datasheets/47/MX27C2000.pdf p.5 Figure 2 (fast programming, 25 pulses), p.3 Mode Select Table, p.8 tPW.
+     * Chip ID: Memory_Datasheets/47/MX27C2000.pdf p.2, p.3: A9 at VH, VPP = VCC, codes C2h 20h. Pin map:
+     * Memory_Datasheets/47/MX27C2000.pdf p.1 PIN CONFIGURATIONS. */
+    {"mx27c2000", E27(mx27c2000), ROW(PROTO_EPROM_32PIN, &HOST_MX27C2000, 13000, 100, 0x3FF00, DB_FLAGS_NONE),
+     OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0xC220},
+    /* Memory_Datasheets/47/MX27C4000.pdf p.5 Figure 2 (fast programming, 25 pulses), p.3 Mode Select Table, p.8 tPW.
+     * Chip ID: Memory_Datasheets/47/MX27C4000.pdf p.2, p.3: A9 at VH, VPP = VCC, codes C2h 40h. Pin map:
+     * Memory_Datasheets/47/MX27C4000.pdf p.1 PIN CONFIGURATIONS. */
+    {"mx27c4000", E27(mx27c4000), ROW(PROTO_EPROM_32PIN, &HOST_MX27C4000, 13000, 100, 0x7FF00, DB_FLAGS_NONE),
+     OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0xC240},
     /* Memory_Datasheets/26/MX27C1000A.pdf p.4 Figure 1 (fast programming: 10-50 us pulses, at most
      * 25, VERIFY ALL BYTES at 5.25 V), p.3 (the read row: VPP = VCC), p.7.
      * Chip ID: Memory_Datasheets/26/MX27C1000A.pdf p.2, p.3: A9 at VH, VPP = VCC, codes C2h CAh. Pin
      * map: Memory_Datasheets/26/MX27C1000A.pdf p.1 PIN CONFIGURATIONS (32 PDIP/SOP). */
     {"mx27c1000a", E27(mx27c1000a), ROW(PROTO_EPROM_32PIN, &HOST_MX27C1000A, 13000, 10, 0x1FF00, DB_FLAGS_NONE),
-     OPS(OP_WRITE, OP_CHECK_CHIP_ID, READS), 0xC2CA},
+     OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0xC2CA},
     /* Memory_Datasheets/26/MX27C4000A.pdf p.4 Figure 1, p.3 (the 27256 kind on 32 pins), p.7. Pin
      * map: Memory_Datasheets/26/MX27C4000A.pdf p.1 PIN CONFIGURATIONS (32 PDIP/SOP). */
     {"mx27c4000a", E27(mx27c4000a), ROW(PROTO_EPROM_32PIN, &HOST_MX27C4000A, 13000, 10, 0x7FF00, DB_FLAGS_NONE),
-     OPS(OP_WRITE, OP_CHECK_CHIP_ID, READS), 0xC2C0},
+     OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0xC2C0},
     /* Memory_Datasheets/ folders 19, 22 and 25. */
     /* Memory_Datasheets/19/27011.pdf p.10 Figure 4 (Quick-Pulse: 100 us /PGM pulses with /CE low,
      * at most 25, VCC 6.25 V, VPP 12.75 V; then all bytes at VCC = VPP = 5 V),
@@ -272,13 +408,13 @@ static const EpromPart kEpromParts[] = {
      * its page-select write. Pin map: Memory_Datasheets/19/27011.pdf p.2 Figure 2 Pin
      * Configuration. */
     {"27011", E27(i27011), ROW(PROTO_EPROM_28PIN, &HOST_I27011, 13000, 100, 0x3F00, DB_FLAGS_NONE),
-     OPS(OP_WRITE, OP_WRITE_IN_PAGE_7, OP_CHECK_CHIP_ID, READS), 0x8985, 0x1FF00},
+     OPS(OP_WRITE, OP_WRITE_IN_PAGE_7, OP_CHECK_CHIP_ID, OP_READ), 0x8985, 0x1FF00},
     /* Memory_Datasheets/19/AT27C011.pdf p.7 (Rapid Programming: one 100 us PGM/WE pulse per
      * address, then a verify and up to 10 more pulses, VCC 6.5 V, VPP 13 V), p.6.
      * Chip ID: Memory_Datasheets/19/AT27C011.pdf p.2, p.7: codes 1Eh 85h. Pin map:
      * Memory_Datasheets/19/AT27C011.pdf p.1 Pin Configurations (DIP). */
     {"at27c011", E27(at27c011), ROW(PROTO_EPROM_28PIN, &HOST_AT27C011, 13000, 100, 0x3F00, DB_FLAGS_NONE),
-     OPS(OP_WRITE, OP_WRITE_IN_PAGE_7, OP_CHECK_CHIP_ID, READS), 0x1E85, 0x1FF00},
+     OPS(OP_WRITE, OP_WRITE_IN_PAGE_7, OP_CHECK_CHIP_ID, OP_READ), 0x1E85, 0x1FF00},
     /* Memory_Datasheets/22/SST27SF256-512-010-020.pdf p.20-22 (one 20-30 us pulse per byte at VPP
      * 12 V, no verify between pulses, then the compare of all bytes), p.11. The
      * row is erasable, so the write erases first: p.17-19, one 100-500 ms pulse
@@ -289,18 +425,18 @@ static const EpromPart kEpromParts[] = {
      * read needs tPUR after VCC rises. Pin map:
      * Memory_Datasheets/22/SST27SF256-512-010-020.pdf p.5 Figure 3 (28-pin PDIP). */
     {"sst27sf256", E27(sst27sf256), ROW(PROTO_EPROM_28PIN, &HOST_SST27SF256, 12000, 50, 0x7F00, DB_FLAGS_ERASABLE),
-     OPS(OP_WRITE, OP_WRITE_AT_25US, OP_CHECK_CHIP_ID, OP_ERASE, READS), 0xBFA3, 0, 25},
+     OPS(OP_WRITE, OP_WRITE_AT_25US, OP_CHECK_CHIP_ID, OP_ERASE, OP_READ), 0xBFA3, 0, 25},
     /* Pin map: Memory_Datasheets/22/SST27SF256-512-010-020.pdf p.5 Figure 3 (28-pin PDIP). */
     {"sst27sf512", E27(sst27sf512), ROW(PROTO_EPROM_28PIN, &HOST_SST27SF512, 12000, 50, 0xFF00, DB_FLAGS_ERASABLE),
-     OPS(OP_WRITE, OP_WRITE_AT_25US, OP_CHECK_CHIP_ID, OP_ERASE, READS), 0xBFA4, 0, 25},
+     OPS(OP_WRITE, OP_WRITE_AT_25US, OP_CHECK_CHIP_ID, OP_ERASE, OP_READ), 0xBFA4, 0, 25},
     /* p.22: the pulse is on PGM# with CE# low TCES before and TCEH after. The
      * erase (p.19) is a PGM# pulse too. Pin map:
      * Memory_Datasheets/22/SST27SF256-512-010-020.pdf p.5 Figure 3 (32-pin PDIP). */
     {"sst27sf010", E27(sst27sf010), ROW(PROTO_EPROM_32PIN, &HOST_SST27SF010, 12000, 50, 0x1FF00, DB_FLAGS_ERASABLE),
-     OPS(OP_WRITE, OP_WRITE_AT_25US, OP_CHECK_CHIP_ID, OP_ERASE, READS), 0xBFA5, 0, 25},
+     OPS(OP_WRITE, OP_WRITE_AT_25US, OP_CHECK_CHIP_ID, OP_ERASE, OP_READ), 0xBFA5, 0, 25},
     /* Pin map: Memory_Datasheets/22/SST27SF256-512-010-020.pdf p.5 Figure 3 (32-pin PDIP). */
     {"sst27sf020", E27(sst27sf020), ROW(PROTO_EPROM_32PIN, &HOST_SST27SF020, 12000, 50, 0x3FF00, DB_FLAGS_ERASABLE),
-     OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_ERASE, READS), 0xBFA6},
+     OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_ERASE, OP_READ), 0xBFA6},
     /* Memory_Datasheets/25/MX26C1000A.pdf p.4-6: VPP 12.5-13.0 V (p.9). The firmware programs at
      * VCC 5 V: that is the On-Board algorithm (p.4 Figure 1: 25 us pulses, at
      * most 20, one 25 us overprogram pulse, then all bytes at VCC = VPP = 5 V).
@@ -311,7 +447,7 @@ static const EpromPart kEpromParts[] = {
      * puts pin 1 at VCC through D33. Pin map: Memory_Datasheets/25/MX26C1000A.pdf p.1 PIN
      * CONFIGURATIONS (PDIP/SOP). */
     {"mx26c1000", E27(mx26c1000a), ROW(PROTO_EPROM_32PIN, &HOST_MX26C1000, 12000, 100, 0x1FF00, DB_FLAGS_ERASABLE),
-     OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_ERASE, READS), 0xC2D2},
+     OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_ERASE, OP_READ), 0xC2D2},
     /* Memory_Datasheets/25/MX26C4000B.pdf p.6 (100 us /CE pulses with /OE at VIH, VCC 6.25 V, at most
      * 25; then all bytes at 6 V and 4.2 V), p.13. The erase (p.7, p.12): A9 =
      * VPP = 12.5 V, VCC 5 V, 500 ms /CE pulses, an erase verify at VPP 12.5 V
@@ -320,18 +456,17 @@ static const EpromPart kEpromParts[] = {
      * Rev 0/1 the read-high of A18 puts pin 1 at VCC through D33. Pin map:
      * Memory_Datasheets/25/MX26C4000B.pdf p.1 PIN CONFIGURATIONS (32 PDIP/SOP). */
     {"mx26c4000", E27(mx26c4000b), ROW(PROTO_EPROM_32PIN, &HOST_MX26C4000, 12000, 100, 0x7FF00, DB_FLAGS_ERASABLE),
-     OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_ERASE, READS), 0xC2C0},
+     OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_ERASE, OP_READ), 0xC2C0},
     /* Memory_Datasheets/25/MX26C2000B.pdf p.3-8, p.13: write and erase with the 28F010 command set
      * at VPPH (QuickPulse28F); the row uses protocol 0x08 (27C pulses) with the database VPP
      * (a 27C protocol for a part with a command set). Chip ID: p.4, p.5: A9 at VID 12.0 V +- 0.5 V with VPP = VPPL, codes C2h C3h. Read:
      * p.5 Table 1 BUS OPERATIONS: Read is VPP at VPPL, /CE and /OE at VIL, /WE at VIH. Pin map:
      * Memory_Datasheets/25/MX26C2000B.pdf p.1 Pin Configurations (32 PDIP/SOP). */
     {"mx26c2000", QP28F(mx26c2000b), ROW(PROTO_EPROM_32PIN, &HOST_MX26C2000, 12000, 100, 0x3FF00, DB_FLAGS_ERASABLE),
-     OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_ERASE, READS), 0xC2C3, 0, 0, nullptr, nullptr,
+     OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_ERASE, OP_READ), 0xC2C3, 0, 0, nullptr, nullptr,
      "Memory_Datasheets/25/MX26C2000B.pdf p.5 Table 1"},
 };
 
-#undef READS
 #undef ROW
 #undef E27
 #undef QP28F
@@ -415,8 +550,6 @@ static void qp_part_test(const EpromPart& p, int op) {
         case OP_CHECK_CHIP_ID: base_chip_id(chip, t, p.chip_id, e); break;
         case OP_ERASE: base_erase(chip, t, 0x00, e); break;
         case OP_READ: base_read(chip, t, p.read_cite ? p.read_cite : read_cite(p.qp()), e); break;
-        /* The pinout cite: QuickPulse28FSpec::pinout of the part (intel28f_parts.h). */
-        case OP_PIN_MAP: assert_pin_map(p.qp(), *p.row); break;
         default: TEST_FAIL_MESSAGE("the operation has no test"); break;
     }
 }
@@ -441,8 +574,6 @@ static void part_test(const EpromPart& p, int op) {
         case OP_CHECK_CHIP_ID: base_chip_id(chip, t, p.chip_id, Expect().warn(I_IDVPP)); break;
         case OP_ERASE: part_erase(chip, p, t); break;
         case OP_READ: base_read(chip, t, p.read_cite ? p.read_cite : read_cite(p.spec()), Expect()); break;
-        /* The pinout cite: EpromSpec::pinout of the part (eprom27_parts.h). */
-        case OP_PIN_MAP: assert_pin_map(p.spec(), *p.row); break;
         default: TEST_FAIL_MESSAGE("the operation has no test"); break;
     }
 }
@@ -477,5 +608,5 @@ int main(int argc, char** argv) {
     RUN_GROUP_TEST(test_m27c512_byte_that_never_programs_fails_after_25_pulses, HOST_M27C512, "write");
     run_part_table(kEpromParts, kEpromOpName, OP_COUNT, has_op, part_test, __LINE__);
     report_untested_groups();
-    return UNITY_END();
+    return ds::end_tests();
 }

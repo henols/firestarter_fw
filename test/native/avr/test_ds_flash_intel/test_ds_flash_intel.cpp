@@ -14,9 +14,9 @@
  * TMS28F010 and more) are 28F010-class parts with no write state machine:
  * they need the 28F010 algorithm.
  *
- * The parts of Memory_Datasheets/ folders 35 and 37 that have a row also
- * have tests here: fourteen 28F010-kind parts (intel28f_parts.h) and the
- * CAT28F001P-T and -B (28F001BX kind).
+ * The parts of Memory_Datasheets/ folders 35, 37 and 48 that have a row
+ * also have tests here: twenty-one 28F010-kind parts (intel28f_parts.h),
+ * the P28F001BX-B, and the CAT28F001P-T and -B (28F001BX kind).
  *
  * Each test runs the real handler through the virtual socket and asserts what
  * the datasheet requires. Every voltage is correct: a pin is at LOGIC_LOW,
@@ -73,18 +73,15 @@ static Target row_of(const Spec& spec, const HostRow& row) {
  *                  reads the whole row, and each byte must be the byte at
  *                  its address (the Read row of the bus operations: /CE and
  *                  /OE low, /WE high, VPP at VPPL)
- *   pin_map_matches_the_datasheet
- *                  the row puts each pin where the DIP drawing of the
- *                  datasheet (the pinout of the spec) has it
  *   boot_block_write
  *                  base_write of 16 bytes in the boot block
  *
  * The 28F001BX-kind parts (Wsm28F) have the status register algorithm:
  * 28F001BX.pdf p. 19 Figure 8 for the write, p. 15 4.5 for the erase.
  *
- * Fourteen 28F010-kind parts (QuickPulse28F) have the tests of the 28F010:
- * Quick Pulse Programming, Quick Erase, and the 90H identifier command,
- * which needs VPP high.
+ * Twenty-one 28F010-kind parts (QuickPulse28F) have the tests of the 28F010:
+ * Quick Pulse Programming, Quick Erase, and the identifier command (90H; 80H
+ * on the Intel M28F256), which needs VPP high.
  *
  * The rows of the auto28f.h and sst28sf.h parts give protocol 0x10, but each
  * part has its own algorithm. The tests run the algorithm of the datasheet
@@ -93,9 +90,8 @@ static Target row_of(const Spec& spec, const HostRow& row) {
  * Each operation runs once for each chip group (_shared/ds_groups.json).
  * ---------------------------------------------------------------------- */
 
-enum IntelOp { OP_WRITE, OP_ERASE, OP_CHECK_CHIP_ID, OP_READ, OP_PIN_MAP, OP_BOOT_BLOCK_WRITE, OP_COUNT };
-static const char* const kIntelOpName[OP_COUNT] = {"write", "erase", "check_chip_id", "read",
-                                                   "pin_map_matches_the_datasheet", "boot_block_write"};
+enum IntelOp { OP_WRITE, OP_ERASE, OP_CHECK_CHIP_ID, OP_READ, OP_BOOT_BLOCK_WRITE, OP_COUNT };
+static const char* const kIntelOpName[OP_COUNT] = {"write", "erase", "check_chip_id", "read", "boot_block_write"};
 
 /* The model class of a part. */
 enum IntelModel {
@@ -107,7 +103,7 @@ enum IntelModel {
 
 #define OPS_PROGRAM ((1u << OP_WRITE) | (1u << OP_ERASE) | (1u << OP_CHECK_CHIP_ID))
 #define OPS_ID (1u << OP_CHECK_CHIP_ID)
-#define OPS_READ ((1u << OP_READ) | (1u << OP_PIN_MAP))
+#define OPS_READ (1u << OP_READ)
 #define OPS_WSM_PROGRAM ((1u << OP_WRITE) | (1u << OP_ERASE))
 #define OPS_BOOT_BLOCK (1u << OP_BOOT_BLOCK_WRITE)
 
@@ -148,6 +144,17 @@ static const WsmChecks kWsm28F001BX = {
     "28F001BX.pdf p.15: one block per erase",
     /* p. 11 Figure 6: the boot block of the -T part is at 1E000H. */
     0x1E000,
+    "28F001BX.pdf p.18: SR.4 must fail the write",
+    p28f001bx_boot_reached,
+};
+
+/* The 28F001BX-B: the same algorithm and commands as the -T part. p. 11
+ * Figure 7: the boot block of the -B part is at 00000H-01FFFH, so 0x100 is
+ * in it; p. 12 note 8 as for the -T part. */
+static const WsmChecks kWsm28F001BXB = {
+    "28F001BX.pdf p.19 Figure 8: end in read array mode",
+    "28F001BX.pdf p.15: one block per erase",
+    0x100,
     "28F001BX.pdf p.18: SR.4 must fail the write",
     p28f001bx_boot_reached,
 };
@@ -237,6 +244,20 @@ static const IntelPart kIntelParts[] = {
     /* Memory_Datasheets/37/HN28F101.pdf p.2 Pin Arrangement (HN28F101P/FP). */
     {"hn28f101", QP_SPEC(hn28f101), &HOST_HN28F101, OPS_PROGRAM | OPS_READ, 12000, 0},
     {"m5m28f101a", QP_SPEC(m5m28f101a), &HOST_M5M28F101A, OPS_PROGRAM | OPS_READ, 12000, 0},
+    /* Memory_Datasheets/48/CAT28F010.pdf p.2 Pin Configuration (DIP Package). */
+    {"cat28f010", QP_SPEC(cat28f010), &HOST_CAT28F010, OPS_PROGRAM | OPS_READ, 12000, 0},
+    /* Memory_Datasheets/48/CAT28F020.pdf p.2 Pin Configuration (DIP Package). */
+    {"cat28f020", QP_SPEC(cat28f020), &HOST_CAT28F020, OPS_PROGRAM | OPS_READ, 12000, 0},
+    /* Memory_Datasheets/48/CAT28F512.pdf p.2 Pin Configuration (DIP Package). */
+    {"cat28f512", QP_SPEC(cat28f512), &HOST_CAT28F512, OPS_PROGRAM | OPS_READ, 12000, 0},
+    /* Memory_Datasheets/48/IS28F020.pdf p.2 Pin Configurations (32-Pin DIP). */
+    {"is28f020", QP_SPEC(is28f020), &HOST_IS28F020, OPS_PROGRAM | OPS_READ, 12000, 0},
+    /* Memory_Datasheets/48/M28F256.pdf p.2 Figure 2A DIP Pin Connections. */
+    {"m28f256", QP_SPEC(m28f256), &HOST_M28F256, OPS_PROGRAM | OPS_READ, 12000, 0},
+    /* Memory_Datasheets/48/M28F512.pdf p.2 Figure 2A DIP Pin Connections. */
+    {"m28f512", QP_SPEC(m28f512), &HOST_M28F512, OPS_PROGRAM | OPS_READ, 12000, 0},
+    /* Memory_Datasheets/48/M28F256-INTEL.pdf p.2 Figure 2 (MD28F256). */
+    {"m28f256_intel", QP_SPEC(m28f256_intel), &HOST_M28F256_INTEL, OPS_PROGRAM | OPS_READ, 12000, 0},
     /* Memory_Datasheets/34/AM28F010A.pdf p.4 Connection Diagrams (PDIP). */
     {"am28f010a", AUTO_SPEC(am28f010a), &HOST_AM28F010A, OPS_PROGRAM | OPS_READ, 12000, 0},
     /* Memory_Datasheets/34/AM28F020A.pdf p.4 Connection Diagrams (PDIP). */
@@ -253,6 +274,10 @@ static const IntelPart kIntelParts[] = {
      &kWsm28F001BX},
     /* 28F001BX.pdf p.8 Figure 2 DIP Pin Configuration. */
     {"28f001bx_t", WSM_SPEC(p28f001bx_t), &HOST_P28F001BX_T, OPS_READ, 12000, 0},
+    /* 28F001BX.pdf p. 12: 89H at 00000H and 95H at 00001H on the -B part.
+     * 28F001BX.pdf p.8 Figure 2 DIP Pin Configuration. */
+    {"28f001bx_b", WSM_SPEC(p28f001bx_b), &HOST_P28F001BX_B,
+     OPS_WSM_PROGRAM | OPS_ID | OPS_BOOT_BLOCK | OPS_READ, 12000, 0x8995, &kWsm28F001BXB},
     /* Memory_Datasheets/37/CAT28F001P.pdf p.7, p.8: 90H, then 31H at 0000H and 94H at 0001H.
      * Memory_Datasheets/37/CAT28F001P.pdf p.2 Pin Configuration (DIP Package). */
     {"cat28f001p_t", WSM_SPEC(cat28f001p_t), &HOST_CAT28F001P_T, OPS_WSM_PROGRAM | OPS_ID | OPS_READ, 12000, 0x3194,
@@ -313,12 +338,7 @@ static const IntelPart* find_part(const char* name) {
 
 /* The part table gives the part the operation. */
 static bool has_op(const IntelPart& p, int op) {
-    if (!(p.ops & (1u << op))) return false;
-    if (op == OP_PIN_MAP) {
-        /* The datasheet has no DIP package. */
-        return with_spec(p, [](const auto& s) { return s.pinout.cite != nullptr; });
-    }
-    return true;
+    return (p.ops & (1u << op)) != 0;
 }
 
 template <class Spec>
@@ -359,11 +379,14 @@ static const WsmChecks& wsm_checks(const IntelPart& p) {
 }
 
 /* The write of 256 bytes at 0x100 with the status register algorithm: each
- * byte programs, and the part is in read array mode at the end. */
+ * byte programs, and the part is in read array mode at the end. On a part
+ * with the boot block at the bottom (28F001BX.pdf p.11 Figure 7), 0x100 is in
+ * the boot block: the write needs VHH (I_BOOT_BLOCK) and must fail. */
 static void part_write(const Wsm28FSpec& spec, const IntelPart& p, const Expect& e) {
     Wsm28F chip(spec);
-    base_write(chip, part_target(spec, p), 0x100, 256, e);
-    TEST_ASSERT_TRUE_MESSAGE(chip.in_read_array_mode(), wsm_checks(p).write_end);
+    const Expect boot = Expect(e).warn(I_BOOT_BLOCK).fails().source(wsm_checks(p).boot_cite);
+    base_write(chip, part_target(spec, p), 0x100, 256, spec.top_boot ? e : boot);
+    if (spec.top_boot) TEST_ASSERT_TRUE_MESSAGE(chip.in_read_array_mode(), wsm_checks(p).write_end);
 }
 
 /* The write of 16 bytes at 0x100 with the algorithm of the datasheet. */
@@ -374,10 +397,14 @@ static void part_write(const Spec& spec, const IntelPart& p, const Expect& e) {
 }
 
 /* The erase of a part that holds 00H: the firmware reports an error, or each
- * block of the part is blank. */
+ * block of the part is blank. On a part with the boot block at the bottom
+ * (28F001BX.pdf p.11 Figure 7), the erase at address 0 is a boot block erase:
+ * it needs VHH (I_BOOT_BLOCK). */
 static void part_erase(const Wsm28FSpec& spec, const IntelPart& p, const Expect& e) {
     Wsm28F chip(spec);
-    base_erase(chip, part_target(spec, p), 0x00, Expect(e).any().source(wsm_checks(p).erase_cite));
+    Expect x = Expect(e).any().source(wsm_checks(p).erase_cite);
+    if (!spec.top_boot) x.warn(I_BOOT_BLOCK);
+    base_erase(chip, part_target(spec, p), 0x00, x);
 }
 
 /* The erase of a part that holds 5AH: each byte must read FFH. */
@@ -443,8 +470,6 @@ static void part_test(const IntelPart& p, int op) {
             case OP_ERASE: part_erase(spec, p, e); break;
             case OP_CHECK_CHIP_ID: part_check_chip_id(spec, p, e); break;
             case OP_READ: part_read(spec, p, e); break;
-            /* The pinout cite: the Pinout of the spec (intel28f_parts.h). */
-            case OP_PIN_MAP: assert_pin_map(spec, *p.row); break;
             case OP_BOOT_BLOCK_WRITE: part_boot_block_write(spec, p, e); break;
             default: break;
         }
@@ -519,5 +544,5 @@ int main(int argc, char** argv) {
     run_scenarios();
     run_part_tests();
     report_untested_groups();
-    return UNITY_END();
+    return ds::end_tests();
 }

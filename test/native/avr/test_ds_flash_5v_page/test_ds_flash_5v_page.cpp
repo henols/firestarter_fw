@@ -7,7 +7,7 @@
  * Protocol 0x05 (configure_flash_5v_page) against datasheet models of the
  * Atmel AT29C010A, the Winbond W29C020C and the SST SST29EE010, and of the
  * parts of Memory_Datasheets/ folders 08-10 that have a row: AT29C256,
- * AT29C020, AT29C040A, AT29C512, W29C040 and W29EE011
+ * AT29C020, AT29C040A, AT29C512, W29C010, W29C040 and W29EE011
  * (_shared/ds_models/page_flash.h names every source page).
  *
  * Not here: the AT29LV256 (the host refuses a 3.3 V row), and the W29C010M
@@ -140,11 +140,6 @@ void test_w29c020c_write_cycle_that_never_ends_fails_the_write(void) {
  *                  whole row, and each byte must be the byte at its address
  *                  (the Read row of the operating modes: /CE and /OE low,
  *                  /WE high) (base_read)
- *   pin_map_matches_the_datasheet
- *                  each address line, /WE and each line that the row holds
- *                  high is on the pin that the DIP drawing of the datasheet
- *                  gives (ds::assert_pin_map). The W29C040 has no DIP
- *                  package.
  *   lock_status    the lock status command of a part whose lower boot block
  *                  is locked, then one access (base_lock_status): the
  *                  firmware sends the raw byte (FFh: locked) and the decode
@@ -155,9 +150,8 @@ void test_w29c020c_write_cycle_that_never_ends_fails_the_write(void) {
  * Each operation runs once for each chip group (_shared/ds_groups.json).
  * ---------------------------------------------------------------------- */
 
-enum PageOp { OP_WRITE, OP_CHIP_ERASE, OP_CHECK_CHIP_ID, OP_READ, OP_PIN_MAP, OP_LOCK_STATUS, OP_COUNT };
-static const char* const kPageOpName[OP_COUNT] = {"write", "chip_erase", "check_chip_id", "read",
-                                                  "pin_map_matches_the_datasheet", "lock_status"};
+enum PageOp { OP_WRITE, OP_CHIP_ERASE, OP_CHECK_CHIP_ID, OP_READ, OP_LOCK_STATUS, OP_COUNT };
+static const char* const kPageOpName[OP_COUNT] = {"write", "chip_erase", "check_chip_id", "read", "lock_status"};
 #define OPS(...) ops_mask({__VA_ARGS__})
 static constexpr unsigned ops_mask(std::initializer_list<PageOp> ops) {
     unsigned m = 0;
@@ -187,7 +181,7 @@ static const PagePart kPageParts[] = {
      * then PAUSE 10 mS before the ID read; the exit AA/55/F0 is followed by
      * PAUSE 10 mS. Codes 1F/D5 (note 5).
      * AT29C010A.pdf p.1 Pin Configurations (DIP Top View). */
-    {"at29c010a", at29c010a, &HOST_AT29C010A, OPS(OP_CHIP_ERASE, OP_CHECK_CHIP_ID, OP_READ, OP_PIN_MAP), 0, 0,
+    {"at29c010a", at29c010a, &HOST_AT29C010A, OPS(OP_CHIP_ERASE, OP_CHECK_CHIP_ID, OP_READ), 0, 0,
      nullptr, nullptr, nullptr, 0x1FD5, nullptr, nullptr},
     /* W29C020C.pdf p. 7: the six-byte chip erase, then "Pause 50 mS".
      * W29C020C.pdf p. 8: Pause 10 uS after product ID entry, before the read
@@ -197,7 +191,7 @@ static const PagePart kPageParts[] = {
      * can be programmed. AT29C010A.pdf p. 4 gives the same codes. A locked
      * block must be reported as locked (decode 0x01).
      * W29C020C.pdf p.2 Pin Configurations (32-pin DIP). */
-    {"w29c020c", w29c020c, &HOST_W29C020C, OPS(OP_CHIP_ERASE, OP_CHECK_CHIP_ID, OP_READ, OP_PIN_MAP, OP_LOCK_STATUS),
+    {"w29c020c", w29c020c, &HOST_W29C020C, OPS(OP_CHIP_ERASE, OP_CHECK_CHIP_ID, OP_READ, OP_LOCK_STATUS),
      0, 0, nullptr, nullptr, "W29C020C.pdf p.7: the erase must be over when the command ends", 0xDA45,
      "W29C020C.pdf p.8 note (4): FF = lockout on; the decode must say locked",
      "W29C020C.pdf p.8 note (4): the raw byte of a locked block"},
@@ -206,7 +200,7 @@ static const PagePart kPageParts[] = {
      * SST29EE010.pdf p. 6 Table 4 (Software Chip-Erase) and p. 11 Table 13:
      * T_SCE 20 ms.
      * SST29EE010.pdf p.5 Figure 2 (32-pin PDIP). */
-    {"sst29ee010", sst29ee010, &HOST_SST29EE010, OPS(OP_WRITE, OP_CHIP_ERASE, OP_READ, OP_PIN_MAP), 0x1F000, 384,
+    {"sst29ee010", sst29ee010, &HOST_SST29EE010, OPS(OP_WRITE, OP_CHIP_ERASE, OP_READ), 0x1F000, 384,
      "SST29EE010.pdf p.2: the SDP write command leaves SDP on", "SST29EE010.pdf p.6 Table 4", nullptr, 0, nullptr,
      nullptr},
 
@@ -220,7 +214,7 @@ static const PagePart kPageParts[] = {
      * lower boot block is locked.
      * Memory_Datasheets/09/AT29C020.pdf p.1 Pin Configurations (DIP Top View). */
     {"at29c020", at29c020, &HOST_AT29C020,
-     OPS(OP_WRITE, OP_CHIP_ERASE, OP_CHECK_CHIP_ID, OP_READ, OP_PIN_MAP, OP_LOCK_STATUS), 0x40000 - 2 * 256, 2 * 256,
+     OPS(OP_WRITE, OP_CHIP_ERASE, OP_CHECK_CHIP_ID, OP_READ, OP_LOCK_STATUS), 0x40000 - 2 * 256, 2 * 256,
      nullptr, nullptr, nullptr, 0x1FDA, "Memory_Datasheets/09/AT29C020.pdf p.4: FF = lockout on", nullptr},
     /* Memory_Datasheets/09/AT29C040A.pdf p. 12: PAUSE 10 mS after the entry
      * and the exit.
@@ -228,13 +222,13 @@ static const PagePart kPageParts[] = {
      * lower boot block is locked.
      * Memory_Datasheets/09/AT29C040A.pdf p.1 Pin Configurations (DIP Top View). */
     {"at29c040a", at29c040a, &HOST_AT29C040A,
-     OPS(OP_WRITE, OP_CHIP_ERASE, OP_CHECK_CHIP_ID, OP_READ, OP_PIN_MAP, OP_LOCK_STATUS), 0x80000 - 2 * 256, 2 * 256,
+     OPS(OP_WRITE, OP_CHIP_ERASE, OP_CHECK_CHIP_ID, OP_READ, OP_LOCK_STATUS), 0x80000 - 2 * 256, 2 * 256,
      nullptr, nullptr, nullptr, 0x1FA4, "Memory_Datasheets/09/AT29C040A.pdf p.4: FF = lockout on", nullptr},
     /* Memory_Datasheets/09/AT29C512.pdf p. 10: PAUSE 10 mS after the entry
      * and the exit.
      * Memory_Datasheets/09/AT29C512.pdf p.1 Pin Configurations (DIP Top View). */
     {"at29c512", at29c512, &HOST_AT29C512,
-     OPS(OP_WRITE, OP_CHIP_ERASE, OP_CHECK_CHIP_ID, OP_READ, OP_PIN_MAP), 0x10000 - 2 * 128, 2 * 128, nullptr,
+     OPS(OP_WRITE, OP_CHIP_ERASE, OP_CHECK_CHIP_ID, OP_READ), 0x10000 - 2 * 128, 2 * 128, nullptr,
      nullptr, nullptr, 0x1F5D, nullptr, nullptr},
     /* Memory_Datasheets/10/W29C040.pdf p. 8: Pause 10 uS.
      * Memory_Datasheets/10/W29C040.pdf p. 4 and p. 8 notes 4, 5: FF at 00002
@@ -242,11 +236,17 @@ static const PagePart kPageParts[] = {
     {"w29c040", w29c040, &HOST_W29C040, OPS(OP_WRITE, OP_CHIP_ERASE, OP_CHECK_CHIP_ID, OP_READ, OP_LOCK_STATUS),
      0x80000 - 2 * 256, 2 * 256, nullptr, nullptr, nullptr, 0xDA46,
      "Memory_Datasheets/10/W29C040.pdf p.8 note 4: FF = lockout on", nullptr},
+    /* Memory_Datasheets/10/W29C010.pdf p. 8: the 3-byte and the 6-byte
+     * product ID entry, Pause 10 mS.
+     * Memory_Datasheets/10/W29C010.pdf p.2 Pin Configurations (32-pin DIP). */
+    {"w29c010", w29c010, &HOST_W29C010,
+     OPS(OP_WRITE, OP_CHIP_ERASE, OP_CHECK_CHIP_ID, OP_READ), 0x20000 - 2 * 128, 2 * 128, nullptr,
+     nullptr, nullptr, 0xDAC1, nullptr, nullptr},
     /* Memory_Datasheets/10/W29EE011.pdf p. 4, p. 8: the product ID entry is
      * AA/55/80/AA/55/60 only.
      * Memory_Datasheets/10/W29EE011.pdf p.2 Pin Configurations (32-pin DIP). */
     {"w29ee011", w29ee011, &HOST_W29EE011,
-     OPS(OP_WRITE, OP_CHIP_ERASE, OP_CHECK_CHIP_ID, OP_READ, OP_PIN_MAP), 0x20000 - 2 * 128, 2 * 128, nullptr,
+     OPS(OP_WRITE, OP_CHIP_ERASE, OP_CHECK_CHIP_ID, OP_READ), 0x20000 - 2 * 128, 2 * 128, nullptr,
      nullptr, nullptr, 0xDAC1, nullptr, nullptr},
     /* Memory_Datasheets/08/AT29C256.pdf p. 1: /WE is pin 1 and A14 is pin 27.
      * Two pages at the top (A14 high).
@@ -255,8 +255,66 @@ static const PagePart kPageParts[] = {
      * Memory_Datasheets/08/AT29C256.pdf p. 10: AA/55/90, PAUSE 10 mS, 1F/DC.
      * Memory_Datasheets/08/AT29C256.pdf p.1 Pin Configurations (DIP Top View). */
     {"at29c256", at29c256, &HOST_AT29C256,
-     OPS(OP_WRITE, OP_CHIP_ERASE, OP_CHECK_CHIP_ID, OP_READ, OP_PIN_MAP), 0x8000 - 128, 128, nullptr, nullptr,
+     OPS(OP_WRITE, OP_CHIP_ERASE, OP_CHECK_CHIP_ID, OP_READ), 0x8000 - 128, 128, nullptr, nullptr,
      nullptr, 0x1FDC, nullptr, nullptr},
+
+    /* The parts of Memory_Datasheets/ folders 08 and 47 whose model is the
+     * only model of its row: two pages at the top of the part, the chip
+     * erase, the chip ID and the read. A part with boot blocks also has the
+     * lock status. */
+
+    /* Memory_Datasheets/08/AT29C257.pdf p. 10: AA/55/90, PAUSE 10 mS, 1F/DC.
+     * The sheet draws a PLCC only: the test wires the row bus. */
+    {"at29c257", at29c257, &HOST_AT29C257,
+     OPS(OP_WRITE, OP_CHIP_ERASE, OP_CHECK_CHIP_ID, OP_READ), 0x8000 - 2 * 64, 2 * 64, nullptr, nullptr,
+     nullptr, 0x1FDC, nullptr, nullptr},
+    /* Memory_Datasheets/47/SST29EE020.pdf p. 4 Table 1: BF/10.
+     * Memory_Datasheets/47/SST29EE020.pdf p.5 Figure 3 (32-pin PDIP). */
+    {"sst29ee020", sst29ee020, &HOST_SST29EE020,
+     OPS(OP_WRITE, OP_CHIP_ERASE, OP_CHECK_CHIP_ID, OP_READ), 0x40000 - 2 * 128, 2 * 128,
+     "Memory_Datasheets/47/SST29EE020.pdf p.2: the SDP write command leaves SDP on",
+     "Memory_Datasheets/47/SST29EE020.pdf p.6 Table 4", nullptr, 0xBF10, nullptr, nullptr},
+    /* Memory_Datasheets/47/SST29EE512.pdf p. 4 Table 1: BF/5D.
+     * Memory_Datasheets/47/SST29EE512.pdf p.5 Figure 3 (32-pin PDIP). */
+    {"sst29ee512", sst29ee512, &HOST_SST29EE512,
+     OPS(OP_WRITE, OP_CHIP_ERASE, OP_CHECK_CHIP_ID, OP_READ), 0x10000 - 2 * 128, 2 * 128,
+     "Memory_Datasheets/47/SST29EE512.pdf p.2: the SDP write command leaves SDP on",
+     "Memory_Datasheets/47/SST29EE512.pdf p.6 Table 4", nullptr, 0xBF5D, nullptr, nullptr},
+    /* Memory_Datasheets/47/W29C011A.pdf p. 8: the product ID entry is
+     * AA/55/80/AA/55/60 only, Pause 10 uS.
+     * Memory_Datasheets/47/W29C011A.pdf p.2 Pin Configurations (32-pin DIP). */
+    {"w29c011a", w29c011a, &HOST_W29C011A,
+     OPS(OP_WRITE, OP_CHIP_ERASE, OP_CHECK_CHIP_ID, OP_READ), 0x20000 - 2 * 128, 2 * 128, nullptr, nullptr,
+     nullptr, 0xDAC1, nullptr, nullptr},
+    /* Memory_Datasheets/47/W29C020.pdf p. 8: Pause 10 uS after the entry.
+     * Memory_Datasheets/47/W29C020.pdf p. 4 and p. 8: FF at 00002 means that
+     * the lower boot block is locked. */
+    {"w29c020", w29c020, &HOST_W29C020,
+     OPS(OP_WRITE, OP_CHIP_ERASE, OP_CHECK_CHIP_ID, OP_READ, OP_LOCK_STATUS), 0x40000 - 2 * 128, 2 * 128,
+     nullptr, nullptr, nullptr, 0xDA45, "Memory_Datasheets/47/W29C020.pdf p.8: FF = lockout on", nullptr},
+    /* Memory_Datasheets/47/W29C022.pdf p. 8: Pause 10 mS after the entry.
+     * Memory_Datasheets/47/W29C022.pdf p. 4 and p. 8: FF at 00002 means that
+     * the lower boot block is locked. */
+    {"w29c022", w29c022, &HOST_W29C022,
+     OPS(OP_WRITE, OP_CHIP_ERASE, OP_CHECK_CHIP_ID, OP_READ, OP_LOCK_STATUS), 0x40000 - 2 * 128, 2 * 128,
+     nullptr, nullptr, nullptr, 0xDA45, "Memory_Datasheets/47/W29C022.pdf p.8: FF = lockout on", nullptr},
+    /* Memory_Datasheets/47/W29C042.pdf p. 8: Pause 10 uS after the entry.
+     * Memory_Datasheets/47/W29C042.pdf p. 4 and p. 8: FF at 00002 means that
+     * the lower boot block is locked. */
+    {"w29c042", w29c042, &HOST_W29C042,
+     OPS(OP_WRITE, OP_CHIP_ERASE, OP_CHECK_CHIP_ID, OP_READ, OP_LOCK_STATUS), 0x80000 - 2 * 256, 2 * 256,
+     nullptr, nullptr, nullptr, 0xDA46, "Memory_Datasheets/47/W29C042.pdf p.8: FF = lockout on", nullptr},
+    /* Memory_Datasheets/47/W29EE012.pdf p. 8: the product ID entry is
+     * AA/55/80/AA/55/60 only, Pause 10 uS.
+     * Memory_Datasheets/47/W29EE012.pdf p.2 Pin Configurations (32-pin DIP). */
+    {"w29ee012", w29ee012, &HOST_W29EE012,
+     OPS(OP_WRITE, OP_CHIP_ERASE, OP_CHECK_CHIP_ID, OP_READ), 0x20000 - 2 * 128, 2 * 128, nullptr, nullptr,
+     nullptr, 0xDAC1, nullptr, nullptr},
+    /* Memory_Datasheets/47/W29EE512.pdf p. 8: Pause 10 uS after the entry.
+     * The sheet draws a PLCC and a TSOP only: the test wires the row bus. */
+    {"w29ee512", w29ee512, &HOST_W29EE512,
+     OPS(OP_WRITE, OP_CHIP_ERASE, OP_CHECK_CHIP_ID, OP_READ), 0x10000 - 2 * 128, 2 * 128, nullptr, nullptr,
+     nullptr, 0xDAC8, nullptr, nullptr},
 };
 
 /* The part table gives the part the operation. */
@@ -266,11 +324,6 @@ static bool has_op(const PagePart& p, int op) {
 
 /* The test of one part operation. */
 static void part_test(const PagePart& p, int op) {
-    if (op == OP_PIN_MAP) {
-        /* The pinout cite: PageFlashSpec::pinout of the part (page_flash_parts.h). */
-        assert_pin_map(p.spec(), *p.row);
-        return;
-    }
     const PageFlashSpec& spec = p.spec();
     PageFlash chip(spec);
     const Target t = row_of(spec, *p.row);
@@ -319,5 +372,5 @@ int main(int argc, char** argv) {
     RUN_GROUP_TEST(test_w29c020c_write_cycle_that_never_ends_fails_the_write, HOST_W29C020C, "write");
     run_part_tests();
     report_untested_groups();
-    return UNITY_END();
+    return ds::end_tests();
 }

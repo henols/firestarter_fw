@@ -36,30 +36,36 @@
  *   Retention  a volatile SRAM keeps its data down to VDR. With VCC off the
  *              data is not defined: the model inverts every bit, so that a
  *              test sees the loss.
- *   Power fail an NV SRAM (DS12xx, BQ401x, M48T) is write-protected and
- *              deselected when VCC is below VPFD (VTP): "all outputs become
- *              high impedance, and all inputs are treated as don't care".
- *              The model protects while VCC is off, after the delay wpt_us
- *              (BQ401x tWPT max, M48T08 tPFX max). After VCC comes on, the
- *              part stays deselected for trec_us (tREC, tCER). The battery
- *              keeps the data. /CE low in that time breaks "tREC"
- *              (FIRMWARE).
+ *   Power fail an NV SRAM (DS12xx, BQ401x, M48T, M48Z) is write-protected
+ *              and deselected when VCC is below VPFD (VTP): "all outputs
+ *              become high impedance, and all inputs are treated as don't
+ *              care". The model protects while VCC is off, after the delay
+ *              wpt_us (BQ401x tWPT max, M48Z tWP max, M48T08 tPFX max).
+ *              After VCC comes on, the part stays deselected for trec_us
+ *              (tREC, tCER, tER). The battery keeps the data. /CE low in
+ *              that time breaks "tREC" (FIRMWARE).
  *   Clock      the M48T TIMEKEEPER registers at the top of the address
  *              space: 8 bytes (control, seconds .. year), 16 on the M48T59
- *              (plus flags, alarm, interrupts, watchdog). The registers are
- *              memory cells; while the oscillator runs (ST = 0) and W and R
- *              are 0, the part copies the counters into them once per
- *              second. W = 1 halts the copy; W back to 0 loads the counters
- *              from the registers. R = 1 halts the copy. FT = 1 makes DQ0 of
- *              the seconds register toggle at 512 Hz (or the IRQ/FT pin of
- *              the M48T59). A write of 1 to a bit that the register map
- *              marks "0 = Must be set to '0'" breaks "clock_reserved_bit".
+ *              and the M48T129Y (plus flags, alarm, interrupts, watchdog).
+ *              The registers are memory cells; while the oscillator runs
+ *              (ST = 0) and W and R are 0, the part copies the counters into
+ *              them once per second. W = 1 halts the copy; W back to 0 loads
+ *              the counters from the registers. R = 1 halts the copy. FT = 1
+ *              makes DQ0 of the seconds register toggle at 512 Hz (or the
+ *              IRQ/FT pin of the M48T59 and the M48T129Y). A write of 1 to a
+ *              bit that the register map marks "0 = Must be set to '0'"
+ *              breaks "clock_reserved_bit".
  *   M48T59     the watchdog (a write of a nonzero value arms it), the alarm
- *              (with the repeat modes), the flags (a read clears AF and the
- *              IRQ/FT output) and the open-drain /IRQ/FT and /RST pins.
- *   Open drain an output of the part (M48T59 /IRQ/FT and /RST, M48T08 /INT)
- *              that pulls low while the shield drives its bus line high
- *              breaks "open_drain_driven": the pin needs a pull-up resistor.
+ *              (with the repeat modes; the M48T129Y adds RPT5 and the
+ *              month), the flags (a read clears AF and the IRQ/FT output)
+ *              and the open-drain /IRQ/FT and /RST pins. The M48T129Y has
+ *              the same functions.
+ *   /RST       M48T59, M48T129Y and M48Z129Y: low for tREC after the
+ *              power-up.
+ *   Open drain an output of the part (M48T59 and M48T129Y /IRQ/FT and
+ *              /RST, M48Z129Y /RST and BL, M48T08 /INT) that pulls low
+ *              while the shield drives its bus line high breaks
+ *              "open_drain_driven": the pin needs a pull-up resistor.
  *   M48T02 BOK a low battery at power-up blocks the first write.
  *   F-RAM      /CE low longer than tCA max breaks "ce_low_max". FM1608 and
  *              FM1808: VDD below 4.0 V must go to 0 V for 1 us before it
@@ -81,7 +87,7 @@
  *
  * Faults: a stuck bit (a bit of one byte that always reads 0 or 1), an
  * address line that is open, so two addresses select one cell, and a low
- * TIMEKEEPER battery (battery_low).
+ * battery (battery_low: the TIMEKEEPER BL flag, the M48Z129Y BL pin).
  *
  * The feature matrix is in sram_parts.h.
  */
@@ -98,12 +104,13 @@ namespace ds {
 
 /* The TIMEKEEPER registers of an M48T part. */
 struct ClockSpec {
-    uint8_t regs;          /* 0: no clock; 8: the time registers; 16: M48T59 */
+    uint8_t regs;          /* 0: no clock; 8: the time registers; 16: M48T59, M48T129Y */
     uint8_t reserved[8];   /* "0 = Must be set to '0'", control .. year */
     enum Ft { FT_NONE, FT_DQ0, FT_PIN, FT_NO_FUNCTION } ft;
     bool power_up_clears_wr;
     bool power_up_clears_ft;
     bool bok;              /* M48T02: a low battery blocks the first write */
+    bool alarm_month;      /* M48T129Y: RPT5 (D6 of the alarm date) and the alarm month */
 };
 
 struct SramSpec {
@@ -141,11 +148,13 @@ struct SramSpec {
     const char* cite_dnv;
     ClockSpec clock;
     const char* cite_clock;
-    int irq_line;           /* M48T59 /IRQ/FT (pin 26), or -1 */
-    int rst_line;           /* M48T59 /RST (pin 1), or -1 */
+    int irq_line;           /* /IRQ/FT (M48T59 pin 26, M48T129Y pin 30), or -1 */
+    int rst_line;           /* /RST (M48T59, M48T129Y, M48Z129Y pin 1), or -1 */
+    bool rst_out;           /* /RST is low for tREC after the power-up */
     int int_line;           /* M48T08 /INT (pin 1), or -1 */
+    int bl_line;            /* M48Z129Y BL (pin 30), or -1 */
     const char* cite_od;
-    uint32_t rst_pulse_us;  /* M48T59: the watchdog reset pulse */
+    uint32_t rst_pulse_us;  /* M48T59, M48T129Y: the watchdog reset pulse */
 };
 
 /* A spec with every optional function off. */
@@ -156,6 +165,7 @@ inline SramSpec sram_spec() {
     e.irq_line = -1;
     e.rst_line = -1;
     e.int_line = -1;
+    e.bl_line = -1;
     return e;
 }
 
@@ -167,7 +177,8 @@ inline int socket_line(const Pinout& p, const char* token) {
 }
 
 /* The spec with the bus line of each pin that the model reads from the bus:
- * CS2 (CS2, E2), D/NV (FM1208), IRQ/FT and RST (M48T59), INT (M48T08). The
+ * CS2 (CS2, E2), D/NV (FM1208), IRQ/FT and RST (M48T59, M48T129Y), BL
+ * (M48Z129Y), INT (M48T08). The
  * lines are those of the DIP pins of the pinout in the shield socket. A spec
  * with no DIP pinout keeps -1. */
 inline SramSpec socket_lines(SramSpec e) {
@@ -176,6 +187,7 @@ inline SramSpec socket_lines(SramSpec e) {
     e.irq_line = socket_line(e.pinout, "IRQ");
     e.rst_line = socket_line(e.pinout, "RST");
     e.int_line = socket_line(e.pinout, "INT");
+    e.bl_line = socket_line(e.pinout, "BL");
     return e;
 }
 
@@ -196,7 +208,7 @@ public:
     uint8_t stuck_mask = 0;     /* the bits that are stuck */
     uint8_t stuck_value = 0;    /* their value */
     uint32_t open_address_bit = 0; /* fault: this address bit is not decoded */
-    bool battery_low = false;   /* fault: the TIMEKEEPER battery is low */
+    bool battery_low = false;   /* fault: the battery is low */
     uint32_t writes = 0;
     /* A volatile part: a copy of the cells when VCC last went off, before
      * the data was lost. */
@@ -213,7 +225,9 @@ public:
     /* M48T: the counters (BCD), index 1 seconds .. 7 year as the
      * registers. */
     uint8_t counter[8] = {0, 0, 0, 0, 1, 1, 1, 0};
-    uint8_t flags = 0;          /* M48T59 1FF0h */
+    /* M48T59 1FF0h, M48T129Y 1FFF0h: the flags are the last 16-byte block's
+     * first cell, so held() gives what a read gives. */
+    uint8_t& flags() { return cells[s.size - 16]; }
 
     uint8_t at(uint32_t address) const {
         uint32_t a = cell(address);
@@ -228,7 +242,7 @@ public:
     uint32_t tb() const { return s.size - 8; }
     bool oscillator_running() const { return s.clock.regs && !(cells[tb() + 1] & 0x80); }
 
-    /* M48T59 /IRQ/FT, /RST and M48T08 /INT: true while the pin pulls low. */
+    /* /IRQ/FT, /RST, /INT and BL: true while the pin pulls low. */
     bool irq_low(uint64_t t) const {
         if (s.clock.regs != 16) {
             return false;
@@ -242,8 +256,11 @@ public:
                         ((wd & 0x80) || wd == 0);
         return ft && ((t * 1024 / 1000000) & 1); /* p.12: 512 Hz */
     }
-    bool rst_low(uint64_t t) const { return s.clock.regs == 16 && t < rst_until; }
+    bool rst_low(uint64_t t) const { return s.rst_out && t < rst_until; }
     bool int_low() const { return s.int_line >= 0 && failing; }
+    /* M48Z129Y p.1: the BL pin gives a warning of the battery end-of-life.
+     * The datasheet gives no check interval, so BL follows the battery. */
+    bool bl_low() const { return s.bl_line >= 0 && battery_low; }
 
     /* HM6264A p.3: a read is WE H, CS1 L, CS2 H, OE L. FM16W08 p.4: with WE
      * low at the fall of CE the cycle is a write, and the part does not
@@ -331,8 +348,8 @@ public:
         if (s.clock.regs) {
             if (s.clock.regs == 16 && a == s.size - 16) {
                 /* p.12: a read of the flags clears AF and IRQ/FT. */
-                const uint8_t v = flags;
-                flags &= (uint8_t)~0xC0;
+                const uint8_t v = flags();
+                flags() &= (uint8_t)~0xC0;
                 irq_alarm = false;
                 irq_watchdog = false;
                 return v;
@@ -455,6 +472,9 @@ private:
     /* The power-up of an M48T part: the register defaults and the battery
      * check. */
     void power_up(uint64_t t) {
+        if (s.rst_out) {
+            rst_until = t + s.trec_us; /* M48T59 p.10, M48Z129Y p.12: /RST is low for tREC */
+        }
         if (!s.clock.regs) {
             return;
         }
@@ -466,14 +486,13 @@ private:
         }
         if (s.clock.regs == 16) {
             /* M48T59 p.13: WDS, BMB, RB, AFE, ABE go to 0; the watchdog is
-             * off. p.10: /RST is low for tREC. */
+             * off. */
             const uint32_t b = s.size - 16;
             cells[b + 7] = 0;
             cells[b + 6] &= (uint8_t)~0xA0;
             wd_deadline = 0;
-            rst_until = t + s.trec_us;
             if (battery_low) {
-                flags |= 0x10; /* BL */
+                flags() |= 0x10; /* BL */
             }
         }
         bok_block = s.clock.bok && battery_low;
@@ -595,7 +614,7 @@ private:
         }
         if (s.clock.regs == 16 && wd_deadline && t >= wd_deadline) {
             const uint32_t b = s.size - 16;
-            flags |= 0x80; /* WDF */
+            flags() |= 0x80; /* WDF */
             if (cells[b + 7] & 0x80) {
                 rst_until = wd_deadline + s.rst_pulse_us;
                 cells[b + 7] = 0;
@@ -666,15 +685,30 @@ private:
         const bool hour = (cells[b + 4] & 0x3F) == counter[3];
         const bool date = (cells[b + 5] & 0x3F) == counter[5];
         bool match;
-        switch (rpt) {
-            case 0xE: match = sec; break;
-            case 0xC: match = sec && min; break;
-            case 0x8: match = sec && min && hour; break;
-            case 0x0: match = sec && min && hour && date; break;
-            default: match = true; break;
+        if (s.clock.alarm_month) {
+            /* M48T129Y p.13 Table 5, p.16 Table 6: RPT5 is D6 of the alarm
+             * date, the alarm month is D4-D0 of 1FFF6h. */
+            const unsigned rpt5 = ((cells[b + 5] >> 6) & 1) << 4 | rpt;
+            const bool month = (cells[b + 6] & 0x1F) == counter[6];
+            switch (rpt5) {
+                case 0x1E: match = sec; break;
+                case 0x1C: match = sec && min; break;
+                case 0x18: match = sec && min && hour; break;
+                case 0x10: match = sec && min && hour && date; break;
+                case 0x00: match = sec && min && hour && date && month; break;
+                default: match = true; break;
+            }
+        } else {
+            switch (rpt) {
+                case 0xE: match = sec; break;
+                case 0xC: match = sec && min; break;
+                case 0x8: match = sec && min && hour; break;
+                case 0x0: match = sec && min && hour && date; break;
+                default: match = true; break;
+            }
         }
         if (match) {
-            flags |= 0x40; /* AF */
+            flags() |= 0x40; /* AF */
             if (cells[b + 6] & 0x80) {
                 irq_alarm = true; /* AFE */
             }
@@ -689,8 +723,8 @@ private:
             bool low;
             const char* name;
         };
-        const Od ods[3] = {{s.irq_line, irq_low(t), "/IRQ/FT"}, {s.rst_line, rst_low(t), "/RST"},
-                           {s.int_line, int_low(), "/INT"}};
+        const Od ods[4] = {{s.irq_line, irq_low(t), "/IRQ/FT"}, {s.rst_line, rst_low(t), "/RST"},
+                           {s.int_line, int_low(), "/INT"}, {s.bl_line, bl_low(), "BL"}};
         for (const Od& o : ods) {
             if (o.line >= 0 && o.low && ((p.lines >> o.line) & 1)) {
                 rule(t, FIRMWARE, "open_drain_driven",
