@@ -429,6 +429,7 @@ inline QuickPulse28FSpec qp_base(const char* part, uint32_t size, uint8_t manufa
     e.cite_auto = "";
     e.cite_vpp_switch = "";
     e.cite_id_vpp = "";
+    e.cite_vpph = "";
     return e;
 }
 
@@ -1049,6 +1050,9 @@ inline const QuickPulse28FSpec& m28f256_intel() {
         e.cite_ac = "Memory_Datasheets/48/M28F256-INTEL.pdf p.17";
         e.cite_id = "Memory_Datasheets/48/M28F256-INTEL.pdf p.5 Table 2, p.6 Table 3";
         e.cite_vpp_level = "Memory_Datasheets/48/M28F256-INTEL.pdf p.5 Table 2"; /* Write: VPP at VPPH */
+        e.vpph_min_mv = 12500;
+        e.vpph_max_mv = 13000;
+        e.cite_vpph = "Memory_Datasheets/48/M28F256-INTEL.pdf p.13, p.14: VPPH 12.50 V to 13.00 V";
         /* p.5 Table 2; p.14 VPPL 0.00 V to VCC + 2.0 V. */
         e.truth = qp_intel_truth("Memory_Datasheets/48/M28F256-INTEL.pdf p.5 Table 2 M28F256 Bus Operations",
                                  "Intelligent Identifier (Mfr)", "Intelligent Identifier (Device)", "Write", T::X);
