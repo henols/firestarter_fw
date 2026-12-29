@@ -32,7 +32,7 @@
  *   Truth table (every row)     p.13         -                        fm16w08_truth_table                   -
  *   DIP pinout                  p.1, p.3     -                        - (SOIC only: no DIP pinout)          -
  *
- * THE PARTS OF Memory_Datasheets FOLDERS 01-03, 38-40, 46 AND 47. <p> is each
+ * THE PARTS OF Memory_Datasheets FOLDERS 01-03, 38-40 AND 46-48. <p> is each
  * part's self-test prefix (sram.cpp SRAM_PART_SELFTESTS) and its row in the
  * firmware part table (test_ds_sram kSramParts). The pages are in each spec.
  *   Function                    Keys                     Self-tests                              Firmware tests
@@ -318,6 +318,33 @@ inline const SramSpec& hm628128d() {
                        sram_row2("Write", T::L, T::H, T::H, T::L, Mode::WRITE),
                        sram_row2("Write", T::L, T::H, T::L, T::L, Mode::WRITE),
                        sram_row2("Output disable", T::L, T::H, T::H, T::H, Mode::OUTPUT_DISABLE),
+                   }};
+        return e;
+    }();
+    return s;
+}
+
+/* Memory_Datasheets/48/W24010.pdf (Winbond, Revision A6). p.1: 32-pin DIP,
+ * CS2 (active high) on pin 30. p.2: the truth table, VDD -0.5 to +7.0 V
+ * absolute. p.4: VDD 5 V or 3 V +-10 %, tWP 50 ns at 5 V. p.6: the write
+ * is the overlap of a low CS1, a high CS2 and a low WE. p.7: VDR 2.0 V. */
+inline const SramSpec& w24010() {
+    static SramSpec s = [] {
+        SramSpec e = sram_spec();
+        e.part = "W24010";
+        e.cite_write = "Memory_Datasheets/48/W24010.pdf p.6 Write Cycle 1";
+        e.size = 0x20000;
+        e.retention = true;
+        e.cite_vdr = "Memory_Datasheets/48/W24010.pdf p.7";
+        e.pinout = PINOUT_W24010();
+        /* p.2 Truth Table (CS1, CS2, OE, WE), as printed. */
+        e.truth = {"Memory_Datasheets/48/W24010.pdf p.2 Truth Table",
+                   {
+                       sram_row2("Not selected", T::H, T::X, T::X, T::X, Mode::STANDBY),
+                       sram_row2("Not selected", T::X, T::L, T::X, T::X, Mode::STANDBY),
+                       sram_row2("Output disable", T::L, T::H, T::H, T::H, Mode::OUTPUT_DISABLE),
+                       sram_row2("Read", T::L, T::H, T::L, T::H, Mode::READ),
+                       sram_row2("Write", T::L, T::H, T::X, T::L, Mode::WRITE),
                    }};
         return e;
     }();

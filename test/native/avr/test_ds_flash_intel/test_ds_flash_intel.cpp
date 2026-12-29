@@ -244,10 +244,8 @@ static const IntelPart kIntelParts[] = {
     {"mbm28f010", QP_SPEC(mbm28f010), &HOST_MBM28F010, OPS_PROGRAM | OPS_READ, 12000, 0},
     /* Memory_Datasheets/37/M28F101.pdf p.2 Figure 2A DIP Pin Connections. */
     {"m28f101", QP_SPEC(m28f101), &HOST_M28F101, OPS_PROGRAM | OPS_READ, 12000, 0},
-    {"m28f201", QP_SPEC(m28f201), &HOST_M28F201, OPS_PROGRAM | OPS_READ, 12000, 0},
     /* Memory_Datasheets/37/HN28F101.pdf p.2 Pin Arrangement (HN28F101P/FP). */
     {"hn28f101", QP_SPEC(hn28f101), &HOST_HN28F101, OPS_PROGRAM | OPS_READ, 12000, 0},
-    {"m5m28f101a", QP_SPEC(m5m28f101a), &HOST_M5M28F101A, OPS_PROGRAM | OPS_READ, 12000, 0},
     /* Memory_Datasheets/48/CAT28F010.pdf p.2 Pin Configuration (DIP Package). */
     {"cat28f010", QP_SPEC(cat28f010), &HOST_CAT28F010, OPS_PROGRAM | OPS_READ, 12000, 0},
     /* Memory_Datasheets/48/CAT28F020.pdf p.2 Pin Configuration (DIP Package). */
