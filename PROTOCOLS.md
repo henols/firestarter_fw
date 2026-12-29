@@ -102,22 +102,36 @@ skips the check and warns. A read never switches a high-voltage route on.
 
 1. Switch the route on, if it is off. A good block leaves it on for the next block.
 2. Read each byte of the block that is not `0xFF`, and mark each byte that does not match.
-3. Switch `CTRL_VPE_ENABLE` on, pulse CE low on each marked byte for the pulse width, and switch
-   `CTRL_VPE_ENABLE` off.
+3. Switch `CTRL_VPE_ENABLE` on, if it is off. Pulse CE low on each marked byte for the pulse
+   width, with /PGM held low.
 4. Read the marked bytes again. Repeat steps 3 and 4 until all bytes match.
 
-The route must be off for each read, because Program Verify needs OE/VPP low. After `max_pulses`
-the write fails with `MSG_ERR_MAX_PULSES`. On `0x0B`, a pulse total that reaches `energy_cap_us`
-fails with `MSG_ERR_ENERGY_CAP`. There is no overprogram pulse. The datasheet source of each
-budget value is in `tests/golden/eprom_params_citations.json`.
+**Program pulse pin.** The program pulse is on /CE. On a row with a /PGM line, /PGM stays low
+through the address latch for the full write. /PGM is a latch bit, and the latches share the data
+bus with the part: each /PGM latch edge puts the latch byte on the data pins of the part. A
+datasheet that gives the program pulse on /PGM with /CE already low (tCES, tELPL) is therefore not
+met on this shield.
+
+**VPP during the verify.** A 28-pin or 32-pin row with its own VPP pin (`using_p1_as_vpp`) reads
+each verify of step 4 with VPP at the program level, as the Program Verify row of its datasheet
+needs. The route goes up at the first pulse of a group and comes down when the group is at target.
+Every other row switches `CTRL_VPE_ENABLE` off after each step 3, so it reads with OE/VPP low. The
+final verify always reads with the route down. The route switches only with /OE and /CE high.
+
+After `max_pulses` the write fails with `MSG_ERR_MAX_PULSES`. On `0x0B`, a pulse total that
+reaches `energy_cap_us` fails with `MSG_ERR_ENERGY_CAP`. There is no overprogram pulse. The
+datasheet source of each budget value is in `tests/golden/eprom_params_citations.json`.
 
 **Verify.** With `VERIFY_PER_PULSE_PLUS_FINAL`, the firmware reads the full block once more after
 the loop. `0x0B` does no final pass. The host sets `FLAG_SKIP_FINAL_VERIFY` for `write --verify`,
 because it reads the region back itself.
 
 **Erase.** Only when the host sets `FLAG_CAN_ERASE`. For an electrically erasable part, the
-firmware puts VPE on A9 and on OE/VPP and holds CE low for the erase pulse of the datasheet.
-A write erases first, unless the host sets `FLAG_SKIP_ERASE`.
+firmware puts VPE on A9 and on OE/VPP. A row with a /PGM line gets the erase pulse on /PGM: /CE
+falls `EPROM_PGM_CE_SETUP_US` (3 µs) before /PGM falls and rises the same time after /PGM rises.
+The data pins are don't-care in the erase row, so the /PGM latch edges do not matter there. A row
+without a /PGM line holds CE low for the erase pulse. A write erases first, unless the host sets
+`FLAG_SKIP_ERASE`.
 
 **Chip ID.** The regulator without the drop resistor, VPP on A9, then a read of `0x0000` and
 `0x0001`.
