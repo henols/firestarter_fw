@@ -30555,13 +30555,10 @@
         {"chip": "FM18L08"},
         {"chip": "FM18W08"},
         {"chip": "M48T35AV"},
-        {"chip": "M48T35AY"},
         {"chip": "M48Z35"},
         {"chip": "M48Z35AV"},
-        {"chip": "M48Z35AY"},
         {"chip": "M48Z35V"},
         {"chip": "M48Z35Y"},
-        {"chip": "W24256"},
         {"chip": "W24257A"}
       ]
     },
@@ -30577,11 +30574,9 @@
         {"chip": "M48T58"},
         {"chip": "M48T58Y"},
         {"chip": "M48Z08"},
-        {"chip": "M48Z08Y"},
         {"chip": "M48Z18"},
         {"chip": "M48Z58"},
         {"chip": "M48Z58Y"},
-        {"chip": "W2464"},
         {"chip": "W2465"}
       ]
     },
@@ -30642,9 +30637,7 @@
       "members": [
         {"chip": "DS1225(RW)"},
         {"chip": "M48T59V"},
-        {"chip": "M48Z59"},
-        {"chip": "M48Z59V"},
-        {"chip": "M48Z59Y"}
+        {"chip": "M48Z59V"}
       ]
     },
     {
@@ -30729,6 +30722,15 @@
       ]
     },
     {
+      "id": "read:M48T35AY",
+      "protocol": 40,
+      "operation": "read",
+      "key": {"algorithm": 40, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15], "rw-pin": 14}, "memory-size": 32768, "model": "M48T35AY", "pin-count": 28, "pinout": "DIP28_28C256"},
+      "members": [
+        {"chip": "M48T35AY", "hosts": ["M48T35AY"]}
+      ]
+    },
+    {
       "id": "read:M48T59",
       "protocol": 40,
       "operation": "read",
@@ -30740,13 +30742,59 @@
       ]
     },
     {
+      "id": "read:M48Z08Y",
+      "protocol": 40,
+      "operation": "read",
+      "key": {"algorithm": 40, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14, "static-high": [13]}, "memory-size": 8192, "model": "M48Z08Y", "pin-count": 28, "pinout": "DIP28_6264"},
+      "members": [
+        {"chip": "M48Z08Y", "hosts": ["M48Z08Y"]}
+      ]
+    },
+    {
+      "id": "read:M48Z35AY",
+      "protocol": 40,
+      "operation": "read",
+      "key": {"algorithm": 40, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15], "rw-pin": 14}, "memory-size": 32768, "model": "M48Z35AY", "pin-count": 28, "pinout": "DIP28_28C256"},
+      "members": [
+        {"chip": "M48Z35AY", "hosts": ["M48Z35AY"]}
+      ]
+    },
+    {
+      "id": "read:M48Z59",
+      "protocol": 40,
+      "operation": "read",
+      "key": {"algorithm": 40, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14}, "memory-size": 8192, "model": "M48Z59", "pin-count": 28, "pinout": "DIP28_NVRAM_8K"},
+      "same_spec": [{"host": "M48Z59Y", "cite": "Memory_Datasheets/47/M48Z59.pdf p.2, p.4-5, p.9: one datasheet for both parts, with one pin assignment, one mode table and one table of power-down and power-up timings"}],
+      "members": [
+        {"chip": "M48Z59", "hosts": ["M48Z59"]},
+        {"chip": "M48Z59Y", "hosts": ["M48Z59Y"]}
+      ]
+    },
+    {
+      "id": "read:W24256",
+      "protocol": 40,
+      "operation": "read",
+      "key": {"algorithm": 40, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15], "rw-pin": 14}, "memory-size": 32768, "model": "W24256", "pin-count": 28, "pinout": "DIP28_28C256"},
+      "members": [
+        {"chip": "W24256", "hosts": ["W24256"]}
+      ]
+    },
+    {
+      "id": "read:W2464",
+      "protocol": 40,
+      "operation": "read",
+      "key": {"algorithm": 40, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14, "static-high": [13]}, "memory-size": 8192, "model": "W2464", "pin-count": 28, "pinout": "DIP28_6264"},
+      "members": [
+        {"chip": "W2464", "hosts": ["W2464"]}
+      ]
+    },
+    {
       "id": "write:61256",
       "protocol": 40,
       "operation": "write",
       "key": {"algorithm": 40, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15], "rw-pin": 14}, "flags": 0, "memory-size": 32768, "needs-force": false, "non-volatile": false, "pin-count": 28, "pinout": "DIP28_28C256", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
         {"chip": "61256"},
-        {"chip": "W24256"},
         {"chip": "W24257A"}
       ]
     },
@@ -30757,7 +30805,6 @@
       "key": {"algorithm": 40, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14, "static-high": [13]}, "flags": 0, "memory-size": 8192, "needs-force": false, "non-volatile": false, "pin-count": 28, "pinout": "DIP28_6264", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
         {"chip": "6164"},
-        {"chip": "W2464"},
         {"chip": "W2465"}
       ]
     },
@@ -30799,7 +30846,6 @@
         {"chip": "M48T58"},
         {"chip": "M48T58Y"},
         {"chip": "M48Z08"},
-        {"chip": "M48Z08Y"},
         {"chip": "M48Z18"},
         {"chip": "M48Z58"},
         {"chip": "M48Z58Y"}
@@ -30851,9 +30897,7 @@
       "operation": "write",
       "key": {"algorithm": 40, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14}, "flags": 0, "memory-size": 8192, "needs-force": false, "non-volatile": true, "pin-count": 28, "pinout": "DIP28_NVRAM_8K", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "DS1225(RW)"},
-        {"chip": "M48Z59"},
-        {"chip": "M48Z59Y"}
+        {"chip": "DS1225(RW)"}
       ]
     },
     {
@@ -30922,9 +30966,7 @@
       "members": [
         {"chip": "FM1808B"},
         {"chip": "FM18W08"},
-        {"chip": "M48T35AY"},
         {"chip": "M48Z35"},
-        {"chip": "M48Z35AY"},
         {"chip": "M48Z35Y"}
       ]
     },
@@ -30952,6 +30994,15 @@
       ]
     },
     {
+      "id": "write:M48T35AY",
+      "protocol": 40,
+      "operation": "write",
+      "key": {"algorithm": 40, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15], "rw-pin": 14}, "flags": 0, "memory-size": 32768, "model": "M48T35AY", "needs-force": false, "non-volatile": true, "pin-count": 28, "pinout": "DIP28_28C256", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "M48T35AY", "hosts": ["M48T35AY"]}
+      ]
+    },
+    {
       "id": "write:M48T59",
       "protocol": 40,
       "operation": "write",
@@ -30973,13 +31024,59 @@
       ]
     },
     {
+      "id": "write:M48Z08Y",
+      "protocol": 40,
+      "operation": "write",
+      "key": {"algorithm": 40, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14, "static-high": [13]}, "flags": 0, "memory-size": 8192, "model": "M48Z08Y", "needs-force": false, "non-volatile": true, "pin-count": 28, "pinout": "DIP28_6264", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "M48Z08Y", "hosts": ["M48Z08Y"]}
+      ]
+    },
+    {
+      "id": "write:M48Z35AY",
+      "protocol": 40,
+      "operation": "write",
+      "key": {"algorithm": 40, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15], "rw-pin": 14}, "flags": 0, "memory-size": 32768, "model": "M48Z35AY", "needs-force": false, "non-volatile": true, "pin-count": 28, "pinout": "DIP28_28C256", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "M48Z35AY", "hosts": ["M48Z35AY"]}
+      ]
+    },
+    {
+      "id": "write:M48Z59",
+      "protocol": 40,
+      "operation": "write",
+      "key": {"algorithm": 40, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14}, "flags": 0, "memory-size": 8192, "model": "M48Z59", "needs-force": false, "non-volatile": true, "pin-count": 28, "pinout": "DIP28_NVRAM_8K", "pulse-delay": 0, "vpp_mv": 0},
+      "same_spec": [{"host": "M48Z59Y", "cite": "Memory_Datasheets/47/M48Z59.pdf p.2, p.4-5, p.9: one datasheet for both parts, with one pin assignment, one mode table and one table of power-down and power-up timings"}],
+      "members": [
+        {"chip": "M48Z59", "hosts": ["M48Z59"]},
+        {"chip": "M48Z59Y", "hosts": ["M48Z59Y"]}
+      ]
+    },
+    {
+      "id": "write:W24256",
+      "protocol": 40,
+      "operation": "write",
+      "key": {"algorithm": 40, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15], "rw-pin": 14}, "flags": 0, "memory-size": 32768, "model": "W24256", "needs-force": false, "non-volatile": false, "pin-count": 28, "pinout": "DIP28_28C256", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "W24256", "hosts": ["W24256"]}
+      ]
+    },
+    {
+      "id": "write:W2464",
+      "protocol": 40,
+      "operation": "write",
+      "key": {"algorithm": 40, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14, "static-high": [13]}, "flags": 0, "memory-size": 8192, "model": "W2464", "needs-force": false, "non-volatile": false, "pin-count": 28, "pinout": "DIP28_6264", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "W2464", "hosts": ["W2464"]}
+      ]
+    },
+    {
       "id": "write_read:61256",
       "protocol": 40,
       "operation": "write_read",
       "key": {"algorithm": 40, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15], "rw-pin": 14}, "flags": 0, "memory-size": 32768, "needs-force": false, "non-volatile": false, "pin-count": 28, "pinout": "DIP28_28C256", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
         {"chip": "61256"},
-        {"chip": "W24256"},
         {"chip": "W24257A"}
       ]
     },
@@ -30990,7 +31087,6 @@
       "key": {"algorithm": 40, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14, "static-high": [13]}, "flags": 0, "memory-size": 8192, "needs-force": false, "non-volatile": false, "pin-count": 28, "pinout": "DIP28_6264", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
         {"chip": "6164"},
-        {"chip": "W2464"},
         {"chip": "W2465"}
       ]
     },
@@ -31032,7 +31128,6 @@
         {"chip": "M48T58"},
         {"chip": "M48T58Y"},
         {"chip": "M48Z08"},
-        {"chip": "M48Z08Y"},
         {"chip": "M48Z18"},
         {"chip": "M48Z58"},
         {"chip": "M48Z58Y"}
@@ -31084,9 +31179,7 @@
       "operation": "write_read",
       "key": {"algorithm": 40, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14}, "flags": 0, "memory-size": 8192, "needs-force": false, "non-volatile": true, "pin-count": 28, "pinout": "DIP28_NVRAM_8K", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "DS1225(RW)"},
-        {"chip": "M48Z59"},
-        {"chip": "M48Z59Y"}
+        {"chip": "DS1225(RW)"}
       ]
     },
     {
@@ -31155,9 +31248,7 @@
       "members": [
         {"chip": "FM1808B"},
         {"chip": "FM18W08"},
-        {"chip": "M48T35AY"},
         {"chip": "M48Z35"},
-        {"chip": "M48Z35AY"},
         {"chip": "M48Z35Y"}
       ]
     },
@@ -31185,6 +31276,15 @@
       ]
     },
     {
+      "id": "write_read:M48T35AY",
+      "protocol": 40,
+      "operation": "write_read",
+      "key": {"algorithm": 40, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15], "rw-pin": 14}, "flags": 0, "memory-size": 32768, "model": "M48T35AY", "needs-force": false, "non-volatile": true, "pin-count": 28, "pinout": "DIP28_28C256", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "M48T35AY", "hosts": ["M48T35AY"]}
+      ]
+    },
+    {
       "id": "write_read:M48T59",
       "protocol": 40,
       "operation": "write_read",
@@ -31203,6 +31303,53 @@
       "members": [
         {"chip": "M48T59V"},
         {"chip": "M48Z59V"}
+      ]
+    },
+    {
+      "id": "write_read:M48Z08Y",
+      "protocol": 40,
+      "operation": "write_read",
+      "key": {"algorithm": 40, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14, "static-high": [13]}, "flags": 0, "memory-size": 8192, "model": "M48Z08Y", "needs-force": false, "non-volatile": true, "pin-count": 28, "pinout": "DIP28_6264", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "M48Z08Y", "hosts": ["M48Z08Y"]}
+      ]
+    },
+    {
+      "id": "write_read:M48Z35AY",
+      "protocol": 40,
+      "operation": "write_read",
+      "key": {"algorithm": 40, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15], "rw-pin": 14}, "flags": 0, "memory-size": 32768, "model": "M48Z35AY", "needs-force": false, "non-volatile": true, "pin-count": 28, "pinout": "DIP28_28C256", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "M48Z35AY", "hosts": ["M48Z35AY"]}
+      ]
+    },
+    {
+      "id": "write_read:M48Z59",
+      "protocol": 40,
+      "operation": "write_read",
+      "key": {"algorithm": 40, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14}, "flags": 0, "memory-size": 8192, "model": "M48Z59", "needs-force": false, "non-volatile": true, "pin-count": 28, "pinout": "DIP28_NVRAM_8K", "pulse-delay": 0, "vpp_mv": 0},
+      "same_spec": [{"host": "M48Z59Y", "cite": "Memory_Datasheets/47/M48Z59.pdf p.2, p.4-5, p.9: one datasheet for both parts, with one pin assignment, one mode table and one table of power-down and power-up timings"}],
+      "members": [
+        {"chip": "M48Z59", "hosts": ["M48Z59"]},
+        {"chip": "M48Z59Y", "hosts": ["M48Z59Y"]}
+      ]
+    },
+    {
+      "id": "write_read:W24256",
+      "protocol": 40,
+      "operation": "write_read",
+      "key": {"algorithm": 40, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15], "rw-pin": 14}, "flags": 0, "memory-size": 32768, "model": "W24256", "needs-force": false, "non-volatile": false, "pin-count": 28, "pinout": "DIP28_28C256", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "W24256", "hosts": ["W24256"]}
+      ]
+    },
+    {
+      "id": "write_read:W2464",
+      "protocol": 40,
+      "operation": "write_read",
+      "key": {"algorithm": 40, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14, "static-high": [13]}, "flags": 0, "memory-size": 8192, "model": "W2464", "needs-force": false, "non-volatile": false, "pin-count": 28, "pinout": "DIP28_6264", "pulse-delay": 0, "vpp_mv": 0},
+      "members": [
+        {"chip": "W2464", "hosts": ["W2464"]}
       ]
     },
     {
