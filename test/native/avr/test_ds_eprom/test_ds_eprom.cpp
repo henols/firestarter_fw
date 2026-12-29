@@ -601,11 +601,38 @@ static void test_m27c512_byte_that_never_programs_fails_after_25_pulses(void) {
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(25, chip.pulses[p.start + 5], "M27C512.pdf p.7 Figure 4: exactly 25 pulses");
 }
 
+/* ---- FM27C010, FM27C040 (0x08, Turbo) -------------------------------------- */
+
+/* Each program pulse of a write of the part is `us` wide. A pulse of the
+ * row inside the tPW window (45-105 us) breaks no datasheet rule, so a row
+ * check (RUN_ROW_CHECK) holds the width that the algorithm names. The write
+ * tests check the rules. */
+static void assert_program_pulse_width(const char* name, uint32_t us, const char* cite) {
+    const EpromPart& p = *find_part(name);
+    Eprom27 chip(p.spec());
+    firestarter_handle_t h = command(chip, row_of(p), CMD_WRITE);
+    h.address = p.start;
+    write_pattern(&h, p.start, 16);
+    TEST_ASSERT_TRUE_MESSAGE(chip.pulse_max_us != 0, "the write gave no program pulse");
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(us, (uint32_t)chip.pulse_min_us, cite);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(us, (uint32_t)chip.pulse_max_us, cite);
+}
+
+static void test_fm27c010_programs_with_50us_pulses(void) {
+    assert_program_pulse_width("fm27c010", 50, "FM27C010.pdf p.6 Figure 1: PROGRAM ONE 50 us PULSE; p.7: 50 us pulses");
+}
+
+static void test_fm27c040_programs_with_50us_pulses(void) {
+    assert_program_pulse_width("fm27c040", 50, "FM27C040.pdf p.6 Figure 1: PROGRAM ONE 50 us PULSE; p.7: 50 us pulses");
+}
+
 int main(int argc, char** argv) {
     if (const int r = ds::select_tests(argc, argv, ds::FIRMWARE_SUITE)) return r;
     UNITY_BEGIN();
     RUN_GROUP_TEST(test_m27c512_byte_that_needs_three_pulses_programs, HOST_M27C512, "write");
     RUN_GROUP_TEST(test_m27c512_byte_that_never_programs_fails_after_25_pulses, HOST_M27C512, "write");
+    RUN_ROW_CHECK(test_fm27c010_programs_with_50us_pulses);
+    RUN_ROW_CHECK(test_fm27c040_programs_with_50us_pulses);
     run_part_table(kEpromParts, kEpromOpName, OP_COUNT, has_op, part_test, __LINE__);
     report_untested_groups();
     return ds::end_tests();

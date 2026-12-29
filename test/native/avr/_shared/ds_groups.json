@@ -137,7 +137,7 @@
       "id": "check_chip_id:AT29LV256",
       "protocol": 5,
       "operation": "check_chip_id",
-      "key": {"algorithm": 5, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], "rw-pin": 15}, "chip-id": 8156, "flags": 0, "memory-size": 32768, "needs-force": true, "page-size": 64, "pin-count": 28, "pinout": "DIP28_AT29C256", "pulse-delay": 0, "vpp_mv": 0},
+      "key": {"algorithm": 5, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], "rw-pin": 15}, "chip-id": 8124, "flags": 0, "memory-size": 32768, "needs-force": true, "page-size": 64, "pin-count": 28, "pinout": "DIP28_AT29C256", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
         {"chip": "AT29LV256"}
       ]
@@ -443,7 +443,7 @@
       "id": "chip_erase:AT29LV256",
       "protocol": 5,
       "operation": "chip_erase",
-      "key": {"algorithm": 5, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], "rw-pin": 15}, "chip-id": 8156, "flags": 0, "memory-size": 32768, "needs-force": true, "page-size": 64, "pin-count": 28, "pinout": "DIP28_AT29C256", "pulse-delay": 0, "vpp_mv": 0},
+      "key": {"algorithm": 5, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], "rw-pin": 15}, "chip-id": 8124, "flags": 0, "memory-size": 32768, "needs-force": true, "page-size": 64, "pin-count": 28, "pinout": "DIP28_AT29C256", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
         {"chip": "AT29LV256"}
       ]
@@ -1233,7 +1233,7 @@
       "id": "write:AT29LV256",
       "protocol": 5,
       "operation": "write",
-      "key": {"algorithm": 5, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], "rw-pin": 15}, "chip-id": 8156, "flags": 0, "memory-size": 32768, "needs-force": true, "page-size": 64, "pin-count": 28, "pinout": "DIP28_AT29C256", "pulse-delay": 0, "vpp_mv": 0},
+      "key": {"algorithm": 5, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], "rw-pin": 15}, "chip-id": 8124, "flags": 0, "memory-size": 32768, "needs-force": true, "page-size": 64, "pin-count": 28, "pinout": "DIP28_AT29C256", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
         {"chip": "AT29LV256"}
       ]
