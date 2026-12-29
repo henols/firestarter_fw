@@ -90,6 +90,12 @@ reader, the `-c` matcher and the shield rule). That suite gives
 `ds::SELF_TEST_SUITE`, so each of its failures fails in both modes, and in
 the release too.
 
+A row check (`RUN_ROW_CHECK`, `_shared/ds_filter.h`) of a firmware suite also
+fails in both modes. It holds a value of the suite's own rows that no
+datasheet rule catches: the program pulse of FM27C010 and FM27C040 is 50 µs
+(Figure 1), and a 100 µs pulse is still inside tPW (45-105 µs). A row check
+runs once, with no chip group and no shield suffix.
+
 Before a test runs, the suite prints `RUN: <test name>`. The output of a
 test comes when the test ends, so after a crash this line names the test.
 

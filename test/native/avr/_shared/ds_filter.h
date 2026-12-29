@@ -43,7 +43,7 @@
  * and passes. A rule that the shield cannot meet (a HARDWARE rule) is a
  * warning in both modes. -W applies only to a firmware suite
  * (FIRMWARE_SUITE). A self-test of the test bench (test_ds_models) fails in
- * both modes.
+ * both modes, and so does a row check (RUN_ROW_CHECK) of a firmware suite.
  *
  * Before a test runs, the suite prints "RUN: <test name>". The output of the
  * test comes when the test ends, so after a crash that line names the test.
@@ -354,7 +354,20 @@ inline void run_test(UnityTestFunction func, const char* name, int line) {
     run_captured(func, name, line, test_filter().warn);
 }
 
+/* RUN_TEST of a check of the suite's own data (a database row value that no
+ * datasheet rule catches). -W does not change its failure to a warning. */
+inline void run_row_check(UnityTestFunction func, const char* name, int line) {
+    if (!selected(name)) return;
+    if (test_filter().list_only) {
+        UnityPrint(name);
+        UNITY_PRINT_EOL();
+        return;
+    }
+    run_captured(func, name, line, false);
+}
+
 }  // namespace ds
 
 #undef RUN_TEST
 #define RUN_TEST(func) ds::run_test(func, #func, __LINE__)
+#define RUN_ROW_CHECK(func) ds::run_row_check(func, #func, __LINE__)
