@@ -264,6 +264,12 @@ static void eprom_internal_write_execute_body(firestarter_handle_t* handle) {
     uint8_t  max_pulses         = pgm_read_byte(&row->max_pulses);
     uint8_t  verify_mode        = pgm_read_byte(&row->verify_mode);
     uint32_t org_delay = handle->pulse_delay;
+    // A 28- or 32-pin part with its own VPP pin verifies with /PGM high and VPP
+    // still at the program level (Program Verify row of the mode table). A part
+    // whose VPP pin is also /OE verifies with /OE low, so its route comes down
+    // for every verify read.
+    const bool vpp_in_verify =
+        (handle->protocol == PROTO_EPROM_28PIN || handle->protocol == PROTO_EPROM_32PIN) && using_p1_as_vpp(handle);
     // Per-byte progress state is absent on UART-shared Uno targets.
 #ifndef SERIAL_ON_IO
     uint32_t last_emit_ms = RURP_MILLIS();
@@ -273,10 +279,10 @@ static void eprom_internal_write_execute_body(firestarter_handle_t* handle) {
 
     /*
      * PASS-BATCHED program loop: a scan pass and a pulse pass, alternating.
-     *   SCAN  (route down): read every byte still short of its target and flag it
-     *         in `pending`. This read is also the post-pulse verify for the
+     *   SCAN: read every byte still short of its target and flag it in
+     *         `pending`. This read is also the post-pulse verify for the
      *         previous pass, so the read count per byte is unchanged.
-     *   PULSE (route asserted once): strobe every flagged byte at org_delay.
+     *   PULSE: strobe every flagged byte at org_delay.
      *
      * The batching is the point: asserting the route per BYTE costs 1100 us of
      * settle each time -- 1531 us/byte, ~106 s for a 64 KiB device, measured. One
@@ -296,8 +302,11 @@ static void eprom_internal_write_execute_body(firestarter_handle_t* handle) {
      *     so the next pass skips it) from "never flagged" (matched all along).
      *
      * The route is held up for the whole pulse pass, so every strobe after the
-     * first sees a settled rail. OE/VPP still comes fully down before every
-     * verify read, which the Program-Verify mode requires.
+     * first sees a settled rail. With vpp_in_verify the route goes up at the
+     * first pulse pass of a group and comes down when the group is at target,
+     * so each verify read sees VPP at the program level. Otherwise it comes
+     * down after every pulse pass, so OE/VPP is fully down for each verify read.
+     * The final verify pass always reads with the route down.
      *
      * GROUPS. The loop runs over one EPROM_PROGRAM_GROUP of the block at a time,
      * each group with its own passes, pulse count and energy total. Every count
@@ -317,6 +326,7 @@ static void eprom_internal_write_execute_body(firestarter_handle_t* handle) {
         memset(pending, 0, sizeof(pending));
         uint8_t pulses = 0;
         uint32_t accumulated = 0;
+        bool vpp_on = false;
 
         for (;;) {
             uint16_t remaining = 0;
@@ -390,7 +400,11 @@ static void eprom_internal_write_execute_body(firestarter_handle_t* handle) {
                 remaining++;
             }
             if (!remaining) {
-                break;  // whole block at target
+                if (vpp_on) {
+                    rurp_chip_input();
+                    handle->firestarter_set_control_register(handle, CTRL_VPE_ENABLE, 0);
+                }
+                break;  // whole group at target
             }
             // Budgets are checked only AFTER a failed verify (the scan above),
             // so a byte that converges on its last permitted pulse succeeds
@@ -407,11 +421,16 @@ static void eprom_internal_write_execute_body(firestarter_handle_t* handle) {
                 return;
             }
 
-            // PULSE pass. The route assert is required: without it the CE strobe fires
-            // with the 12 V rail generated but never switched onto the part, so no cell
-            // changes and every byte exhausts max_pulses. Granularity is one per pass.
-            handle->firestarter_set_control_register(handle, CTRL_VPE_ENABLE, 1);
-            RURP_DELAY_US(EPROM_VPP_SETUP_US);
+            // PULSE pass. The route assert is required: without it the program pulse
+            // fires with the 12 V rail generated but never switched onto the part, so
+            // no cell changes and every byte exhausts max_pulses. The route switches
+            // only with /OE and /CE high.
+            if (!vpp_on) {
+                rurp_chip_input();
+                handle->firestarter_set_control_register(handle, CTRL_VPE_ENABLE, 1);
+                RURP_DELAY_US(EPROM_VPP_SETUP_US);
+                vpp_on = vpp_in_verify;
+            }
             for (uint16_t i = 0; i < group_len; i++) {
                 // A pass over a full group at a wide pulse runs far past the
                 // watchdog period.
@@ -427,8 +446,11 @@ static void eprom_internal_write_execute_body(firestarter_handle_t* handle) {
                                                  (uint8_t)handle->data_buffer[base + i]);
                 }
             }
-            RURP_DELAY_US(EPROM_VPP_HOLD_US);
-            handle->firestarter_set_control_register(handle, CTRL_VPE_ENABLE, 0);
+            if (!vpp_on) {
+                RURP_DELAY_US(EPROM_VPP_HOLD_US);
+                rurp_chip_input();
+                handle->firestarter_set_control_register(handle, CTRL_VPE_ENABLE, 0);
+            }
             pulses++;
             accumulated += org_delay;  // pulse widths only
         }
@@ -525,13 +547,26 @@ void eprom_internal_erase(firestarter_handle_t* handle) {
     handle->firestarter_set_address(handle, 0x0000);
     handle->firestarter_set_control_register(handle, CTRL_VPP_A9_ENABLE | CTRL_VPE_ENABLE, 1);  // Erase with VPE - assumes CTRL_VPP_VPE_DROP_ENABLE isn't set and left active previously
     RURP_DELAY_MS(100);
+    const uint32_t pgm_high = handle->bus_config.rw_high_mask;
+    if (pgm_high) {
+        // /PGM high before /CE falls: the erase pulse is on /PGM.
+        handle->firestarter_set_address(handle, pgm_high);
+    }
     rurp_chip_enable();
+    if (pgm_high) {
+        RURP_DELAY_US(EPROM_PGM_CE_SETUP_US);
+        handle->firestarter_set_address(handle, 0x0000);
+    }
     /* The ERASE pulse width, not the per-byte program width the host sends: the
      * program width is far below the erase pulse minimum and only partially
      * erases the part. include/eprom.h's EPROM_ERASE_PULSE_US has the bounds.
      * Routed through mem_util_delay_us because 100000 us is far over the AVR
      * delayMicroseconds ceiling. */
     mem_util_delay_us(EPROM_ERASE_PULSE_US);
+    if (pgm_high) {
+        handle->firestarter_set_address(handle, pgm_high);
+        RURP_DELAY_US(EPROM_PGM_CE_SETUP_US);
+    }
     // After the erase pulse, we should disable the chip to end the programming cycle.
     rurp_chip_disable();
 
