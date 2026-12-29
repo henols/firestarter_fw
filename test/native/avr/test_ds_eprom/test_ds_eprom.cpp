@@ -16,8 +16,9 @@
  * of intel28f.h), and folder 47 (ST M27C2001, M27C4001; AMD AM27C010,
  * AM27H010, AM27C040; Macronix MX27C1000, MX27C2000, MX27C4000, MX27C2000A,
  * MX27C8000, MX27C8000A; Atmel AT27C010, AT27C020, AT27C040, AT27C080; TI
- * TMS27C010A, TMS27C020, TMS27C040; National NM27C010, NM27C040; Intel
- * 27C010; Winbond W27C010, W27C020, W27E040; Hitachi HN482764G).
+ * TMS27C010A, TMS27C020, TMS27C040; National NM27C010, NM27C040; Fairchild
+ * NM27C020, FM27C010, FM27C040; Intel 27C010; Winbond W27C010, W27C020,
+ * W27E040; Hitachi HN482764G).
  *
  * Each test runs the real handler through the virtual socket and asserts what
  * the datasheet requires. Every voltage is correct: a pin is at LOGIC_LOW,
@@ -333,6 +334,21 @@ static const EpromPart kEpromParts[] = {
      * Memory_Datasheets/47/NM27C040.pdf p.2 DIP pin configurations */
     {"nm27c040", E27(nm27c040), ROW(PROTO_EPROM_32PIN, &HOST_NM27C040, 13000, 100, 0x7FF00, DB_FLAGS_NONE),
      OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0x8F08},
+    /* Memory_Datasheets/47/NM27C020.pdf p.9 Figure 1 Turbo Programming Algorithm (at most 10 pulses), p.10 Table 1, p.7 tPW.
+     * Chip ID: Memory_Datasheets/47/NM27C020.pdf p.11 Table 2: A9 at 12 V, codes 8Fh 07h. Pin map:
+     * Memory_Datasheets/47/NM27C020.pdf p.2 DIP pin configurations */
+    {"nm27c020", E27(nm27c020), ROW(PROTO_EPROM_32PIN, &HOST_NM27C020, 13000, 100, 0x3FF00, DB_FLAGS_NONE),
+     OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0x8F07},
+    /* Memory_Datasheets/47/FM27C010.pdf p.6 Figure 1 Turbo Programming Algorithm (50 us pulses, at most 10), p.8 Table 1, p.4 tPW.
+     * Chip ID: Memory_Datasheets/47/FM27C010.pdf p.7, p.8 Table 2: A9 at 12 V, codes 8Fh 86h. Pin map:
+     * Memory_Datasheets/47/FM27C010.pdf p.2 DIP pin configurations */
+    {"fm27c010", E27(fm27c010), ROW(PROTO_EPROM_32PIN, &HOST_FM27C010, 12750, 50, 0x1FF00, DB_FLAGS_NONE),
+     OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0x8F86},
+    /* Memory_Datasheets/47/FM27C040.pdf p.6 Figure 1 Turbo Programming Algorithm (50 us pulses, at most 10), p.8 Table 1, p.5 tPW.
+     * Chip ID: Memory_Datasheets/47/FM27C040.pdf p.7, p.8 Table 2: A9 at 12 V, codes 8Fh 08h. Pin map:
+     * Memory_Datasheets/47/FM27C040.pdf p.2 DIP pin configurations */
+    {"fm27c040", E27(fm27c040), ROW(PROTO_EPROM_32PIN, &HOST_FM27C040, 12750, 50, 0x7FF00, DB_FLAGS_NONE),
+     OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0x8F08},
     /* Memory_Datasheets/47/AT27C080.pdf p.8 Rapid Programming Algorithm (one 50 us /CE pulse, then at most 10 with a verify), p.3 Operating Modes, p.7 tPW.
      * Chip ID: Memory_Datasheets/47/AT27C080.pdf p.3 note 4, p.7: A9 at VH, codes 1Eh 8Ah. Pin map:
      * Memory_Datasheets/47/AT27C080.pdf p.1 PDIP Top View */
@@ -421,16 +437,17 @@ static const EpromPart kEpromParts[] = {
     /* Pin map: Memory_Datasheets/22/SST27SF256-512-010-020.pdf p.5 Figure 3 (32-pin PDIP). */
     {"sst27sf020", E27(sst27sf020), ROW(PROTO_EPROM_32PIN, &HOST_SST27SF020, 12000, 50, 0x3FF00, DB_FLAGS_ERASABLE),
      OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_ERASE, OP_READ), 0xBFA6},
-    /* Memory_Datasheets/25/MX26C1000A.pdf p.4-6: VPP 12.5-13.0 V (p.9). The firmware programs at
-     * VCC 5 V: that is the On-Board algorithm (p.4 Figure 1: 25 us pulses, at
-     * most 20, one 25 us overprogram pulse, then all bytes at VCC = VPP = 5 V).
-     * The erase (p.6): PROGRAM ALL 0, 0.5 s pulses with A9 = VPP = 12.75 V, an
-     * erase verify at VPP 12.75 V after each, and one more pulse at the end.
+    /* Memory_Datasheets/25/MX26C1000A.pdf p.4-6: VPP 12.75 V +/-0.25 V (p.2, p.5), 12.5-13.0 V
+     * (p.9). The firmware programs at VCC 5 V: that is the On-Board algorithm (p.4 Figure 1:
+     * 25 us pulses, at most 20, one 25 us overprogram pulse, then all bytes at VCC = VPP = 5 V).
+     * The erase (p.6): PROGRAM ALL 0, then 0.5 s chip-erase pulses with A9 = VPP = 12.75 V, an
+     * erase verify after each, and one more pulse at the end. The erase verify mode (p.2) is
+     * at VCC = 5 V, VPP = 12.5 V.
      * Chip ID: p.2, p.4: A9 at VH, VPP = VCC, codes C2h D2h. Rev 2.x: pin 1 is
      * VPE or 0 V, a HARDWARE warning (I_IDVPP). On Rev 0/1 the read-high of A18
      * puts pin 1 at VCC through D33. Pin map: Memory_Datasheets/25/MX26C1000A.pdf p.1 PIN
      * CONFIGURATIONS (PDIP/SOP). */
-    {"mx26c1000", E27(mx26c1000a), ROW(PROTO_EPROM_32PIN, &HOST_MX26C1000, 12000, 100, 0x1FF00, DB_FLAGS_ERASABLE),
+    {"mx26c1000", E27(mx26c1000a), ROW(PROTO_EPROM_32PIN, &HOST_MX26C1000, 12750, 100, 0x1FF00, DB_FLAGS_ERASABLE),
      OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_ERASE, OP_READ), 0xC2D2},
     /* Memory_Datasheets/25/MX26C4000B.pdf p.6 (100 us /CE pulses with /OE at VIH, VCC 6.25 V, at most
      * 25; then all bytes at 6 V and 4.2 V), p.13. The erase (p.7, p.12): A9 =
@@ -585,11 +602,38 @@ static void test_m27c512_byte_that_never_programs_fails_after_25_pulses(void) {
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(25, chip.pulses[p.start + 5], "M27C512.pdf p.7 Figure 4: exactly 25 pulses");
 }
 
+/* ---- FM27C010, FM27C040 (0x08, Turbo) -------------------------------------- */
+
+/* Each program pulse of a write of the part is `us` wide. A pulse of the
+ * row inside the tPW window (45-105 us) breaks no datasheet rule, so a row
+ * check (RUN_ROW_CHECK) holds the width that the algorithm names. The write
+ * tests check the rules. */
+static void assert_program_pulse_width(const char* name, uint32_t us, const char* cite) {
+    const EpromPart& p = *find_part(name);
+    Eprom27 chip(p.spec());
+    firestarter_handle_t h = command(chip, row_of(p), CMD_WRITE);
+    h.address = p.start;
+    write_pattern(&h, p.start, 16);
+    TEST_ASSERT_TRUE_MESSAGE(chip.pulse_max_us != 0, "the write gave no program pulse");
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(us, (uint32_t)chip.pulse_min_us, cite);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(us, (uint32_t)chip.pulse_max_us, cite);
+}
+
+static void test_fm27c010_programs_with_50us_pulses(void) {
+    assert_program_pulse_width("fm27c010", 50, "FM27C010.pdf p.6 Figure 1: PROGRAM ONE 50 us PULSE; p.7: 50 us pulses");
+}
+
+static void test_fm27c040_programs_with_50us_pulses(void) {
+    assert_program_pulse_width("fm27c040", 50, "FM27C040.pdf p.6 Figure 1: PROGRAM ONE 50 us PULSE; p.7: 50 us pulses");
+}
+
 int main(int argc, char** argv) {
     if (const int r = ds::select_tests(argc, argv, ds::FIRMWARE_SUITE)) return r;
     UNITY_BEGIN();
     RUN_GROUP_TEST(test_m27c512_byte_that_needs_three_pulses_programs, HOST_M27C512, "write");
     RUN_GROUP_TEST(test_m27c512_byte_that_never_programs_fails_after_25_pulses, HOST_M27C512, "write");
+    RUN_ROW_CHECK(test_fm27c010_programs_with_50us_pulses);
+    RUN_ROW_CHECK(test_fm27c040_programs_with_50us_pulses);
     run_part_table(kEpromParts, kEpromOpName, OP_COUNT, has_op, part_test, __LINE__);
     report_untested_groups();
     return ds::end_tests();

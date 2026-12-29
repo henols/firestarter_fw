@@ -155,7 +155,7 @@ are in `src/proms/`.
 | `0x0B` | `PROTO_EPROM_24PIN` | `eprom.cpp` | Direct VPE route | 24-pin UV-EPROM. Refer to the 27C section. |
 | `0x0D` | `PROTO_EEPROM_PARALLEL` | `eeprom_28c.cpp` | None (5V) | SDP disable, then DQ7 page poll. Refer to the 0x0D section. |
 | `0x0E`, `0x27`, `0x28`, `0x29` | `PROTO_SRAM_32PIN`, `_24PIN`, `_28PIN`, `_32PIN_NVRAM` | `sram.cpp`, `march.cpp` | None (5V) | Generic read and write. `CMD_RAM_TEST` (`18`) runs March C- on all four protocols, once for each data background (`0x00`, `0x55`, `0x33`, `0x0F`). It stops at the first failure and sends `MSG_ERR_RAM_TEST` (`0xC5`) with the element (`background × 6 + element`, 0-23), address, expected value and value read. The firmware cannot tell a non-volatile row from a volatile one. The host warns that the stored data is lost on a non-volatile part, and runs the test. |
-| `0x06` | `PROTO_FLASH_NOR_UNLOCK` | `flash_nor_unlock.cpp` | None (5V) | AMD unlock. Chip erase, or sector erase at a non-zero address. Each program and erase waits on DQ7. A write at a non-zero address does not erase. |
+| `0x06` | `PROTO_FLASH_NOR_UNLOCK` | `flash_nor_unlock.cpp` | None (5V) | AMD unlock. Chip erase, or sector erase at a non-zero address. Each program and erase waits on DQ7. A write at a non-zero address does not erase. The command cycles go to 5555h/2AAAh, or to 555h/2AAh when the host sets `FLAG_UNLOCK_555` (`0x800`, `flash_util_load_command_P`). |
 | `0x05` | `PROTO_FLASH_5V_PAGE` | `flash_5v_page.cpp` | None (5V) | Page write, then DQ7 poll. Software chip erase. |
 | `0x35` | `PROTO_PHANTOM_0x35` | `flash_5v_page.cpp` | None (5V) | Phantom. No database chips. The upstream label names an ITE EC MCU. |
 | `0x39` | `PROTO_PHANTOM_0x39` | `flash_5v_page.cpp` | None (5V) | Phantom. No database chips. No upstream algorithm constant exists. |
@@ -171,6 +171,19 @@ the byte matches the data or a budget ends.
 
 **Pulse width.** The database `pulse-delay` field sets the width. The row fallback applies only
 when `pulse_delay == 0`.
+
+**Pulse pin.** The program pulse is on /CE (`memory_set_data`), with /PGM held low through the
+address latch. /PGM is a latch bit, and the latches share the data bus with the part: a /PGM edge
+puts the latch byte on the data pins while /CE is low. The erase pulse of a row with a /PGM line
+(`bus_config.rw_line` not `0xFF`) is on /PGM, inside a window where /CE is already low:
+/CE falls `EPROM_PGM_CE_SETUP_US` (3 µs) before /PGM falls and rises the same time after /PGM
+rises. The data pins are don't-care in the erase row of these parts.
+
+**VPP during the verify.** A 28-pin or 32-pin row with its own VPP pin (`using_p1_as_vpp`) reads
+each per-pulse verify with VPP at the program level, as the Program Verify row of its datasheet
+needs. The route goes up at the first pulse pass of a group and comes down when the group is at
+target. Every other row drops the route after each pulse pass. The final verify pass always reads
+with the route down. The route switches only with /OE and /CE high.
 
 **Route selection.** The function `eprom_hv_route_mask()` selects the high-voltage route from the
 `vpp_path` value of the row. `eprom_check_vpp()` and the write path both call it, so the firmware
@@ -278,7 +291,9 @@ switch itself, so the read puts VPE on pin 1. With the regulator off, +5 V holds
 4.8 V through L1 and D1. Two rules apply:
 
 - The read drives line 21 high only while `CTRL_VPP_REGULATOR_ENABLE` is off
-  (`read_high_needs_reg_off`). The chip-ID read and every read in the write path keep pin 1 low.
+  (`read_high_needs_reg_off`). The chip-ID read and the reads in the write path do not drive it
+  high. In the write path only the program route puts VPP on pin 1 (refer to "VPP during the
+  verify").
 - A `CMD_READ` waits until `RURP_VPE_DISCHARGE_MS` (200 ms) has passed since the regulator was
   last switched off (`rurp_get_regulator_off_ms()`), so that C9 can discharge.
 
@@ -364,9 +379,9 @@ The decoder checks the full frame before it writes any handle field. The refusal
   255. A memory command (`is_memory_cmd()`) also needs a non-zero `mem_size`, `protocol` and `pins`.
   `vpp_mv` 0 is valid: a chip with no VPP sends none. Each high-voltage step (the 27C pre-flight
   `eprom_check_vpp`, the `0x10` `flash_intel_vpp_up`) refuses a `vpp_mv` of 0 with the same
-  `MISSING_FIELD` code (`mem_util_refuse_missing_vpp`). The `0x0D` chip-ID step measures its rail
-  against `AT28C_A9_ID_MV` (12 V, the datasheet A9 identification voltage) when the frame has no
-  `vpp_mv`.
+  `MISSING_FIELD` code (`mem_util_refuse_missing_vpp`). The `0x0D` and `0x10` chip-ID steps
+  measure their rail against `AT28C_A9_ID_MV` and `FLASH_INTEL_A9_ID_MV` (12 V, the datasheet A9
+  identification voltage) when the frame has no `vpp_mv`.
 
 Before the binary protocol, the JSON parser clamped the read timings to 1000 µs. The decoder
 refuses them. It also refuses the bus-line values that the JSON parser used as unchecked shift
@@ -458,6 +473,9 @@ macros then call `millis()`, `delay()` and the other Arduino names, so ArduinoFa
 
 `CTRL_VPP_VPE_DROP_ENABLE` in `rurp_pinout.h` is `0x01` in a build without `HARDWARE_REVISION`
 and `0x100` in a build with it.
+
+Control flag `FLAG_UNLOCK_555` (`0x800`) applies to protocol `0x06` only. The host sets it from
+the chip database fact `programming.unlock_addresses`.
 
 Control flag `0x08` in `firestarter.h` is **reserved. Never reuse it.** It was the skip-blank-check
 flag. Shipped hosts still send it. `constants.py` in `firestarter_app` records the same reservation.
