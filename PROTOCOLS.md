@@ -159,11 +159,16 @@ without a /PGM line holds CE low for the erase pulse. A write erases first, unle
 - **VPP.** `CTRL_VPP_REGULATOR_ENABLE | CTRL_VPP_P1_ENABLE`, then the same rail check as the
   EPROM protocols. If the check fails, VPP goes off before the handler returns.
 - **Write.** For each byte: `0x40`, the data byte, then a status-register poll for bit 7, with a
-  timeout. Status bit 4 is a VPP error, status bit 3 a program error.
+  timeout. Status bit 4 is a program error, status bit 3 a VPP error.
 - **Erase.** `0x20`, then `0xD0` to address 0, then a status-register poll with a timeout. A write
   erases first when the host sets `FLAG_CAN_ERASE` and not `FLAG_SKIP_ERASE`.
-- **End and chip ID.** The operation ends with `0xFF` (read-array mode) and VPP off. The chip ID
-  writes `0x90`, reads `0x0000` and `0x0001`, and writes `0xFF`.
+- **End.** The operation ends with `0xFF` (read-array mode) and VPP off.
+- **Chip ID.** No command is written: a part without a status register decodes a command only
+  with VPP at VPPH. The firmware switches the regulator on alone, checks the rail, then puts it
+  on A9 (`CTRL_VPP_A9_ENABLE`, VID) with pin 1 at a logic level, reads `0x0000` and `0x0001`, and
+  switches the regulator and A9 off. A row with no `vpp_mv` is measured against
+  `FLASH_INTEL_A9_ID_MV` (12 V). A write refuses a row with no `vpp_mv` first, then checks the
+  chip ID before the rail goes to pin 1.
 
 ## `0x0E`, `0x27`, `0x28` and `0x29`: SRAM, NVRAM and FRAM
 
