@@ -17,6 +17,7 @@
 #include "messages.h"
 
 #include "../_shared/frame_capture.h"
+#include "../_shared/ds_drop_path.h"
 
 using namespace fakeit;
 
@@ -64,6 +65,13 @@ void test_0x07_above_ceiling_routes_undropped_rail_reading_no_voltage(void) {
  * re-measurement moves these cases with the constant instead of
  * reddening them falsely. Strictly greater-than, never greater-or-equal.
  * ───────────────────────────────────────────────────────────────────────── */
+
+/* The datasheet socket keeps its own drop-path ceiling. It must equal the
+ * limit of the firmware route selection, or the socket and the firmware route
+ * a part differently. */
+void test_datasheet_socket_ceiling_equals_firmware_ceiling(void) {
+    TEST_ASSERT_EQUAL_UINT16(RURP_VPP_DROP_PATH_MAX_DELIVERABLE_MV, kDropDividerMaxVppMv);
+}
 
 void test_0x07_at_ceiling_exactly_stays_on_drop_path(void) {
     rurp_register_t mask = route_for(0x07, RURP_VPP_DROP_PATH_MAX_DELIVERABLE_MV, 0);
@@ -223,6 +231,7 @@ int main(int argc, char** argv) {
 
     RUN_TEST(test_0x07_above_ceiling_routes_undropped_rail_reading_no_voltage);
 
+    RUN_TEST(test_datasheet_socket_ceiling_equals_firmware_ceiling);
     RUN_TEST(test_0x07_at_ceiling_exactly_stays_on_drop_path);
     RUN_TEST(test_0x07_one_millivolt_above_ceiling_routes_undropped_rail);
     RUN_TEST(test_0x07_one_millivolt_below_ceiling_stays_on_drop_path);

@@ -134,8 +134,8 @@
 #include <string>
 #include <vector>
 
+#include "ds_drop_path.h"
 #include "firestarter.h"
-#include "proto_constants.h"
 #include "rurp_pinout.h"
 #include "rurp_shield.h"
 
@@ -166,15 +166,6 @@ struct Violation {
  *   VPP         the program voltage (VPP, VPPH)
  *   VPE         the other high voltages: VID, VHH, the erase voltage */
 enum Level : uint8_t { LOGIC_LOW, LOGIC_HIGH, VPP, VPE };
-
-/* The highest VPP that the shield gives through the drop divider (Q0
- * VPE_TO_VPP): RURP_VPP_DROP_PATH_MAX_DELIVERABLE_MV (17.38 V). The boost
- * converter cannot make more on that path. A part whose VPP is higher gets
- * the rail without the divider, at the VPE level. For such a part
- * (Chip::vpp_min_mv above this value) the socket reports the rail at VPE on
- * the VPP pin as VPP. The socket and the firmware route selection use the
- * same limit. */
-constexpr uint16_t kDropDividerMaxVppMv = RURP_VPP_DROP_PATH_MAX_DELIVERABLE_MV;
 
 /* VPP or VPE: a high voltage. */
 inline bool is_hv(Level l) {

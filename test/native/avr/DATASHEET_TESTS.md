@@ -239,9 +239,10 @@ The rail has one level at a time. The latch bits select it:
 | on | off | `VPE` |
 
 The drop divider (Q0) cannot give more than 17.38 V (`kDropDividerMaxVppMv`
-in `_shared/ds_socket.h`, set from the firmware limit
-`RURP_VPP_DROP_PATH_MAX_DELIVERABLE_MV`, so the socket and the firmware route
-a part the same way). For a part with a datasheet program VPP above
+in `_shared/ds_drop_path.h`, from `drop_path_max_mv` in
+`tools/protocol/protocols.toml` of the meta repository; the socket takes no
+value from the firmware, and `test_hv_route_ceiling` checks that the firmware
+route selection uses the same value). For a part with a datasheet program VPP above
 17.38 V, the shield gives VPP with the rail at the VPE level. For such a part
 the socket reports the rail at `VPE` on the VPP pin of the part as `VPP`.
 The model gives the minimum of the datasheet VPP range
