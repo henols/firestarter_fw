@@ -459,7 +459,7 @@ void test_hm6264a_retention(void) {
     X(bq4014) X(bq4014y) X(m48t02) X(m48t12) X(m48t08) X(m48t18) X(m48t35) X(m48t35y) X(m48t59) X(m48t59y) \
     X(m48t128y) X(m48t128v) X(m48t512y) X(m48t512v) X(fm1208) X(fm1608) X(fm1808) X(ds1249ab) X(ds1249y)    \
     X(ds1250ab) X(ds1250y) X(bq4015y) X(m48t129y) X(m48z128y) X(m48z129y) X(m48z512y) X(w24256) X(w2464)    \
-    X(m48t35ay) X(m48z35ay) X(m48z08y) X(m48z59) X(m48z59y)
+    X(m48t35ay) X(m48z35ay) X(m48z35v) X(m48z08y) X(m48z59) X(m48z59y)
 
 #define SRAM_DEFINE(name) SRAM_PART_SELFTESTS(name, name())
 SRAM_PARTS(SRAM_DEFINE)
@@ -1148,6 +1148,7 @@ SRAM_TRUTH_TEST(w24256, w24256())
 SRAM_TRUTH_TEST(w2464, w2464_lines())
 SRAM_TRUTH_TEST(m48t35ay, m48t35ay())
 SRAM_TRUTH_TEST(m48z35ay, m48z35ay())
+SRAM_TRUTH_TEST(m48z35v, m48z35v())
 SRAM_TRUTH_TEST(m48z08y, m48z08y())
 SRAM_TRUTH_TEST(m48z59, m48z59_lines())
 SRAM_TRUTH_TEST(m48z59y, m48z59y_lines())
@@ -1401,6 +1402,7 @@ void run_sram_tests(void) {
     RUN_TEST(test_w2464_truth_table);
     RUN_TEST(test_m48t35ay_truth_table);
     RUN_TEST(test_m48z35ay_truth_table);
+    RUN_TEST(test_m48z35v_truth_table);
     RUN_TEST(test_m48z08y_truth_table);
     RUN_TEST(test_m48z59_truth_table);
     RUN_TEST(test_m48z59y_truth_table);

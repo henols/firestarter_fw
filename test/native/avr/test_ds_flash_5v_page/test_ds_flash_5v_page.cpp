@@ -10,9 +10,8 @@
  * AT29C020, AT29C040A, AT29C512, W29C010, W29C040 and W29EE011
  * (_shared/ds_models/page_flash.h names every source page).
  *
- * Not here: the AT29LV256 (the host refuses a 3.3 V row), and the W29C010M
- * and W29C512A (no row). Their models have self-tests only. The AT29C040
- * row has no datasheet in the repository.
+ * Not here: the W29C010M and W29C512A (no row). Their models have
+ * self-tests only. The AT29C040 row has no datasheet in the repository.
  *
  * Each test runs the real handler through the virtual socket and asserts what
  * the datasheet requires: the part holds the data, the part saw no break of a
@@ -145,7 +144,7 @@ void test_w29c020c_write_cycle_that_never_ends_fails_the_write(void) {
  *                  firmware sends the raw byte (FFh: locked) and the decode
  *                  01h (locked)
  *
- * AT29LV256, W29C010M and W29C512A have no row.
+ * W29C010M and W29C512A have no row.
  *
  * Each operation runs once for each chip group (_shared/ds_groups.json).
  * ---------------------------------------------------------------------- */
@@ -268,6 +267,15 @@ static const PagePart kPageParts[] = {
     {"at29c257", at29c257, &HOST_AT29C257,
      OPS(OP_WRITE, OP_CHIP_ERASE, OP_CHECK_CHIP_ID, OP_READ), 0x8000 - 2 * 64, 2 * 64, nullptr, nullptr,
      nullptr, 0x1FDC, nullptr, nullptr},
+    /* Memory_Datasheets/08/AT29LV256.pdf p. 1, p. 2: 64-byte sectors. Two
+     * sectors at the top (A14 high).
+     * Memory_Datasheets/08/AT29LV256.pdf p. 9: AA/55/90, PAUSE 20 mS, 1F/BC.
+     * Memory_Datasheets/08/AT29LV256.pdf p. 4: VCC 3.3 V +-0.3 V. The test
+     * runs the part at that VCC.
+     * The sheet draws a PLCC and a TSOP only: the test wires the row bus. */
+    {"at29lv256", at29lv256, &HOST_AT29LV256,
+     OPS(OP_WRITE, OP_CHIP_ERASE, OP_CHECK_CHIP_ID, OP_READ), 0x8000 - 2 * 64, 2 * 64, nullptr, nullptr,
+     nullptr, 0x1FBC, nullptr, nullptr},
     /* Memory_Datasheets/47/SST29EE020.pdf p. 4 Table 1: BF/10.
      * Memory_Datasheets/47/SST29EE020.pdf p.5 Figure 3 (32-pin PDIP). */
     {"sst29ee020", sst29ee020, &HOST_SST29EE020,
