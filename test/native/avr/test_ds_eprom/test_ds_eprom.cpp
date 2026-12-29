@@ -334,10 +334,10 @@ static const EpromPart kEpromParts[] = {
      * Memory_Datasheets/47/NM27C040.pdf p.2 DIP pin configurations */
     {"nm27c040", E27(nm27c040), ROW(PROTO_EPROM_32PIN, &HOST_NM27C040, 13000, 100, 0x7FF00, DB_FLAGS_NONE),
      OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0x8F08},
-    /* Memory_Datasheets/47/NM27C020.pdf p.9 Figure 1 Turbo Programming Algorithm (50 us pulses, at most 10), p.10 Table 1, p.7 tPW.
+    /* Memory_Datasheets/47/NM27C020.pdf p.9 Figure 1 Turbo Programming Algorithm (at most 10 pulses), p.10 Table 1, p.7 tPW.
      * Chip ID: Memory_Datasheets/47/NM27C020.pdf p.11 Table 2: A9 at 12 V, codes 8Fh 07h. Pin map:
      * Memory_Datasheets/47/NM27C020.pdf p.2 DIP pin configurations */
-    {"nm27c020", E27(nm27c020), ROW(PROTO_EPROM_32PIN, &HOST_NM27C020, 13000, 50, 0x3FF00, DB_FLAGS_NONE),
+    {"nm27c020", E27(nm27c020), ROW(PROTO_EPROM_32PIN, &HOST_NM27C020, 13000, 100, 0x3FF00, DB_FLAGS_NONE),
      OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_READ), 0x8F07},
     /* Memory_Datasheets/47/FM27C010.pdf p.6 Figure 1 Turbo Programming Algorithm (50 us pulses, at most 10), p.8 Table 1, p.4 tPW.
      * Chip ID: Memory_Datasheets/47/FM27C010.pdf p.7, p.8 Table 2: A9 at 12 V, codes 8Fh 86h. Pin map:
