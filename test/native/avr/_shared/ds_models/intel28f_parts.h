@@ -663,8 +663,10 @@ inline const QuickPulse28FSpec& tms28f010a() {
 
 /* Memory_Datasheets/37/MBM28F010.pdf (Fujitsu). 3000 erase pulses (p.19
  * X = 3000, p.11). The identifier with A9 at VID needs VPP = VPPL (p.6),
- * and VPPL is 0-6.5 V (p.9). p.8 rates VPP at 14.0 V, and p.9 note 2 limits
- * VPP to 13.5 V with overshoot: the model takes 13.5 V. */
+ * and VPPL is 0-6.5 V (p.9). VPPH, the program and erase level, is
+ * 11.4-12.6 V (p.9). p.8 rates VPP at 14.0 V absolute maximum, and p.9 note 2
+ * limits VPP to 13.5 V with overshoot included: the model takes 13.5 V as the
+ * limit. */
 inline const QuickPulse28FSpec& mbm28f010() {
     static QuickPulse28FSpec s = [] {
         QuickPulse28FSpec e = qp_base("MBM28F010", 0x20000, 0x04, 0x8F); /* p.6 */

@@ -12646,8 +12646,7 @@
         {"chip": "HN482764G-4"},
         {"chip": "M5L2764K"},
         {"chip": "M5L2764K-2"},
-        {"chip": "UPD2764C"},
-        {"chip": "UPD2764D"}
+        {"chip": "TMS2764"}
       ]
     },
     {
@@ -13057,15 +13056,6 @@
       ]
     },
     {
-      "id": "check_chip_id:TMS2764",
-      "protocol": 7,
-      "operation": "check_chip_id",
-      "key": {"algorithm": 7, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14, "vpp-pin": 15}, "chip-id": 0, "flags": 0, "memory-size": 8192, "needs-force": false, "pin-count": 28, "pinout": "DIP28_2764", "pulse-delay": 1000, "vpp_mv": 18000},
-      "members": [
-        {"chip": "TMS2764"}
-      ]
-    },
-    {
       "id": "check_chip_id:TMS27C64",
       "protocol": 7,
       "operation": "check_chip_id",
@@ -13100,6 +13090,16 @@
       "key": {"algorithm": 7, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14, "vpp-pin": 15}, "chip-id": 0, "flags": 0, "memory-size": 8192, "model": "UPD2764", "needs-force": false, "pin-count": 28, "pinout": "DIP28_2764", "pulse-delay": 1000, "vpp_mv": 21000},
       "members": [
         {"chip": "UPD2764", "hosts": ["UPD2764"]}
+      ]
+    },
+    {
+      "id": "check_chip_id:UPD2764C",
+      "protocol": 7,
+      "operation": "check_chip_id",
+      "key": {"algorithm": 7, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14, "vpp-pin": 15}, "chip-id": 0, "flags": 0, "memory-size": 8192, "needs-force": false, "pin-count": 28, "pinout": "DIP28_2764", "pulse-delay": 1000, "vpp_mv": 18000},
+      "members": [
+        {"chip": "UPD2764C"},
+        {"chip": "UPD2764D"}
       ]
     },
     {
@@ -13844,8 +13844,7 @@
         {"chip": "HN482764G-4"},
         {"chip": "M5L2764K"},
         {"chip": "M5L2764K-2"},
-        {"chip": "UPD2764C"},
-        {"chip": "UPD2764D"}
+        {"chip": "TMS2764"}
       ]
     },
     {
@@ -14255,15 +14254,6 @@
       ]
     },
     {
-      "id": "erase:TMS2764",
-      "protocol": 7,
-      "operation": "erase",
-      "key": {"algorithm": 7, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14, "vpp-pin": 15}, "chip-id": 0, "flags": 0, "memory-size": 8192, "needs-force": false, "pin-count": 28, "pinout": "DIP28_2764", "pulse-delay": 1000, "vpp_mv": 18000},
-      "members": [
-        {"chip": "TMS2764"}
-      ]
-    },
-    {
       "id": "erase:TMS27C64",
       "protocol": 7,
       "operation": "erase",
@@ -14298,6 +14288,16 @@
       "key": {"algorithm": 7, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14, "vpp-pin": 15}, "chip-id": 0, "flags": 0, "memory-size": 8192, "model": "UPD2764", "needs-force": false, "pin-count": 28, "pinout": "DIP28_2764", "pulse-delay": 1000, "vpp_mv": 21000},
       "members": [
         {"chip": "UPD2764", "hosts": ["UPD2764"]}
+      ]
+    },
+    {
+      "id": "erase:UPD2764C",
+      "protocol": 7,
+      "operation": "erase",
+      "key": {"algorithm": 7, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14, "vpp-pin": 15}, "chip-id": 0, "flags": 0, "memory-size": 8192, "needs-force": false, "pin-count": 28, "pinout": "DIP28_2764", "pulse-delay": 1000, "vpp_mv": 18000},
+      "members": [
+        {"chip": "UPD2764C"},
+        {"chip": "UPD2764D"}
       ]
     },
     {
@@ -15422,8 +15422,7 @@
         {"chip": "HN482764G-4"},
         {"chip": "M5L2764K"},
         {"chip": "M5L2764K-2"},
-        {"chip": "UPD2764C"},
-        {"chip": "UPD2764D"}
+        {"chip": "TMS2764"}
       ]
     },
     {
@@ -15834,15 +15833,6 @@
       ]
     },
     {
-      "id": "write:TMS2764",
-      "protocol": 7,
-      "operation": "write",
-      "key": {"algorithm": 7, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14, "vpp-pin": 15}, "chip-id": 0, "flags": 0, "memory-size": 8192, "needs-force": false, "pin-count": 28, "pinout": "DIP28_2764", "pulse-delay": 1000, "vpp_mv": 18000},
-      "members": [
-        {"chip": "TMS2764"}
-      ]
-    },
-    {
       "id": "write:TMS27C64",
       "protocol": 7,
       "operation": "write",
@@ -15877,6 +15867,16 @@
       "key": {"algorithm": 7, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14, "vpp-pin": 15}, "chip-id": 0, "flags": 0, "memory-size": 8192, "model": "UPD2764", "needs-force": false, "pin-count": 28, "pinout": "DIP28_2764", "pulse-delay": 1000, "vpp_mv": 21000},
       "members": [
         {"chip": "UPD2764", "hosts": ["UPD2764"]}
+      ]
+    },
+    {
+      "id": "write:UPD2764C",
+      "protocol": 7,
+      "operation": "write",
+      "key": {"algorithm": 7, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14, "vpp-pin": 15}, "chip-id": 0, "flags": 0, "memory-size": 8192, "needs-force": false, "pin-count": 28, "pinout": "DIP28_2764", "pulse-delay": 1000, "vpp_mv": 18000},
+      "members": [
+        {"chip": "UPD2764C"},
+        {"chip": "UPD2764D"}
       ]
     },
     {
@@ -16621,8 +16621,7 @@
         {"chip": "HN482764G-4"},
         {"chip": "M5L2764K"},
         {"chip": "M5L2764K-2"},
-        {"chip": "UPD2764C"},
-        {"chip": "UPD2764D"}
+        {"chip": "TMS2764"}
       ]
     },
     {
@@ -17032,15 +17031,6 @@
       ]
     },
     {
-      "id": "write_at_25us:TMS2764",
-      "protocol": 7,
-      "operation": "write_at_25us",
-      "key": {"algorithm": 7, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14, "vpp-pin": 15}, "chip-id": 0, "flags": 0, "memory-size": 8192, "needs-force": false, "pin-count": 28, "pinout": "DIP28_2764", "pulse-delay": 1000, "vpp_mv": 18000},
-      "members": [
-        {"chip": "TMS2764"}
-      ]
-    },
-    {
       "id": "write_at_25us:TMS27C64",
       "protocol": 7,
       "operation": "write_at_25us",
@@ -17075,6 +17065,16 @@
       "key": {"algorithm": 7, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14, "vpp-pin": 15}, "chip-id": 0, "flags": 0, "memory-size": 8192, "model": "UPD2764", "needs-force": false, "pin-count": 28, "pinout": "DIP28_2764", "pulse-delay": 1000, "vpp_mv": 21000},
       "members": [
         {"chip": "UPD2764", "hosts": ["UPD2764"]}
+      ]
+    },
+    {
+      "id": "write_at_25us:UPD2764C",
+      "protocol": 7,
+      "operation": "write_at_25us",
+      "key": {"algorithm": 7, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14, "vpp-pin": 15}, "chip-id": 0, "flags": 0, "memory-size": 8192, "needs-force": false, "pin-count": 28, "pinout": "DIP28_2764", "pulse-delay": 1000, "vpp_mv": 18000},
+      "members": [
+        {"chip": "UPD2764C"},
+        {"chip": "UPD2764D"}
       ]
     },
     {
@@ -17819,8 +17819,7 @@
         {"chip": "HN482764G-4"},
         {"chip": "M5L2764K"},
         {"chip": "M5L2764K-2"},
-        {"chip": "UPD2764C"},
-        {"chip": "UPD2764D"}
+        {"chip": "TMS2764"}
       ]
     },
     {
@@ -18230,15 +18229,6 @@
       ]
     },
     {
-      "id": "write_in_page_7:TMS2764",
-      "protocol": 7,
-      "operation": "write_in_page_7",
-      "key": {"algorithm": 7, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14, "vpp-pin": 15}, "chip-id": 0, "flags": 0, "memory-size": 8192, "needs-force": false, "pin-count": 28, "pinout": "DIP28_2764", "pulse-delay": 1000, "vpp_mv": 18000},
-      "members": [
-        {"chip": "TMS2764"}
-      ]
-    },
-    {
       "id": "write_in_page_7:TMS27C64",
       "protocol": 7,
       "operation": "write_in_page_7",
@@ -18273,6 +18263,16 @@
       "key": {"algorithm": 7, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14, "vpp-pin": 15}, "chip-id": 0, "flags": 0, "memory-size": 8192, "model": "UPD2764", "needs-force": false, "pin-count": 28, "pinout": "DIP28_2764", "pulse-delay": 1000, "vpp_mv": 21000},
       "members": [
         {"chip": "UPD2764", "hosts": ["UPD2764"]}
+      ]
+    },
+    {
+      "id": "write_in_page_7:UPD2764C",
+      "protocol": 7,
+      "operation": "write_in_page_7",
+      "key": {"algorithm": 7, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "rw-pin": 14, "vpp-pin": 15}, "chip-id": 0, "flags": 0, "memory-size": 8192, "needs-force": false, "pin-count": 28, "pinout": "DIP28_2764", "pulse-delay": 1000, "vpp_mv": 18000},
+      "members": [
+        {"chip": "UPD2764C"},
+        {"chip": "UPD2764D"}
       ]
     },
     {
