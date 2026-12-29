@@ -46,6 +46,7 @@ static const bus_config_t DIP32_FLASH_BUS = {
 };
 
 #include "../_shared/bus_recording.h"
+#include "../_shared/delay_recording.h"
 #include "../_shared/dispatch_expect.h"
 
 static std::vector<uint8_t> s_wire_bytes;
@@ -74,7 +75,7 @@ void setUp(void) {
     When(Method(ArduinoFake(), delayMicroseconds)).AlwaysReturn();
     s_millis = 0;
     When(Method(ArduinoFake(), millis)).AlwaysDo([]() -> unsigned long { return s_millis++; });
-    When(Method(ArduinoFake(), delay)).AlwaysReturn();
+    record_delays();
     clear_bus_recording();
 }
 
@@ -664,6 +665,43 @@ void test_5v_page_lock_status_mode_bracketing(void) {
     assert_bus_cycles(want, 7, "ID entry (AA/55/90), the status read at 0x0002, then ID exit (AA/55/F0)");
 }
 
+/* The datasheets of the 0x05 parts give a pause (t_IDA) after the product ID
+ * entry, before the read, and after the exit, before the next command: 10 ms
+ * on the AT29C010A (p.12), 10 us on the W29C020C (p.8), 20 ms on the
+ * AT29LV256 (p.9). The firmware does not know the part, so it must wait the
+ * longest pause. */
+static const unsigned long kLongestIdPauseMs = 20UL;
+
+void test_5v_page_lock_status_pauses_after_id_entry_and_exit(void) {
+    firestarter_handle_t h = make_handle(0x05, CMD_LOCK_STATUS);
+    configure_memory(&h);
+    clear_bus_recording();
+
+    flash_5v_page_read_protection_execute(&h);
+
+    TEST_ASSERT_EQUAL_INT(7, bus_cycle_count());
+    assert_pause_after_cycles(3, kLongestIdPauseMs, "ID entry, then the status read");
+    assert_pause_after_cycles(7, kLongestIdPauseMs, "ID exit, then the next command");
+}
+
+void test_5v_page_chip_id_pauses_after_id_entry_and_exit(void) {
+    firestarter_handle_t h = make_handle(0x05, CMD_CHECK_CHIP_ID);
+    h.chip_id = 0x1F07; /* AT29C010A */
+    configure_memory(&h);
+    clear_bus_recording();
+
+    flash_util_check_chip_id_execute(&h);
+
+    static const expected_cycle_t want[] = {
+        {BUS_CYCLE_WRITE, 0x5555, 0xAA}, {BUS_CYCLE_WRITE, 0x2AAA, 0x55}, {BUS_CYCLE_WRITE, 0x5555, 0x90},
+        {BUS_CYCLE_READ, 0x0000, 0}, {BUS_CYCLE_READ, 0x0001, 0},
+        {BUS_CYCLE_WRITE, 0x5555, 0xAA}, {BUS_CYCLE_WRITE, 0x2AAA, 0x55}, {BUS_CYCLE_WRITE, 0x5555, 0xF0},
+    };
+    assert_bus_cycles(want, 8, "ID entry, the two ID reads, then ID exit");
+    assert_pause_after_cycles(3, kLongestIdPauseMs, "ID entry, then the ID read");
+    assert_pause_after_cycles(8, kLongestIdPauseMs, "ID exit, then the next command");
+}
+
 /* The page wait polls DQ7 of the last byte loaded, not the whole byte. */
 static uint8_t s_part_answer = 0;
 static int s_part_reads = 0;
@@ -813,6 +851,8 @@ int main(int argc, char** argv) {
     RUN_TEST(test_5v_page_lock_status_no_vpp);
     RUN_TEST(test_5v_page_lock_status_raw_byte_fidelity);
     RUN_TEST(test_5v_page_lock_status_mode_bracketing);
+    RUN_TEST(test_5v_page_lock_status_pauses_after_id_entry_and_exit);
+    RUN_TEST(test_5v_page_chip_id_pauses_after_id_entry_and_exit);
 
     return UNITY_END();
 }

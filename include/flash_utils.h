@@ -145,7 +145,15 @@ extern "C" {
      * flash_util_read_in_id_mode is the same mode
      * entry/exit with a caller-supplied read address rather than the fixed
      * 0x0000/0x0001 chip-ID pair — a protect-verify read is this same
-     * AMD/JEDEC ID mode, just reading a different word. */
+     * AMD/JEDEC ID mode, just reading a different word.
+     *
+     * Both wait FLASH_ID_PAUSE_MS after the ID entry, before the read, and
+     * after the ID exit, before the next command. The datasheets give this
+     * pause (t_IDA) as a minimum: 10 us on the Winbond W29C/W29EE/W39F/W49F
+     * and SST29EE parts, 10 ms on the Atmel AT29C parts and 20 ms on the
+     * AT29LV256 (p.9). The firmware does not know the part, so it waits the
+     * longest pause. */
+    #define FLASH_ID_PAUSE_MS 20U
     uint16_t flash_util_get_chip_id(firestarter_handle_t* handle);
     void flash_util_check_chip_id_execute(firestarter_handle_t* handle);
     /* Operation init: the chip-ID check, when the host sent a chip ID. */
