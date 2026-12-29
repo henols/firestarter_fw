@@ -437,16 +437,17 @@ static const EpromPart kEpromParts[] = {
     /* Pin map: Memory_Datasheets/22/SST27SF256-512-010-020.pdf p.5 Figure 3 (32-pin PDIP). */
     {"sst27sf020", E27(sst27sf020), ROW(PROTO_EPROM_32PIN, &HOST_SST27SF020, 12000, 50, 0x3FF00, DB_FLAGS_ERASABLE),
      OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_ERASE, OP_READ), 0xBFA6},
-    /* Memory_Datasheets/25/MX26C1000A.pdf p.4-6: VPP 12.5-13.0 V (p.9). The firmware programs at
-     * VCC 5 V: that is the On-Board algorithm (p.4 Figure 1: 25 us pulses, at
-     * most 20, one 25 us overprogram pulse, then all bytes at VCC = VPP = 5 V).
-     * The erase (p.6): PROGRAM ALL 0, 0.5 s pulses with A9 = VPP = 12.75 V, an
-     * erase verify at VPP 12.75 V after each, and one more pulse at the end.
+    /* Memory_Datasheets/25/MX26C1000A.pdf p.4-6: VPP 12.75 V +/-0.25 V (p.2, p.5), 12.5-13.0 V
+     * (p.9). The firmware programs at VCC 5 V: that is the On-Board algorithm (p.4 Figure 1:
+     * 25 us pulses, at most 20, one 25 us overprogram pulse, then all bytes at VCC = VPP = 5 V).
+     * The erase (p.6): PROGRAM ALL 0, then 0.5 s chip-erase pulses with A9 = VPP = 12.75 V, an
+     * erase verify after each, and one more pulse at the end. The erase verify mode (p.2) is
+     * at VCC = 5 V, VPP = 12.5 V.
      * Chip ID: p.2, p.4: A9 at VH, VPP = VCC, codes C2h D2h. Rev 2.x: pin 1 is
      * VPE or 0 V, a HARDWARE warning (I_IDVPP). On Rev 0/1 the read-high of A18
      * puts pin 1 at VCC through D33. Pin map: Memory_Datasheets/25/MX26C1000A.pdf p.1 PIN
      * CONFIGURATIONS (PDIP/SOP). */
-    {"mx26c1000", E27(mx26c1000a), ROW(PROTO_EPROM_32PIN, &HOST_MX26C1000, 12000, 100, 0x1FF00, DB_FLAGS_ERASABLE),
+    {"mx26c1000", E27(mx26c1000a), ROW(PROTO_EPROM_32PIN, &HOST_MX26C1000, 12750, 100, 0x1FF00, DB_FLAGS_ERASABLE),
      OPS(OP_WRITE, OP_CHECK_CHIP_ID, OP_ERASE, OP_READ), 0xC2D2},
     /* Memory_Datasheets/25/MX26C4000B.pdf p.6 (100 us /CE pulses with /OE at VIH, VCC 6.25 V, at most
      * 25; then all bytes at 6 V and 4.2 V), p.13. The erase (p.7, p.12): A9 =
