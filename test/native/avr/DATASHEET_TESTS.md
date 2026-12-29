@@ -184,6 +184,10 @@ groups").
      algorithm 5. For algorithm 5 the `erase` command alone sets the flag
      (`flash4_erase_gate.with_erase_flag`). So a write runs the pre-erase
      that the host data asks for (28F001BX, NOR from address 0, W27C512).
+   - The NOR suite (`test_ds_flash_nor_unlock`) also adds `FLAG_UNLOCK_555`
+     when the key of the test's chip group has it in `flags`
+     (`ChipGroup::flags`). The host sets it for a 0x06 row whose
+     `programming.unlock_addresses` is 555h/2AAh.
 8. A test asserts that the part holds the data, that the model saw no
    violation, and that the firmware reported the result that the datasheet
    requires. Each type of operation has one base test in

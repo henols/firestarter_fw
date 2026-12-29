@@ -81,6 +81,11 @@ extern "C" {
     /* Copy `size` byte flips from PROGMEM to `dst`, which holds FLASH_COMMAND_MAX_LEN.
      * Returns false, and copies nothing, when `size` is larger. */
     bool flash_util_copy_P(byte_flip_t* dst, const byte_flip_t* src_P, size_t size);
+    /* flash_util_copy_P for a command table: on protocol 0x06 with
+     * FLAG_UNLOCK_555, each 5555h/2AAAh cycle of the copy becomes 555h/2AAh.
+     * A cycle that the caller sets after the copy (the sector address of a
+     * sector erase) is not changed. */
+    bool flash_util_load_command_P(firestarter_handle_t* handle, byte_flip_t* dst, const byte_flip_t* src_P, size_t size);
     void flash_util_verify_operation(firestarter_handle_t* handle, uint8_t expected_data);
 
     /* Data# polling bit. While an embedded program or erase algorithm runs,
