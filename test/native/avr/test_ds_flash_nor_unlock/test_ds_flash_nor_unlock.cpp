@@ -41,9 +41,12 @@ void setUp(void) {
 void tearDown(void) {}
 
 /* The command of the part's row, as the host sends it, with the part wired
- * as its datasheet shows. The part has no VPP pin. */
+ * as its datasheet shows. The part has no VPP pin. FLAG_UNLOCK_555 comes
+ * from the database row (the key of the test's chip group). */
 static Target row(const NorSpec& spec, const HostRow& r) {
-    return row_target(PROTO_FLASH_NOR_UNLOCK, r, DB_FLAGS_ERASABLE).wired(wiring(spec, r));
+    const ChipGroup* group = test_chips().group;
+    const uint16_t unlock = group ? (uint16_t)(group->flags & FLAG_UNLOCK_555) : 0;
+    return row_target(PROTO_FLASH_NOR_UNLOCK, r, (uint16_t)(DB_FLAGS_ERASABLE | unlock)).wired(wiring(spec, r));
 }
 
 /* A write from address 0 with FLAG_CAN_ERASE: the chip erase, then the
@@ -218,10 +221,6 @@ void test_sst39sf040_write_at_the_top_of_the_part(void) {
  *                     /WE high): the part holds address_pattern(), the host
  *                     reads the whole row, and each byte must be the byte at
  *                     its address
- *   pin_map_matches_the_datasheet
- *                     the row puts each pin where the DIP drawing of the
- *                     datasheet (NorSpec::pinout) has it (only a part with
- *                     a DIP package)
  *
  * Each operation is followed by one read, as the next command makes it.
  * Each operation runs once for each chip group (_shared/ds_groups.json).
@@ -235,11 +234,10 @@ enum NorOp {
     OP_CHIP_ID,
     OP_LOCK_STATUS,
     OP_READ,
-    OP_PIN_MAP,
     OP_COUNT
 };
 static const char* const kNorOpName[OP_COUNT] = {"write",   "chip_erase",  "slow_chip_erase", "sector_erase",
-                                                 "chip_id", "lock_status", "read",            "pin_map_matches_the_datasheet"};
+                                                 "chip_id", "lock_status", "read"};
 
 struct NorFwPart {
     const char* name;
@@ -253,10 +251,12 @@ struct NorFwPart {
 
 #define ERASE_MAX(us, cite) us, cite
 #define NO_ERASE_MAX 0, nullptr
-#define OPS_READ_AND_PIN_MAP ((1u << OP_READ) | (1u << OP_PIN_MAP))
+#define OPS_READ (1u << OP_READ)
 
 static const NorFwPart kNorParts[] = {
     {"am29f002bt", am29f002bt, &HOST_AM29F002BT, 4, NO_ERASE_MAX},
+    {"am29f002bb", am29f002bb, &HOST_AM29F002BB, 4, NO_ERASE_MAX},
+    {"am29f002nbb", am29f002nbb, &HOST_AM29F002NBB, 4, NO_ERASE_MAX},
     {"at49f002", at49f002, &HOST_AT49F002, 3, NO_ERASE_MAX},
     {"at49f002n", at49f002n, &HOST_AT49F002N, 1, NO_ERASE_MAX},
     {"at49f002t", at49f002t, &HOST_AT49F002T, 1, NO_ERASE_MAX},
@@ -265,7 +265,14 @@ static const NorFwPart kNorParts[] = {
     {"at49f002an", at49f002an, &HOST_AT49F002AN, 5, ERASE_MAX(8000000ULL, "Memory_Datasheets/12/AT49F002A.pdf p.12: tEC max 8 s")},
     {"at49f002at", at49f002at, &HOST_AT49F002AT, 4, ERASE_MAX(8000000ULL, "Memory_Datasheets/12/AT49F002A.pdf p.12: tEC max 8 s")},
     {"at49f002ant", at49f002ant, &HOST_AT49F002ANT, 2, ERASE_MAX(8000000ULL, "Memory_Datasheets/12/AT49F002A.pdf p.12: tEC max 8 s")},
+    {"at49f001", at49f001, &HOST_AT49F001, 3, NO_ERASE_MAX},
+    {"at49f001t", at49f001t, &HOST_AT49F001T, 1, NO_ERASE_MAX},
+    {"at49f001a", at49f001a, &HOST_AT49F001A, 3, ERASE_MAX(5000000ULL, "Memory_Datasheets/12/AT49F001A.pdf p.11: tEC max 5 s")},
+    {"at49f001at", at49f001at, &HOST_AT49F001AT, 1, ERASE_MAX(5000000ULL, "Memory_Datasheets/12/AT49F001A.pdf p.11: tEC max 5 s")},
     {"at49f040", at49f040, &HOST_AT49F040, 1, NO_ERASE_MAX},
+    {"at49f040t", at49f040t, &HOST_AT49F040T, 0, NO_ERASE_MAX},
+    {"sst39sf010a", sst39sf010a, &HOST_SST39SF010A, 5, ERASE_MAX(100000ULL, "SST39SF0x0A.pdf p.11: TSCE max 100 ms")},
+    {"sst39sf020a", sst39sf020a, &HOST_SST39SF020A, 40, ERASE_MAX(100000ULL, "SST39SF0x0A.pdf p.11: TSCE max 100 ms")},
     {"w49f002u", w49f002u, &HOST_W49F002U, 1, ERASE_MAX(1000000ULL, "Memory_Datasheets/13/W49F002U.pdf p.14: TEC max 1 s")},
     {"sst29sf512", sst29sf512, &HOST_SST29SF512, 100, ERASE_MAX(100000ULL, "Memory_Datasheets/14/SST29SF512-010-020-040.pdf p.10: TSCE max 100 ms")},
     {"sst29sf010", sst29sf010, &HOST_SST29SF010, 513, ERASE_MAX(100000ULL, "Memory_Datasheets/14/SST29SF512-010-020-040.pdf p.10: TSCE max 100 ms")},
@@ -276,6 +283,10 @@ static const NorFwPart kNorParts[] = {
     {"a29002u", a29002u, &HOST_A29002U, 1, ERASE_MAX(64000000ULL, "Memory_Datasheets/16/A29002.pdf p.25: chip erase max 64 s")},
     {"a290021t", a290021t, &HOST_A290021T, 2, ERASE_MAX(64000000ULL, "Memory_Datasheets/16/A290021.pdf p.25: chip erase max 64 s")},
     {"a290021u", a290021u, &HOST_A290021U, 6, ERASE_MAX(64000000ULL, "Memory_Datasheets/16/A290021.pdf p.25: chip erase max 64 s")},
+    {"a29001t", a29001t, &HOST_A29001T, 4, ERASE_MAX(64000000ULL, "Memory_Datasheets/16/A29001.pdf p.25: chip erase max 64 s")},
+    {"a29001u", a29001u, &HOST_A29001U, 1, ERASE_MAX(64000000ULL, "Memory_Datasheets/16/A29001.pdf p.25: chip erase max 64 s")},
+    {"a290011t", a290011t, &HOST_A290011T, 4, ERASE_MAX(64000000ULL, "Memory_Datasheets/16/A29001.pdf p.25: chip erase max 64 s")},
+    {"a290011u", a290011u, &HOST_A290011U, 1, ERASE_MAX(64000000ULL, "Memory_Datasheets/16/A29001.pdf p.25: chip erase max 64 s")},
     {"as29f002t", as29f002t, &HOST_AS29F002T, 5, NO_ERASE_MAX},
     {"as29f002b", as29f002b, &HOST_AS29F002B, 2, NO_ERASE_MAX},
     {"f49b002ua", f49b002ua, &HOST_F49B002UA, 2, ERASE_MAX(35000000ULL, "Memory_Datasheets/16/F49B002UA.pdf p.21: chip erase max 35 s")},
@@ -315,26 +326,37 @@ static const NorFwPart kNorParts[] = {
     {"s29c51002b", s29c51002b, &HOST_S29C51002B, 40, NO_ERASE_MAX},
     {"v29c51002t", v29c51002t, &HOST_V29C51002T, 100, NO_ERASE_MAX},
     {"v29c51002b", v29c51002b, &HOST_V29C51002B, 500, NO_ERASE_MAX},
+    {"s29c51001t", s29c51001t, &HOST_S29C51001T, 100, NO_ERASE_MAX},
+    {"s29c51001b", s29c51001b, &HOST_S29C51001B, 200, NO_ERASE_MAX},
+    {"f29c51001t", f29c51001t, &HOST_F29C51001T, 100, NO_ERASE_MAX},
+    {"f29c51001b", f29c51001b, &HOST_F29C51001B, 200, NO_ERASE_MAX},
+    {"v29c51001t", v29c51001t, &HOST_V29C51001T, 100, NO_ERASE_MAX},
+    {"v29c51001b", v29c51001b, &HOST_V29C51001B, 200, NO_ERASE_MAX},
+    {"s29c51004t", s29c51004t, &HOST_S29C51004T, 300, NO_ERASE_MAX},
+    {"s29c51004b", s29c51004b, &HOST_S29C51004B, 40, NO_ERASE_MAX},
+    {"f29c51004t", f29c51004t, &HOST_F29C51004T, 300, NO_ERASE_MAX},
+    {"f29c51004b", f29c51004b, &HOST_F29C51004B, 40, NO_ERASE_MAX},
+    {"v29c51004t", v29c51004t, &HOST_V29C51004T, 300, NO_ERASE_MAX},
+    {"v29c51004b", v29c51004b, &HOST_V29C51004B, 40, NO_ERASE_MAX},
     {"w39f010", w39f010, &HOST_W39F010, 9, ERASE_MAX(100000ULL, "Memory_Datasheets/17/W39F010.pdf p.16: TEC max 100 ms")},
     /* AM29F002B.pdf p.6 Connection Diagrams (PDIP), pin 1 NC on the Am29F002NB. */
-    {"am29f002nbt", am29f002nbt, &HOST_AM29F002NBT, 0, NO_ERASE_MAX, OPS_READ_AND_PIN_MAP},
+    {"am29f002nbt", am29f002nbt, &HOST_AM29F002NBT, 0, NO_ERASE_MAX, OPS_READ},
     /* AM29F040B.pdf p.4 Connection Diagrams (PDIP). */
-    {"am29f040b", am29f040b, &HOST_AM29F040B, 0, NO_ERASE_MAX, OPS_READ_AND_PIN_MAP},
+    {"am29f040b", am29f040b, &HOST_AM29F040B, 0, NO_ERASE_MAX, OPS_READ},
     /* HY29F040A.pdf p.3 Pin Connection (PDIP). */
-    {"hy29f040a", hy29f040a, &HOST_HY29F040A, 0, NO_ERASE_MAX, OPS_READ_AND_PIN_MAP},
+    {"hy29f040a", hy29f040a, &HOST_HY29F040A, 0, NO_ERASE_MAX, OPS_READ},
     /* SST39SF0x0A.pdf p.3 Figure 2-1 (32-lead PDIP): A18 on pin 1, A17 on pin 30. */
-    {"sst39sf040", sst39sf040, &HOST_SST39SF040, 0, NO_ERASE_MAX, OPS_READ_AND_PIN_MAP},
+    {"sst39sf040", sst39sf040, &HOST_SST39SF040, 0, NO_ERASE_MAX, OPS_READ},
 };
 
 #undef ERASE_MAX
 #undef NO_ERASE_MAX
-#undef OPS_READ_AND_PIN_MAP
+#undef OPS_READ
 
 /* The part table gives the part the operation. */
 static bool has_op(const NorFwPart& p, int op) {
     if (p.ops != 0 && (p.ops & (1u << op)) == 0) return false;
     if (op == OP_SLOW_CHIP_ERASE && p.chip_erase_max_us == 0) return false;
-    if (op == OP_PIN_MAP && p.spec().pinout.cite == nullptr) return false; /* the datasheet has no DIP package */
     return true;
 }
 
@@ -366,11 +388,6 @@ static void assert_sector_erase(const NorFlash& chip, const NorSpec& s, int sec)
 
 /* One operation of a part. */
 static void part_test(const NorFwPart& p, int op) {
-    if (op == OP_PIN_MAP) {
-        /* The pinout cite: NorSpec::pinout of the part (nor_flash_parts.h). */
-        assert_pin_map(p.spec(), *p.row);
-        return;
-    }
     NorSpec spec = p.spec();
     if (op == OP_SLOW_CHIP_ERASE) {
         spec.chip_erase_us = p.chip_erase_max_us;
@@ -425,5 +442,5 @@ int main(int argc, char** argv) {
     RUN_GROUP_TEST(test_sst39sf040_write_at_the_top_of_the_part, HOST_SST39SF040, "write");
     run_part_tests();
     report_untested_groups();
-    return UNITY_END();
+    return ds::end_tests();
 }

@@ -450,6 +450,130 @@ void test_nor_unlock_program_that_never_ends_times_out(void) {
     TEST_ASSERT_EQUAL_HEX8(MSG_ERR_OP_TIMEOUT, first_frame_id());
 }
 
+/* FLAG_UNLOCK_555: the command cycles go to 555h and 2AAh. The program data
+ * cycle stays at the written address. */
+void test_nor_unlock_555_program_cycles(void) {
+    firestarter_handle_t h = make_handle(CMD_WRITE);
+    h.ctrl_flags = FLAG_UNLOCK_555;
+    h.address = 0x5555UL;
+    h.data_size = 1;
+    h.data_buffer[0] = (char)0x3C;
+    configure_memory(&h);
+    h.firestarter_get_data = stub_program_status;
+    s_program_busy_reads = 0;
+    clear_bus_recording();
+
+    h.firestarter_operation_main(&h);
+
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_OK, h.response_code);
+    static const expected_cycle_t want[] = {
+        {BUS_CYCLE_WRITE, 0x0555, 0xAA}, {BUS_CYCLE_WRITE, 0x02AA, 0x55}, {BUS_CYCLE_WRITE, 0x0555, 0xA0},
+        {BUS_CYCLE_WRITE, 0x5555, 0x3C},
+    };
+    assert_bus_cycles_from(0, want, 4, "AA/55/A0 at 555h/2AAh, then the data at 5555h");
+}
+
+/* FLAG_UNLOCK_555: the sector erase sends its five command cycles at
+ * 555h/2AAh and its 30h cycle at the sector address. */
+void test_nor_unlock_555_sector_erase_cycles(void) {
+    firestarter_handle_t h = make_handle(CMD_ERASE);
+    h.ctrl_flags = FLAG_UNLOCK_555;
+    h.address = 0x7F000UL;
+    configure_memory(&h);
+    h.firestarter_get_data = stub_status;
+    clear_bus_recording();
+
+    h.firestarter_operation_main(&h);
+
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_OK, h.response_code);
+    static const expected_cycle_t want[] = {
+        {BUS_CYCLE_WRITE, 0x0555, 0xAA}, {BUS_CYCLE_WRITE, 0x02AA, 0x55}, {BUS_CYCLE_WRITE, 0x0555, 0x80},
+        {BUS_CYCLE_WRITE, 0x0555, 0xAA}, {BUS_CYCLE_WRITE, 0x02AA, 0x55}, {BUS_CYCLE_WRITE, 0xF000, 0x30},
+    };
+    assert_bus_cycles(want, 6, "AA/55/80/AA/55 at 555h/2AAh, then 30h at the sector");
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(CTRL_ADDRESS_LINE_16 | CTRL_ADDRESS_LINE_17 | CTRL_ADDRESS_LINE_18,
+        bus_cycle_control(5) & (CTRL_ADDRESS_LINE_16 | CTRL_ADDRESS_LINE_17 | CTRL_ADDRESS_LINE_18),
+        "the 30h cycle must strobe with A16-A18 of the sector address latched");
+    TEST_ASSERT_EQUAL_MESSAGE(0, bus_cycle_control(0) & (CTRL_ADDRESS_LINE_16 | CTRL_ADDRESS_LINE_17 | CTRL_ADDRESS_LINE_18),
+        "a 555h cycle drives A16-A18 low");
+}
+
+/* FLAG_UNLOCK_555: the chip erase and the AA/55/F0 reset of the failure path
+ * go to 555h/2AAh. */
+void test_nor_unlock_555_failed_chip_erase_cycles(void) {
+    firestarter_handle_t h = make_handle(CMD_ERASE);
+    h.ctrl_flags = FLAG_UNLOCK_555;
+    configure_memory(&h);
+    h.firestarter_get_data = stub_status;
+    s_status_value = 0x00;
+    clear_bus_recording();
+
+    h.firestarter_operation_main(&h);
+
+    static const expected_cycle_t want[] = {
+        {BUS_CYCLE_WRITE, 0x0555, 0xAA}, {BUS_CYCLE_WRITE, 0x02AA, 0x55}, {BUS_CYCLE_WRITE, 0x0555, 0x80},
+        {BUS_CYCLE_WRITE, 0x0555, 0xAA}, {BUS_CYCLE_WRITE, 0x02AA, 0x55}, {BUS_CYCLE_WRITE, 0x0555, 0x10},
+        {BUS_CYCLE_WRITE, 0x0555, 0xAA}, {BUS_CYCLE_WRITE, 0x02AA, 0x55}, {BUS_CYCLE_WRITE, 0x0555, 0xF0},
+    };
+    assert_bus_cycles(want, 9, "the chip erase, then the AA/55/F0 reset, at 555h/2AAh");
+}
+
+/* FLAG_UNLOCK_555: the ID entry and exit around the lock-status read go to
+ * 555h/2AAh. */
+void test_nor_unlock_555_lock_status_cycles(void) {
+    firestarter_handle_t h = make_handle(CMD_LOCK_STATUS);
+    h.ctrl_flags = FLAG_UNLOCK_555;
+    configure_memory(&h);
+    clear_bus_recording();
+
+    flash_nor_unlock_read_protection_execute(&h);
+
+    static const expected_cycle_t want[] = {
+        {BUS_CYCLE_WRITE, 0x0555, 0xAA}, {BUS_CYCLE_WRITE, 0x02AA, 0x55}, {BUS_CYCLE_WRITE, 0x0555, 0x90},
+        {BUS_CYCLE_READ, 0x0002, 0},
+        {BUS_CYCLE_WRITE, 0x0555, 0xAA}, {BUS_CYCLE_WRITE, 0x02AA, 0x55}, {BUS_CYCLE_WRITE, 0x0555, 0xF0},
+    };
+    assert_bus_cycles(want, 7, "ID entry, the status read at 0x0002, then ID exit, at 555h/2AAh");
+}
+
+/* FLAG_UNLOCK_555: the chip-ID read sends its ID entry and exit at
+ * 555h/2AAh. */
+void test_nor_unlock_555_chip_id_cycles(void) {
+    firestarter_handle_t h = make_handle(CMD_CHECK_CHIP_ID);
+    h.ctrl_flags = FLAG_UNLOCK_555;
+    configure_memory(&h);
+    clear_bus_recording();
+
+    (void)flash_util_get_chip_id(&h);
+
+    static const expected_cycle_t want[] = {
+        {BUS_CYCLE_WRITE, 0x0555, 0xAA}, {BUS_CYCLE_WRITE, 0x02AA, 0x55}, {BUS_CYCLE_WRITE, 0x0555, 0x90},
+    };
+    assert_bus_cycles_from(0, want, 3, "the chip-ID entry at 555h/2AAh");
+    const int n = bus_cycle_count();
+    static const expected_cycle_t exit_want[] = {
+        {BUS_CYCLE_WRITE, 0x0555, 0xAA}, {BUS_CYCLE_WRITE, 0x02AA, 0x55}, {BUS_CYCLE_WRITE, 0x0555, 0xF0},
+    };
+    assert_bus_cycles_from(n - 3, exit_want, 3, "the chip-ID exit at 555h/2AAh");
+}
+
+/* Protocol 0x05 ignores FLAG_UNLOCK_555: its command cycles stay at
+ * 5555h/2AAAh. */
+void test_5v_page_ignores_unlock_555(void) {
+    firestarter_handle_t h = make_handle(CMD_WRITE);
+    h.protocol = 0x05;
+    h.ctrl_flags = FLAG_UNLOCK_555;
+    configure_memory(&h);
+    clear_bus_recording();
+
+    flash_util_byte_flipping_P(&h, FLASH_ENABLE_WRITE, 3);
+
+    static const expected_cycle_t want[] = {
+        {BUS_CYCLE_WRITE, 0x5555, 0xAA}, {BUS_CYCLE_WRITE, 0x2AAA, 0x55}, {BUS_CYCLE_WRITE, 0x5555, 0xA0},
+    };
+    assert_bus_cycles(want, 3, "0x05 sends AA/55/A0 at 5555h/2AAAh");
+}
+
 /* The unlock-flash program path is a 5 V operation. */
 void test_nor_unlock_write_execute_no_vpp(void) {
     firestarter_handle_t h = make_handle(CMD_WRITE);
@@ -512,6 +636,12 @@ int main(int argc, char** argv) {
     RUN_TEST(test_nor_unlock_offset_write_init_does_not_erase);
     RUN_TEST(test_nor_unlock_program_waits_at_the_written_address);
     RUN_TEST(test_nor_unlock_program_that_never_ends_times_out);
+    RUN_TEST(test_nor_unlock_555_program_cycles);
+    RUN_TEST(test_nor_unlock_555_sector_erase_cycles);
+    RUN_TEST(test_nor_unlock_555_failed_chip_erase_cycles);
+    RUN_TEST(test_nor_unlock_555_lock_status_cycles);
+    RUN_TEST(test_nor_unlock_555_chip_id_cycles);
+    RUN_TEST(test_5v_page_ignores_unlock_555);
     RUN_TEST(test_nor_unlock_write_execute_no_vpp);
     RUN_TEST(test_nor_unlock_erase_execute_no_vpp);
 

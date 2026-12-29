@@ -360,6 +360,7 @@ void test_tms2532_pulse_of_500us(void) {
 void test_am2716_program(void) { program_and_check(am2716()); }
 void test_mbm2716_program(void) { program_and_check(mbm2716()); }
 void test_nmc27c16_program(void) { program_and_check(nmc27c16()); }
+void test_m2716_program(void) { program_and_check(m2716()); }
 
 /* Memory_Datasheets/29/AM2716.pdf p.4 note 2: VPP must not switch 5 V <-> 25 V with OE and
  * CE/PGM high. */
@@ -458,6 +459,35 @@ void test_etc2732_program(void) { g_program_and_check(etc2732(), 50000); }
 void test_m2732a_program(void) { g_program_and_check(m2732a(), 50000); }
 void test_mbm2732_program(void) { g_program_and_check(mbm2732(), 50000); }
 void test_tms2732a_program(void) { g_program_and_check(tms2732a(), 10000); }
+void test_m2732a_intel_program(void) { g_program_and_check(m2732a_intel(), 50000); }
+void test_mbm2732a_program(void) { g_program_and_check(mbm2732a(), 50000); }
+void test_nmc2732_program(void) { g_program_and_check(nmc2732(), 50000); }
+void test_nmc27c32_program(void) { g_program_and_check(nmc27c32(), 50000); }
+void test_nmc27c32h_program(void) { g_program_and_check(nmc27c32h(), 10000); }
+
+void test_nmc27c32_pulse_of_10ms(void) {
+    Bench b(nmc27c32());
+    g_pulse(b.d, 0x200, 0x00, 10000);
+    ASSERT_ONLY_RULE(b.c, "tPW", "Memory_Datasheets/47/NMC27C32.pdf p.5");
+}
+
+void test_nmc27c32h_pulse_of_50ms(void) {
+    Bench b(nmc27c32h());
+    g_pulse(b.d, 0x200, 0x00, 50000);
+    ASSERT_ONLY_RULE(b.c, "tPW", "Memory_Datasheets/47/NMC27C32.pdf p.5");
+}
+
+void test_nmc2732_pulse_of_10ms(void) {
+    Bench b(nmc2732());
+    g_pulse(b.d, 0x200, 0x00, 10000);
+    ASSERT_ONLY_RULE(b.c, "tPW", "Memory_Datasheets/47/NMC2732.pdf p.4");
+}
+
+void test_m2732a_intel_pulse_longer_than_55ms(void) {
+    Bench b(m2732a_intel());
+    g_pulse(b.d, 0x200, 0x00, 60000);
+    ASSERT_ONLY_RULE(b.c, "tPW", "Memory_Datasheets/47/M2732A_INTEL.pdf p.6");
+}
 
 void test_2732_pulse_longer_than_55ms(void) {
     Bench b(i2732());
@@ -524,6 +554,34 @@ void test_mbm2732_address_hold_with_vpp_held_3us(void) {
     b.d.wait(3);
     b.d.address(0x201);
     ASSERT_CLEAN(b.c);
+}
+
+/* Memory_Datasheets/47/MBM2732A.pdf p.5 note 2: VPP must not switch with /CE low. */
+void test_mbm2732a_vpp_switched_with_ce_low(void) {
+    Bench b(mbm2732a());
+    b.d.oe(false);
+    b.d.ce(true);
+    b.d.wait(2);
+    b.d.vpp(VPP);
+    ASSERT_RULE(b.c, "vpp_switch", "Memory_Datasheets/47/MBM2732A.pdf p.5 note 2");
+}
+
+/* Memory_Datasheets/47/MBM2732A.pdf p.6 note: with OE/VPP held at VPP from one pulse to the
+ * next (waveform No. 2), tAH is more than 2 us. */
+void test_mbm2732a_address_hold_with_vpp_held(void) {
+    Bench b(mbm2732a());
+    b.d.oe(false);
+    b.d.address(0x200);
+    b.d.data(0x00);
+    b.d.wait(2);
+    b.d.vpp(VPP);
+    b.d.wait(2);
+    b.d.ce(true);
+    b.d.wait(50000);
+    b.d.ce(false);
+    b.d.wait(2); /* 2 us: not more than 2 us */
+    b.d.address(0x201);
+    ASSERT_ONLY_RULE(b.c, "tAH", "Memory_Datasheets/47/MBM2732A.pdf p.5, p.6");
 }
 
 /* =================================================================== */
@@ -707,10 +765,48 @@ void test_nmc27c32b_truth_table(void) {
     t27::check(nmc27c32b(), w);
 }
 
+/* Memory_Datasheets/47/M2716.pdf p.3 Table 3: every row. p.6 Table 8: tPHPL 45-55 ms. */
+void test_m2716_truth_table(void) {
+    t27::Widths w;
+    w.program_us = 50000;
+    t27::check(m2716(), w);
+}
+
+/* Memory_Datasheets/47/M2732A_INTEL.pdf p.4 Table 1: every row. p.6: tPW 45-55 ms. */
+void test_m2732a_intel_truth_table(void) {
+    t27::Widths w;
+    w.program_us = 50000;
+    t27::check(m2732a_intel(), w);
+}
+
+/* Memory_Datasheets/47/MBM2732A.pdf p.2 FUNCTIONS AND PIN CONNECTIONS: every row. p.5: tPW 45-55 ms. */
+void test_mbm2732a_truth_table(void) {
+    t27::Widths w;
+    w.program_us = 50000;
+    t27::check(mbm2732a(), w);
+}
+
+/* Memory_Datasheets/47/NMC2732.pdf p.5 Table I, Table II: every row. p.4: tPW 45-55 ms. */
+void test_nmc2732_truth_table(void) {
+    t27::Widths w;
+    w.program_us = 50000;
+    t27::check(nmc2732(), w);
+}
+
+/* Memory_Datasheets/47/NMC27C32.pdf p.7 Table I: every row. p.5: tPW 45-55 ms, 9-11 ms (H). */
+void test_nmc27c32_truth_table(void) {
+    t27::Widths w;
+    w.program_us = 50000;
+    t27::check(nmc27c32(), w);
+    w.program_us = 10000;
+    t27::check(nmc27c32h(), w);
+}
+
 /* The spec fields that name a pin agree with the DIP pinout of each
  * datasheet (pinout27.h). */
 void test_eprom24_pinouts(void) {
-    p27::assert_spec_pins({&tms2516(), &tms2532(), &am2716(), &mbm2716(), &nmc27c16(), &nmc27c16b(), &am2716b(), &am2732b(), &i2732(), &etc2732(), &m2732a(), &mbm2732(), &tms2732a(), &nmc27c32b()});
+    p27::assert_spec_pins({&tms2516(), &tms2532(), &am2716(), &mbm2716(), &nmc27c16(), &nmc27c16b(), &am2716b(), &am2732b(), &i2732(), &etc2732(), &m2732a(), &mbm2732(), &tms2732a(), &nmc27c32b(), &m2716(), &m2732a_intel(), &mbm2732a(), &nmc2732(),
+                           &nmc27c32(), &nmc27c32h()});
 }
 
 /* tms2716.h reads A10 from the /OE line (socket pin 24) and gives no VPP pin:
@@ -738,6 +834,7 @@ void run_eprom24_tests(void) {
     RUN_TEST(test_am2716_program);
     RUN_TEST(test_mbm2716_program);
     RUN_TEST(test_nmc27c16_program);
+    RUN_TEST(test_m2716_program);
     RUN_TEST(test_am2716_vpp_switched_with_oe_and_ce_high);
     RUN_TEST(test_am2716_pulse_with_vpp_at_vpe);
     RUN_TEST(test_mbm2716_read_with_vpp_at_vss);
@@ -759,6 +856,17 @@ void run_eprom24_tests(void) {
     RUN_TEST(test_mbm2732_vpp_switched_with_ce_low);
     RUN_TEST(test_mbm2732_address_hold_with_vpp_held);
     RUN_TEST(test_mbm2732_address_hold_with_vpp_held_3us);
+    RUN_TEST(test_m2732a_intel_program);
+    RUN_TEST(test_mbm2732a_program);
+    RUN_TEST(test_nmc2732_program);
+    RUN_TEST(test_nmc27c32_program);
+    RUN_TEST(test_nmc27c32h_program);
+    RUN_TEST(test_nmc27c32_pulse_of_10ms);
+    RUN_TEST(test_nmc27c32h_pulse_of_50ms);
+    RUN_TEST(test_nmc2732_pulse_of_10ms);
+    RUN_TEST(test_m2732a_intel_pulse_longer_than_55ms);
+    RUN_TEST(test_mbm2732a_vpp_switched_with_ce_low);
+    RUN_TEST(test_mbm2732a_address_hold_with_vpp_held);
     RUN_TEST(test_nmc27c32b_fast_programming);
     RUN_TEST(test_nmc27c32b_no_final_check);
     RUN_TEST(test_nmc27c32b_identifier);
@@ -781,6 +889,11 @@ void run_eprom24_tests(void) {
     RUN_TEST(test_mbm2732_truth_table);
     RUN_TEST(test_tms2732a_truth_table);
     RUN_TEST(test_nmc27c32b_truth_table);
+    RUN_TEST(test_m2716_truth_table);
+    RUN_TEST(test_m2732a_intel_truth_table);
+    RUN_TEST(test_mbm2732a_truth_table);
+    RUN_TEST(test_nmc2732_truth_table);
+    RUN_TEST(test_nmc27c32_truth_table);
     RUN_TEST(test_eprom24_pinouts);
     RUN_TEST(test_tms2716_pinout);
 }

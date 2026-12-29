@@ -41,7 +41,8 @@
  *      the select lines, /OE, /CE and /WE, in that order, step_us apart.
  *   2. It holds the row (or gives the pulse). In a READ, VERIFY or ID row it
  *      reads D0..D7 there.
- *   3. It puts the idle levels back in the opposite order.
+ *   3. It puts the idle levels back in the opposite order. An ERASE row
+ *      with TruthAdapter::erase_oe_low_us first puts /OE low.
  * It checks:
  *   - outputs_enabled() is true only for READ, VERIFY and ID (not checked
  *     for WRITE_INHIBIT, a row whose I/O the datasheet does not give);
@@ -124,6 +125,10 @@ struct TruthAdapter {
     uint64_t step_us = 10;
     /* The time at the row levels, or the pulse width. */
     uint64_t pulse_us = 1;
+    /* For an ERASE row: /OE goes low this long before the pins go back to
+     * the idle levels (/WE rises first). 0: /OE stays at its row level
+     * until the idle levels. */
+    uint64_t erase_oe_low_us = 0;
     /* For a row with VCC off: the time from VCC off to the row (for example
      * the power-fail detect time), and from VCC on to the next row. */
     uint64_t vcc_off_us = 0;
@@ -385,6 +390,10 @@ inline void check_truth_table(const TruthTable& table, const TruthAdapter& a) {
         const bool en = chip->outputs_enabled(d.p);
         const uint8_t got = drives_data(r.mode) ? d.read() : 0xFF;
         d.wait(a.pulse_us);
+        if (r.mode == Mode::ERASE && a.erase_oe_low_us) {
+            set_pin(d, a.vpp_on_oe, Pulse::OE, T::L);
+            d.wait(a.erase_oe_low_us);
+        }
         if (r.pulse != Pulse::NONE) {
             const T at = r.pulse == Pulse::CE ? r.ce : r.pulse == Pulse::OE ? r.oe : r.we;
             set_pin(d, a.vpp_on_oe, r.pulse, other(at));

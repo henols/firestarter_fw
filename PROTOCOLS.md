@@ -64,6 +64,11 @@ message IDs are in the generated `include/messages.h`.
   `FLAG_CAN_ERASE` and not `FLAG_SKIP_ERASE`.
 - **Chip ID and lock status.** The same ID mode as `0x05`. Lock status is the sector-protection
   byte at `0x0002` in ID mode (AMD Am29F040B datasheet). It shows the lowest sector only.
+- **Command-cycle addresses.** Each `5555` and `2AAA` cycle above goes to `555` and `2AA` when the
+  host sets `FLAG_UNLOCK_555` (`0x800`). The host sets it for a part whose datasheet gives the
+  cycles at 555h/2AAh and that compares address bits above A10 in them (SST29SF, AMIC A29002,
+  A290021, A29010, A29512). A part that compares only A10-A0 accepts both. The program byte and the
+  `<address><-30` cycle of a sector erase do not change. `0x05` ignores the flag.
 
 ## `0x07`, `0x08` and `0x0B`: UV-EPROM and electrically erasable EPROM
 

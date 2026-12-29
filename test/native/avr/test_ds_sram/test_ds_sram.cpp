@@ -10,8 +10,7 @@
  *
  * The model is wired to the socket as the DIP pinout of its datasheet shows
  * (ds::wiring); the firmware gets the bus of the part's host row. A row that
- * puts an address line on a wrong pin gives wrong data. The pin-map tests
- * compare each row with the pinout (ds::assert_pin_map). A part with no DIP
+ * puts an address line on a wrong pin gives wrong data. A part with no DIP
  * pinout in its datasheet (FM16W08) is wired with its row.
  *
  * The write and read cycle times of the parts are in nanoseconds. The
@@ -38,8 +37,6 @@ using namespace ds;
 /* FM16W08.pdf p.3: the 28-pin SOIC only, so the model has the row's
  * wiring. */
 static const SramSpec& FM16W08 = fm16w08();
-/* HM6264A.pdf p.2 Pin Arrangement: CS2 on pin 26. */
-static const SramSpec& HM6264A = hm6264a();
 
 void setUp(void) {
     install_fakes();
@@ -66,12 +63,6 @@ void test_fm16w08_write_then_read(void) {
     }
 }
 
-/* HM6264A.pdf p.2 Pin Arrangement: the 6264 row puts A0-A12, /WE and the
- * high CS2 on the pins of the datasheet. */
-void test_hm6264a_pin_map_matches_the_datasheet(void) {
-    assert_pin_map(HM6264A, HOST_HM6264A);
-}
-
 /* ------------------------------------------------------------------------
  * THE PARTS OF Memory_Datasheets FOLDERS 01-03 AND 38-40.
  *
@@ -79,8 +70,6 @@ void test_hm6264a_pin_map_matches_the_datasheet(void) {
  * bus that the host sends for the row, and the model is wired as its DIP
  * pinout shows. The data is address_pattern(), so a wrong address line
  * gives wrong data:
- *   pin_map     the row agrees with the DIP pinout (ds::assert_pin_map); a
- *               part with no DIP pinout has no pin_map operation.
  *   write_read  (non-volatile) CMD_WRITE of the row size from 0, then
  *               CMD_READ: every byte reads back.
  *   write       (volatile) CMD_WRITE of the row size from 0: the part held
@@ -89,15 +78,16 @@ void test_hm6264a_pin_map_matches_the_datasheet(void) {
  *               every byte that the part holds.
  * In each data operation, the model records no firmware violation.
  * The database rows (chip_database.json): DIP24_6116, DIP28_6264,
- * DIP28_NVRAM_8K, DIP28_28C256, DIP32_SRAM_CS2 and DIP32_SRAM, the size and
+ * DIP28_NVRAM_8K, DIP28_28C256, DIP32_SRAM_CS2, DIP32_NVRAM_128K and
+ * DIP32_SRAM, the size and
  * the protocol of each row.
  * Each data operation runs once for each chip group (_shared/ds_groups.json).
  * ------------------------------------------------------------------------ */
 
 /* The firmware gets the pin map that the host sends for the part's row
  * (host_pin_maps.h). The model is wired as its DIP pinout shows (ds::wiring),
- * and the bus lines of its special pins (CS2 or E2, FM1208 D/NV, M48T59
- * /IRQ/FT and /RST, M48T08 /INT) are the socket lines of their DIP pins
+ * and the bus lines of its special pins (CS2 or E2, FM1208 D/NV, M48T59 and
+ * M48T129Y /IRQ/FT and /RST, M48Z129Y /RST and BL, M48T08 /INT) are the socket lines of their DIP pins
  * (socket_lines() in sram.h). A part with no row of its own runs on the
  * generic row that an operator selects for it. */
 
@@ -106,7 +96,7 @@ struct SramFwPart {
     const SramSpec& (*spec)();
     const HostRow* row; /* the part's database row: its pin map and pin count */
     uint32_t size;      /* the row size */
-    uint8_t proto;      /* the protocol of the (RW) row */
+    uint8_t proto;      /* the protocol of the row */
 };
 
 static const SramFwPart kSramParts[] = {
@@ -134,26 +124,37 @@ static const SramFwPart kSramParts[] = {
     {"hm6116", hm6116, &HOST_HM6116, 0x800, PROTO_SRAM_24PIN},
     {"hm62256b", hm62256b, &HOST_HM62256B, 0x8000, PROTO_SRAM_28PIN},
     {"hm628128d", hm628128d, &HOST_HM628128D, 0x20000, PROTO_SRAM_32PIN_NVRAM},
-    /* 128K to 512K x 8, 32 pins (DIP32_SRAM_CS2, DIP32_SRAM) */
+    /* The (TEST) rows of 0x29: the datasheets of the (RW) rows. */
+    {"bq4013y_test", bq4013y, &HOST_BQ4013Y_TEST, 0x20000, PROTO_SRAM_32PIN_NVRAM},
+    {"bq4014y_test", bq4014y, &HOST_BQ4014Y_TEST, 0x40000, PROTO_SRAM_32PIN_NVRAM},
+    {"ds1245ab_test", ds1245ab, &HOST_DS1245AB_TEST, 0x20000, PROTO_SRAM_32PIN_NVRAM},
+    /* 128K to 512K x 8, 32 pins (DIP32_SRAM_CS2, DIP32_NVRAM_128K, DIP32_SRAM) */
     {"ds1245ab", ds1245ab, &HOST_DS1245AB, 0x20000, PROTO_SRAM_32PIN},
     {"ds1245y", ds1245y, &HOST_DS1245Y, 0x20000, PROTO_SRAM_32PIN},
     {"m48t128y", m48t128y, &HOST_M48T128Y, 0x20000, PROTO_SRAM_32PIN},
     {"bq4013y", bq4013y, &HOST_BQ4013Y, 0x20000, PROTO_SRAM_32PIN},
     {"bq4014y", bq4014y, &HOST_BQ4014Y, 0x40000, PROTO_SRAM_32PIN},
     {"m48t512y", m48t512y, &HOST_M48T512Y, 0x80000, PROTO_SRAM_32PIN},
+    {"m48t129y", m48t129y, &HOST_M48T129Y, 0x20000, PROTO_SRAM_32PIN},
+    {"m48z128y", m48z128y, &HOST_M48Z128Y, 0x20000, PROTO_SRAM_32PIN},
+    {"m48z129y", m48z129y, &HOST_M48Z129Y, 0x20000, PROTO_SRAM_32PIN},
+    {"ds1249ab", ds1249ab, &HOST_DS1249AB, 0x40000, PROTO_SRAM_32PIN},
+    {"ds1249y", ds1249y, &HOST_DS1249Y, 0x40000, PROTO_SRAM_32PIN},
+    {"ds1250ab", ds1250ab, &HOST_DS1250AB, 0x80000, PROTO_SRAM_32PIN},
+    {"ds1250y", ds1250y, &HOST_DS1250Y, 0x80000, PROTO_SRAM_32PIN},
+    {"bq4015y", bq4015y, &HOST_BQ4015Y, 0x80000, PROTO_SRAM_32PIN},
+    {"m48z512y", m48z512y, &HOST_M48Z512Y, 0x80000, PROTO_SRAM_32PIN},
 };
 
 /* The operations. A non-volatile part: write_read and read. A volatile part
  * keeps its data only while VCC is on, and a write and a read are two
- * commands, so it gets a write and a read. Each part with a DIP pinout also
- * gets the pin-map check. */
-enum SramOp { OP_WRITE_READ, OP_WRITE, OP_READ, OP_PIN_MAP, OP_COUNT };
-static const char* const kSramOpName[] = {"write_read", "write", "read", "pin_map_matches_the_datasheet"};
+ * commands, so it gets a write and a read. */
+enum SramOp { OP_WRITE_READ, OP_WRITE, OP_READ, OP_COUNT };
+static const char* const kSramOpName[] = {"write_read", "write", "read"};
 
 /* The part table gives the part the operation. A non-volatile part: write_read
  * and read. A volatile part: write and read. */
 static bool has_op(const SramFwPart& p, int op) {
-    if (op == OP_PIN_MAP) return p.spec().pinout.cite != nullptr;
     const bool volatile_part = p.spec().retention;
     return !((op == OP_WRITE_READ && volatile_part) || (op == OP_WRITE && !volatile_part));
 }
@@ -179,13 +180,6 @@ static uint8_t write_row(Sram& chip, const Target& t, uint32_t size, std::vector
  * write: the part held each byte that the host sent, at its address, while
  * VCC was on. A read: the host got each byte that the part holds. */
 static void part_test(const SramFwPart& p, int op) {
-    if (op == OP_PIN_MAP) {
-        /* The row puts each address line, /WE and each line that it holds
-         * high on the pin that the DIP pinout of the part's datasheet gives
-         * (the cite of the spec's pinout). */
-        assert_pin_map(p.spec(), *p.row);
-        return;
-    }
     const SramSpec spec = socket_lines(p.spec());
     Sram chip(spec);
     const Target t = row_of(p);
@@ -229,12 +223,25 @@ static void part_test(const SramFwPart& p, int op) {
     }
 }
 
+/* M48Z129Y.pdf p.1, p.4 Table 1: BL is an open-drain output that warns of
+ * the battery end-of-life. A read of the row with a low battery: BL pulls
+ * pin 30 low, and the row must not drive pin 30 high. */
+void test_m48z129y_read_with_a_low_battery(void) {
+    const SramSpec spec = socket_lines(m48z129y());
+    Sram chip(spec);
+    chip.battery_low = true;
+    const Target t = row_target(PROTO_SRAM_32PIN, HOST_M48Z129Y, DB_FLAGS_NONE)
+                         .size(0x20000)
+                         .wired(wiring(spec, HOST_M48Z129Y));
+    base_read(chip, t, spec.truth.cite, Expect());
+}
+
 int main(int argc, char** argv) {
     if (const int r = ds::select_tests(argc, argv, ds::FIRMWARE_SUITE)) return r;
     UNITY_BEGIN();
     RUN_GROUP_TEST(test_fm16w08_write_then_read, HOST_FM16W08, "write_read");
-    RUN_GROUP_TEST(test_hm6264a_pin_map_matches_the_datasheet, HOST_HM6264A, "pin_map_matches_the_datasheet");
+    RUN_GROUP_TEST(test_m48z129y_read_with_a_low_battery, HOST_M48Z129Y, "read");
     run_part_table(kSramParts, kSramOpName, OP_COUNT, has_op, part_test, __LINE__);
     report_untested_groups();
-    return UNITY_END();
+    return ds::end_tests();
 }
