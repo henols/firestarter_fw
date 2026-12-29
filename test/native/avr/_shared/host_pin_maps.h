@@ -585,6 +585,14 @@ static const HostRow HOST_FM16W08 = {"FM16W08", "DIP28_NVRAM_8K", 28, 0x2000,
 static const HostRow HOST_FM1808 = {"FM1808", "DIP28_28C256", 28, 0x8000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15}, 0x0E, 0xFF, 0x0u)};
 
+/* FM27C010 (FAIRCHILD): DIP32_27C020, 32 pins, 131072 bytes */
+static const HostRow HOST_FM27C010 = {"FM27C010", "DIP32_27C020", 32, 0x20000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}, 0x16, 0x15, 0x0u)};
+
+/* FM27C040 (FAIRCHILD): DIP32_STD, 32 pins, 524288 bytes */
+static const HostRow HOST_FM27C040 = {"FM27C040", "DIP32_STD", 32, 0x80000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 22}, 0xFF, 0x15, 0x0u)};
+
 /* 6116 (Standard SRAM): DIP24_6116, 24 pins, 2048 bytes */
 static const HostRow HOST_HM6116 = {"6116", "DIP24_6116", 24, 0x800,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10}, 0x0B, 0xFF, 0x2000u)};
@@ -722,10 +730,6 @@ static const HostRow HOST_M28C64A = {"M28C64A", "DIP28_28C64", 28, 0x2000,
 static const HostRow HOST_M28F101 = {"M28F101@SGS-THOMSON", "DIP32_28F020", 32, 0x20000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}, 0x16, 0x15, 0x0u)};
 
-/* M28F201 (SGS-THOMSON): DIP32_28F020, 32 pins, 262144 bytes */
-static const HostRow HOST_M28F201 = {"M28F201@SGS-THOMSON", "DIP32_28F020", 32, 0x40000,
-    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20}, 0x16, 0x15, 0x0u)};
-
 /* M28F256 (SGS-THOMSON): DIP32_28F020, 32 pins, 32768 bytes */
 static const HostRow HOST_M28F256 = {"M28F256@SGS-THOMSON", "DIP32_28F020", 32, 0x8000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14}, 0x16, 0x15, 0x0u)};
@@ -828,10 +832,6 @@ static const HostRow HOST_M48Z59 = {"M48Z59", "DIP28_NVRAM_8K", 28, 0x2000,
 /* M48T59, M48T59Y, M48Z59, M48Z59Y (SGS-THOMSON): DIP28_NVRAM_8K, 28 pins, 8192 bytes */
 static const HostRow HOST_M48Z59Y = {"M48Z59Y", "DIP28_NVRAM_8K", 28, 0x2000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}, 0x0E, 0xFF, 0x0u)};
-
-/* M5M28F101, M5M28F101A (MITSUBISHI): DIP32_28F020, 32 pins, 131072 bytes */
-static const HostRow HOST_M5M28F101A = {"M5M28F101A", "DIP32_28F020", 32, 0x20000,
-    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}, 0x16, 0x15, 0x0u)};
 
 /* MBM2716 (FUJITSU): DIP24_2716, 24 pins, 2048 bytes */
 static const HostRow HOST_MBM2716 = {"MBM2716", "DIP24_2716", 24, 0x800,
@@ -965,6 +965,10 @@ static const HostRow HOST_MX29F022T = {"MX29F022T", "DIP32_29F002", 32, 0x40000,
  * bytes */
 static const HostRow HOST_NM27C010 = {"NM27C010", "DIP32_27C020", 32, 0x20000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}, 0x16, 0x15, 0x0u)};
+
+/* NM27C020, NM27LV020, NM27P020 (FAIRCHILD): DIP32_27C020, 32 pins, 262144 bytes */
+static const HostRow HOST_NM27C020 = {"NM27C020", "DIP32_27C020", 32, 0x40000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20}, 0x16, 0x15, 0x0u)};
 
 /* NM27C040, NM27LV040, NM27P040 (FAIRCHILD): DIP32_STD, 32 pins, 524288 bytes */
 static const HostRow HOST_NM27C040 = {"NM27C040", "DIP32_STD", 32, 0x80000,
@@ -1160,7 +1164,7 @@ static const HostRow HOST_TMS27C020 = {"TMS27C020", "DIP32_27C020", 32, 0x40000,
 static const HostRow HOST_TMS27C040 = {"TMS27C040", "DIP32_STD", 32, 0x80000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 22}, 0xFF, 0x15, 0x0u)};
 
-/* TMS28F010, TMS28F010A, TMS28F010B (TI): DIP32_28F020, 32 pins, 131072 bytes */
+/* TMS28F010, TMS28F010A (TI): DIP32_28F020, 32 pins, 131072 bytes */
 static const HostRow HOST_TMS28F010A = {"TMS28F010A", "DIP32_28F020", 32, 0x20000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}, 0x16, 0x15, 0x0u)};
 
@@ -1204,6 +1208,10 @@ static const HostRow HOST_V29C51004B = {"V29C51004B", "DIP32_SST39SF040", 32, 0x
 static const HostRow HOST_V29C51004T = {"V29C51004T", "DIP32_SST39SF040", 32, 0x80000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21}, 0x16, 0xFF, 0x0u)};
 
+/* W24010 (WINBOND): DIP32_SRAM_CS2, 32 pins, 131072 bytes */
+static const HostRow HOST_W24010 = {"W24010", "DIP32_SRAM_CS2", 32, 0x20000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 22, 16}, 0x0E, 0xFF, 0x100000u)};
+
 /* W24256, W24257A (WINBOND): DIP28_28C256, 28 pins, 32768 bytes */
 static const HostRow HOST_W24256 = {"W24256", "DIP28_28C256", 28, 0x8000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15}, 0x0E, 0xFF, 0x0u)};
@@ -1227,6 +1235,11 @@ static const HostRow HOST_W27C512 = {"W27C512", "DIP28_27512", 28, 0x10000,
 /* W27C04, W27C040, W27E040 (WINBOND): DIP32_STD, 32 pins, 524288 bytes */
 static const HostRow HOST_W27E040 = {"W27E040", "DIP32_STD", 32, 0x80000,
     pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 22}, 0xFF, 0x15, 0x0u)};
+
+/* W29C010, W29C011, W29C011A, W29EE010, W29EE012 (WINBOND): DIP32_SST39SF040, 32 pins, 131072
+ * bytes */
+static const HostRow HOST_W29C010 = {"W29C010", "DIP32_SST39SF040", 32, 0x20000,
+    pin_map({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}, 0x16, 0xFF, 0x0u)};
 
 /* W29C010, W29C011, W29C011A, W29EE010, W29EE012 (WINBOND): DIP32_SST39SF040, 32 pins, 131072
  * bytes */
@@ -1482,6 +1495,8 @@ static const HostRowId kHostRows[] = {
     {"FM1608", &HOST_FM1608},
     {"FM16W08", &HOST_FM16W08},
     {"FM1808", &HOST_FM1808},
+    {"FM27C010", &HOST_FM27C010},
+    {"FM27C040", &HOST_FM27C040},
     {"HM6116", &HOST_HM6116},
     {"HM62256B", &HOST_HM62256B},
     {"HM6264A", &HOST_HM6264A},
@@ -1516,7 +1531,6 @@ static const HostRowId kHostRows[] = {
     {"M28C64", &HOST_M28C64},
     {"M28C64A", &HOST_M28C64A},
     {"M28F101", &HOST_M28F101},
-    {"M28F201", &HOST_M28F201},
     {"M28F256", &HOST_M28F256},
     {"M28F256_INTEL", &HOST_M28F256_INTEL},
     {"M28F512", &HOST_M28F512},
@@ -1542,7 +1556,6 @@ static const HostRowId kHostRows[] = {
     {"M48Z512Y", &HOST_M48Z512Y},
     {"M48Z59", &HOST_M48Z59},
     {"M48Z59Y", &HOST_M48Z59Y},
-    {"M5M28F101A", &HOST_M5M28F101A},
     {"MBM2716", &HOST_MBM2716},
     {"MBM2732", &HOST_MBM2732},
     {"MBM2732A", &HOST_MBM2732A},
@@ -1576,6 +1589,7 @@ static const HostRowId kHostRows[] = {
     {"MX29F022NT", &HOST_MX29F022NT},
     {"MX29F022T", &HOST_MX29F022T},
     {"NM27C010", &HOST_NM27C010},
+    {"NM27C020", &HOST_NM27C020},
     {"NM27C040", &HOST_NM27C040},
     {"NMC2732_FAIRCHILD", &HOST_NMC2732_FAIRCHILD},
     {"NMC2732_NSC", &HOST_NMC2732_NSC},
@@ -1635,12 +1649,14 @@ static const HostRowId kHostRows[] = {
     {"V29C51002T", &HOST_V29C51002T},
     {"V29C51004B", &HOST_V29C51004B},
     {"V29C51004T", &HOST_V29C51004T},
+    {"W24010", &HOST_W24010},
     {"W24256", &HOST_W24256},
     {"W2464", &HOST_W2464},
     {"W27C010", &HOST_W27C010},
     {"W27C020", &HOST_W27C020},
     {"W27C512", &HOST_W27C512},
     {"W27E040", &HOST_W27E040},
+    {"W29C010", &HOST_W29C010},
     {"W29C011A", &HOST_W29C011A},
     {"W29C020", &HOST_W29C020},
     {"W29C020C", &HOST_W29C020C},

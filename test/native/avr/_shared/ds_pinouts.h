@@ -1103,6 +1103,30 @@ inline Pinout PINOUT_FM1808() {
             0};
 }
 
+/* Memory_Datasheets/47/FM27C010.pdf p.2 DIP pin configurations */
+inline Pinout PINOUT_FM27C010() {
+    return {"Memory_Datasheets/47/FM27C010.pdf p.2 DIP pin configurations",
+            32,
+            {
+                "VPP", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0",
+                "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11",
+                "A9", "A8", "A13", "A14", "NC", "PGM", "VCC",
+            },
+            0};
+}
+
+/* Memory_Datasheets/47/FM27C040.pdf p.2 DIP pin configurations */
+inline Pinout PINOUT_FM27C040() {
+    return {"Memory_Datasheets/47/FM27C040.pdf p.2 DIP pin configurations",
+            32,
+            {
+                "VPP", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0",
+                "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE/PGM", "A10", "OE",
+                "A11", "A9", "A8", "A13", "A14", "A17", "A18", "VCC",
+            },
+            0};
+}
+
 /* Memory_Datasheets/38/HM62256B.pdf p.2 Pin Arrangement (HM62256BLP/BLFP/BLSP) */
 inline Pinout PINOUT_HM62256B() {
     return {"Memory_Datasheets/38/HM62256B.pdf p.2 Pin Arrangement (HM62256BLP/BLFP/BLSP)",
@@ -2003,6 +2027,18 @@ inline Pinout PINOUT_NM27C010() {
             0};
 }
 
+/* Memory_Datasheets/47/NM27C020.pdf p.2 DIP pin configurations */
+inline Pinout PINOUT_NM27C020() {
+    return {"Memory_Datasheets/47/NM27C020.pdf p.2 DIP pin configurations",
+            32,
+            {
+                "VPP", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0",
+                "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11",
+                "A9", "A8", "A13", "A14", "A17", "PGM", "VCC",
+            },
+            0};
+}
+
 /* Memory_Datasheets/47/NM27C040.pdf p.2 DIP pin configurations */
 inline Pinout PINOUT_NM27C040() {
     return {"Memory_Datasheets/47/NM27C040.pdf p.2 DIP pin configurations",
@@ -2535,6 +2571,18 @@ inline Pinout PINOUT_V29C51002T() {
             0};
 }
 
+/* Memory_Datasheets/48/W24010.pdf p.1 Pin Configurations (32-pin DIP) */
+inline Pinout PINOUT_W24010() {
+    return {"Memory_Datasheets/48/W24010.pdf p.1 Pin Configurations (32-pin DIP)",
+            32,
+            {
+                "NC", "A16", "A14", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0",
+                "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11",
+                "A9", "A8", "A13", "WE", "CS2", "A15", "VCC",
+            },
+            0};
+}
+
 /* Memory_Datasheets/47/W24256.pdf p.1 Pin Configurations */
 inline Pinout PINOUT_W24256() {
     return {"Memory_Datasheets/47/W24256.pdf p.1 Pin Configurations",
@@ -2603,6 +2651,18 @@ inline Pinout PINOUT_W27E040() {
                 "VPP", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0",
                 "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11",
                 "A9", "A8", "A13", "A14", "A17", "A18", "VCC",
+            },
+            0};
+}
+
+/* Memory_Datasheets/10/W29C010.pdf p.2 Pin Configurations (32-pin DIP) */
+inline Pinout PINOUT_W29C010() {
+    return {"Memory_Datasheets/10/W29C010.pdf p.2 Pin Configurations (32-pin DIP)",
+            32,
+            {
+                "NC", "A16", "A15", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0",
+                "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11",
+                "A9", "A8", "A13", "A14", "NC", "WE", "VCC",
             },
             0};
 }

@@ -8,7 +8,8 @@
  *   - An EPROM pulse wider than EPROM_PULSE_MAX_US is refused on every row.
  *   - The EPROM write body refuses a protocol with no parameter row before
  *     it asserts any route.
- *   - The AT28C chip-ID read measures the regulator before it raises A9.
+ *   - The AT28C and Intel 28F chip-ID reads measure the regulator before
+ *     they raise A9.
  *   - configure_memory refuses a protocol with no handler before it writes
  *     to any register.
  */
@@ -46,7 +47,8 @@ static void mock_set_ctrl_reg(struct firestarter_handle*, rurp_register_t reg, b
     s_ctrl_count++;
 }
 static bool mock_get_ctrl_reg(struct firestarter_handle*, rurp_register_t) { return 0; }
-static void mock_set_data(struct firestarter_handle*, uint32_t, uint8_t) {}
+static unsigned s_data_writes = 0;
+static void mock_set_data(struct firestarter_handle*, uint32_t, uint8_t) { s_data_writes++; }
 
 /* get_data returns s_read_value for every address. */
 static uint8_t s_read_value = 0xFF;
@@ -82,6 +84,7 @@ void setUp(void) {
     set_mock_vpp_mv(0);
     set_mock_hw_rev(1);
     s_ctrl_count = 0;
+    s_data_writes = 0;
     s_read_value = 0xFF;
     rurp_get_config()->r1 = VALUE_R1;
     rurp_get_config()->r2 = VALUE_R2;
@@ -221,6 +224,97 @@ void test_28c_chip_id_without_target_reads_id_at_12v(void) {
     assert_regulator_before_a9();
 }
 
+/* ---- Intel 28F chip-ID (0x10) ---- */
+
+static firestarter_handle_t run_28f_chip_id(uint16_t vpp_target, uint16_t measured) {
+    set_mock_vpp_mv(measured);
+    s_read_value = 0x89; /* reads 0x8989 */
+    firestarter_handle_t h = make_handle(0x10, CMD_CHECK_CHIP_ID, vpp_target, 0);
+    h.chip_id = 0x8989;
+    configure_memory(&h);
+    wire_mocks(&h);
+    h.firestarter_operation_main(&h);
+    return h;
+}
+
+void test_28f_chip_id_high_vpp_never_raises_a9(void) {
+    firestarter_handle_t h = run_28f_chip_id(12000, 12700);
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_ERROR, h.response_code);
+    TEST_ASSERT_EQUAL_INT(-1, first_assert_of(CTRL_VPP_A9_ENABLE));
+    TEST_ASSERT_TRUE(last_write_clears(CTRL_VPP_REGULATOR_ENABLE));
+}
+
+void test_28f_chip_id_bad_calibration_refused_before_hv(void) {
+    rurp_get_config()->r2 = 0;
+    firestarter_handle_t h = run_28f_chip_id(12000, 12000);
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_ERROR, h.response_code);
+    TEST_ASSERT_EQUAL_INT(-1, first_assert_of(CTRL_VPP_REGULATOR_ENABLE | CTRL_VPP_A9_ENABLE));
+}
+
+/* The identifier is read with A9 at VID and VPP at a logic level: no command
+ * write, pin 1 never on, and the rail and A9 off at the end. */
+void test_28f_chip_id_nominal_reads_id_with_a9_at_vid(void) {
+    firestarter_handle_t h = run_28f_chip_id(12000, 12000);
+    TEST_ASSERT_NOT_EQUAL(RESPONSE_CODE_ERROR, h.response_code);
+    assert_regulator_before_a9();
+    TEST_ASSERT_EQUAL_INT(-1, first_assert_of(CTRL_VPP_P1_ENABLE));
+    TEST_ASSERT_EQUAL_UINT(0, s_data_writes);
+    TEST_ASSERT_TRUE(last_write_clears(CTRL_VPP_REGULATOR_ENABLE | CTRL_VPP_A9_ENABLE));
+}
+
+void test_28f_chip_id_mismatch_is_an_error(void) {
+    set_mock_vpp_mv(12000);
+    s_read_value = 0x00;
+    firestarter_handle_t h = make_handle(0x10, CMD_CHECK_CHIP_ID, 12000, 0);
+    h.chip_id = 0x89B4;
+    configure_memory(&h);
+    wire_mocks(&h);
+    h.firestarter_operation_main(&h);
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_ERROR, h.response_code);
+    TEST_ASSERT_TRUE(last_write_clears(CTRL_VPP_REGULATOR_ENABLE | CTRL_VPP_A9_ENABLE));
+}
+
+/* A row without a VPP pin carries no vpp_mv. The rail is measured against the
+ * VID target, and the handle keeps vpp_mv 0, so a write still refuses it. */
+void test_28f_chip_id_without_target_measures_against_a9_id_voltage(void) {
+    firestarter_handle_t h = run_28f_chip_id(0, 20000);
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_ERROR, h.response_code);
+    TEST_ASSERT_EQUAL_INT(-1, first_assert_of(CTRL_VPP_A9_ENABLE));
+    TEST_ASSERT_EQUAL_UINT16(0, h.vpp_mv);
+}
+
+void test_28f_chip_id_without_target_reads_id_at_12v(void) {
+    firestarter_handle_t h = run_28f_chip_id(0, 12000);
+    TEST_ASSERT_NOT_EQUAL(RESPONSE_CODE_ERROR, h.response_code);
+    assert_regulator_before_a9();
+    TEST_ASSERT_EQUAL_UINT16(0, h.vpp_mv);
+}
+
+/* A write checks the chip ID first: A9 is off again before pin 1 gets the
+ * rail. */
+void test_28f_write_reads_chip_id_before_vpp_on_pin_1(void) {
+    set_mock_vpp_mv(12000);
+    s_read_value = 0x89;
+    firestarter_handle_t h = make_handle(0x10, CMD_WRITE, 12000, FLAG_SKIP_ERASE);
+    h.chip_id = 0x8989;
+    configure_memory(&h);
+    wire_mocks(&h);
+    h.firestarter_operation_init(&h);
+    TEST_ASSERT_NOT_EQUAL(RESPONSE_CODE_ERROR, h.response_code);
+    const int a9_on = first_assert_of(CTRL_VPP_A9_ENABLE);
+    const int p1_on = first_assert_of(CTRL_VPP_P1_ENABLE);
+    TEST_ASSERT_TRUE_MESSAGE(a9_on >= 0, "the chip ID raises A9");
+    TEST_ASSERT_TRUE_MESSAGE(p1_on > a9_on, "pin 1 gets the rail after the chip ID");
+    int a9_off = -1;
+    for (int i = a9_on; i < p1_on; i++) {
+        if (!s_ctrl_state[i] && (s_ctrl_bits[i] & CTRL_VPP_A9_ENABLE)) {
+            a9_off = i;
+            break;
+        }
+    }
+    TEST_ASSERT_TRUE_MESSAGE(a9_off >= 0, "A9 is off before pin 1 gets the rail");
+}
+
 /* ---- a high-voltage step without a VPP ---- */
 
 /* A row with no VPP sends vpp_mv 0. The 27C and Intel 28F pre-flights refuse
@@ -243,12 +337,15 @@ void test_eprom_write_without_vpp_refused_before_hv(void) {
 void test_flash_intel_write_without_vpp_refused_before_hv(void) {
     clear_bus_recording();
     set_mock_vpp_mv(12000);
+    s_read_value = 0x89;
     firestarter_handle_t h = make_handle(0x10, CMD_WRITE, 0, 0);
+    h.chip_id = 0x8989;
     configure_memory(&h);
     wire_mocks(&h);
     h.firestarter_operation_init(&h);
     TEST_ASSERT_EQUAL(RESPONSE_CODE_ERROR, h.response_code);
     TEST_ASSERT_EQUAL_INT(-1, first_assert_of(CTRL_VPP_REGULATOR_ENABLE));
+    TEST_ASSERT_EQUAL_INT(-1, first_assert_of(CTRL_VPP_A9_ENABLE));
     TEST_ASSERT_EQUAL_INT(-1, first_assert_of(CTRL_VPP_P1_ENABLE));
 }
 
@@ -257,6 +354,13 @@ void test_flash_intel_write_without_vpp_refused_before_hv(void) {
 void test_28c_chip_id_rev0_skips_measurement(void) {
     set_mock_hw_rev(0);
     firestarter_handle_t h = run_28c_chip_id(12000, 20000);
+    TEST_ASSERT_NOT_EQUAL(RESPONSE_CODE_ERROR, h.response_code);
+    assert_regulator_before_a9();
+}
+
+void test_28f_chip_id_rev0_skips_measurement(void) {
+    set_mock_hw_rev(0);
+    firestarter_handle_t h = run_28f_chip_id(12000, 20000);
     TEST_ASSERT_NOT_EQUAL(RESPONSE_CODE_ERROR, h.response_code);
     assert_regulator_before_a9();
 }
@@ -294,10 +398,18 @@ int main(int, char**) {
     RUN_TEST(test_28c_chip_id_nominal_reads_id);
     RUN_TEST(test_28c_chip_id_without_target_measures_against_a9_id_voltage);
     RUN_TEST(test_28c_chip_id_without_target_reads_id_at_12v);
+    RUN_TEST(test_28f_chip_id_high_vpp_never_raises_a9);
+    RUN_TEST(test_28f_chip_id_bad_calibration_refused_before_hv);
+    RUN_TEST(test_28f_chip_id_nominal_reads_id_with_a9_at_vid);
+    RUN_TEST(test_28f_chip_id_mismatch_is_an_error);
+    RUN_TEST(test_28f_chip_id_without_target_measures_against_a9_id_voltage);
+    RUN_TEST(test_28f_chip_id_without_target_reads_id_at_12v);
+    RUN_TEST(test_28f_write_reads_chip_id_before_vpp_on_pin_1);
     RUN_TEST(test_eprom_write_without_vpp_refused_before_hv);
     RUN_TEST(test_flash_intel_write_without_vpp_refused_before_hv);
 #ifdef HARDWARE_REVISION
     RUN_TEST(test_28c_chip_id_rev0_skips_measurement);
+    RUN_TEST(test_28f_chip_id_rev0_skips_measurement);
 #endif
     RUN_TEST(test_unknown_protocol_is_refused_before_the_bus);
     RUN_TEST(test_known_protocol_sets_the_address_bus);

@@ -565,6 +565,12 @@ struct QuickPulse28FSpec {
     /* The bus operations table: a write needs VPP at VPPH (VPP). A write with
      * VPP at VPE selects no mode ("vpp_level"). */
     const char* cite_vpp_level;
+    /* The VPPH limits in mV (the D.C. characteristics), or 0: the spec does
+     * not give them. The socket gives the VPP level, not a voltage, so the
+     * model does not check them: the suite checks the VPP of the command. */
+    uint16_t vpph_min_mv;
+    uint16_t vpph_max_mv;
+    const char* cite_vpph;
     /* The bus operations table gives WE# as X in the Read row with VPP at
      * VPPL: the part drives D0..D7 with CE# and OE# low (AMD Table 1). */
     bool read_we_x_at_vppl;
