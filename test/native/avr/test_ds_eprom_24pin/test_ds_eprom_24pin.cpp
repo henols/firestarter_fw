@@ -161,6 +161,9 @@ static const Eprom24Part kEprom24Parts[] = {
      * pulse with OE/VPP at 21 V.
      * Memory_Datasheets/47/M2732A_INTEL.pdf p.1 Figure 2 Configuration. */
     {"m2732a_intel", m2732a_intel, &HOST_M2732A_INTEL, WRITE(0x200, 21000, 50000), nullptr},
+    /* Memory_Datasheets/47/M2732A_INTEL.pdf p.4: the M2732 programs as the
+     * M2732A, with OE/VPP pulsed to 25 V; one 50 ms CE low pulse, 55 ms max. */
+    {"m2732", m2732, &HOST_M2732, WRITE(0x200, 25000, 50000), nullptr},
     /* FUJITSU MBM2732A row (21 V, 50 ms). Memory_Datasheets/47/MBM2732A.pdf
      * p.4, p.5: one 45-55 ms /CE low pulse with OE/VPP at 21 V (25 V is for
      * the -35 and -35X only).

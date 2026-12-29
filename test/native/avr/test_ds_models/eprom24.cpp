@@ -460,6 +460,7 @@ void test_m2732a_program(void) { g_program_and_check(m2732a(), 50000); }
 void test_mbm2732_program(void) { g_program_and_check(mbm2732(), 50000); }
 void test_tms2732a_program(void) { g_program_and_check(tms2732a(), 10000); }
 void test_m2732a_intel_program(void) { g_program_and_check(m2732a_intel(), 50000); }
+void test_m2732_program(void) { g_program_and_check(m2732(), 50000); }
 void test_mbm2732a_program(void) { g_program_and_check(mbm2732a(), 50000); }
 void test_nmc2732_program(void) { g_program_and_check(nmc2732(), 50000); }
 void test_nmc27c32_program(void) { g_program_and_check(nmc27c32(), 50000); }
@@ -805,7 +806,7 @@ void test_nmc27c32_truth_table(void) {
 /* The spec fields that name a pin agree with the DIP pinout of each
  * datasheet (pinout27.h). */
 void test_eprom24_pinouts(void) {
-    p27::assert_spec_pins({&tms2516(), &tms2532(), &am2716(), &mbm2716(), &nmc27c16(), &nmc27c16b(), &am2716b(), &am2732b(), &i2732(), &etc2732(), &m2732a(), &mbm2732(), &tms2732a(), &nmc27c32b(), &m2716(), &m2732a_intel(), &mbm2732a(), &nmc2732(),
+    p27::assert_spec_pins({&tms2516(), &tms2532(), &am2716(), &mbm2716(), &nmc27c16(), &nmc27c16b(), &am2716b(), &am2732b(), &i2732(), &etc2732(), &m2732a(), &mbm2732(), &tms2732a(), &nmc27c32b(), &m2716(), &m2732a_intel(), &m2732(), &mbm2732a(), &nmc2732(),
                            &nmc27c32(), &nmc27c32h()});
 }
 
@@ -857,6 +858,7 @@ void run_eprom24_tests(void) {
     RUN_TEST(test_mbm2732_address_hold_with_vpp_held);
     RUN_TEST(test_mbm2732_address_hold_with_vpp_held_3us);
     RUN_TEST(test_m2732a_intel_program);
+    RUN_TEST(test_m2732_program);
     RUN_TEST(test_mbm2732a_program);
     RUN_TEST(test_nmc2732_program);
     RUN_TEST(test_nmc27c32_program);
