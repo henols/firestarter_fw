@@ -454,7 +454,7 @@ void test_hm6264a_retention(void) {
     RUN_TEST(test_##name##_clock_ft)
 
 #define SRAM_PARTS(X)                                                                                     \
-    X(hm6116) X(hm62256b) X(hm628128d) X(ds1245ab) X(ds1245y) X(ds1220ab) X(ds1220y) X(ds1225ab) X(ds1225y)  \
+    X(hm6116) X(hm62256b) X(hm628128d) X(w24010) X(ds1245ab) X(ds1245y) X(ds1220ab) X(ds1220y) X(ds1225ab) X(ds1225y)  \
     X(ds1230ab) X(ds1230y) X(ds1230w) X(bq4010) X(bq4010y) X(bq4011) X(bq4011y) X(bq4013) X(bq4013y)        \
     X(bq4014) X(bq4014y) X(m48t02) X(m48t12) X(m48t08) X(m48t18) X(m48t35) X(m48t35y) X(m48t59) X(m48t59y) \
     X(m48t128y) X(m48t128v) X(m48t512y) X(m48t512v) X(fm1208) X(fm1608) X(fm1808) X(ds1249ab) X(ds1249y)    \
@@ -965,6 +965,16 @@ static const SramSpec& hm628128d_cs2() {
     return s;
 }
 
+/* W24010 p.1: CS2 on pin 30, here on bus line 13. */
+static const SramSpec& w24010_cs2() {
+    static SramSpec s = [] {
+        SramSpec e = w24010();
+        e.cs2_line = kCs2Line;
+        return e;
+    }();
+    return s;
+}
+
 /* M48T08.pdf p.4: E2 on pin 26, here on bus line 13. */
 static const SramSpec& m48t08_e2() {
     static const SramSpec s = m48t08_lines(-1);
@@ -983,6 +993,7 @@ FRAM_TRUTH_TEST(fm16w08, fm16w08())
 SRAM_TRUTH_TEST(hm6116, hm6116())
 SRAM_TRUTH_TEST(hm62256b, hm62256b())
 SRAM_TRUTH_TEST(hm628128d, hm628128d_cs2())
+SRAM_TRUTH_TEST(w24010, w24010_cs2())
 SRAM_TRUTH_TEST(ds1245ab, ds1245ab())
 SRAM_TRUTH_TEST(ds1245y, ds1245y())
 SRAM_TRUTH_TEST(ds1220ab, ds1220ab())
@@ -1091,6 +1102,9 @@ void test_sram_special_pins_match_the_pinouts(void) {
     /* HM628128D.pdf p.3: CS2 on pin 30, socket 30, line 20. */
     TEST_ASSERT_EQUAL_UINT8(30, pin_with(hm628128d().pinout, "CS2"));
     TEST_ASSERT_EQUAL_INT(20, socket_lines(hm628128d()).cs2_line);
+    /* W24010.pdf p.1: CS2 on pin 30, socket 30, line 20. */
+    TEST_ASSERT_EQUAL_UINT8(30, pin_with(w24010().pinout, "CS2"));
+    TEST_ASSERT_EQUAL_INT(20, socket_lines(w24010()).cs2_line);
     /* M48T08.pdf p.4: E2 on pin 26 (line 13), /INT on pin 1 (socket 3,
      * line 15). */
     for (const SramSpec* e : {&m48t08(), &m48t18()}) {
@@ -1205,6 +1219,7 @@ void run_sram_tests(void) {
     RUN_TEST(test_hm6116_truth_table);
     RUN_TEST(test_hm62256b_truth_table);
     RUN_TEST(test_hm628128d_truth_table);
+    RUN_TEST(test_w24010_truth_table);
     RUN_TEST(test_ds1245ab_truth_table);
     RUN_TEST(test_ds1245y_truth_table);
     RUN_TEST(test_ds1220ab_truth_table);

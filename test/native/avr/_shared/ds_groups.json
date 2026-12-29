@@ -31261,8 +31261,7 @@
       "key": {"algorithm": 41, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 22, 16], "rw-pin": 14, "static-high": [20]}, "memory-size": 131072, "pin-count": 32, "pinout": "DIP32_SRAM_CS2"},
       "members": [
         {"chip": "BQ4013LYMA(TEST3.3V)"},
-        {"chip": "DS1245W(TEST3.3V)"},
-        {"chip": "W24010"}
+        {"chip": "DS1245W(TEST3.3V)"}
       ]
     },
     {
@@ -31291,6 +31290,15 @@
       "members": [
         {"chip": "DS1245AB(TEST)", "hosts": ["DS1245AB_TEST"]},
         {"chip": "DS1245Y(TEST)"}
+      ]
+    },
+    {
+      "id": "read:W24010",
+      "protocol": 41,
+      "operation": "read",
+      "key": {"algorithm": 41, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 22, 16], "rw-pin": 14, "static-high": [20]}, "memory-size": 131072, "model": "W24010", "pin-count": 32, "pinout": "DIP32_SRAM_CS2"},
+      "members": [
+        {"chip": "W24010", "hosts": ["W24010"]}
       ]
     },
     {
@@ -31416,9 +31424,9 @@
       "id": "write:W24010",
       "protocol": 41,
       "operation": "write",
-      "key": {"algorithm": 41, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 22, 16], "rw-pin": 14, "static-high": [20]}, "flags": 0, "memory-size": 131072, "needs-force": false, "non-volatile": false, "pin-count": 32, "pinout": "DIP32_SRAM_CS2", "pulse-delay": 0, "vpp_mv": 0},
+      "key": {"algorithm": 41, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 22, 16], "rw-pin": 14, "static-high": [20]}, "flags": 0, "memory-size": 131072, "model": "W24010", "needs-force": false, "non-volatile": false, "pin-count": 32, "pinout": "DIP32_SRAM_CS2", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "W24010"}
+        {"chip": "W24010", "hosts": ["W24010"]}
       ]
     },
     {
@@ -31544,9 +31552,9 @@
       "id": "write_read:W24010",
       "protocol": 41,
       "operation": "write_read",
-      "key": {"algorithm": 41, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 22, 16], "rw-pin": 14, "static-high": [20]}, "flags": 0, "memory-size": 131072, "needs-force": false, "non-volatile": false, "pin-count": 32, "pinout": "DIP32_SRAM_CS2", "pulse-delay": 0, "vpp_mv": 0},
+      "key": {"algorithm": 41, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 22, 16], "rw-pin": 14, "static-high": [20]}, "flags": 0, "memory-size": 131072, "model": "W24010", "needs-force": false, "non-volatile": false, "pin-count": 32, "pinout": "DIP32_SRAM_CS2", "pulse-delay": 0, "vpp_mv": 0},
       "members": [
-        {"chip": "W24010"}
+        {"chip": "W24010", "hosts": ["W24010"]}
       ]
     }
   ]
