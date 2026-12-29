@@ -145,7 +145,7 @@ A write erases first, unless the host sets `FLAG_SKIP_ERASE`.
 - **VPP.** `CTRL_VPP_REGULATOR_ENABLE | CTRL_VPP_P1_ENABLE`, then the same rail check as the
   EPROM protocols. If the check fails, VPP goes off before the handler returns.
 - **Write.** For each byte: `0x40`, the data byte, then a status-register poll for bit 7, with a
-  timeout. Status bit 4 is a VPP error, status bit 3 a program error.
+  timeout. Status bit 4 is a program error, status bit 3 a VPP error.
 - **Erase.** `0x20`, then `0xD0` to address 0, then a status-register poll with a timeout. A write
   erases first when the host sets `FLAG_CAN_ERASE` and not `FLAG_SKIP_ERASE`.
 - **End.** The operation ends with `0xFF` (read-array mode) and VPP off.

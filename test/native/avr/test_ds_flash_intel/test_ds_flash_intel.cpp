@@ -446,7 +446,11 @@ template <class Spec>
 static void vpp_id_check_chip_id(const Spec& spec, const IntelPart& p, const Expect& e, const std::string& cite) {
     typename ChipOf<Spec>::type chip(spec);
     memset(chip.mem.data(), 0x00, 2);
-    base_chip_id(chip, part_target(spec, p), chip_id_of(p, spec), Expect(e).warn(I_IDVPP).source(cite.c_str()));
+    Expect expect(e);
+    if (spec.id_vpp == ID_VPP_HIGH) {
+        expect.warn(I_IDVPP);
+    }
+    base_chip_id(chip, part_target(spec, p), chip_id_of(p, spec), expect.source(cite.c_str()));
 }
 
 static void part_check_chip_id(const QuickPulse28FSpec& spec, const IntelPart& p, const Expect& e) {
