@@ -403,6 +403,7 @@ static void eprom_internal_write_execute_body(firestarter_handle_t* handle) {
                 if (vpp_on) {
                     rurp_chip_input();
                     handle->firestarter_set_control_register(handle, CTRL_VPE_ENABLE, 0);
+                    RURP_DELAY_US(EPROM_VPP_RECOVERY_US);
                 }
                 break;  // whole group at target
             }
@@ -427,6 +428,7 @@ static void eprom_internal_write_execute_body(firestarter_handle_t* handle) {
             // only with /OE and /CE high.
             if (!vpp_on) {
                 rurp_chip_input();
+                RURP_DELAY_US(EPROM_VPP_CE_SETUP_US);
                 handle->firestarter_set_control_register(handle, CTRL_VPE_ENABLE, 1);
                 RURP_DELAY_US(EPROM_VPP_SETUP_US);
                 vpp_on = vpp_in_verify;
@@ -444,12 +446,14 @@ static void eprom_internal_write_execute_body(firestarter_handle_t* handle) {
                 if (pending[i >> 3] & (uint8_t)(1u << (i & 7))) {
                     handle->firestarter_set_data(handle, handle->address + base + i,
                                                  (uint8_t)handle->data_buffer[base + i]);
+                    RURP_DELAY_US(EPROM_DATA_HOLD_US);
                 }
             }
             if (!vpp_on) {
                 RURP_DELAY_US(EPROM_VPP_HOLD_US);
                 rurp_chip_input();
                 handle->firestarter_set_control_register(handle, CTRL_VPE_ENABLE, 0);
+                RURP_DELAY_US(EPROM_VPP_RECOVERY_US);
             }
             pulses++;
             accumulated += org_delay;  // pulse widths only

@@ -55,10 +55,10 @@ extern "C" {
      * back up for the next pulse pass. Asserting once per block leaves the part
      * in Output Disable for every verify and the loop never converges.
      *
-     * Datasheet floors (W27C512 AC programming characteristics): TOES
-     * ("OE/VPP setup") 2.0 us min, TVS ("OE/VPP valid after CE high") 2.0 us
-     * min. These values are far above them because the RURP shield's own VPE
-     * switch rise time is uncharacterised.
+     * Datasheet floor (W27C512 AC programming characteristics): TOES
+     * ("OE/VPP setup") 2.0 us min. EPROM_VPP_SETUP_US is far above it because
+     * the RURP shield's own VPE switch rise time is uncharacterised. TVS
+     * applies before the rise, so EPROM_VPP_CE_SETUP_US covers it.
      *
      * Upper bound: the setup is paid once per pulse pass, and a large value
      * lengthens every block of a write until the host transport times out.
@@ -72,6 +72,17 @@ extern "C" {
      */
     #define EPROM_VPP_SETUP_US 1000
     #define EPROM_VPP_HOLD_US  100
+
+    /*
+     * Datasheet minimums of the program loop. Each is 2 us on the 0x07, 0x08
+     * and 0x0B parts (W27C512 AC programming characteristics, M27C512
+     * Table 13): tDH/tEHQX/tPHQX, tVR/tVPLEL and TVS. Each value is a minimum.
+     * The code run time between two bus changes is not guaranteed, so the
+     * loop delays explicitly.
+     */
+    #define EPROM_DATA_HOLD_US    2  /* tDH: data stable after the program pulse */
+    #define EPROM_VPP_RECOVERY_US 2  /* tVR: /CE high after VPP goes off */
+    #define EPROM_VPP_CE_SETUP_US 2  /* tVS: /CE high before VPP rises */
 
     /*
      * CE pulse width for eprom_internal_erase, spent with OE/VPP and A9 both
