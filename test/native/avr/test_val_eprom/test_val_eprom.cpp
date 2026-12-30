@@ -60,6 +60,9 @@ extern "C" void val_shadow_reset();
 extern "C" void val_shadow_enable();
 extern "C" void val_shadow_seed(uint32_t address, uint8_t value);
 
+/* Puts each delayMicroseconds() call in the pin event log (host_stubs.cpp). */
+extern "C" void val_pin_event_record_delay(unsigned int us);
+
 void setUp(void) {
     ArduinoFakeReset();
     When(OverloadedMethod(ArduinoFake(Serial), write, size_t(uint8_t))).AlwaysReturn(1);
@@ -74,8 +77,10 @@ void setUp(void) {
      * (only uno/uno328pb define SERIAL_ON_IO). millis() is pinned to a
      * constant so the time-keyed emit never fires -- it writes no register, so
      * it cannot perturb the counts, but a frozen clock keeps the recording
-     * minimal and the cases deterministic. */
-    When(Method(ArduinoFake(), delayMicroseconds)).AlwaysReturn();
+     * minimal and the cases deterministic. Each delayMicroseconds() call goes
+     * to the pin event log, so the erase cases can check the delay between a
+     * data-bus write and a pin edge. */
+    When(Method(ArduinoFake(), delayMicroseconds)).AlwaysDo([](unsigned int us) { val_pin_event_record_delay(us); });
     When(Method(ArduinoFake(), millis)).AlwaysReturn(0);
     clear_bus_recording();
     val_readback_reset();
@@ -519,9 +524,15 @@ extern "C" int val_pin_event_reg_index(int i);
 extern "C" uint8_t val_pin_event_lsb(int i);
 extern "C" uint8_t val_pin_event_msb(int i);
 extern "C" rurp_register_t val_pin_event_control(int i);
+extern "C" unsigned int val_pin_event_us(int i);
 
-/* The pin value of a data-bus write in the pin event log (host_stubs.cpp). */
+/* The pin values of a data-bus write and of a delay in the pin event log
+ * (host_stubs.cpp). */
 #define VAL_DATA_BUS_EVENT 0xFE
+#define VAL_DELAY_EVENT 0xFD
+
+/* Data setup time before the erase pulse: tDS, W27C512 p.7, W27C020 p.7. */
+#define VAL_ERASE_T_DS_US 2u
 
 #define VAL_PGM_LINE 14
 #define VAL_PGM_MSB_BIT ((uint8_t)(1u << (VAL_PGM_LINE - 8)))
@@ -646,6 +657,27 @@ static int val_nth_erase_ce_fall(int n) {
     return -1;
 }
 
+/* Index of the data-bus write just before event `at`, with only delays
+ * between them, or -1. `setup_us`, when not NULL, gets the sum of those
+ * delays. */
+static int val_data_write_before(int at, unsigned int* setup_us) {
+    unsigned int us = 0;
+    for (int i = at - 1; i >= 0; i--) {
+        if (val_pin_event_pin(i) == VAL_DELAY_EVENT) {
+            us += val_pin_event_us(i);
+            continue;
+        }
+        if (val_pin_event_pin(i) != VAL_DATA_BUS_EVENT) {
+            return -1;
+        }
+        if (setup_us) {
+            *setup_us = us;
+        }
+        return i;
+    }
+    return -1;
+}
+
 /* A row with no /PGM line (W27C512: pulse on /CE, VPP on /OE): the data bus
  * is FFh after the last latch write, before /CE falls, with every address
  * line low. */
@@ -660,11 +692,14 @@ void test_erase_pulse_on_ce_has_data_high_and_address_low(void) {
 
     const int fall = val_nth_erase_ce_fall(0);
     TEST_ASSERT_TRUE_MESSAGE(fall > 0, "the erase pulse must be a /CE fall");
-    TEST_ASSERT_EQUAL_HEX8_MESSAGE(VAL_DATA_BUS_EVENT, val_pin_event_pin(fall - 1),
-        "the data bus must be driven just before /CE falls");
-    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xFF, val_pin_event_state(fall - 1), "the data pins must be high");
-    TEST_ASSERT_EQUAL_INT_MESSAGE(val_pin_event_reg_index(fall - 1), val_pin_event_reg_index(fall),
+    unsigned int setup_us = 0;
+    const int data = val_data_write_before(fall, &setup_us);
+    TEST_ASSERT_TRUE_MESSAGE(data >= 0, "the data bus must be driven just before /CE falls");
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xFF, val_pin_event_state(data), "the data pins must be high");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(val_pin_event_reg_index(data), val_pin_event_reg_index(fall),
         "no latch write may change the data bus between the FFh write and the pulse");
+    TEST_ASSERT_TRUE_MESSAGE(setup_us >= VAL_ERASE_T_DS_US,
+        "the data pins must be stable for tDS before /CE falls");
     TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x00, val_pin_event_lsb(fall), "A0-A7 must be low during the pulse");
     TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x00, val_pin_event_msb(fall), "A8-A15 must be low during the pulse");
 
@@ -689,8 +724,9 @@ void test_erase_pulse_on_pgm_has_data_high_after_the_pgm_fall(void) {
     const int fall = val_nth_erase_ce_fall(0);
     TEST_ASSERT_TRUE(fall > 0);
     TEST_ASSERT_TRUE_MESSAGE(val_pin_event_msb(fall) & VAL_PGM_MSB_BIT, "/PGM must be high when /CE falls");
-    TEST_ASSERT_EQUAL_HEX8(VAL_DATA_BUS_EVENT, val_pin_event_pin(fall - 1));
-    TEST_ASSERT_EQUAL_HEX8(0xFF, val_pin_event_state(fall - 1));
+    const int data = val_data_write_before(fall, NULL);
+    TEST_ASSERT_TRUE(data >= 0);
+    TEST_ASSERT_EQUAL_HEX8(0xFF, val_pin_event_state(data));
 
     int pgm_low = -1;
     int rise = -1;
