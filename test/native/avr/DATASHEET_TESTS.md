@@ -245,10 +245,17 @@ run each part at its datasheet VCC. The shield supplies 5 V, and the CLI
 runs a row with a VCC below 4.5 V only with `--force`. The supply is a
 matter of the hardware, not of the firmware, so the tests do not copy that
 refusal and send no `FLAG_FORCE` for it. `FLAG_FORCE` does not change VCC.
-It changes three refusals into warnings: a chip ID that does not agree, a VPP
-rail above its window (`mem_util_check_vpp_window` in `src/proms/memory.cpp`),
-and a memory size below 64 bytes before the 0x0D chip ID read
-(`eeprom28c_check_chip_id` in `src/proms/eeprom_28c.cpp`).
+It changes how the firmware handles four refusals:
+
+- Three refusals become warnings: a chip ID that does not agree, a VPP rail
+  above its window (`mem_util_check_vpp_window` in `src/proms/memory.cpp`),
+  and a memory size below 64 bytes before the 0x0D chip ID read
+  (`eeprom28c_check_chip_id` in `src/proms/eeprom_28c.cpp`).
+- One refusal is lifted: on a board with a DAC-regulated VPP
+  (`mem_util_vpp_dac_active()`), the firmware refuses a 27C write that asks
+  for a chip ID check. With `FLAG_FORCE` the write runs, with no warning
+  (`configure_eprom` in `src/proms/eprom.cpp`). On that board the write never
+  does the chip ID check.
 
 The rail has one level at a time. The latch bits select it:
 
