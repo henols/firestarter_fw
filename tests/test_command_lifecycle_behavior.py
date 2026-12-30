@@ -35,6 +35,8 @@ static int cleared[3] = {};
 static rurp_register_t latch[256] = {};
 static std::string boot_order;
 static unsigned wdt_resets = 0;
+static std::string ready_ack;
+static uint16_t supply_mv = 0;
 
 unsigned long millis() { return fake_ms; }
 #if defined(RURP_PLATFORM_PY32F071)
@@ -69,7 +71,11 @@ extern "C" void rurp_write_to_register(uint8_t reg, rurp_register_t value) {
         if (reg == MOST_SIGNIFICANT_BYTE) cleared[2]++;
     }
 }
-extern "C" void rurp_log_id(uint8_t, const uint8_t*, uint8_t) { logged++; }
+extern "C" void rurp_log_id(uint8_t id, const uint8_t* params, uint8_t count) {
+    logged++;
+    if (id == MSG_OK_READY) ready_ack.assign((const char*)params, count);
+}
+extern "C" uint16_t rurp_read_vcc_mv() { return supply_mv; }
 extern "C" void rurp_log_id_u8(uint8_t, uint8_t) { logged++; }
 extern "C" void rurp_log_id_u16(uint8_t, uint16_t) { logged++; }
 extern "C" void rurp_log_id_u24(uint8_t, uint32_t) { logged++; }
@@ -194,6 +200,22 @@ static void frame(const std::string& bytes) {
 }
 static const std::string read_cmd = memory_frame(CMD_READ, 65536, 0, 28, 12500);
 
+// The setup ack ends with the measured supply, big-endian, after the version.
+static void check_ready_ack_supply() {
+    reset();
+    supply_mv = 3301;
+    ready_ack.clear();
+    frame(read_cmd);
+    assert(handle.cmd == CMD_READ);
+    const size_t ver_len = (uint8_t)ready_ack[3];
+    assert(ready_ack.size() == 4 + ver_len + 2);
+    assert(ready_ack.compare(4, ver_len, FW_VERSION) == 0);
+    assert((uint8_t)ready_ack[4 + ver_len] == 0x0C);
+    assert((uint8_t)ready_ack[5 + ver_len] == 0xE5);
+    command_done(&handle);
+    puts("PASS ready ack reports supply");
+}
+
 int main() {
 #if defined(RURP_PLATFORM_PY32F071)
     // The host reopens the port while a read runs and sends its next command
@@ -213,8 +235,10 @@ int main() {
     assert(writes == 1);
     assert_idle();
     puts("PASS reopen ends command");
+    check_ready_ack_supply();
     return 0;
 #endif
+    check_ready_ack_supply();
     reset();
     boot_order.clear();
     handle.cmd = CMD_READ;
@@ -362,9 +386,12 @@ def test_command_lifecycle_and_safe_cleanup(tmp_path: Path, defines: list[str]) 
         f"dispatcher integration test failed:\n{result.stdout}\n{result.stderr}"
     )
     if "-DRURP_PLATFORM_PY32F071" in defines:
-        assert result.stdout.splitlines() == ["PASS reopen ends command"]
+        assert result.stdout.splitlines() == [
+            "PASS reopen ends command", "PASS ready ack reports supply",
+        ]
         return
     assert set(result.stdout.splitlines()) == {
+        "PASS ready ack reports supply",
         "PASS boot order",
         "PASS watchdog reset",
         "PASS cleanup",

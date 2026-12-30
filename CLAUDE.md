@@ -393,7 +393,7 @@ counts (issue #115).
 is one byte blob. Its length tells the host which fields it contains:
 
 ```
-[buffer_size u16 BE][hw_revision u8][ver_len u8][ver bytes]
+[buffer_size u16 BE][hw_revision u8][ver_len u8][ver bytes][vcc_mv u16 BE]
 ```
 
 `src/hardware_operations.cpp` and `src/dev_tools.cpp` send a short form that holds `buffer_size`
@@ -412,6 +412,9 @@ only.
   string length changes with the board name. **Read `ver` at the offset that `ver_len` gives, never
   at a fixed index.** The host cannot connect to a firmware build that does not send this field.
   `_probe_port` in `firestarter_app` raises `FirmwareOutdatedError`.
+- **`vcc_mv`** — the board supply that `rurp_read_vcc_mv()` measures, after `ver`. It is 0 when the
+  reading fails. The host compares it with the operating VCC of the chip, and refuses a mismatch
+  before it sends the operation-start ack. A host that finds no `vcc_mv` assumes a 5 V supply.
 
 The ack has no write-time budget. The host calculates the worst-case time per block itself
 (`firestarter/write_budget.py` in `firestarter_app`), from the protocol, the pulse width and
