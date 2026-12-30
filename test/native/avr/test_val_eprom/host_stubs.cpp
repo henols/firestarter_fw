@@ -46,12 +46,20 @@ extern "C" uint16_t rurp_read_voltage_mv() {
 /* This file records the /CE and /OE pins (see val_pin_event_*). */
 #define HOST_STUBS_CUSTOM_CONTROL_PIN
 
+/* This file records the data-bus writes in the same event log as the pins. */
+#define HOST_STUBS_CUSTOM_DATA_BUFFER
+
 #include "../_shared/host_stubs_common.inc"
 
-/* /CE and /OE pin events. Each event holds the number of register writes
- * recorded before it and the address and control register latched at that
- * time, so a test can put the pin edges and the register writes in order. */
+/* /CE and /OE pin events, data-bus writes (pin VAL_DATA_BUS_EVENT, state the
+ * byte) and microsecond delays (pin VAL_DELAY_EVENT, us the delay). Each
+ * event holds the number of register writes recorded before it and the
+ * address and control register latched at that time, so a test can put the
+ * pin edges, the data-bus writes, the delays and the register writes in
+ * order. */
 #define VAL_EPROM_MAX_PIN_EVENTS 1024
+#define VAL_DATA_BUS_EVENT 0xFE
+#define VAL_DELAY_EVENT 0xFD
 struct val_pin_event_t {
     uint8_t pin;
     uint8_t state;
@@ -59,6 +67,7 @@ struct val_pin_event_t {
     uint8_t lsb;
     uint8_t msb;
     rurp_register_t control;
+    unsigned int us;
 };
 static val_pin_event_t s_val_pin_events[VAL_EPROM_MAX_PIN_EVENTS];
 static int s_val_pin_event_count = 0;
@@ -72,8 +81,23 @@ extern "C" void rurp_set_control_pin(uint8_t pin, uint8_t state) {
         e->lsb = s_latched_lsb;
         e->msb = s_latched_msb;
         e->control = s_latched_control;
+        e->us = 0;
     }
     s_val_pin_event_count++;
+}
+
+extern "C" void rurp_write_data_buffer(uint8_t data) {
+    bus_cycle_push(BUS_CYCLE_WRITE, data);
+    rurp_set_control_pin(VAL_DATA_BUS_EVENT, data);
+}
+
+/* The test's delayMicroseconds mock calls this. */
+extern "C" void val_pin_event_record_delay(unsigned int us) {
+    const int i = s_val_pin_event_count;
+    rurp_set_control_pin(VAL_DELAY_EVENT, 0);
+    if (i < VAL_EPROM_MAX_PIN_EVENTS) {
+        s_val_pin_events[i].us = us;
+    }
 }
 
 extern "C" void val_pin_events_clear() { s_val_pin_event_count = 0; }
@@ -85,6 +109,7 @@ extern "C" int val_pin_event_reg_index(int i) { return s_val_pin_events[i].reg_i
 extern "C" uint8_t val_pin_event_lsb(int i) { return s_val_pin_events[i].lsb; }
 extern "C" uint8_t val_pin_event_msb(int i) { return s_val_pin_events[i].msb; }
 extern "C" rurp_register_t val_pin_event_control(int i) { return s_val_pin_events[i].control; }
+extern "C" unsigned int val_pin_event_us(int i) { return s_val_pin_events[i].us; }
 
 /* Suite-local hw-revision mock: always return 1 (non-REV0) so the VPP write
  * path is reachable in eprom_check_vpp. */

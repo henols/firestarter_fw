@@ -173,7 +173,21 @@ address latch. /PGM is a latch bit, and the latches share the data bus with the 
 puts the latch byte on the data pins while /CE is low. The erase pulse of a row with a /PGM line
 (`bus_config.rw_line` not `0xFF`) is on /PGM, inside a window where /CE is already low:
 /CE falls `EPROM_PGM_CE_SETUP_US` (3 µs) before /PGM falls and rises the same time after /PGM
-rises. The data pins are don't-care in the erase row of these parts.
+rises. A row without a /PGM line gets the erase pulse on /CE.
+
+**Erase.** The erase row puts all address pins low and the data pins high (W27C512 p.2, W27C020
+p.2). The firmware drives the data bus to FFh after the last latch write, `EPROM_ERASE_DATA_SETUP_US`
+(3 µs, tDS 2 µs) before the pulse. On a /PGM row each /PGM edge is a latch write that puts the latch
+byte on the data pins, so the firmware drives FFh again after it; tDS and the data-high rule cannot
+be met at the /PGM edge on this shield. After each 100 ms pulse an erase verify reads every byte
+from address 0 (Smart Erase, W27C512 p.12, W27C020 p.11). A row with its own VPP pin reads with VPP
+at VPE and A9 at logic level; any other row reads with all high-voltage routes off. A byte that does
+not read FFh gives one more pulse. After `EPROM_MAX_ERASE_PULSES` (20) pulses the erase stops with
+`MSG_ERR_MAX_PULSES` (`{address, pulse_count}`), and a write stops before it programs.
+During the erase the firmware sends the text line `DEBUG: Erasing` every
+`EPROM_ERASE_KEEP_ALIVE_MS` (1000 ms), with /CE high. The host resets its 10 s response timeout on
+each line and does not answer a DEBUG line. An erase verify of a 512 KiB part takes about 15 s on an
+Uno. On an Uno the line is sent in communication mode, between two reads.
 
 **VPP during the verify.** A 28-pin or 32-pin row with its own VPP pin (`using_p1_as_vpp`) reads
 each per-pulse verify with VPP at the program level, as the Program Verify row of its datasheet

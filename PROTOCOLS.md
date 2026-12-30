@@ -134,9 +134,15 @@ because it reads the region back itself.
 **Erase.** Only when the host sets `FLAG_CAN_ERASE`. For an electrically erasable part, the
 firmware puts VPE on A9 and on OE/VPP. A row with a /PGM line gets the erase pulse on /PGM: /CE
 falls `EPROM_PGM_CE_SETUP_US` (3 µs) before /PGM falls and rises the same time after /PGM rises.
-The data pins are don't-care in the erase row, so the /PGM latch edges do not matter there. A row
-without a /PGM line holds CE low for the erase pulse. A write erases first, unless the host sets
-`FLAG_SKIP_ERASE`.
+A row without a /PGM line holds CE low for the erase pulse. All address pins are low, and the data
+bus is driven to FFh `EPROM_ERASE_DATA_SETUP_US` (3 µs) before the pulse. A /PGM edge is a latch
+write and puts the latch byte on the data pins, so the firmware drives FFh again after it. After
+each 100 ms pulse an erase verify reads every byte from address 0: with VPP at VPE and A9 at logic
+level on a row with its own VPP pin, with all routes off on any other row. A failed byte gives one
+more pulse, up to `EPROM_MAX_ERASE_PULSES` (20). Then the erase fails with `MSG_ERR_MAX_PULSES`. A
+write erases first, unless the host sets `FLAG_SKIP_ERASE`, and stops when the erase fails. During
+the erase verify the firmware sends the text line `DEBUG: Erasing` every
+`EPROM_ERASE_KEEP_ALIVE_MS` (1000 ms), so the host response timeout (10 s) does not expire.
 
 **Chip ID.** The regulator without the drop resistor, VPP on A9, then a read of `0x0000` and
 `0x0001`.

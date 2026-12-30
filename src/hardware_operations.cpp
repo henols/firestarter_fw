@@ -85,7 +85,8 @@ __attribute__((noinline)) bool hw_read_voltage(firestarter_handle_t* handle) {
     return false;
 }
 
-// The only text-format emit: "OK: FW: <version>:<board>\r\n", kept in PROGMEM.
+// A text-format emit: "OK: FW: <version>:<board>\r\n", kept in PROGMEM. The
+// erase keep-alive line in eprom.cpp is the other one.
 static const char FW_VERSION_LINE[] PROGMEM = "OK: FW: " FW_VERSION "\r\n";
 
 // noinline: see hw_read_voltage().

@@ -101,6 +101,27 @@ extern "C" {
      */
     #define EPROM_PGM_CE_SETUP_US 3
 
+    /*
+     * Data setup before the erase pulse. The Erase Mode row puts the data pins
+     * high, and the data must be stable tDS (2 us) before the pulse starts
+     * (W27C512 p.2 and p.7, W27C020 p.2 and p.7).
+     */
+    #define EPROM_ERASE_DATA_SETUP_US 3
+
+    /*
+     * Erase pulses before the erase fails with MSG_ERR_MAX_PULSES. Smart Erase
+     * gives at most 20 pulses of 100 ms, each followed by an erase verify of
+     * every byte (W27C512 p.12, W27C020 p.11).
+     */
+    #define EPROM_MAX_ERASE_PULSES 20
+
+    /*
+     * Interval of the "DEBUG:" keep-alive line during an erase. The host stops
+     * an operation after 10 s without a line, and an erase verify of a 512 KiB
+     * part takes about 15 s on an Uno.
+     */
+    #define EPROM_ERASE_KEEP_ALIVE_MS 1000
+
 #ifdef __cplusplus
 }
 #endif
