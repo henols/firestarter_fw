@@ -19,7 +19,8 @@
  * regulator off VPE idles at about 4.8 V, so a plain read turns the switch
  * on, after VPE has had RURP_VPE_DISCHARGE_MS to discharge. A read with the
  * regulator on (the chip-ID read, the write path) does not drive line 21 high.
- * In the write path only the program route switches VPP onto pin 1.
+ * In the write path only the program route switches VPP onto pin 1, so every
+ * read of a write runs with the route up.
  *
  * test_val_eprom checks the remap output. This suite checks the PHYSICAL
  * control byte that the board latches while the chip is read.
@@ -48,6 +49,7 @@ extern "C" rurp_register_t read_snapshot_ctrl_logical(int i);
 extern "C" uint8_t read_snapshot_ctrl_physical(int i);
 extern "C" rurp_configuration_t* rurp_get_config();
 extern "C" void set_regulator_off_ms(uint32_t ms);
+extern "C" void set_read_data(int blank_reads, uint8_t value);
 
 void setUp(void) {
     ArduinoFakeReset();
@@ -128,32 +130,152 @@ void test_rev2_32pin_plain_read_holds_pin1_at_idle_vpe(void) {
     }
 }
 
-/* The reads of a write run with the regulator on. The read-high level of
- * line 21 never switches the regulated rail onto pin 1. Only the program
- * route does: the per-pulse verify reads of a part with VPP on pin 1 run with
- * VPP at the program level (Program Verify row). The scan before the first
- * pulse reads with the switch off. The stub data never matches, so every
- * read after the first scan is a per-pulse verify read. */
-void test_rev2_32pin_write_reads_switch_p1_only_through_the_program_route(void) {
+/* The scan and per-pulse verify reads of a write run with the regulator on.
+ * The read-high level of line 21 never switches the regulated rail onto pin 1,
+ * so only the program route can put pin 1 above 0 V. These reads therefore run
+ * with the route up (Program Verify row): the scan before the first pulse and
+ * each per-pulse verify read. */
+static void assert_rev2_32pin_read_has_route_up(int i) {
+    rurp_register_t logical = read_snapshot_ctrl_logical(i);
+    TEST_ASSERT_TRUE_MESSAGE(logical & CTRL_VPP_REGULATOR_ENABLE,
+                             "precondition: the regulator is on during the write-path read");
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0, logical & CTRL_ADDRESS_LINE_18,
+                                   "a write-path read drives line 21 high with the regulator on");
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(CTRL_VPP_P1_ENABLE, logical & CTRL_VPP_P1_ENABLE,
+                                   "a write-path read runs without the program route");
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(CTRL_VPP_P1_ENABLE_REV2, read_snapshot_ctrl_physical(i) & CTRL_VPP_P1_ENABLE_REV2,
+                                   "a write-path read has pin 1 at 0 V");
+}
+
+/* The final verify pass compares at VPP = VCC level. All high voltage is off
+ * and the read-high level of line 21 puts the idle VPE rail on pin 1, as in a
+ * plain read. */
+static void assert_rev2_32pin_read_at_idle_vpe(int i) {
+    rurp_register_t logical = read_snapshot_ctrl_logical(i);
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0, logical & (EPROM_HV_ALL_OFF_MASK | CTRL_VPP_P1_ENABLE),
+                                   "the final verify reads with high voltage on");
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(CTRL_VPP_P1_ENABLE_REV2, read_snapshot_ctrl_physical(i) & CTRL_VPP_P1_ENABLE_REV2,
+                                   "the final verify reads with pin 1 at 0 V");
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0, read_snapshot_ctrl_physical(i) & CTRL_VPP_REGULATOR_ENABLE_REV2,
+                                   "the regulator is on while VPE is switched onto pin 1");
+}
+
+/* Runs the write. The first `route_up_reads` reads need the route up, the
+ * next `final_reads` reads are the final verify pass. The route is down when
+ * the write returns. */
+static void assert_rev2_32pin_write_reads(firestarter_handle_t* h, int route_up_reads, int final_reads) {
+    h->firestarter_operation_main(h);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(route_up_reads + final_reads, read_snapshot_count(),
+                                  "the write made an unexpected number of data reads");
+    for (int i = 0; i < route_up_reads; i++) {
+        assert_rev2_32pin_read_has_route_up(i);
+    }
+    for (int i = route_up_reads; i < route_up_reads + final_reads; i++) {
+        assert_rev2_32pin_read_at_idle_vpe(i);
+    }
+    TEST_ASSERT_EQUAL_HEX32_MESSAGE(0, rurp_read_from_register(CONTROL_REGISTER) & CTRL_VPP_P1_ENABLE,
+                                    "the program route is still on pin 1 after the write");
+}
+
+/* The stub data never matches, so the write ends on the pulse budget: a scan
+ * of 4 reads, then one verify read per pulse of byte 0. No final verify. */
+void test_rev2_32pin_write_reads_run_with_the_program_route_up(void) {
     firestarter_handle_t h = make_handle(0x08, 32, VPP_P1_32_DIP, 0x20000, CMD_WRITE);
     h.address = 0;
     h.data_size = 4;
     memset(h.data_buffer, 0x00, 4);
     h.firestarter_operation_main(&h);
-    TEST_ASSERT_TRUE_MESSAGE(read_snapshot_count() > 4, "no per-pulse verify read was observed");
+    TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, h.response_code, "precondition: the write ends on the budget");
+    TEST_ASSERT_TRUE_MESSAGE(read_snapshot_count() >= 5, "fewer data reads than the write needs");
     for (int i = 0; i < read_snapshot_count(); i++) {
-        rurp_register_t logical = read_snapshot_ctrl_logical(i);
-        TEST_ASSERT_TRUE_MESSAGE(logical & CTRL_VPP_REGULATOR_ENABLE,
-                                 "precondition: the regulator is on during the write-path read");
-        TEST_ASSERT_EQUAL_HEX8_MESSAGE(0, logical & CTRL_ADDRESS_LINE_18,
-                                       "a write-path read drives line 21 high with the regulator on");
-        uint8_t expected = i < 4 ? 0 : CTRL_VPP_P1_ENABLE_REV2;
-        TEST_ASSERT_EQUAL_HEX8_MESSAGE(expected, read_snapshot_ctrl_physical(i) & CTRL_VPP_P1_ENABLE_REV2,
-                                       i < 4 ? "the scan before the first pulse reads with VPP on pin 1"
-                                             : "a per-pulse verify read has VPP off pin 1");
-        TEST_ASSERT_EQUAL_HEX8_MESSAGE(i < 4 ? 0 : CTRL_VPP_P1_ENABLE, logical & CTRL_VPP_P1_ENABLE,
-                                       "pin 1 switch state does not come from the program route");
+        assert_rev2_32pin_read_has_route_up(i);
     }
+}
+
+/* Scan (4 blank reads), one pulse, per-pulse verify (4 reads), then the final
+ * verify pass (4 reads) after the VPE discharge time. */
+void test_rev2_32pin_final_verify_reads_with_pin1_at_idle_vpe(void) {
+    When(Method(ArduinoFake(), millis)).AlwaysReturn(1000);
+    firestarter_handle_t h = make_handle(0x08, 32, VPP_P1_32_DIP, 0x20000, CMD_WRITE);
+    h.address = 0;
+    h.data_size = 4;
+    memset(h.data_buffer, 0x00, 4);
+    set_read_data(4, 0x00);
+    assert_rev2_32pin_write_reads(&h, 8, 4);
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_OK, h.response_code);
+    Verify(Method(ArduinoFake(), delay).Using(RURP_VPE_DISCHARGE_MS)).Once();
+}
+
+void test_rev2_32pin_skip_final_verify_drops_the_route_after_the_last_group(void) {
+    firestarter_handle_t h = make_handle(0x08, 32, VPP_P1_32_DIP, 0x20000, CMD_WRITE);
+    h.address = 0;
+    h.data_size = 4;
+    h.ctrl_flags |= FLAG_SKIP_FINAL_VERIFY;
+    memset(h.data_buffer, 0x00, 4);
+    set_read_data(4, 0x00);
+    assert_rev2_32pin_write_reads(&h, 8, 0);
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_OK, h.response_code);
+}
+
+/* A block that is already at target gets no pulse, but its scan still needs
+ * pin 1 at a valid level. */
+void test_rev2_32pin_programmed_block_reads_with_pin1_at_a_valid_level(void) {
+    firestarter_handle_t h = make_handle(0x08, 32, VPP_P1_32_DIP, 0x20000, CMD_WRITE);
+    h.address = 0;
+    h.data_size = 4;
+    memset(h.data_buffer, 0x00, 4);
+    set_read_data(0, 0x00);
+    assert_rev2_32pin_write_reads(&h, 4, 4);
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_OK, h.response_code);
+}
+
+/* After a block with a final verify the regulator is off. The next block
+ * asserts the route and settles again before its first read. */
+void test_rev2_32pin_next_block_raises_the_route_again(void) {
+    firestarter_handle_t h = make_handle(0x08, 32, VPP_P1_32_DIP, 0x20000, CMD_WRITE);
+    h.address = 0;
+    h.data_size = 4;
+    memset(h.data_buffer, 0x00, 4);
+    set_read_data(0, 0x00);
+    h.firestarter_operation_main(&h);
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_OK, h.response_code);
+    clear_read_snapshots();
+    set_read_data(0, 0x00);
+    h.address = 4;
+    h.firestarter_operation_main(&h);
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_OK, h.response_code);
+    TEST_ASSERT_EQUAL_INT(8, read_snapshot_count());
+    for (int i = 0; i < 4; i++) {
+        assert_rev2_32pin_read_has_route_up(i);
+    }
+    for (int i = 4; i < 8; i++) {
+        assert_rev2_32pin_read_at_idle_vpe(i);
+    }
+    Verify(Method(ArduinoFake(), delay).Using(500)).Twice();
+}
+
+/* Where a read holds the VPP pin at VCC level by itself, the scan before the
+ * first pulse reads with the route down. */
+static void assert_write_scan_reads_with_route_down(uint32_t protocol, uint8_t pins, uint8_t vpp_line) {
+    firestarter_handle_t h = make_handle(protocol, pins, vpp_line, 0x20000, CMD_WRITE);
+    h.address = 0;
+    h.data_size = 4;
+    memset(h.data_buffer, 0x00, 4);
+    h.firestarter_operation_main(&h);
+    TEST_ASSERT_TRUE_MESSAGE(read_snapshot_count() > 4, "no per-pulse verify read was observed");
+    for (int i = 0; i < 4; i++) {
+        TEST_ASSERT_EQUAL_HEX8_MESSAGE(0, read_snapshot_ctrl_logical(i) & CTRL_VPP_P1_ENABLE,
+                                       "the scan before the first pulse reads with the program route up");
+    }
+}
+
+void test_rev2_28pin_write_scan_reads_with_the_route_down(void) {
+    assert_write_scan_reads_with_route_down(0x07, 28, VPP_P1_28_DIP);
+}
+
+void test_rev1_32pin_write_scan_reads_with_the_route_down(void) {
+    rurp_get_config()->hardware_revision = REVISION_1;
+    assert_write_scan_reads_with_route_down(0x08, 32, VPP_P1_32_DIP);
 }
 
 /* ─── Rev 2 board: VPE discharges before a read switches it onto pin 1 ───── */
@@ -309,7 +431,13 @@ int main(int argc, char** argv) {
 
     RUN_TEST(test_rev2_32pin_chip_id_read_keeps_p1_vpp_switch_off);
     RUN_TEST(test_rev2_32pin_plain_read_holds_pin1_at_idle_vpe);
-    RUN_TEST(test_rev2_32pin_write_reads_switch_p1_only_through_the_program_route);
+    RUN_TEST(test_rev2_32pin_write_reads_run_with_the_program_route_up);
+    RUN_TEST(test_rev2_32pin_final_verify_reads_with_pin1_at_idle_vpe);
+    RUN_TEST(test_rev2_32pin_skip_final_verify_drops_the_route_after_the_last_group);
+    RUN_TEST(test_rev2_32pin_programmed_block_reads_with_pin1_at_a_valid_level);
+    RUN_TEST(test_rev2_32pin_next_block_raises_the_route_again);
+    RUN_TEST(test_rev2_28pin_write_scan_reads_with_the_route_down);
+    RUN_TEST(test_rev1_32pin_write_scan_reads_with_the_route_down);
     RUN_TEST(test_rev2_28pin_chip_id_read_holds_pin1_high_with_switch_off);
     RUN_TEST(test_rev1_32pin_plain_read_holds_pin1_high_with_switch_off);
 
