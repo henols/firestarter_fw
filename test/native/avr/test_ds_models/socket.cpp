@@ -38,6 +38,7 @@ struct Spy : public Chip {
     uint64_t s_start = 0, s_end = 0;
     uint8_t hv_pins = 0;
     uint8_t vpp_at = 0; /* the chip pin of the VPP pin; 0: none */
+    uint16_t vpp_min = 0; /* the datasheet VPP in mV; 0: not given */
     explicit Spy(uint8_t vpp_chip_pin = 0) : vpp_at(vpp_chip_pin) {}
     uint8_t read(uint32_t address, uint64_t t_us) override {
         (void)address;
@@ -63,6 +64,7 @@ struct Spy : public Chip {
         (void)pins;
         return vpp_at;
     }
+    uint16_t vpp_min_mv() const override { return vpp_min; }
 };
 
 /* VPP on chip pin 1 of a 28-pin or 32-pin part. */
@@ -268,6 +270,71 @@ void test_socket_oe_route(void) {
     TEST_ASSERT_TRUE(vpp_on());
     latch(CONTROL_REGISTER, kQ4A17 | kQ2VpeOe | kQ7RegOn | kQ0VpeToVpp);
     TEST_ASSERT_EQUAL(VPP, pins_now().vpp);
+    TEST_ASSERT_FALSE(chip.has("stray_hv"));
+}
+
+/* The drop divider (Q0) gives at most kDropDividerMaxVppMv. A part whose
+ * datasheet VPP is higher gets the rail at VPE on its VPP pin, and that is
+ * its VPP: on the P1 route and on the /OE route, on both shields. */
+void test_socket_vpe_is_vpp_above_the_drop_divider_limit(void) {
+    const Shield boards[2] = {SHIELD_REV_2_2, SHIELD_REV_1};
+    for (Shield board : boards) {
+        Spy p1(kVppPin1);
+        p1.vpp_min = 21000;
+        attach(&p1, BUS2764, 28, board);
+        latch(CONTROL_REGISTER, kQ4A17 | kQ3P1Vpp | kQ7RegOn);
+        TEST_ASSERT_EQUAL(VPE, rail());
+        TEST_ASSERT_EQUAL(VPP, pins_now().vpp);
+        TEST_ASSERT_TRUE(vpp_on());
+        latch(CONTROL_REGISTER, kQ4A17 | kQ3P1Vpp);
+        TEST_ASSERT_EQUAL(LOGIC_HIGH, pins_now().vpp);
+        TEST_ASSERT_FALSE(p1.has("stray_hv"));
+
+        Spy oe(oe_pin(28));
+        oe.vpp_min = kDropDividerMaxVppMv + 1;
+        attach(&oe, BUS28, 28, board);
+        power_28_pin_part();
+        latch(CONTROL_REGISTER, kQ4A17 | kQ2VpeOe | kQ7RegOn);
+        TEST_ASSERT_EQUAL(VPP, pins_now().vpp);
+        TEST_ASSERT_EQUAL(VPP, pins_now().oe);
+        TEST_ASSERT_FALSE(oe.has("stray_hv"));
+    }
+}
+
+/* A part whose datasheet VPP is at or below the limit, or not given, keeps
+ * the rail at VPE on its VPP pin as VPE. */
+void test_socket_vpe_stays_vpe_at_or_below_the_limit(void) {
+    const uint16_t limits[3] = {0, 12500, kDropDividerMaxVppMv};
+    for (uint16_t vpp_min : limits) {
+        Spy p1(kVppPin1);
+        p1.vpp_min = vpp_min;
+        attach(&p1, BUS2764, 28, SHIELD_REV_2_2);
+        latch(CONTROL_REGISTER, kQ4A17 | kQ3P1Vpp | kQ7RegOn);
+        TEST_ASSERT_EQUAL(VPE, pins_now().vpp);
+
+        Spy oe(oe_pin(28));
+        oe.vpp_min = vpp_min;
+        attach(&oe, BUS28, 28, SHIELD_REV_2_2);
+        power_28_pin_part();
+        latch(CONTROL_REGISTER, kQ4A17 | kQ2VpeOe | kQ7RegOn);
+        TEST_ASSERT_EQUAL(VPE, pins_now().vpp);
+        TEST_ASSERT_EQUAL(VPE, pins_now().oe);
+    }
+}
+
+/* Above the limit, only the VPP pin changes: the rail with the drop divider
+ * is VPP, and A9 at the rail stays VPE (VID). */
+void test_socket_above_the_limit_only_the_vpp_pin_changes(void) {
+    Spy chip(kVppPin1);
+    chip.vpp_min = 25000;
+    chip.hv_pins = HV_A9;
+    attach(&chip, BUS2764, 28, SHIELD_REV_2_2);
+    latch(CONTROL_REGISTER, kQ4A17 | kQ3P1Vpp | kQ7RegOn | kQ0VpeToVpp);
+    TEST_ASSERT_EQUAL(VPP, pins_now().vpp);
+    latch(CONTROL_REGISTER, kQ4A17 | kQ1A9Vpp | kQ7RegOn);
+    TEST_ASSERT_EQUAL(VPE, rail());
+    TEST_ASSERT_EQUAL(VPE, pins_now().a9);
+    TEST_ASSERT_EQUAL(LOGIC_LOW, pins_now().vpp);
     TEST_ASSERT_FALSE(chip.has("stray_hv"));
 }
 
@@ -778,6 +845,9 @@ void run_socket_tests(void) {
     RUN_TEST(test_socket_rev1_no_route_to_socket_pin_25);
     RUN_TEST(test_socket_vpp_route_of_each_socket_pin);
     RUN_TEST(test_socket_oe_route);
+    RUN_TEST(test_socket_vpe_is_vpp_above_the_drop_divider_limit);
+    RUN_TEST(test_socket_vpe_stays_vpe_at_or_below_the_limit);
+    RUN_TEST(test_socket_above_the_limit_only_the_vpp_pin_changes);
     RUN_TEST(test_socket_a9_route);
     RUN_TEST(test_socket_p1_node_reaches_only_the_vpp_pin);
     RUN_TEST(test_socket_a19_on_pin_1);

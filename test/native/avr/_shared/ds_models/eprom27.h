@@ -324,6 +324,11 @@ struct EpromSpec {
     bool page_reset_reads;
     /* AT27C011 p.2 Page Reset: with RST/VPP at VIL the outputs are High Z. */
     bool page_reset_hi_z;
+    /* The lowest program voltage (VPP) of the datasheet on the VPP pin (or
+     * G/VPP), in mV. 0: not set. Set it from the datasheet only. Above
+     * kDropDividerMaxVppMv the socket reports the rail at VPE on the VPP pin
+     * as VPP. */
+    uint16_t vpp_min_mv;
 
     /* The truth table of the datasheet (truth_table.h). */
     TruthTable truth;
@@ -631,6 +636,8 @@ public:
         }
         return pins == 24 ? 21 : 1;
     }
+
+    uint16_t vpp_min_mv() const override { return s.vpp_min_mv; }
 
     /* The rules that can be judged only at the end of the operation. */
     void finish(uint64_t t) override {

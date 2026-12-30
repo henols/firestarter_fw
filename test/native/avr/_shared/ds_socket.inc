@@ -166,6 +166,14 @@ Pins pins_now() {
     } else {
         p.vpp = LOGIC_LOW;
     }
+    /* A part whose datasheet VPP is above what the drop divider gives gets
+     * the rail at VPE on its VPP pin: that is its VPP. */
+    if (p.vpp == VPE && g_chip && g_chip->vpp_min_mv() > kDropDividerMaxVppMv) {
+        p.vpp = VPP;
+        if (g_route_phys == kQ2VpeOe) {
+            p.oe = VPP;
+        }
+    }
     const uint8_t a9_line = g_bus.address_lines[9];
     p.a9 = (g_phys & kQ1A9Vpp) ? r : logic(a9_line != 0xFF && line_high(lines, a9_line));
     return p;

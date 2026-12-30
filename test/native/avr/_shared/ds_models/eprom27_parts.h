@@ -13,7 +13,10 @@
  * Intel handbook extracts) and in its Memory_Datasheets/ folders. A value is the datasheet value. No value is
  * chosen to match the firmware. A voltage is one of the four levels of the
  * socket (LOGIC_LOW, LOGIC_HIGH, VPP, VPE) and always has the datasheet
- * value, so the specs keep no voltage ranges.
+ * value, so the specs keep no voltage ranges. One exception: vpp_min_mv, the
+ * lowest program VPP of the datasheet, with its page. The socket uses it to
+ * report the rail at VPE on the VPP pin as VPP when the part needs more than
+ * the drop divider gives (kDropDividerMaxVppMv in ds_socket.h).
  *
  * FEATURE MATRIX. A row is a function of the part, the rule keys of the
  * model (eprom27.h), the reference self-test (test_ds_models/eprom27.cpp,
@@ -852,6 +855,7 @@ inline const EpromSpec& i2716() {
         e.cite_modes = "2716.pdf p.2 Table 1";
         e.cite_flow = "2716.pdf p.2 Programming";
         e.cite_dc = "2716.pdf p.6";
+        e.vpp_min_mv = 24000;            /* p.6: VPP 25 V +- 1 V */
         e.cite_ac = "2716.pdf p.6 A.C. Programming";
         e.cite_read = "2716.pdf p.3";
         e.cite_vcc_seq = "2716.pdf p.6 note 1";
@@ -899,6 +903,7 @@ inline const EpromSpec& i2732a() {
         e.cite_modes = "2732A.pdf p.4 Table 1";
         e.cite_flow = "2732A.pdf p.4 Programming";
         e.cite_dc = "2732A.pdf p.6";
+        e.vpp_min_mv = 20500;            /* p.6: VPP 21 V +- 0.5 V */
         e.cite_ac = "2732A.pdf p.6 A.C. Programming";
         e.cite_read = "2732A.pdf p.2";
         e.cite_vcc_seq = "2732A.pdf p.2 note 1";
@@ -1020,6 +1025,7 @@ inline const EpromSpec& tms2516() {
         e.cite_modes = "Memory_Datasheets/27/TMS2516.pdf p.2";
         e.cite_flow = "Memory_Datasheets/27/TMS2516.pdf p.2";
         e.cite_dc = "Memory_Datasheets/27/TMS2516.pdf p.4";
+        e.vpp_min_mv = 24000;            /* p.4 note 3: VPP 25 V +- 1 V */
         e.cite_ac = "Memory_Datasheets/27/TMS2516.pdf p.5";
         e.cite_read = "Memory_Datasheets/27/TMS2516.pdf p.5";
         e.cite_vcc_seq = "Memory_Datasheets/27/TMS2516.pdf p.4 note 2";
@@ -1073,6 +1079,7 @@ inline const EpromSpec& tms2532() {
         e.cite_modes = "Memory_Datasheets/27/TMS2532.pdf p.2";
         e.cite_flow = "Memory_Datasheets/27/TMS2532.pdf p.2";
         e.cite_dc = "Memory_Datasheets/27/TMS2532.pdf p.4";
+        e.vpp_min_mv = 24000;            /* p.4 note 3: VPP 25 V +- 1 V */
         e.cite_ac = "Memory_Datasheets/27/TMS2532.pdf p.5";
         e.cite_read = "Memory_Datasheets/27/TMS2532.pdf p.5";
         e.cite_vcc_seq = "Memory_Datasheets/27/TMS2532.pdf p.4 note 2";
@@ -1134,6 +1141,7 @@ inline const EpromSpec& am2716() {
         e.cite_modes = "Memory_Datasheets/29/AM2716.pdf p.1";     /* MODE SELECTION */
         e.cite_flow = "Memory_Datasheets/29/AM2716.pdf p.5";
         e.cite_dc = "Memory_Datasheets/29/AM2716.pdf p.4";        /* VPP 25 V +- 1 V, VCC 5 V +- 5 % */
+        e.vpp_min_mv = 24000;            /* p.4: VPP 25 V +- 1 V */
         e.cite_ac = "Memory_Datasheets/29/AM2716.pdf p.4";        /* tPW 45-55 ms, 2 us setups and holds */
         e.cite_read = "Memory_Datasheets/29/AM2716.pdf p.2";
         e.cite_vcc_seq = "Memory_Datasheets/29/AM2716.pdf p.2 note 1";
@@ -1164,6 +1172,7 @@ inline const EpromSpec& mbm2716() {
         e.cite_modes = "Memory_Datasheets/29/MBM2716.pdf p.2";    /* FUNCTIONS AND PIN CONNECTIONS */
         e.cite_flow = "Memory_Datasheets/29/MBM2716.pdf p.4";
         e.cite_dc = "Memory_Datasheets/29/MBM2716.pdf p.5";
+        e.vpp_min_mv = 24000;            /* p.5: VPP 25 V +- 1 V */
         e.cite_ac = "Memory_Datasheets/29/MBM2716.pdf p.5";
         e.cite_read = "Memory_Datasheets/29/MBM2716.pdf p.3";
         e.cite_vcc_seq = "Memory_Datasheets/29/MBM2716.pdf p.2 note 1";
@@ -1196,6 +1205,7 @@ inline const EpromSpec& nmc27c16() {
         e.cite_modes = "Memory_Datasheets/29/NMC27C16.pdf p.7";   /* Table I */
         e.cite_flow = "Memory_Datasheets/29/NMC27C16.pdf p.6";
         e.cite_dc = "Memory_Datasheets/29/NMC27C16.pdf p.5";
+        e.vpp_min_mv = 24000;            /* p.5: VPP 25 V +- 1 V */
         e.cite_ac = "Memory_Datasheets/29/NMC27C16.pdf p.5";
         e.cite_read = "Memory_Datasheets/29/NMC27C16.pdf p.3";
         e.cite_vcc_seq = "Memory_Datasheets/29/NMC27C16.pdf p.6 note 2";
@@ -1228,6 +1238,7 @@ inline const EpromSpec& m2716() {
         e.cite_modes = "Memory_Datasheets/47/M2716.pdf p.3";      /* Table 3 */
         e.cite_flow = "Memory_Datasheets/47/M2716.pdf p.2, p.3";
         e.cite_dc = "Memory_Datasheets/47/M2716.pdf p.5";         /* Table 7: VPP 25 V +- 1 V, VCC 5 V +- 5 % */
+        e.vpp_min_mv = 24000;            /* p.5 Table 7: VPP 25 V +- 1 V */
         e.cite_ac = "Memory_Datasheets/47/M2716.pdf p.6";         /* Table 8: tPHPL 45-55 ms, 2 us setups and holds */
         e.cite_read = "Memory_Datasheets/47/M2716.pdf p.5";       /* Table 6 */
         e.cite_vcc_seq = "Memory_Datasheets/47/M2716.pdf p.6 Table 8 note 1";
@@ -1433,6 +1444,7 @@ inline const EpromSpec& i2732() {
         e.cite_modes = "Memory_Datasheets/30/2732.pdf p.3, p.6";
         e.cite_flow = "Memory_Datasheets/30/2732.pdf p.6";
         e.cite_dc = "Memory_Datasheets/30/2732.pdf p.3";
+        e.vpp_min_mv = 25000;            /* p.6: OE/VPP at 25V, no tolerance */
         e.cite_ac = "Memory_Datasheets/30/2732.pdf p.6";
         e.cite_read = "Memory_Datasheets/30/2732.pdf p.5";
         e.cite_vcc_seq = "Memory_Datasheets/30/2732.pdf p.6";
@@ -1461,6 +1473,7 @@ inline const EpromSpec& etc2732() {
         e.cite_modes = "Memory_Datasheets/30/ETC2732.pdf p.2, p.5";
         e.cite_flow = "Memory_Datasheets/30/ETC2732.pdf p.5";
         e.cite_dc = "Memory_Datasheets/30/ETC2732.pdf p.8";
+        e.vpp_min_mv = 24000;            /* p.8: VPP 25 V +- 1 V */
         e.cite_ac = "Memory_Datasheets/30/ETC2732.pdf p.8";
         e.cite_read = "Memory_Datasheets/30/ETC2732.pdf p.3";
         e.cite_vcc_seq = "Memory_Datasheets/30/ETC2732.pdf p.8 note 1";
@@ -1496,6 +1509,7 @@ inline const EpromSpec& m2732a() {
         e.cite_modes = "Memory_Datasheets/30/M2732A.pdf p.3";
         e.cite_flow = "Memory_Datasheets/30/M2732A.pdf p.3";
         e.cite_dc = "Memory_Datasheets/30/M2732A.pdf p.6";
+        e.vpp_min_mv = 20500;            /* p.6: VPP 21 V +- 0.5 V */
         e.cite_ac = "Memory_Datasheets/30/M2732A.pdf p.6";
         e.cite_read = "Memory_Datasheets/30/M2732A.pdf p.5";
         e.cite_vcc_seq = "Memory_Datasheets/30/M2732A.pdf p.6 note 1";
@@ -1530,6 +1544,7 @@ inline const EpromSpec& mbm2732() {
         e.cite_modes = "Memory_Datasheets/30/MBM2732.pdf p.3";
         e.cite_flow = "Memory_Datasheets/30/MBM2732.pdf p.5";
         e.cite_dc = "Memory_Datasheets/30/MBM2732.pdf p.6";
+        e.vpp_min_mv = 24000;            /* p.6: VPP 25 V +- 1 V */
         e.cite_ac = "Memory_Datasheets/30/MBM2732.pdf p.6, p.7";
         e.cite_read = "Memory_Datasheets/30/MBM2732.pdf p.4";
         e.cite_vcc_seq = "Memory_Datasheets/30/MBM2732.pdf p.6 note 1";
@@ -1571,6 +1586,7 @@ inline const EpromSpec& m2732a_intel() {
         e.cite_modes = "Memory_Datasheets/47/M2732A_INTEL.pdf p.4";  /* Table 1 */
         e.cite_flow = "Memory_Datasheets/47/M2732A_INTEL.pdf p.4, p.5";
         e.cite_dc = "Memory_Datasheets/47/M2732A_INTEL.pdf p.5";
+        e.vpp_min_mv = 20500;            /* p.5: VPP 21 V +- 0.5 V */
         e.cite_ac = "Memory_Datasheets/47/M2732A_INTEL.pdf p.6";
         e.cite_read = "Memory_Datasheets/47/M2732A_INTEL.pdf p.2";
         e.cite_id = "Memory_Datasheets/47/M2732A_INTEL.pdf p.4";
@@ -1620,6 +1636,7 @@ inline const EpromSpec& mbm2732a() {
         e.cite_modes = "Memory_Datasheets/47/MBM2732A.pdf p.2";
         e.cite_flow = "Memory_Datasheets/47/MBM2732A.pdf p.4";
         e.cite_dc = "Memory_Datasheets/47/MBM2732A.pdf p.5";
+        e.vpp_min_mv = 20500;            /* p.5: VPP 21 V +- 0.5 V (25 V +- 1 V for the -35 and -35X) */
         e.cite_ac = "Memory_Datasheets/47/MBM2732A.pdf p.5, p.6";
         e.cite_read = "Memory_Datasheets/47/MBM2732A.pdf p.3";
         e.cite_vcc_seq = "Memory_Datasheets/47/MBM2732A.pdf p.5 note 1";
@@ -1661,6 +1678,7 @@ inline const EpromSpec& nmc2732() {
         e.cite_modes = "Memory_Datasheets/47/NMC2732.pdf p.5";     /* Table I, Table II */
         e.cite_flow = "Memory_Datasheets/47/NMC2732.pdf p.5";
         e.cite_dc = "Memory_Datasheets/47/NMC2732.pdf p.4";
+        e.vpp_min_mv = 24000;            /* p.4: VPP 25 V +- 1 V */
         e.cite_ac = "Memory_Datasheets/47/NMC2732.pdf p.4";
         e.cite_read = "Memory_Datasheets/47/NMC2732.pdf p.2";
         e.cite_id = "Memory_Datasheets/47/NMC2732.pdf p.5";
@@ -1694,6 +1712,7 @@ inline EpromSpec nmc27c32_kind(const char* part, uint64_t tpw_min_us, uint64_t t
     e.cite_modes = "Memory_Datasheets/47/NMC27C32.pdf p.7";      /* Table I */
     e.cite_flow = "Memory_Datasheets/47/NMC27C32.pdf p.7";
     e.cite_dc = "Memory_Datasheets/47/NMC27C32.pdf p.5";
+    e.vpp_min_mv = 24000;            /* p.5: VPP 25 V +- 1 V */
     e.cite_ac = "Memory_Datasheets/47/NMC27C32.pdf p.5";
     e.cite_read = "Memory_Datasheets/47/NMC27C32.pdf p.3";
     e.cite_vcc_seq = "Memory_Datasheets/47/NMC27C32.pdf p.6 note 2";
@@ -1738,6 +1757,7 @@ inline const EpromSpec& tms2732a() {
         e.cite_modes = "Memory_Datasheets/30/TMS2732A.pdf p.2";
         e.cite_flow = "Memory_Datasheets/30/TMS2732A.pdf p.2";
         e.cite_dc = "Memory_Datasheets/30/TMS2732A.pdf p.5";
+        e.vpp_min_mv = 20500;            /* p.5: VPP 20.5-21.5 V */
         e.cite_ac = "Memory_Datasheets/30/TMS2732A.pdf p.5";
         e.cite_read = "Memory_Datasheets/30/TMS2732A.pdf p.4";
         e.cite_vcc_seq = "Memory_Datasheets/30/TMS2732A.pdf p.4 note 1";
@@ -3639,6 +3659,7 @@ inline const EpromSpec& i2764() {
         e.cite_modes = "Memory_Datasheets/21/2764.pdf p.6 Table 1";
         e.cite_flow = "Memory_Datasheets/21/2764.pdf p.7 Figure 3, p.8";
         e.cite_dc = "Memory_Datasheets/21/2764.pdf p.4, p.8";
+        e.vpp_min_mv = 20500;            /* p.4: VPP 21 V +- 0.5 V */
         e.cite_ac = "Memory_Datasheets/21/2764.pdf p.4, p.8";
         e.cite_read = "Memory_Datasheets/21/2764.pdf p.2";
         e.cite_vcc_seq = "Memory_Datasheets/21/2764.pdf p.2 note 1";
@@ -3681,6 +3702,7 @@ inline const EpromSpec& i27128() {
         e.cite_modes = "Memory_Datasheets/21/27128.pdf p.5 Table 1";
         e.cite_flow = "Memory_Datasheets/21/27128.pdf p.7 Figure 3, p.8";
         e.cite_dc = "Memory_Datasheets/21/27128.pdf p.4, p.8";
+        e.vpp_min_mv = 20500;            /* p.4: VPP 21 V +- 0.5 V */
         e.cite_ac = "Memory_Datasheets/21/27128.pdf p.4, p.8";
         e.cite_read = "Memory_Datasheets/21/27128.pdf p.2";
         e.cite_vcc_seq = "Memory_Datasheets/21/27128.pdf p.2";
@@ -3724,6 +3746,7 @@ inline const EpromSpec& upd2764() {
         e.cite_modes = "Memory_Datasheets/21/UPD2764.pdf p.1";
         e.cite_flow = "Memory_Datasheets/21/UPD2764.pdf p.3";
         e.cite_dc = "Memory_Datasheets/21/UPD2764.pdf p.2";
+        e.vpp_min_mv = 20500;            /* p.2: VPP 21 V +- 0.5 V */
         e.cite_ac = "Memory_Datasheets/21/UPD2764.pdf p.2";
         e.cite_read = "Memory_Datasheets/21/UPD2764.pdf p.2";
         e.cite_vcc_seq = nullptr;
@@ -3761,6 +3784,7 @@ inline const EpromSpec& hn482764g() {
         e.cite_modes = "Memory_Datasheets/47/HN482764G.pdf p.1";
         e.cite_flow = "Memory_Datasheets/47/HN482764G.pdf p.4";
         e.cite_dc = "Memory_Datasheets/47/HN482764G.pdf p.3, p.4";
+        e.vpp_min_mv = 20500;            /* p.4: VPP 21 V +- 0.5 V */
         e.cite_ac = "Memory_Datasheets/47/HN482764G.pdf p.3, p.4";
         e.cite_read = "Memory_Datasheets/47/HN482764G.pdf p.2";
         e.cite_vcc_seq = nullptr;
