@@ -44,6 +44,8 @@ using namespace fakeit;
 #include "../_shared/dispatch_expect.h"
 #include "../_shared/pin_map.h"
 #include "../_shared/frame_capture.h"
+
+#include <string>
 #include "messages.h"
 
 /* Read-back model + saturation reporter, compiled because host_stubs.cpp
@@ -845,6 +847,71 @@ void test_write_init_stops_when_the_erase_fails(void) {
     TEST_ASSERT_EQUAL_HEX16(0, s_route & EPROM_HV_ALL_OFF_MASK);
 }
 
+/* The host stops an operation after 10 s without a line. During an erase the
+ * firmware sends a "DEBUG:" line once per EPROM_ERASE_KEEP_ALIVE_MS, and only
+ * with /CE high. The clock moves EPROM_ERASE_KEEP_ALIVE_MS on each read of
+ * it, so each check in the erase verify (one per 256 bytes) sends a line. */
+static unsigned long s_clock_ms = 0;
+static std::vector<uint8_t> s_serial_out;
+static int s_writes_with_ce_low = 0;
+
+static bool val_ce_is_low(void) {
+    for (int i = val_pin_event_count() - 1; i >= 0; i--) {
+        if (val_pin_event_pin(i) == CHIP_ENABLE) {
+            return val_pin_event_state(i) == 0;
+        }
+    }
+    return false;
+}
+
+void test_erase_sends_a_keep_alive_line_with_ce_high(void) {
+    s_clock_ms = 0;
+    s_serial_out.clear();
+    s_writes_with_ce_low = 0;
+    When(Method(ArduinoFake(), millis)).AlwaysDo([]() -> unsigned long {
+        s_clock_ms += EPROM_ERASE_KEEP_ALIVE_MS;
+        return s_clock_ms;
+    });
+    When(OverloadedMethod(ArduinoFake(Serial), write, size_t(const uint8_t*, size_t)))
+        .AlwaysDo([](const uint8_t* data, size_t count) -> size_t {
+            if (val_ce_is_low()) s_writes_with_ce_low++;
+            s_serial_out.insert(s_serial_out.end(), data, data + count);
+            return count;
+        });
+    When(Method(ArduinoFake(Serial), flush)).AlwaysReturn();
+
+    firestarter_handle_t h = make_erase_handle(0x07, 28, &VAL_EPROM_BUS_CONFIG_0x07, 512, 1, 0);
+    configure_erase(&h);
+    h.firestarter_operation_main(&h);
+
+    TEST_ASSERT_EQUAL_INT(RESPONSE_CODE_OK, h.response_code);
+    TEST_ASSERT_EQUAL_INT(1, s_erase_pulses);
+    const std::string line = "DEBUG: Erasing\r\n";
+    TEST_ASSERT_EQUAL_STRING_MESSAGE((line + line).c_str(),
+        std::string(s_serial_out.begin(), s_serial_out.end()).c_str(),
+        "the erase verify of 512 bytes must send two keep-alive lines");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, s_writes_with_ce_low, "a keep-alive line must be sent with /CE high");
+    When(Method(ArduinoFake(), millis)).AlwaysReturn(0);
+}
+
+/* With the clock still, the erase sends nothing. */
+void test_erase_sends_no_keep_alive_line_inside_the_interval(void) {
+    s_serial_out.clear();
+    When(OverloadedMethod(ArduinoFake(Serial), write, size_t(const uint8_t*, size_t)))
+        .AlwaysDo([](const uint8_t* data, size_t count) -> size_t {
+            s_serial_out.insert(s_serial_out.end(), data, data + count);
+            return count;
+        });
+    When(Method(ArduinoFake(Serial), flush)).AlwaysReturn();
+
+    firestarter_handle_t h = make_erase_handle(0x07, 28, &VAL_EPROM_BUS_CONFIG_0x07, 512, 1, 0);
+    configure_erase(&h);
+    h.firestarter_operation_main(&h);
+
+    TEST_ASSERT_EQUAL_INT(RESPONSE_CODE_OK, h.response_code);
+    TEST_ASSERT_EQUAL_UINT32(0, s_serial_out.size());
+}
+
 /* ═══════════════════════════════════════════════════════════════════════
  * Positive control for the address-keyed shadow model.
  * ═══════════════════════════════════════════════════════════════════════ */
@@ -1062,6 +1129,8 @@ int main(int argc, char** argv) {
     RUN_TEST(test_erase_fails_after_twenty_pulses);
     RUN_TEST(test_erase_verify_keeps_vpp_only_on_a_part_with_its_own_vpp_pin);
     RUN_TEST(test_write_init_stops_when_the_erase_fails);
+    RUN_TEST(test_erase_sends_a_keep_alive_line_with_ce_high);
+    RUN_TEST(test_erase_sends_no_keep_alive_line_inside_the_interval);
 
     return UNITY_END();
 }

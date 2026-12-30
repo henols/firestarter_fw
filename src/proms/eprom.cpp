@@ -613,13 +613,36 @@ static void eprom_internal_erase_pulse(firestarter_handle_t* handle) {
 }
 
 /*
+ * A "DEBUG:" text line once per EPROM_ERASE_KEEP_ALIVE_MS. The host resets its
+ * response timeout on each line, skips a DEBUG line as a response, and sends
+ * no answer to it. On an Uno the UART shares pins with the data bus, so the
+ * line is sent in communication mode. Call it only with /CE high.
+ */
+static const char EPROM_ERASE_KEEP_ALIVE_LINE[] PROGMEM = "DEBUG: Erasing\r\n";
+
+static void eprom_internal_erase_keep_alive(uint32_t* last_ms) {
+    const uint32_t now = RURP_MILLIS();
+    if (now - *last_ms < EPROM_ERASE_KEEP_ALIVE_MS) {
+        return;
+    }
+    *last_ms = now;
+    uint8_t line[sizeof(EPROM_ERASE_KEEP_ALIVE_LINE) - 1];
+    memcpy_P(line, EPROM_ERASE_KEEP_ALIVE_LINE, sizeof(line));
+    rurp_set_communication_mode();
+    rurp_serial_port_write(line, sizeof(line));
+    rurp_serial_port_flush();
+    rurp_set_programmer_mode();
+}
+
+/*
  * Erase verify of every byte, from address 0. Returns the first address that
  * does not read FFh, or mem_size when all bytes are erased.
  */
-static uint32_t eprom_internal_erase_verify(firestarter_handle_t* handle) {
+static uint32_t eprom_internal_erase_verify(firestarter_handle_t* handle, uint32_t* keep_alive_ms) {
     for (uint32_t addr = 0; addr < handle->mem_size; addr++) {
         if ((addr & 0xFF) == 0) {
             rurp_watchdog_reset();
+            eprom_internal_erase_keep_alive(keep_alive_ms);
         }
         if (handle->firestarter_get_data(handle, addr) != 0xFF) {
             return addr;
@@ -645,12 +668,13 @@ void eprom_internal_erase(firestarter_handle_t* handle) {
     const rurp_register_t verify_off =
         using_p1_as_vpp(handle) ? CTRL_VPP_A9_ENABLE : (CTRL_VPP_A9_ENABLE | CTRL_VPE_ENABLE);
     uint8_t pulses = 0;
+    uint32_t keep_alive_ms = RURP_MILLIS();
     for (;;) {
         eprom_internal_erase_pulse(handle);
         pulses++;
         handle->firestarter_set_control_register(handle, verify_off, 0);
         RURP_DELAY_US(EPROM_VPP_SETUP_US);
-        const uint32_t first_bad = eprom_internal_erase_verify(handle);
+        const uint32_t first_bad = eprom_internal_erase_verify(handle, &keep_alive_ms);
         if (first_bad >= handle->mem_size) {
             break;
         }

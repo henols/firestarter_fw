@@ -140,7 +140,9 @@ write and puts the latch byte on the data pins, so the firmware drives FFh again
 each 100 ms pulse an erase verify reads every byte from address 0: with VPP at VPE and A9 at logic
 level on a row with its own VPP pin, with all routes off on any other row. A failed byte gives one
 more pulse, up to `EPROM_MAX_ERASE_PULSES` (20). Then the erase fails with `MSG_ERR_MAX_PULSES`. A
-write erases first, unless the host sets `FLAG_SKIP_ERASE`, and stops when the erase fails.
+write erases first, unless the host sets `FLAG_SKIP_ERASE`, and stops when the erase fails. During
+the erase verify the firmware sends the text line `DEBUG: Erasing` every
+`EPROM_ERASE_KEEP_ALIVE_MS` (1000 ms), so the host response timeout (10 s) does not expire.
 
 **Chip ID.** The regulator without the drop resistor, VPP on A9, then a read of `0x0000` and
 `0x0001`.

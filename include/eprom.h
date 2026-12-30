@@ -115,6 +115,13 @@ extern "C" {
      */
     #define EPROM_MAX_ERASE_PULSES 20
 
+    /*
+     * Interval of the "DEBUG:" keep-alive line during an erase. The host stops
+     * an operation after 10 s without a line, and an erase verify of a 512 KiB
+     * part takes about 15 s on an Uno.
+     */
+    #define EPROM_ERASE_KEEP_ALIVE_MS 1000
+
 #ifdef __cplusplus
 }
 #endif

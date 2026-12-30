@@ -184,6 +184,10 @@ from address 0 (Smart Erase, W27C512 p.12, W27C020 p.11). A row with its own VPP
 at VPE and A9 at logic level; any other row reads with all high-voltage routes off. A byte that does
 not read FFh gives one more pulse. After `EPROM_MAX_ERASE_PULSES` (20) pulses the erase stops with
 `MSG_ERR_MAX_PULSES` (`{address, pulse_count}`), and a write stops before it programs.
+During the erase the firmware sends the text line `DEBUG: Erasing` every
+`EPROM_ERASE_KEEP_ALIVE_MS` (1000 ms), with /CE high. The host resets its 10 s response timeout on
+each line and does not answer a DEBUG line. An erase verify of a 512 KiB part takes about 15 s on an
+Uno. On an Uno the line is sent in communication mode, between two reads.
 
 **VPP during the verify.** A 28-pin or 32-pin row with its own VPP pin (`using_p1_as_vpp`) reads
 each per-pulse verify with VPP at the program level, as the Program Verify row of its datasheet
