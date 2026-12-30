@@ -188,6 +188,12 @@ static inline bool is_memory_cmd(uint8_t cmd) {
 // Other protocols ignore it.
 #define FLAG_UNLOCK_555 0x800
 
+// A protocol 0x07 or 0x08 write sets MARGIN MODE before the first program
+// pulse of each block and resets it after the last pulse. The host sets it for
+// a part whose programming flowchart has the SET and RESET MARGIN MODE steps.
+// Other protocols and other commands ignore it.
+#define FLAG_MARGIN_MODE 0x1000
+
 #define is_flag_set(flag) \
     ((handle->ctrl_flags & flag) == flag)
 
@@ -221,7 +227,7 @@ typedef struct firestarter_handle {
     uint32_t pulse_delay;
     uint32_t read_settling_us;   /* address-settling delay before /CE assert (µs; 0 = no settling delay) */
     uint32_t read_strobe_us;     /* /CE read-strobe pulse width (µs; 0 = use default 3µs) */
-    uint16_t ctrl_flags;         /* largest flag is 0x800 (FLAG_UNLOCK_555). A flag above
+    uint16_t ctrl_flags;         /* largest flag is 0x1000 (FLAG_MARGIN_MODE). A flag above
                                    * 0xFFFF needs this field widened. */
     uint16_t chip_id;
     uint16_t page_size;          /* per-chip page-write size delivered by the host over the wire;

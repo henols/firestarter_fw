@@ -116,6 +116,24 @@ extern "C" {
     #define EPROM_MAX_ERASE_PULSES 20
 
     /*
+     * Wait between the steps of the SET and RESET MARGIN MODE sequence: A9 at
+     * VID before VPP rises (tA9HVPH 2 us), VPP and A9 held after /CE rises
+     * (tEXVPX 2 us), A9 held after VPP falls (tVPXA9X 2 us), A10 held after
+     * /CE rises (tEXA10X 1 us). M27C512 p.14 Table 12, M27C801 p.7 Table 10.
+     * VPP high to /CE low (tVPHEL 2 us) uses EPROM_VPP_SETUP_US.
+     */
+    #define EPROM_MARGIN_STEP_US 3
+
+    /*
+     * Rail window of a write with FLAG_MARGIN_MODE, around the target the host
+     * sends. A9 and the VPP pin share the rail, and the VPP range (12.50 to
+     * 13.00 V) and the VID range (11.5 to 12.5 V) meet at 12.50 V. Above the
+     * window the pre-flight check refuses the write, also with FLAG_FORCE,
+     * before A9 gets high voltage. Below it the check warns.
+     */
+    #define EPROM_MARGIN_RAIL_TOLERANCE_MV 100
+
+    /*
      * Interval of the "DEBUG:" keep-alive line during an erase. The host stops
      * an operation after 10 s without a line, and an erase verify of a 512 KiB
      * part takes about 15 s on an Uno.
