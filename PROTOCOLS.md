@@ -199,8 +199,8 @@ raise VCC, so the firmware verifies at the normal VCC.
 A part that programs in MARGIN MODE (M27C512, M27C801) gets `FLAG_MARGIN_MODE` (`0x1000`) from
 the host. The `0x07`/`0x08` write then sets MARGIN MODE before the first program pulse of each
 block and resets it after the last pulse. VID on A9 and VPP come from the same rail, so the host
-asks for 12.50 V, the one value in both ranges, and the firmware refuses a rail more than 100 mV
-above the target before any high voltage goes to A9.
+asks for 12.50 V, the one value in both ranges. Before any high voltage goes to A9, the firmware
+refuses a rail above 12.50 V, also with `--force`, and warns on a rail below 12.50 V.
 
 ## Protocol IDs that the firmware does not implement
 

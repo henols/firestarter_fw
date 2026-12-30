@@ -1313,12 +1313,14 @@ void test_margin_mode_is_not_reset_after_a_failed_byte(void) {
                                     "the write wrapper turns A9 and VPP off on the error exit");
 }
 
-/* Pre-flight rail check of a MARGIN MODE write: refused above the target
- * plus EPROM_MARGIN_RAIL_TOLERANCE_MV, also with FLAG_FORCE, before A9 gets
- * the rail. */
-static firestarter_handle_t margin_preflight(uint16_t rail_mv, uint16_t extra_flags, bool margin) {
+/* Pre-flight rail check of a MARGIN MODE write: refused above
+ * EPROM_MARGIN_RAIL_MV (12.50 V), also with FLAG_FORCE, before A9 gets the
+ * rail. Warned below it. */
+static firestarter_handle_t margin_preflight(uint16_t rail_mv, uint16_t extra_flags, bool margin,
+                                             uint16_t target_mv = 12500) {
     firestarter_handle_t h = make_margin_write_handle(0x07, 28);
     h.ctrl_flags |= extra_flags;
+    h.vpp_mv = target_mv;
     if (!margin) {
         h.ctrl_flags &= (uint16_t)~FLAG_MARGIN_MODE;
     }
@@ -1333,15 +1335,20 @@ static firestarter_handle_t margin_preflight(uint16_t rail_mv, uint16_t extra_fl
     return h;
 }
 
-void test_margin_preflight_refuses_a_high_rail_also_with_force(void) {
-    TEST_ASSERT_EQUAL(RESPONSE_CODE_ERROR, margin_preflight(12601, 0, true).response_code);
-    TEST_ASSERT_EQUAL(RESPONSE_CODE_ERROR, margin_preflight(12601, FLAG_FORCE, true).response_code);
+void test_margin_preflight_refuses_a_rail_above_12500_also_with_force(void) {
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_ERROR, margin_preflight(12510, 0, true).response_code);
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_ERROR, margin_preflight(12510, FLAG_FORCE, true).response_code);
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_ERROR, margin_preflight(12501, FLAG_FORCE, true).response_code);
 }
 
-void test_margin_preflight_accepts_the_window_and_warns_below_it(void) {
-    TEST_ASSERT_EQUAL(RESPONSE_CODE_OK, margin_preflight(12600, 0, true).response_code);
-    TEST_ASSERT_EQUAL(RESPONSE_CODE_OK, margin_preflight(12400, 0, true).response_code);
-    TEST_ASSERT_EQUAL(RESPONSE_CODE_WARNING, margin_preflight(12399, 0, true).response_code);
+void test_margin_preflight_accepts_12500_and_warns_below_it(void) {
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_OK, margin_preflight(12500, 0, true).response_code);
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_WARNING, margin_preflight(12490, 0, true).response_code);
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_WARNING, margin_preflight(12499, 0, true).response_code);
+}
+
+void test_margin_preflight_edge_does_not_follow_the_host_target(void) {
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_ERROR, margin_preflight(13000, FLAG_FORCE, true, 13000).response_code);
 }
 
 void test_preflight_without_margin_flag_keeps_the_normal_window(void) {
@@ -1399,8 +1406,9 @@ int main(int argc, char** argv) {
     RUN_TEST(test_margin_mode_flag_has_no_effect_on_the_0x0B_row);
     RUN_TEST(test_write_without_margin_flag_sends_no_margin_pulse);
     RUN_TEST(test_margin_mode_is_not_reset_after_a_failed_byte);
-    RUN_TEST(test_margin_preflight_refuses_a_high_rail_also_with_force);
-    RUN_TEST(test_margin_preflight_accepts_the_window_and_warns_below_it);
+    RUN_TEST(test_margin_preflight_refuses_a_rail_above_12500_also_with_force);
+    RUN_TEST(test_margin_preflight_accepts_12500_and_warns_below_it);
+    RUN_TEST(test_margin_preflight_edge_does_not_follow_the_host_target);
     RUN_TEST(test_preflight_without_margin_flag_keeps_the_normal_window);
 
     return UNITY_END();

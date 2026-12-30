@@ -616,13 +616,14 @@ void eprom_check_vpp(firestarter_handle_t* handle) {
     uint16_t vpp_mv = rurp_read_voltage_mv();
     LOG_DEBUG_ID_SUB_U16(DBG_CHECKING_VPP_VOLTAGE, vpp_mv);
     if (handle->cmd == CMD_WRITE && eprom_internal_margin_mode(handle)) {
-        // MARGIN MODE puts the rail on A9 too, so a high rail is refused also
-        // with FLAG_FORCE (EPROM_MARGIN_RAIL_TOLERANCE_MV).
-        if ((uint32_t)vpp_mv > (uint32_t)handle->vpp_mv + EPROM_MARGIN_RAIL_TOLERANCE_MV) {
-            mem_util_report_voltage(handle, vpp_mv, handle->vpp_mv, MSG_ERR_VPP_HIGH_MV,
+        // MARGIN MODE puts the rail on A9 too, so a rail above the VID maximum
+        // is refused also with FLAG_FORCE, and a rail below the VPP minimum
+        // warns (EPROM_MARGIN_RAIL_MV).
+        if (vpp_mv > EPROM_MARGIN_RAIL_MV) {
+            mem_util_report_voltage(handle, vpp_mv, EPROM_MARGIN_RAIL_MV, MSG_ERR_VPP_HIGH_MV,
                                     RESPONSE_CODE_ERROR);
-        } else if ((uint32_t)vpp_mv + EPROM_MARGIN_RAIL_TOLERANCE_MV < (uint32_t)handle->vpp_mv) {
-            mem_util_report_voltage(handle, vpp_mv, handle->vpp_mv, MSG_WARN_VPP_LOW_MV,
+        } else if (vpp_mv < EPROM_MARGIN_RAIL_MV) {
+            mem_util_report_voltage(handle, vpp_mv, EPROM_MARGIN_RAIL_MV, MSG_WARN_VPP_LOW_MV,
                                     RESPONSE_CODE_WARNING);
         }
     } else {

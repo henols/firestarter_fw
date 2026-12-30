@@ -125,13 +125,13 @@ extern "C" {
     #define EPROM_MARGIN_STEP_US 3
 
     /*
-     * Rail window of a write with FLAG_MARGIN_MODE, around the target the host
-     * sends. A9 and the VPP pin share the rail, and the VPP range (12.50 to
-     * 13.00 V) and the VID range (11.5 to 12.5 V) meet at 12.50 V. Above the
-     * window the pre-flight check refuses the write, also with FLAG_FORCE,
-     * before A9 gets high voltage. Below it the check warns.
+     * Rail of a write with FLAG_MARGIN_MODE. A9 and the VPP pin share the
+     * rail. The VID maximum (12.5 V) and the VPP minimum (12.50 V) are both
+     * 12.50 V (M27C512 p.14 Table 11, M27C801 p.7 Table 9). Above this value
+     * the pre-flight check refuses the write, also with FLAG_FORCE, before A9
+     * gets high voltage. Below it the check warns.
      */
-    #define EPROM_MARGIN_RAIL_TOLERANCE_MV 100
+    #define EPROM_MARGIN_RAIL_MV 12500
 
     /*
      * Interval of the "DEBUG:" keep-alive line during an erase. The host stops
