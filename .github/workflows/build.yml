@@ -67,9 +67,6 @@ jobs:
       - name: Run native unit tests (no DEV_TOOLS)
         run: pio test -e native_nodevtools
 
-      # The datasheet-cited suites (test/native/avr/DATASHEET_TESTS.md) do not
-      # run here. release.yml runs them for a beta tag only.
-
       - name: Run the Python test tree
         run: pytest tests/ -v
 

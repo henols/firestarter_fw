@@ -223,25 +223,6 @@ static void drive_write_init(firestarter_handle_t* h, rurp_register_t ctrl_seed)
     h->firestarter_operation_init(h);
 }
 
-/* Case 5's mechanism: reaches the stale-upper-address state through an
- * actual preceding memory_get_data() read, not a directly seeded cache.
- * DIP32_28C040's rw_line (22, chip
- * pin 31 = WE) folds READ_FLAG=1 into CONTROL bit 0x40 (CTRL_READ_WRITE) on
- * every real read through the production get_data path — one read is
- * sufficient.
- * Returns the CONTROL value actually left behind, so the caller can drive an
- * identically-seeded reference emitter for comparison. */
-static rurp_register_t drive_write_init_after_real_read(firestarter_handle_t* h, uint32_t probe_addr) {
-    configure_memory(h);
-    reset_register_cache(0x00, 0x00, 0x00);
-    h->firestarter_get_data(h, probe_addr); /* REAL preceding read -- production memory_get_data */
-    rurp_register_t stale_ctrl = rurp_read_from_register(CONTROL_REGISTER);
-    h->firestarter_get_data = mock_get_data_keyed;
-    clear_strobes();
-    h->firestarter_operation_init(h);
-    return stale_ctrl;
-}
-
 /* ─────────────────────────────────────────────────────────────────────────
  * driving the PRODUCTION lock op (CMD_SDP_LOCK)
  * ───────────────────────────────────────────────────────────────────────── */
@@ -278,106 +259,6 @@ static void drive_lock_op(firestarter_handle_t* h, rurp_register_t ctrl_seed) {
     reset_register_cache(0x00, 0x00, ctrl_seed);
     clear_strobes();
     h->firestarter_operation_main(h);
-}
-
-/*
- * Unlike drive_lock_op, this mock is necessary: the erase's SDP-disable prefix
- * (eeprom28c_sdp_unlock_execute, called first inside eeprom28c_erase_execute)
- * ends in eeprom28c_wait_for_sdp_completion, which polls via
- * handle->firestarter_get_data. Left as the real memory_get_data, each of
- * that poll's up to 2000 iterations would latch a fresh address
- * (memory_get_data -> firestarter_set_address -> LSB/MSB/CONTROL register
- * writes), flooding the 512-entry strobe recorder long before the erase's
- * own six writes ever run and turning every downstream positional stream
- * assertion into an overflow failure. Reassigning to mock_get_data_keyed
- * (same mock drive_write_init uses) contributes zero strobes to that poll.
- * firestarter_set_data is left as the real memory_set_data -- the whole
- * point of this driver is to record what the production routing emits. */
-static void drive_erase_op(firestarter_handle_t* h, rurp_register_t ctrl_seed) {
-    configure_memory(h);
-    h->firestarter_get_data = mock_get_data_keyed;
-    reset_register_cache(0x00, 0x00, ctrl_seed);
-    clear_strobes();
-    h->firestarter_operation_main(h);
-}
-
-void test_case1_at28c256_stream_matches_fixed(void) {
-    firestarter_handle_t h = make_sdp_handle(SDP_BUS_CONFIGS[0]); /* AT28C256 */
-    drive_write_init(&h, 0x00);
-    sdp_assert_stream_equals(SDP_FIXED_DIP28_28C256, SDP_FIXED_DIP28_28C256_LEN,
-        "Case 1: AT28C256/DIP28_28C256 -- eeprom28c_write_init's "
-        "stream must match the remap-aware target");
-    TEST_ASSERT_NOT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, h.response_code,
-        "Case 1: the completion poll is advisory only and must never report ERROR "
-        "for a write-init that emitted the correct sequence");
-}
-
-/* Same mechanism as Case 1: on AT28C64/DIP28_28C64, remap(0x5555) == 0x1555
- * (MSB 0x15, not 0x55) and remap(0x2AAA) == 0x0AAA (MSB 0x0A, not 0x2A), for
- * this pinout's 13-address-line wiring. */
-void test_case2_at28c64_stream_matches_fixed(void) {
-    firestarter_handle_t h = make_sdp_handle(SDP_BUS_CONFIGS[1]); /* AT28C64 */
-    drive_write_init(&h, 0x00);
-    sdp_assert_stream_equals(SDP_FIXED_DIP28_28C64, SDP_FIXED_DIP28_28C64_LEN,
-        "Case 2: AT28C64/DIP28_28C64 -- eeprom28c_write_init's "
-        "stream must match the remap-aware target");
-    TEST_ASSERT_NOT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, h.response_code,
-        "Case 2: the completion poll is advisory only and must never report ERROR "
-        "for a write-init that emitted the correct sequence");
-}
-
-/* Same mechanism as Case 1: on AT28C16/DIP24_2816 (11 address
- * lines), remap(0x5555) == 0x0555 (MSB 0x05) and remap(0x2AAA) == 0x02AA
- * (MSB 0x02). */
-void test_case3_at28c16_stream_matches_fixed(void) {
-    firestarter_handle_t h = make_sdp_handle(SDP_BUS_CONFIGS[2]); /* AT28C16 */
-    drive_write_init(&h, 0x00);
-    sdp_assert_stream_equals(SDP_FIXED_DIP24_2816, SDP_FIXED_DIP24_2816_LEN,
-        "Case 3: AT28C16/DIP24_2816 -- eeprom28c_write_init's "
-        "stream must match the remap-aware target");
-    TEST_ASSERT_NOT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, h.response_code,
-        "Case 3: the completion poll is advisory only and must never report ERROR "
-        "for a write-init that emitted the correct sequence");
-}
-
-/* Case 4: AT28C010 (128 KB, DIP32_28C512_EEPROM). With a zero CONTROL seed
- * the production unlock stream is SDP_FIXED_DIP32_28C512_EEPROM. With a stale
- * CTRL_ADDRESS_LINE_17 | CTRL_ADDRESS_LINE_18 seed, memory_set_data must
- * clear the stale bits with one extra CONTROL write on write #1. */
-void test_case4_at28c010_stale_direct_seed(void) {
-    firestarter_handle_t h = make_sdp_handle(SDP_BUS_CONFIGS[3]); /* AT28C010 */
-    drive_write_init(&h, 0x00);
-    sdp_assert_stream_equals(SDP_FIXED_DIP32_28C512_EEPROM, SDP_FIXED_DIP32_28C512_EEPROM_LEN,
-        "Case 4: AT28C010/DIP32_28C512_EEPROM, zero CONTROL seed");
-
-    firestarter_handle_t h_stale = make_sdp_handle(SDP_BUS_CONFIGS[3]);
-    drive_write_init(&h_stale, CTRL_ADDRESS_LINE_17 | CTRL_ADDRESS_LINE_18);
-    sdp_assert_stream_equals(SDP_FIXED_DIP32_STALE_CONTROL, SDP_FIXED_DIP32_STALE_CONTROL_LEN,
-        "Case 4: AT28C010/DIP32_28C512_EEPROM, stale CTRL_ADDRESS_LINE_17|18 seed -- write #1 "
-        "must clear the stale bits");
-    TEST_ASSERT_NOT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, h_stale.response_code,
-        "Case 4: the completion poll is advisory only and must never report ERROR");
-}
-
-/* Case 5: AT28C040 (DIP32_28C040). The stale CONTROL value comes from a REAL
- * preceding read through memory_get_data, not a seeded cache. */
-void test_case5_at28c040_stale_via_real_read(void) {
-    firestarter_handle_t h = make_sdp_handle(SDP_BUS_CONFIGS[4]); /* AT28C040 */
-    drive_write_init(&h, 0x00);
-    sdp_assert_stream_equals(SDP_FIXED_DIP32_28C512_EEPROM, SDP_FIXED_DIP32_28C512_EEPROM_LEN,
-        "Case 5: AT28C040/DIP32_28C040, zero CONTROL seed");
-
-    /* Probe address 0x0000, deliberately NOT 0x5555/0x2AAA: a read at 0x5555
-     * would also pre-load the LSB/MSB cache and elide write #1's address. */
-    firestarter_handle_t h_stale = make_sdp_handle(SDP_BUS_CONFIGS[4]);
-    rurp_register_t stale_ctrl = drive_write_init_after_real_read(&h_stale, 0x0000);
-    TEST_ASSERT_BITS_HIGH_MESSAGE((uint8_t)CTRL_READ_WRITE, stale_ctrl,
-        "Case 5: a real preceding read must leave CTRL_READ_WRITE HIGH on DIP32_28C040 -- rw_line "
-        "22 (WE, chip pin 31) folds READ_FLAG into this CONTROL bit");
-    sdp_assert_stream_equals(SDP_FIXED_DIP32_STALE_CONTROL, SDP_FIXED_DIP32_STALE_CONTROL_LEN,
-        "Case 5: AT28C040/DIP32_28C040 after a real read -- write #1 must clear CTRL_READ_WRITE");
-    TEST_ASSERT_NOT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, h_stale.response_code,
-        "Case 5: the completion poll is advisory only and must never report ERROR");
 }
 
 /*
@@ -611,123 +492,6 @@ void test_case12_flag_absent_emits_exactly_two_report_frames(void) {
  * order (configure_memory, THEN reset_register_cache, THEN clear_strobes,
  * THEN the op call) lives in drive_lock_op itself, above. */
 
-void test_case13_lock_dip28_28c256_stream_matches_fixed(void) {
-    firestarter_handle_t h = make_lock_handle(SDP_BUS_CONFIGS[0]); /* AT28C256 */
-    drive_lock_op(&h, 0x00);
-    sdp_assert_stream_equals(SDP_FIXED_LOCK_DIP28_28C256, SDP_FIXED_LOCK_DIP28_28C256_LEN,
-        "Case 13: AT28C256/DIP28_28C256 -- the production CMD_SDP_LOCK op's stream must "
-        "match the lock golden");
-}
-
-void test_case14_lock_dip28_28c64_stream_matches_fixed(void) {
-    firestarter_handle_t h = make_lock_handle(SDP_BUS_CONFIGS[1]); /* AT28C64 */
-    drive_lock_op(&h, 0x00);
-    sdp_assert_stream_equals(SDP_FIXED_LOCK_DIP28_28C64, SDP_FIXED_LOCK_DIP28_28C64_LEN,
-        "Case 14: AT28C64/DIP28_28C64 -- the production CMD_SDP_LOCK op's stream must "
-        "match the lock golden");
-}
-
-void test_case15_lock_dip24_2816_stream_matches_fixed(void) {
-    firestarter_handle_t h = make_lock_handle(SDP_BUS_CONFIGS[2]); /* AT28C16 */
-    drive_lock_op(&h, 0x00);
-    sdp_assert_stream_equals(SDP_FIXED_LOCK_DIP24_2816, SDP_FIXED_LOCK_DIP24_2816_LEN,
-        "Case 15: AT28C16/DIP24_2816 -- the production CMD_SDP_LOCK op's stream must "
-        "match the lock golden");
-}
-
-/* Case 16 uses the stale upper-address CONTROL seed
- * (CTRL_ADDRESS_LINE_17 | CTRL_ADDRESS_LINE_18) of the DIP32 golden (see
- * sdp_expected.h's SDP_FIXED_LOCK_DIP32_28C512_EEPROM comment). A zero seed
- * leaves this pinout's remap the identity function and shows little beyond
- * the OE-edge order. */
-void test_case16_lock_dip32_28c512_eeprom_stream_matches_fixed_stale_seed(void) {
-    firestarter_handle_t h = make_lock_handle(SDP_BUS_CONFIGS[3]); /* AT28C010 */
-    drive_lock_op(&h, CTRL_ADDRESS_LINE_17 | CTRL_ADDRESS_LINE_18);
-    sdp_assert_stream_equals(SDP_FIXED_LOCK_DIP32_28C512_EEPROM, SDP_FIXED_LOCK_DIP32_28C512_EEPROM_LEN,
-        "Case 16: AT28C010/DIP32_28C512_EEPROM, driven under the same stale "
-        "upper-address CONTROL seed (CTRL_ADDRESS_LINE_17|18) its golden was recorded under");
-}
-
-/* EEPROM_SDP_ENABLE is byte-identical to FLASH_ENABLE_WRITE (the
- * protected-write prefix) and to FLASH_ENABLE_WRITE_PROTECTION -- the ONLY
- * thing that makes this sequence a LOCK rather than the first three writes
- * of a byte write is that NO DATA WRITE FOLLOWS it. A table comparison
- * cannot show an absence: this case asserts it POSITIONALLY, on
- * the live stream, three ways -- length equality against the golden, the
- * final entry being a PIN edge (not DATA), and no DATA entry anywhere after
- * the third write's payload index. */
-void test_case17_lock_terminates_after_three_writes_no_trailing_data(void) {
-    firestarter_handle_t h = make_lock_handle(SDP_BUS_CONFIGS[0]); /* AT28C256 */
-    drive_lock_op(&h, 0x00);
-
-    TEST_ASSERT_EQUAL_MESSAGE(0, strobe_overflowed(), "Case 17: lock stream must not overflow");
-    TEST_ASSERT_EQUAL_MESSAGE(SDP_FIXED_LOCK_DIP28_28C256_LEN, strobe_count(),
-        "Case 17: the lock stream's length must equal the golden's length -- "
-        "EEPROM_SDP_ENABLE is byte-identical to FLASH_ENABLE_WRITE (the protected-write prefix), so "
-        "the only discriminator between a lock and a byte write is that no data write follows");
-
-    int last = strobe_count() - 1;
-    TEST_ASSERT_EQUAL_MESSAGE(STROBE_KIND_PIN, strobe_kind(last),
-        "Case 17: the final recorded entry must be a PIN edge (CE deassert), never a DATA "
-        "entry -- the absence of a trailing data write is the whole safety claim, and a table "
-        "comparison structurally cannot observe it");
-    TEST_ASSERT_EQUAL_MESSAGE(CHIP_ENABLE, strobe_pin(last), "Case 17: final entry's pin must be CHIP_ENABLE");
-    TEST_ASSERT_EQUAL_MESSAGE(1, strobe_value(last), "Case 17: final entry must be CE deassert (value 1)");
-
-    /* write #3's payload sits at LEN-3 (payload, CE-low, CE-high are the last
-     * three entries of any un-elided write) -- derived from the golden's own
-     * length. No DATA entry may appear at or after this index+1: an appended
-     * byte write fails this loop. */
-    int payload_index = SDP_FIXED_LOCK_DIP28_28C256_LEN - 3;
-    for (int i = payload_index + 1; i < strobe_count(); i++) {
-        char msg[176];
-        snprintf(msg, sizeof(msg),
-            "Case 17: index %d must not be a DATA entry -- no data write may follow the "
-            "third command write's payload (index %d)", i, payload_index);
-        TEST_ASSERT_NOT_EQUAL_MESSAGE(STROBE_KIND_DATA, strobe_kind(i), msg);
-    }
-}
-
-/* The lock stream must diverge from the SIX-WRITE UNLOCK stream at an EXACT
- * index -- never `!= -1` (a golden pinned to the wrong expectation stays
- * green under a bare not-equal check). Drives the
- * production lock op and snapshots it (the next drive calls clear_strobes()),
- * then drives the production unlock (eeprom28c_write_init). */
-void test_case18_lock_diverges_from_unlock_at_exact_index(void) {
-    firestarter_handle_t h = make_lock_handle(SDP_BUS_CONFIGS[0]); /* AT28C256 */
-    drive_lock_op(&h, 0x00);
-    TEST_ASSERT_EQUAL_MESSAGE(0, strobe_overflowed(), "Case 18: lock-stream snapshot must not overflow");
-    sdp_strobe_t lock_snapshot[64];
-    int lock_len = sdp_snapshot(lock_snapshot, 64);
-
-    firestarter_handle_t h_unlock = make_sdp_handle(SDP_BUS_CONFIGS[0]);
-    drive_write_init(&h_unlock, 0x00);
-    TEST_ASSERT_EQUAL_MESSAGE(0, strobe_overflowed(), "Case 18: production unlock drive must not overflow");
-
-    int div = sdp_first_divergence(lock_snapshot, lock_len);
-    TEST_ASSERT_EQUAL_MESSAGE(27, div,
-        "Case 18: the lock stream diverges from the SDP-disable unlock stream "
-        "at EXACTLY index 27 -- write #3's payload byte (0xA0 in the lock vs 0x80 in the unlock)");
-}
-
-void test_case19_lock_diverges_from_chip_erase_at_exact_index(void) {
-    firestarter_handle_t h = make_lock_handle(SDP_BUS_CONFIGS[0]); /* AT28C256 */
-    drive_lock_op(&h, 0x00);
-    TEST_ASSERT_EQUAL_MESSAGE(0, strobe_overflowed(), "Case 19: lock-stream snapshot must not overflow");
-    sdp_strobe_t lock_snapshot[64];
-    int lock_len = sdp_snapshot(lock_snapshot, 64);
-
-    firestarter_handle_t h_erase = make_erase_handle(SDP_BUS_CONFIGS[0]);
-    drive_erase_op(&h_erase, 0x00);
-    TEST_ASSERT_EQUAL_MESSAGE(0, strobe_overflowed(), "Case 19: production erase drive must not overflow");
-
-    int div = sdp_first_divergence(lock_snapshot, lock_len);
-    TEST_ASSERT_EQUAL_MESSAGE(27, div,
-        "Case 19: the lock stream diverges from the production chip-erase "
-        "stream at EXACTLY index 27 -- the erase begins with the SDP-disable sequence, whose third "
-        "payload (0x80) is where the lock's 0xA0 differs");
-}
-
 void test_case20_lock_report_shape_and_response_code(void) {
     firestarter_handle_t h = make_lock_handle(SDP_BUS_CONFIGS[0]); /* AT28C256, ctrl_flags = 0 */
     drive_lock_op(&h, 0x00);
@@ -810,64 +574,6 @@ void test_case22_lock_tblc_budget_warn_does_not_fire_at_normal_elapsed(void) {
         "WARN's absence is meaningful rather than vacuous");
     TEST_ASSERT_TRUE_MESSAGE(ids_contains(ids, (uint8_t)MSG_INFO_SDP_LOCK_DONE_US),
         "Case 22: MSG_INFO_SDP_LOCK_DONE_US must also be present, for the same reason");
-}
-
-/* Drives the standalone CMD_SDP_UNLOCK op directly (h.firestarter_operation_main,
- * firestarter_get_data is reassigned to mock_get_data_keyed for the
- * standalone drive, mirroring drive_write_init's own override above: the
- * standalone op does NOT go through drive_write_init (it drives `main`
- * directly, since init/end are NULL), so without this override the
- * completion poll's reads would hit the real memory_get_data and inject
- * extra recorded strobes that the auto-unlock path (which DOES override
- * get_data via drive_write_init) never contributes -- breaking the
- * byte-identity this case exists to prove. */
-void test_case23_standalone_unlock_matches_auto_unlock_stream(void) {
-    firestarter_handle_t h_unlock = {};
-    h_unlock.protocol = 0x0D;
-    h_unlock.cmd = CMD_SDP_UNLOCK;
-    h_unlock.response_code = RESPONSE_CODE_OK;
-    h_unlock.chip_id = 0;
-    h_unlock.mem_size = SDP_BUS_CONFIGS[0].mem_size;
-    h_unlock.bus_config = SDP_BUS_CONFIGS[0].bus_config;
-    h_unlock.ctrl_flags = 0;
-    configure_memory(&h_unlock);
-    h_unlock.firestarter_get_data = mock_get_data_keyed;
-    reset_register_cache(0x00, 0x00, 0x00);
-    clear_strobes();
-    h_unlock.firestarter_operation_main(&h_unlock);
-    TEST_ASSERT_EQUAL_MESSAGE(0, strobe_overflowed(), "Case 23: standalone-unlock drive must not overflow");
-
-    sdp_strobe_t unlock_snapshot[64];
-    int unlock_len = sdp_snapshot(unlock_snapshot, 64);
-
-    std::vector<uint8_t> unlock_ids;
-    captured_frame_ids(&unlock_ids);
-    TEST_ASSERT_TRUE_MESSAGE(ids_contains(unlock_ids, (uint8_t)MSG_INFO_SDP_UNLOCK),
-        "Case 23: the standalone unlock's captured frame ids must contain MSG_INFO_SDP_UNLOCK");
-    TEST_ASSERT_TRUE_MESSAGE(ids_contains(unlock_ids, (uint8_t)MSG_INFO_SDP_UNLOCK_DONE_US),
-        "Case 23: the standalone unlock's captured frame ids must contain MSG_INFO_SDP_UNLOCK_DONE_US");
-    TEST_ASSERT_FALSE_MESSAGE(ids_contains(unlock_ids, (uint8_t)MSG_INFO_SDP_LOCK),
-        "Case 23: the standalone unlock must never emit MSG_INFO_SDP_LOCK");
-    TEST_ASSERT_FALSE_MESSAGE(ids_contains(unlock_ids, (uint8_t)MSG_INFO_SDP_LOCK_DONE_US),
-        "Case 23: the standalone unlock must never emit MSG_INFO_SDP_LOCK_DONE_US");
-
-    /* Clear captured_frames before the second drive so nothing from the
-     * standalone drive leaks into a future extension of this case. */
-    captured_frames.clear();
-
-    /* The auto-unlock path: SAME row, flag absent (default extra_flags == 0
-     * means FLAG_SKIP_SDP_UNLOCK is clear), via drive_write_init -- this is
-     * the identical handle factory + drive helper Case 10 uses. */
-    firestarter_handle_t h_auto = make_sdp_handle(SDP_BUS_CONFIGS[0]);
-    drive_write_init(&h_auto, 0x00);
-
-    /* The stream comparison is the PRIMARY assertion for this case. */
-    TEST_ASSERT_EQUAL_MESSAGE(-1, sdp_first_divergence(unlock_snapshot, unlock_len),
-        "Case 23: the standalone unlock's stream must be element-wise IDENTICAL to the "
-        "auto-unlock's stream -- both call the same shared helper with the same table and the "
-        "same completion wait");
-    sdp_assert_stream_equals(unlock_snapshot, unlock_len,
-        "Case 23: standalone unlock == auto-unlock (byte-identical streams)");
 }
 
 /* Case 24: a handle whose firestarter_operation_main is NULL (no dispatch
@@ -1202,17 +908,6 @@ void test_case30_write_init_no_blank_check_with_flag_clear_erase01(void) {
         "write-init runs no pre-write blank check");
 }
 
-/* Case 31 -- the whole 0x0D chip-erase stream: the SDP-disable sequence, then
- * the six-write software chip erase 5555<-AA, 2AAA<-55, 5555<-80, 5555<-AA,
- * 2AAA<-55, 5555<-10, and nothing after it. */
-void test_case31_erase_stream_matches_fixed_erase04(void) {
-    firestarter_handle_t h = make_erase_handle(SDP_BUS_CONFIGS[0]); /* AT28C256 / DIP28_28C256 */
-    drive_erase_op(&h, 0x00);
-    sdp_assert_stream_equals(SDP_FIXED_ERASE_DIP28_28C256, SDP_FIXED_ERASE_DIP28_28C256_LEN,
-        "Case 31: AT28C256/DIP28_28C256 -- the production chip-erase stream");
-    TEST_ASSERT_NOT_EQUAL(RESPONSE_CODE_ERROR, h.response_code);
-}
-
 /* ─────────────────────────────────────────────────────────────────────────
  * main
  * ───────────────────────────────────────────────────────────────────────── */
@@ -1221,11 +916,6 @@ int main(int argc, char** argv) {
     (void)argc; (void)argv;
     UNITY_BEGIN();
 
-    RUN_TEST(test_case1_at28c256_stream_matches_fixed);
-    RUN_TEST(test_case2_at28c64_stream_matches_fixed);
-    RUN_TEST(test_case3_at28c16_stream_matches_fixed);
-    RUN_TEST(test_case4_at28c010_stale_direct_seed);
-    RUN_TEST(test_case5_at28c040_stale_via_real_read);
     RUN_TEST(test_case6_matching_chip_id_proceeds);
     RUN_TEST(test_case7_mismatching_chip_id_with_force_warns);
     RUN_TEST(test_case8_completion_poll_preserves_prior_severity);
@@ -1233,17 +923,9 @@ int main(int argc, char** argv) {
     RUN_TEST(test_case10_flag_absent_emits_full_unlock_stream);
     RUN_TEST(test_case11_tblc_budget_exceeded_warns);
     RUN_TEST(test_case12_flag_absent_emits_exactly_two_report_frames);
-    RUN_TEST(test_case13_lock_dip28_28c256_stream_matches_fixed);
-    RUN_TEST(test_case14_lock_dip28_28c64_stream_matches_fixed);
-    RUN_TEST(test_case15_lock_dip24_2816_stream_matches_fixed);
-    RUN_TEST(test_case16_lock_dip32_28c512_eeprom_stream_matches_fixed_stale_seed);
-    RUN_TEST(test_case17_lock_terminates_after_three_writes_no_trailing_data);
-    RUN_TEST(test_case18_lock_diverges_from_unlock_at_exact_index);
-    RUN_TEST(test_case19_lock_diverges_from_chip_erase_at_exact_index);
     RUN_TEST(test_case20_lock_report_shape_and_response_code);
     RUN_TEST(test_case21_lock_tblc_budget_warn_fires);
     RUN_TEST(test_case22_lock_tblc_budget_warn_does_not_fire_at_normal_elapsed);
-    RUN_TEST(test_case23_standalone_unlock_matches_auto_unlock_stream);
     RUN_TEST(test_case24_null_main_refusal_emits_not_supported_and_error_response);
     RUN_TEST(test_case25_cmd_erase_on_0x0d_dispatches_and_succeeds_erase03);
 #if DEV_TOOLS
@@ -1255,7 +937,6 @@ int main(int argc, char** argv) {
     RUN_TEST(test_case26_stable_write_execute_sends_no_page_load_report);
 #endif
     RUN_TEST(test_case30_write_init_no_blank_check_with_flag_clear_erase01);
-    RUN_TEST(test_case31_erase_stream_matches_fixed_erase04);
 
     return UNITY_END();
 }

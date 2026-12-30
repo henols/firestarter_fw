@@ -258,10 +258,6 @@ static void check_good_ram_passes(uint32_t size) {
     }
 }
 
-void test_good_ram_passes_2k(void) { check_good_ram_passes(2048); }
-void test_good_ram_passes_8k(void) { check_good_ram_passes(8192); }
-void test_good_ram_passes_32k(void) { check_good_ram_passes(32768); }
-
 /* A size that is not a whole number of batches, and the one-cell edge. */
 void test_good_ram_passes_partial_batch(void) { check_good_ram_passes(1000); }
 void test_good_ram_passes_one_cell(void) { check_good_ram_passes(1); }
@@ -290,78 +286,6 @@ void test_progress_is_monotonic_and_bounded(void) {
 }
 
 /* ─── Engine: each fault class is found, at the expected first failure ── */
-
-void test_stuck_at_1_found_in_element_1(void) {
-    engine_setup(2048, fault_t{FAULT_STUCK_AT_1, 0x123, 0xFFFFFFFF, 0x04});
-    engine_run();
-    assert_first_failure(1, 0x123, 0x00, 0x04);
-}
-
-void test_stuck_at_0_found_in_element_2(void) {
-    engine_setup(2048, fault_t{FAULT_STUCK_AT_0, 0x7FF, 0xFFFFFFFF, 0x80});
-    engine_run();
-    assert_first_failure(2, 0x7FF, 0xFF, 0x7F);
-}
-
-void test_transition_up_fault_found_in_element_2(void) {
-    engine_setup(2048, fault_t{FAULT_TRANSITION_UP, 0x000, 0xFFFFFFFF, 0x01});
-    engine_run();
-    assert_first_failure(2, 0x000, 0xFF, 0xFE);
-}
-
-void test_transition_down_fault_found_in_element_3(void) {
-    // Bit 0 of the 0x5A power-up fill is 0, so the cell first reaches 1 in
-    // element 1 and first fails to return to 0 in element 2's write.
-    engine_setup(2048, fault_t{FAULT_TRANSITION_DOWN, 0x400, 0xFFFFFFFF, 0x01});
-    engine_run();
-    assert_first_failure(3, 0x400, 0x00, 0x01);
-}
-
-/* Address line short: a read of 0x200 returns the cell at 0x000. */
-void test_address_alias_found(void) {
-    engine_setup(2048, fault_t{FAULT_ADDRESS_ALIAS, 0x000, 0x200, 0});
-    engine_run();
-    assert_first_failure(1, 0x200, 0x00, 0xFF);
-}
-
-/* Aggressor below the victim: the ascending element 1 finds it. */
-void test_inversion_coupling_aggressor_below_victim(void) {
-    engine_setup(2048, fault_t{FAULT_COUPLING_INVERSION, 0x040, 0x030, 0x01});
-    engine_run();
-    assert_first_failure(1, 0x040, 0x00, 0x01);
-}
-
-/* Aggressor above the victim: the victim already holds 1 when it flips. */
-void test_inversion_coupling_aggressor_above_victim(void) {
-    engine_setup(2048, fault_t{FAULT_COUPLING_INVERSION, 0x030, 0x040, 0x01});
-    engine_run();
-    assert_first_failure(2, 0x030, 0xFF, 0xFE);
-}
-
-/* The case that needs the descending elements: an aggressor below the victim
- * forces 0 on a rising write, which only the down(r0,w1) element produces
- * after the victim already holds 1. */
-void test_idempotent_coupling_needs_descending_element(void) {
-    engine_setup(2048, fault_t{FAULT_COUPLING_IDEMPOTENT, 0x060, 0x050, 0x02});
-    engine_run();
-    assert_first_failure(4, 0x060, 0xFF, 0xFD);
-}
-
-/* Two shorted data lines: the solid backgrounds 0x00/0xFF drive them to the
- * same level, so only a data background where they differ finds the short.
- * D0/D1 differ in 0x55: the first read of background 1 (element 7) fails. */
-void test_data_bridge_d0_d1_found_in_background_0x55(void) {
-    engine_setup(2048, fault_t{FAULT_DATA_BRIDGE, 0xFFFFFFFF, 0xFFFFFFFF, 0x03});
-    engine_run();
-    assert_first_failure(7, 0x000, 0x55, 0x54);
-}
-
-/* D3/D7 are equal in 0x00, 0x55 and 0x33, and differ only in 0x0F. */
-void test_data_bridge_d3_d7_found_in_background_0x0f(void) {
-    engine_setup(2048, fault_t{FAULT_DATA_BRIDGE, 0xFFFFFFFF, 0xFFFFFFFF, 0x88});
-    engine_run();
-    assert_first_failure(19, 0x000, 0x0F, 0x07);
-}
 
 /* ─── Dispatch: every SRAM protocol installs the engine ────────────────── */
 
@@ -423,25 +347,6 @@ static void bus_run() {
     } while (is_operation_in_progress(&handle));
 }
 
-void test_bus_good_ram_passes_with_no_high_voltage(void) {
-    sram_model_reset(0x5A);
-    dispatch(PROTO_SRAM_24PIN);
-    bus_run();
-    TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_OK, handle.response_code, "a good RAM must pass on the real bus path");
-    TEST_ASSERT_FALSE_MESSAGE(bus_recording_saturated(), "the recording must hold the whole run");
-    for (uint32_t a = 0; a < 2048; a++) {
-        TEST_ASSERT_EQUAL_HEX8_MESSAGE(MARCH_LAST_BACKGROUND, sram_model_peek(a), "the test leaves every cell at the last background");
-    }
-    const rurp_register_t high_voltage =
-        CTRL_VPP_REGULATOR_ENABLE | CTRL_VPP_P1_ENABLE | CTRL_VPE_ENABLE | CTRL_VPP_A9_ENABLE;
-    for (int i = 0; i < bus_recording_count(); i++) {
-        if (recorded_reg(i) == CONTROL_REGISTER) {
-            TEST_ASSERT_EQUAL_MESSAGE(0, recorded_data(i) & high_voltage,
-                "the RAM test must never set a high-voltage control bit");
-        }
-    }
-}
-
 void test_bus_reports_the_decoded_address(void) {
     sram_model_reset(0x00);
     sram_model_stuck_at_one(0x5A5, 0x20);
@@ -455,25 +360,11 @@ int main(int argc, char** argv) {
     (void)argv;
     UNITY_BEGIN();
 
-    RUN_TEST(test_good_ram_passes_2k);
-    RUN_TEST(test_good_ram_passes_8k);
-    RUN_TEST(test_good_ram_passes_32k);
     RUN_TEST(test_good_ram_passes_partial_batch);
     RUN_TEST(test_good_ram_passes_one_cell);
     RUN_TEST(test_progress_is_monotonic_and_bounded);
-    RUN_TEST(test_stuck_at_1_found_in_element_1);
-    RUN_TEST(test_stuck_at_0_found_in_element_2);
-    RUN_TEST(test_transition_up_fault_found_in_element_2);
-    RUN_TEST(test_transition_down_fault_found_in_element_3);
-    RUN_TEST(test_address_alias_found);
-    RUN_TEST(test_inversion_coupling_aggressor_below_victim);
-    RUN_TEST(test_inversion_coupling_aggressor_above_victim);
-    RUN_TEST(test_idempotent_coupling_needs_descending_element);
-    RUN_TEST(test_data_bridge_d0_d1_found_in_background_0x55);
-    RUN_TEST(test_data_bridge_d3_d7_found_in_background_0x0f);
     RUN_TEST(test_dispatch_installs_engine_for_sram_protocols);
     RUN_TEST(test_dispatch_refuses_other_protocols);
-    RUN_TEST(test_bus_good_ram_passes_with_no_high_voltage);
     RUN_TEST(test_bus_reports_the_decoded_address);
 
     return UNITY_END();

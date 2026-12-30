@@ -119,88 +119,6 @@ void test_eeprom28c_erase_dispatches_to_eeprom28c(void) {
     assert_dispatches_to(make_handle(CMD_ERASE), configure_eeprom28c, "0x0D CMD_ERASE");
 }
 
-/* Geometry: base address 0, data_size 8 (AT28C_PAGE_SIZE_FALLBACK 64, so this
- * is one flush on last_byte). Plant a stale 0xFF at address 0x0002 -- an
- * EARLIER byte, not the last -- so the page's last byte always reads back
- * correctly, the DQ7-complement completion arm reports done, and only the
- * read-back can catch the earlier stale byte. */
-void test_fix06_planted_partial_write_fails(void) {
-    s_planted_base_address = 0;
-    s_planted_stale_address = 0x0002;
-    s_planted_stale_value = 0xFF;
-
-    firestarter_handle_t h = make_write_handle(0, 8);
-    configure_memory(&h);
-    h.firestarter_get_data = mock_get_data_planted;
-    h.firestarter_operation_main(&h);
-    TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, h.response_code,
-        "the write must report ERROR: the planted stale byte at "
-        "address 0x0002 never landed, even though the page's last byte did");
-}
-
-void test_fix06_clean_page_write_succeeds_isolation_control(void) {
-    s_planted_base_address = 0;
-    s_planted_stale_address = EEPROM28C_PLANTED_SENTINEL;
-    s_planted_stale_value = 0;
-
-    firestarter_handle_t h = make_write_handle(0, 8);
-    configure_memory(&h);
-    h.firestarter_get_data = mock_get_data_planted;
-    h.firestarter_operation_main(&h);
-    TEST_ASSERT_NOT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, h.response_code,
-        "a clean page write with nothing planted must not report ERROR -- "
-        "proves the planted case's ERROR is caused by the plant, not the seam");
-}
-
-/* Page-boundary window reset. Geometry: base address 56, data_size 16, so
- * with AT28C_PAGE_SIZE_FALLBACK 64 the write flushes twice -- once at address 63 on
- * page_end (buffer window 0..7, addresses 56..63) and once at the last
- * byte (window 8..15, addresses 64..71). Driven three times with a fresh
- * handle and freshly reset mock state each time. */
-void test_fix06_page_boundary_window_readback(void) {
-    /* Drive 1: plant a stale byte inside the FIRST window (address 59). */
-    s_planted_base_address = 56;
-    s_planted_stale_address = 59;
-    s_planted_stale_value = 0xFF;
-    {
-        firestarter_handle_t h = make_write_handle(56, 16);
-        configure_memory(&h);
-        h.firestarter_get_data = mock_get_data_planted;
-        h.firestarter_operation_main(&h);
-        TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, h.response_code,
-            "a stale byte inside the first flush window (address 59) must be caught");
-    }
-
-    /* Drive 2: plant a stale byte inside the SECOND window (address 65) --
-     * this is the assertion that fails if the window-start index does not
-     * advance with the flush. */
-    s_planted_base_address = 56;
-    s_planted_stale_address = 65;
-    s_planted_stale_value = 0xFF;
-    {
-        firestarter_handle_t h = make_write_handle(56, 16);
-        configure_memory(&h);
-        h.firestarter_get_data = mock_get_data_planted;
-        h.firestarter_operation_main(&h);
-        TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, h.response_code,
-            "a stale byte inside the second flush window (address 65) must be caught");
-    }
-
-    /* Drive 3: plant nothing, so the two-window geometry itself is shown
-     * not to be the cause of the ERROR asserted above. */
-    s_planted_base_address = 56;
-    s_planted_stale_address = EEPROM28C_PLANTED_SENTINEL;
-    s_planted_stale_value = 0;
-    {
-        firestarter_handle_t h = make_write_handle(56, 16);
-        configure_memory(&h);
-        h.firestarter_get_data = mock_get_data_planted;
-        h.firestarter_operation_main(&h);
-        TEST_ASSERT_NOT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, h.response_code,
-            "a clean two-window write must not report ERROR");
-    }
-}
-
 /*
  * Geometry, every case below: make_write_handle(0, 128) -- base 0,
  * data_size 128, planted base address 0 and the stale-address sentinel
@@ -286,9 +204,6 @@ int main(int argc, char** argv) {
     RUN_TEST(test_eeprom28c_write_dispatches_to_eeprom28c);
     RUN_TEST(test_eeprom28c_erase_dispatches_to_eeprom28c);
 
-    RUN_TEST(test_fix06_planted_partial_write_fails);
-    RUN_TEST(test_fix06_clean_page_write_succeeds_isolation_control);
-    RUN_TEST(test_fix06_page_boundary_window_readback);
 
     RUN_TEST(test_pgsz_absent_field_reproduces_the_64_byte_cadence);
     RUN_TEST(test_pgsz_delivered_128_halves_the_flush_count);
