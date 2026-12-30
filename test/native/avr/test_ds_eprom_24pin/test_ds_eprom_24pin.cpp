@@ -28,6 +28,7 @@
  * passes.
  */
 
+#include <cstring>
 #include <string>
 
 #include "../_shared/ds_part_table.h"
@@ -146,10 +147,11 @@ static const Eprom24Part kEprom24Parts[] = {
      * most 55 ms. The file gives no minimum pulse width.
      * Memory_Datasheets/30/2732.pdf p.3 2732 PIN CONFIGURATION. */
     {"2732", i2732, &HOST_2732, WRITE(0x200, 25000, 500), nullptr},
-    /* SGS-THOMSON and ST ETC2732 rows (18 V, 1000 us).
-     * Memory_Datasheets/30/ETC2732.pdf p.2, p.8: tPW 45-55 ms.
+    /* SGS-THOMSON and ST ETC2732 rows (18 V, 50000 us).
+     * Memory_Datasheets/30/ETC2732.pdf p.2, p.8: tPW 45-55 ms, 50 ms typical.
+     * p.5: one 50 ms /CE low pulse per address.
      * Memory_Datasheets/30/ETC2732.pdf p.1 PIN CONNECTIONS. */
-    {"etc2732", etc2732, &HOST_ETC2732, WRITE(0x200, 18000, 1000), nullptr},
+    {"etc2732", etc2732, &HOST_ETC2732, WRITE(0x200, 18000, 50000), nullptr},
     /* SGS-THOMSON and ST M2732A rows (21 V, 500 us).
      * Memory_Datasheets/30/M2732A.pdf p.6: tPW 45-55 ms, tDH 2 us.
      * Memory_Datasheets/30/M2732A.pdf p.2 Figure 2 DIP Pin Connections. */
@@ -179,10 +181,11 @@ static const Eprom24Part kEprom24Parts[] = {
      * datasheet VPP, 25 V (p.4-5).
      * Memory_Datasheets/47/NMC2732.pdf p.1 Dual-In-Line Package. */
     {"nmc2732_nsc", nmc2732, &HOST_NMC2732_NSC, WRITE(0x200, 25000, 500), nullptr},
-    /* TI TMS2732A row (18 V, 1000 us). Memory_Datasheets/30/TMS2732A.pdf p.2,
-     * p.5: tPW 9-11 ms.
+    /* TI TMS2732A row (21 V, 10000 us). Memory_Datasheets/30/TMS2732A.pdf p.2,
+     * p.5: tw(E) 9-11 ms, 10 ms nominal. p.4 note 2: Vpp 21 V +-0.5 V during
+     * programming. The command sends the datasheet VPP, 21 V.
      * Memory_Datasheets/30/TMS2732A.pdf p.1 J package (top view). */
-    {"tms2732a", tms2732a, &HOST_TMS2732A, WRITE(0x200, 18000, 1000), nullptr},
+    {"tms2732a", tms2732a, &HOST_TMS2732A, WRITE(0x200, 21000, 10000), nullptr},
     /* NSC NMC27C32B row (12 V, 200 us). Memory_Datasheets/30/NMC27C32B.pdf
      * p.5-7: 100 us pulses, up to 25, then a verify of all bytes at VCC 5 V.
      * Memory_Datasheets/30/NMC27C32B.pdf p.2 Connection Diagram. */
@@ -312,6 +315,37 @@ static void test_tms2532_read(void) {
     }
 }
 
+static const Eprom24Part* find_part(const char* name) {
+    for (const Eprom24Part& p : kEprom24Parts) {
+        if (strcmp(p.name, name) == 0) return &p;
+    }
+    return nullptr;
+}
+
+/* The write command of a row sends the program pulse and the VPP that the
+ * datasheet names. A row check (RUN_ROW_CHECK) holds these values; the write
+ * tests check the rules. The pulse must also be in the tPW window of the
+ * model. vpp_mv 0: the check does not look at the VPP. */
+static void assert_row_program_values(const char* name, uint16_t vpp_mv, uint32_t pulse_us, const char* cite) {
+    const Eprom24Part* p = find_part(name);
+    TEST_ASSERT_NOT_NULL_MESSAGE(p, "the part table has the row");
+    Eprom27 chip(p->spec());
+    const firestarter_handle_t h = next_command(chip, row_of(*p), CMD_WRITE);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(pulse_us, (uint32_t)h.pulse_delay, cite);
+    TEST_ASSERT_TRUE_MESSAGE(h.pulse_delay >= p->spec().tpw_min_us && h.pulse_delay <= p->spec().tpw_max_us,
+                             "the pulse of the command is in the tPW window of the model");
+    if (vpp_mv != 0) TEST_ASSERT_EQUAL_UINT16_MESSAGE(vpp_mv, h.vpp_mv, cite);
+}
+
+static void test_tms2732a_row_programs_at_21v_with_10ms_pulses(void) {
+    assert_row_program_values("tms2732a", 21000, 10000,
+                              "TMS2732A.pdf p.5: tw(E) 9-11 ms, 10 ms nominal; p.4 note 2: Vpp 21 V +-0.5 V");
+}
+
+static void test_etc2732_row_programs_with_50ms_pulses(void) {
+    assert_row_program_values("etc2732", 0, 50000, "ETC2732.pdf p.8: tPW 45-55 ms, 50 ms typical; p.5: a 50 ms CE pulse");
+}
+
 static void run_part_tests(void) {
     run_part_table(kEprom24Parts, kEprom24OpName, OP_COUNT, has_op, part_test, __LINE__);
     report_untested_groups();
@@ -320,6 +354,8 @@ static void run_part_tests(void) {
 int main(int argc, char** argv) {
     if (const int r = ds::select_tests(argc, argv, ds::FIRMWARE_SUITE)) return r;
     UNITY_BEGIN();
+    RUN_ROW_CHECK(test_tms2732a_row_programs_at_21v_with_10ms_pulses);
+    RUN_ROW_CHECK(test_etc2732_row_programs_with_50ms_pulses);
     run_part_tests();
     RUN_TEST(test_tms2532_read);
     return ds::end_tests();

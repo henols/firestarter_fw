@@ -24472,7 +24472,7 @@
       "id": "write:ETC2732",
       "protocol": 11,
       "operation": "write",
-      "key": {"algorithm": 11, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], "static-high": [13]}, "chip-id": 0, "flags": 0, "memory-size": 4096, "model": "ETC2732", "needs-force": false, "pin-count": 24, "pinout": "DIP24_2732", "pulse-delay": 1000, "vpp_mv": 18000},
+      "key": {"algorithm": 11, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], "static-high": [13]}, "chip-id": 0, "flags": 0, "memory-size": 4096, "model": "ETC2732", "needs-force": false, "pin-count": 24, "pinout": "DIP24_2732", "pulse-delay": 50000, "vpp_mv": 18000},
       "members": [
         {"chip": "ETC2732", "hosts": ["ETC2732"]}
       ]
@@ -24651,7 +24651,7 @@
       "id": "write:TMS2732A",
       "protocol": 11,
       "operation": "write",
-      "key": {"algorithm": 11, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], "static-high": [13]}, "chip-id": 0, "flags": 0, "memory-size": 4096, "model": "TMS2732A", "needs-force": false, "pin-count": 24, "pinout": "DIP24_2732", "pulse-delay": 1000, "vpp_mv": 18000},
+      "key": {"algorithm": 11, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], "static-high": [13]}, "chip-id": 0, "flags": 0, "memory-size": 4096, "model": "TMS2732A", "needs-force": false, "pin-count": 24, "pinout": "DIP24_2732", "pulse-delay": 10000, "vpp_mv": 21000},
       "members": [
         {"chip": "TMS2732A", "hosts": ["TMS2732A"]}
       ]

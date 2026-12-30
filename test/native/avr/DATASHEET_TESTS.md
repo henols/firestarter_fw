@@ -93,8 +93,11 @@ the release too.
 A row check (`RUN_ROW_CHECK`, `_shared/ds_filter.h`) of a firmware suite also
 fails in both modes. It holds a value of the suite's own rows that no
 datasheet rule catches: the program pulse of FM27C010 and FM27C040 is 50 µs
-(Figure 1), and a 100 µs pulse is still inside tPW (45-105 µs). A row check
-runs once, with no chip group and no shield suffix.
+(Figure 1), and a 100 µs pulse is still inside tPW (45-105 µs). It also holds
+a value that a rule catches only when the write reaches the program mode: the
+TMS2732A row sends 21 V and a 10 ms pulse (`TMS2732A.pdf` p.4-5), and the
+ETC2732 row sends a 50 ms pulse (`ETC2732.pdf` p.5, p.8). A row check runs
+once, with no chip group and no shield suffix.
 
 Before a test runs, the suite prints `RUN: <test name>`. The output of a
 test comes when the test ends, so after a crash this line names the test.
@@ -902,7 +905,9 @@ the same keys, but not `vpp_level`:
   needs-force and have no model.
 - **24-pin rows** ([#376](https://github.com/henols/firestarter/issues/376), host database): the pulse width and the
   VPP of the 24-pin rows are not the datasheet values
-  ([#413](https://github.com/henols/firestarter/issues/413) has the VPP). The write tests stop first at the
+  ([#413](https://github.com/henols/firestarter/issues/413) has the VPP). The TMS2732A and ETC2732 rows send the
+  datasheet pulse, and the TMS2732A row the datasheet VPP; row checks hold
+  these values. The write tests stop first at the
   program pulse with the rail at VPE, so #376 holds this rule under "Rules
   that this failure hides".
 - **TMS2716** ([#272](https://github.com/henols/firestarter/issues/272), shield): a
