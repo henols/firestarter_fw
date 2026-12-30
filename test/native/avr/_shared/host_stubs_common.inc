@@ -71,9 +71,8 @@
 #define HOST_STUBS_CUSTOM_HW_REVISION_BLOCK
 #ifndef HOST_STUBS_CUSTOM_CONTROL_PIN
 /* A suite that supplies rurp_set_control_pin and rurp_write_data_buffer
- * itself (HOST_STUBS_CUSTOM_CONTROL_PIN and HOST_STUBS_CUSTOM_DATA_BUFFER: the
- * virtual socket of the test_ds_* suites, _shared/ds_socket.inc) does not get
- * the strobe recorder. */
+ * itself (HOST_STUBS_CUSTOM_CONTROL_PIN and HOST_STUBS_CUSTOM_DATA_BUFFER)
+ * does not get the strobe recorder. */
 #define HOST_STUBS_MAX_STROBES 512
 #define HOST_STUBS_CUSTOM_CONTROL_PIN
 #define HOST_STUBS_CUSTOM_DATA_BUFFER
@@ -216,7 +215,7 @@ extern "C" void rurp_set_control_pin(uint8_t pin, uint8_t state) {
 #endif
 
 /* HOST_STUBS_CUSTOM_DATA_DIRECTION: the suite models the direction of the
- * data bus (the virtual socket of the test_ds_* suites). */
+ * data bus. */
 #ifndef HOST_STUBS_CUSTOM_DATA_DIRECTION
 extern "C" void rurp_set_data_output() {}
 extern "C" void rurp_set_data_input() {}

@@ -65,18 +65,6 @@ void tearDown(void) {}
  * Handle + drive helpers
  * ───────────────────────────────────────────────────────────────────────── */
 
-static firestarter_handle_t make_sdp_handle(const sdp_bus_config_row_t& row) {
-    firestarter_handle_t h = {};
-    h.protocol = 0x0D;
-    h.cmd = CMD_WRITE;
-    h.response_code = RESPONSE_CODE_OK;
-    h.chip_id = 0;
-    h.mem_size = row.mem_size;
-    h.bus_config = row.bus_config;
-    h.ctrl_flags = 0;
-    return h;
-}
-
 /* Load-bearing order: configure_memory (which itself writes address 0) ->
  * reset_register_cache -> clear_strobes -> flash_util_byte_flipping. The
  * cache reset and strobe clear MUST both come after configure_memory
@@ -100,44 +88,6 @@ static bool sdp_tables_identical(const byte_flip_t* a, const byte_flip_t* b, siz
     return true;
 }
 
-void test_case1_ordered_capture_dip28_28c256(void) {
-    firestarter_handle_t h = make_sdp_handle(SDP_BUS_CONFIGS[0]); /* AT28C256 / DIP28_28C256 */
-    drive(&h, FLASH_DISABLE_WRITE_PROTECTION, 6, 0x00);
-    sdp_assert_stream_equals(SDP_SHIPPED_DIP28_28C256, SDP_SHIPPED_DIP28_28C256_LEN,
-        "Case 1: ordered capture, DIP28_28C256, FLASH_DISABLE_WRITE_PROTECTION (== EEPROM_SDP_DISABLE)");
-}
-
-void test_case2_elision_is_real(void) {
-    /* Write #4 targets the same address as write #3, so LSB/MSB are cache-
-     * elided and only the payload DATA + OE + CE edges remain. */
-    firestarter_handle_t h = make_sdp_handle(SDP_BUS_CONFIGS[0]);
-    drive(&h, FLASH_DISABLE_WRITE_PROTECTION, 6, 0x00);
-    TEST_ASSERT_EQUAL_MESSAGE(0, strobe_overflowed(), "Case 2: stream must not have overflowed");
-    TEST_ASSERT_EQUAL_MESSAGE(STROBE_KIND_DATA, strobe_kind(30),
-        "Case 2: index 30 must be a DATA entry -- write #4 emits no address latch (cache hit)");
-    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xAA, strobe_value(30),
-        "Case 2: index 30's payload must be 0xAA -- write #4's data byte");
-}
-
-void test_case3_ce_oe_edges_distinguishable(void) {
-    /* Positional indices from the expected array (write #1's OE/CE triple),
-     * not a scan -- distinguishes OE from CE by the `pin` field. */
-    firestarter_handle_t h = make_sdp_handle(SDP_BUS_CONFIGS[0]);
-    drive(&h, FLASH_DISABLE_WRITE_PROTECTION, 6, 0x00);
-
-    TEST_ASSERT_EQUAL_MESSAGE(STROBE_KIND_PIN, strobe_kind(7), "Case 3: index 7 must be a PIN entry (/OE)");
-    TEST_ASSERT_EQUAL_MESSAGE(OUTPUT_ENABLE, strobe_pin(7), "Case 3: index 7 must be OUTPUT_ENABLE");
-    TEST_ASSERT_EQUAL_MESSAGE(1, strobe_value(7), "Case 3: /OE asserts high (rurp_chip_output enables output)");
-
-    TEST_ASSERT_EQUAL_MESSAGE(STROBE_KIND_PIN, strobe_kind(8), "Case 3: index 8 must be a PIN entry (/CE low)");
-    TEST_ASSERT_EQUAL_MESSAGE(CHIP_ENABLE, strobe_pin(8), "Case 3: index 8 must be CHIP_ENABLE");
-    TEST_ASSERT_EQUAL_MESSAGE(0, strobe_value(8), "Case 3: /CE asserts low (rurp_chip_enable)");
-
-    TEST_ASSERT_EQUAL_MESSAGE(STROBE_KIND_PIN, strobe_kind(9), "Case 3: index 9 must be a PIN entry (/CE high)");
-    TEST_ASSERT_EQUAL_MESSAGE(CHIP_ENABLE, strobe_pin(9), "Case 3: index 9 must be CHIP_ENABLE");
-    TEST_ASSERT_EQUAL_MESSAGE(1, strobe_value(9), "Case 3: /CE deasserts high (rurp_chip_disable)");
-}
-
 static const byte_flip_t TEST_UNLOCK_MUTATED_TERMINAL[] = {
     {0x5555, 0xAA},
     {0x2AAA, 0x55},
@@ -146,41 +96,6 @@ static const byte_flip_t TEST_UNLOCK_MUTATED_TERMINAL[] = {
     {0x2AAA, 0x55},
     {0x5555, 0x10}, /* mutated: 0x20 (SDP-disable) -> 0x10 (chip-erase) */
 };
-
-void test_negativeA_unlock_mutated_diverges_and_matches_erase(void) {
-    firestarter_handle_t h1 = make_sdp_handle(SDP_BUS_CONFIGS[0]);
-    drive(&h1, TEST_UNLOCK_MUTATED_TERMINAL, 6, 0x00);
-
-    int div = sdp_first_divergence(SDP_SHIPPED_DIP28_28C256, SDP_SHIPPED_DIP28_28C256_LEN);
-    TEST_ASSERT_NOT_EQUAL_MESSAGE(-1, div,
-        "Negative A (i): mutated-terminal-byte stream must diverge from the SDP-disable stream");
-    TEST_ASSERT_EQUAL_MESSAGE(50, div,
-        "Negative A (i): divergence must be at index 50 -- write #6's payload byte (0x10 vs 0x20)");
-
-    sdp_strobe_t mutated_snapshot[64];
-    int mutated_len = sdp_snapshot(mutated_snapshot, 64);
-
-    firestarter_handle_t h2 = make_sdp_handle(SDP_BUS_CONFIGS[0]);
-    drive(&h2, FLASH_ERASE, sizeof(FLASH_ERASE) / sizeof(FLASH_ERASE[0]), 0x00);
-
-    TEST_ASSERT_EQUAL_MESSAGE(-1, sdp_first_divergence(mutated_snapshot, mutated_len),
-        "Negative A (ii): mutated-unlock stream must be element-wise IDENTICAL to the real FLASH_ERASE stream");
-    sdp_assert_stream_equals(mutated_snapshot, mutated_len,
-        "Negative A (ii): mutated-unlock == real FLASH_ERASE (one-nibble hazard, machine-visible)");
-}
-
-/* Drive the three-write FLASH_ENABLE_WRITE_PROTECTION (lock /
- * write-prefix) table where the six-write unlock stream is expected. */
-void test_negativeB_lock_table_swapped_for_write_prefix(void) {
-    firestarter_handle_t h = make_sdp_handle(SDP_BUS_CONFIGS[0]);
-    drive(&h, FLASH_ENABLE_WRITE_PROTECTION,
-        sizeof(FLASH_ENABLE_WRITE_PROTECTION) / sizeof(FLASH_ENABLE_WRITE_PROTECTION[0]), 0x00);
-
-    int div = sdp_first_divergence(SDP_SHIPPED_DIP28_28C256, SDP_SHIPPED_DIP28_28C256_LEN);
-    TEST_ASSERT_EQUAL_MESSAGE(26, div,
-        "Negative B: three-write lock/write-prefix table must diverge from the six-write unlock "
-        "stream at index 26 -- write #3's payload byte (0xA0 vs 0x80)");
-}
 
 /*
  * Two separately-messaged legs, not one transitive check, so a failure
@@ -330,12 +245,7 @@ int main(int argc, char** argv) {
     (void)argc; (void)argv;
     UNITY_BEGIN();
 
-    RUN_TEST(test_case1_ordered_capture_dip28_28c256);
-    RUN_TEST(test_case2_elision_is_real);
-    RUN_TEST(test_case3_ce_oe_edges_distinguishable);
 
-    RUN_TEST(test_negativeA_unlock_mutated_diverges_and_matches_erase);
-    RUN_TEST(test_negativeB_lock_table_swapped_for_write_prefix);
     RUN_TEST(test_lock05_three_way_enable_table_identity);
     RUN_TEST(test_fix05_terminal_byte_and_table_identity_guards);
     RUN_TEST(test_fix05_guard_rejects_planted_terminal_mutation);

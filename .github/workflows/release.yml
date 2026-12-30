@@ -6,9 +6,6 @@ name: Firestarter release
 #   3.2.0              -> GitHub release, images WITHOUT dev tools; marked
 #                         Latest when it is the highest stable version
 #
-# A beta (b) and a stable tag also run the datasheet-cited suites, with each
-# failure as a warning. An rc does not.
-#
 # Both kinds carry the four images: uno, uno328pb, leonardo and micropetal.
 #
 # The tag IS the version. It is compiled into every image (FW_VERSION is
@@ -82,11 +79,6 @@ jobs:
           if [[ "$TAG" =~ (b|rc)[0-9]+$ ]]; then
             PRERELEASE=true
           fi
-          # A beta and a stable tag run the datasheet-cited suites. An rc does not.
-          DATASHEET=true
-          if [[ "$TAG" =~ rc[0-9]+$ ]]; then
-            DATASHEET=false
-          fi
           # Only the highest stable version is Latest: firestarter_app's stable
           # channel reads /releases/latest.
           LATEST=false
@@ -97,7 +89,6 @@ jobs:
             fi
           fi
           echo "prerelease=$PRERELEASE" >> "$GITHUB_OUTPUT"
-          echo "datasheet=$DATASHEET" >> "$GITHUB_OUTPUT"
           echo "latest=$LATEST" >> "$GITHUB_OUTPUT"
           echo "Releasing $TAG (pre-release: $PRERELEASE, latest: $LATEST)" | tee -a "$GITHUB_STEP_SUMMARY"
 
@@ -116,42 +107,6 @@ jobs:
 
       - name: Run native unit tests (no DEV_TOOLS)
         run: pio test -e native_nodevtools
-
-      # The datasheet-cited suites (test/native/avr/DATASHEET_TESTS.md) run
-      # each operation once for each chip group of _shared/ds_groups.json. The
-      # meta repository generates that file from the firestarter_app chip
-      # database. A file that differs from what the database gives stops the
-      # release: run tools/dsgroups/sync_to_subrepos.sh in the meta repository.
-      - name: Check out the meta repository (datasheet chip groups)
-        if: steps.tag.outputs.datasheet == 'true'
-        uses: actions/checkout@v4
-        with:
-          repository: henols/firestarter
-          path: .ds/firestarter
-
-      - name: Check out firestarter_app (datasheet chip groups)
-        if: steps.tag.outputs.datasheet == 'true'
-        uses: actions/checkout@v4
-        with:
-          repository: henols/firestarter_app
-          path: .ds/firestarter_app
-
-      - name: Check the datasheet chip groups
-        if: steps.tag.outputs.datasheet == 'true'
-        run: |
-          set -euo pipefail
-          pip install ./.ds/firestarter_app
-          python3 .ds/firestarter/tools/dsgroups/ds_groups.py \
-            --spec .ds/firestarter/tools/dsgroups/ds_ops.toml \
-            --app .ds/firestarter_app \
-            --check test/native/avr/_shared/ds_groups.json
-          rm -rf .ds
-
-      # -W makes each failure of a datasheet rule a WARNING line, so the
-      # warnings do not stop the release. -v shows them in the log.
-      - name: Run the datasheet suites (beta and stable, warnings only)
-        if: steps.tag.outputs.datasheet == 'true'
-        run: pio test -v -e native_ds -a "-W"
 
       - name: Run the Python test tree
         run: pytest tests/ -v

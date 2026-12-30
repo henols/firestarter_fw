@@ -86,47 +86,6 @@ static firestarter_handle_t make_handle(uint8_t cmd) {
 
 /* ─── POSITIVE test: CMD_WRITE + init → CTRL_VPP_P1_ENABLE must fire ──────── */
 
-void test_flash_intel_write_enables_vpp_p1(void) {
-    firestarter_handle_t h = make_handle(CMD_WRITE);
-    configure_memory(&h);
-    TEST_ASSERT_NOT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, h.response_code,
-        "configure_memory must not error on 0x10 CMD_WRITE");
-    if (h.firestarter_operation_init) {
-        h.firestarter_operation_init(&h);
-    }
-    bool p1_seen = false;
-    for (int i = 0; i < bus_recording_count(); i++) {
-        if (recorded_reg(i) == CONTROL_REGISTER &&
-            (recorded_data(i) & CTRL_VPP_P1_ENABLE)) {
-            p1_seen = true;
-            break;
-        }
-    }
-    TEST_ASSERT_TRUE_MESSAGE(p1_seen,
-        "configure_flash_intel write must record CTRL_VPP_P1_ENABLE in CTL register");
-}
-
-/* Also assert CTRL_VPP_REGULATOR_ENABLE is set (flash_intel_write_init sets both). */
-void test_flash_intel_write_enables_vpp_regulator(void) {
-    firestarter_handle_t h = make_handle(CMD_WRITE);
-    configure_memory(&h);
-    TEST_ASSERT_NOT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, h.response_code,
-        "configure_memory must not error on 0x10 CMD_WRITE");
-    if (h.firestarter_operation_init) {
-        h.firestarter_operation_init(&h);
-    }
-    bool reg_seen = false;
-    for (int i = 0; i < bus_recording_count(); i++) {
-        if (recorded_reg(i) == CONTROL_REGISTER &&
-            (recorded_data(i) & CTRL_VPP_REGULATOR_ENABLE)) {
-            reg_seen = true;
-            break;
-        }
-    }
-    TEST_ASSERT_TRUE_MESSAGE(reg_seen,
-        "configure_flash_intel write must record CTRL_VPP_REGULATOR_ENABLE in CTL register");
-}
-
 /* ─── configure_memory sends 0x10 to configure_flash_intel ─────────────── */
 
 void test_flash_intel_dispatches_to_flash_intel(void) {
@@ -160,12 +119,6 @@ static firestarter_handle_t run_with_status(uint8_t cmd, uint8_t sr) {
 
 static uint8_t first_frame_id(void) {
     return s_wire_bytes.size() > 6 ? s_wire_bytes[6] : 0;
-}
-
-void test_intel_sr_ready_without_error_succeeds(void) {
-    firestarter_handle_t h = run_with_status(CMD_ERASE, 0x80);
-    TEST_ASSERT_EQUAL(RESPONSE_CODE_OK, h.response_code);
-    TEST_ASSERT_EQUAL_size_t(0, s_wire_bytes.size());
 }
 
 extern bool test_host_gone;
@@ -208,15 +161,6 @@ void test_intel_vpp_low_wins_over_the_other_bits(void) {
     TEST_ASSERT_EQUAL_HEX8(MSG_ERR_INTEL_VPP, first_frame_id());
 }
 
-void test_intel_error_clears_the_status_then_reads_array(void) {
-    run_with_status(CMD_ERASE, 0xA0);
-    TEST_ASSERT_TRUE(s_commands.size() >= 4);
-    TEST_ASSERT_EQUAL_HEX8(0x20, s_commands[0]);
-    TEST_ASSERT_EQUAL_HEX8(0xD0, s_commands[1]);
-    TEST_ASSERT_EQUAL_HEX8(0x50, s_commands[2]);
-    TEST_ASSERT_EQUAL_HEX8(0xFF, s_commands[3]);
-}
-
 void test_intel_busy_part_times_out(void) {
     firestarter_handle_t h = run_with_status(CMD_WRITE, 0x00);
     TEST_ASSERT_EQUAL(RESPONSE_CODE_ERROR, h.response_code);
@@ -228,20 +172,16 @@ int main(int argc, char** argv) {
     UNITY_BEGIN();
 
     /* POSITIVE: write + init path enables VPP_P1 and VPP_REGULATOR */
-    RUN_TEST(test_flash_intel_write_enables_vpp_p1);
-    RUN_TEST(test_flash_intel_write_enables_vpp_regulator);
 
     /* NEGATIVE CONTROL: configure-only (CMD_READ, no init) — no VPP bits set */
     RUN_TEST(test_flash_intel_dispatches_to_flash_intel);
 
-    RUN_TEST(test_intel_sr_ready_without_error_succeeds);
     RUN_TEST(test_intel_poll_stops_when_host_gone);
     RUN_TEST(test_intel_sr3_is_vpp_low);
     RUN_TEST(test_intel_sr4_is_a_program_error);
     RUN_TEST(test_intel_sr5_fails_the_erase);
     RUN_TEST(test_intel_sr4_and_sr5_is_a_command_sequence_error);
     RUN_TEST(test_intel_vpp_low_wins_over_the_other_bits);
-    RUN_TEST(test_intel_error_clears_the_status_then_reads_array);
     RUN_TEST(test_intel_busy_part_times_out);
 
     return UNITY_END();

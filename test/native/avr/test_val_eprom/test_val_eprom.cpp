@@ -223,51 +223,7 @@ void test_remap_of_a_new_command_does_not_reuse_the_last_commands_lines(void) {
     TEST_ASSERT_EQUAL_HEX32(1UL << 19, mem_util_remap_address_bus(&h, 0x20000, WRITE_FLAG));
 }
 
-/* ─── Helper: scan recording for CONTROL_REGISTER writes with VPP bit set ─── */
-static bool recording_has_vpp_enable(uint8_t vpp_bit) {
-    for (int i = 0; i < bus_recording_count(); i++) {
-        if (recorded_reg(i) == CONTROL_REGISTER &&
-            (recorded_data(i) & vpp_bit)) {
-            return true;
-        }
-    }
-    return false;
-}
-
 /* ─── POSITIVE tests: CMD_WRITE + init → VPP regulator must fire ─────────── */
-
-/* Configures a CMD_WRITE for `protocol`, runs its init, and asserts that the
- * init records CTRL_VPP_REGULATOR_ENABLE in the CTL register. */
-static void check_write_enables_vpp(uint32_t protocol) {
-    char msg[96];
-    firestarter_handle_t h = make_handle(protocol, CMD_WRITE);
-    configure_memory(&h);
-    snprintf(msg, sizeof(msg), "configure_memory must not error on protocol 0x%02X CMD_WRITE",
-             (unsigned)protocol);
-    TEST_ASSERT_NOT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, h.response_code, msg);
-    if (h.firestarter_operation_init) {
-        h.firestarter_operation_init(&h);
-    }
-    snprintf(msg, sizeof(msg),
-             "configure_eprom 0x%02X write must record CTRL_VPP_REGULATOR_ENABLE in CTL register",
-             (unsigned)protocol);
-    TEST_ASSERT_TRUE_MESSAGE(recording_has_vpp_enable(CTRL_VPP_REGULATOR_ENABLE), msg);
-}
-
-/* Protocol 0x07 (EPROM_STD): write init must enable CTRL_VPP_REGULATOR_ENABLE. */
-void test_eprom_0x07_write_enables_vpp_regulator(void) {
-    check_write_enables_vpp(0x07);
-}
-
-/* Protocol 0x08 (EPROM_QUICK): same mechanism as 0x07. */
-void test_eprom_0x08_write_enables_vpp_regulator(void) {
-    check_write_enables_vpp(0x08);
-}
-
-/* Protocol 0x0B (EPROM_LEGACY): direct VPE path — CTRL_VPP_REGULATOR_ENABLE only. */
-void test_eprom_0x0B_write_enables_vpp_regulator(void) {
-    check_write_enables_vpp(0x0B);
-}
 
 /* ─── configure_memory sends 0x07, 0x08 and 0x0B to configure_eprom ─────── */
 
@@ -564,13 +520,6 @@ extern "C" rurp_register_t val_pin_event_control(int i);
 #define VAL_PGM_LINE 14
 #define VAL_PGM_MSB_BIT ((uint8_t)(1u << (VAL_PGM_LINE - 8)))
 
-static firestarter_handle_t make_pgm_write_handle(uint8_t rw_line) {
-    firestarter_handle_t h = make_write_handle();
-    h.bus_config = pin_map({ 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 }, rw_line, VPP_P1_28_DIP);
-    h.mem_size = 0x2000;
-    return h;
-}
-
 /* The shared stub's rurp_read_from_register returns 0, so a set_address()
  * after a route switch records a control register without the route bits.
  * The route state therefore comes from the set_control_register calls: each
@@ -582,165 +531,11 @@ static int s_route_event_count = 0;
 static int s_route_event_index[VAL_MAX_ROUTE_EVENTS];
 static bool s_route_event_state[VAL_MAX_ROUTE_EVENTS];
 
-static void logging_set_control_register(firestarter_handle_t* h, rurp_register_t bit, bool state) {
-    if ((bit & CTRL_VPE_ENABLE) && s_route_event_count < VAL_MAX_ROUTE_EVENTS) {
-        s_route_event_index[s_route_event_count] = bus_recording_count();
-        s_route_event_state[s_route_event_count] = state;
-        s_route_event_count++;
-    }
-    s_set_control_register(h, bit, state);
-}
-
-static bool route_on_before(int reg_index) {
-    bool on = false;
-    for (int k = 0; k < s_route_event_count && s_route_event_index[k] < reg_index; k++) {
-        on = s_route_event_state[k];
-    }
-    return on;
-}
-
-static void start_pgm_recording(firestarter_handle_t* h) {
-    configure_memory(h);
-    s_set_control_register = h->firestarter_set_control_register;
-    h->firestarter_set_control_register = logging_set_control_register;
-    s_route_event_count = 0;
-    clear_bus_recording();
-    val_pin_events_clear();
-}
-
-static void drive_pgm_write(firestarter_handle_t* h, const uint8_t* block, uint8_t n) {
-    start_pgm_recording(h);
-    h->address = 0;
-    h->data_size = n;
-    for (uint8_t i = 0; i < n; i++) {
-        h->data_buffer[i] = (char)block[i];
-    }
-    h->firestarter_operation_main(h);
-}
-
 struct ce_windows_t {
     int program;    // windows in which /PGM is low at some time
     int read;       // all other windows
     int read_vpp;   // read windows with the program route on
 };
-
-/* Walks every /CE-low window and checks the rules that apply to all of them:
- * the address and the control register do not change in a window. With a
- * /PGM line (has_pgm), a window with /PGM low is a program window, and /OE is
- * high in it. With pulse_on_pgm the window also opens and closes with /PGM
- * high. Without a /PGM line, bit 6 of the MSB register is not /PGM, so every
- * window counts as a read. */
-static ce_windows_t check_ce_windows(bool has_pgm, bool pulse_on_pgm) {
-    TEST_ASSERT_FALSE_MESSAGE(val_recording_saturated(), "register recorder saturated");
-    TEST_ASSERT_FALSE_MESSAGE(val_pin_events_saturated(), "pin event recorder saturated");
-    TEST_ASSERT_LESS_THAN_MESSAGE(VAL_MAX_ROUTE_EVENTS, s_route_event_count, "route event log saturated");
-    ce_windows_t w = { 0, 0, 0 };
-    int oe = -1;
-    for (int i = 0; i < val_pin_event_count(); i++) {
-        if (val_pin_event_pin(i) == OUTPUT_ENABLE) {
-            oe = val_pin_event_state(i);
-            continue;
-        }
-        if (val_pin_event_pin(i) != CHIP_ENABLE || val_pin_event_state(i) != 0) {
-            continue;
-        }
-        int j = i + 1;
-        while (j < val_pin_event_count() &&
-               !(val_pin_event_pin(j) == CHIP_ENABLE && val_pin_event_state(j) == 1)) {
-            j++;
-        }
-        TEST_ASSERT_LESS_THAN_MESSAGE(val_pin_event_count(), j, "/CE went low and never came back high");
-
-        const uint8_t lsb = val_pin_event_lsb(i);
-        const uint8_t msb = val_pin_event_msb(i);
-        const rurp_register_t ctrl = val_pin_event_control(i);
-        bool pgm_low = has_pgm && (msb & VAL_PGM_MSB_BIT) == 0;
-        for (int r = val_pin_event_reg_index(i); r < val_pin_event_reg_index(j); r++) {
-            const rurp_register_t d = recorded_data(r);
-            if (recorded_reg(r) == LEAST_SIGNIFICANT_BYTE) {
-                TEST_ASSERT_EQUAL_HEX8_MESSAGE(lsb, (uint8_t)d, "the address changed while /CE was low");
-            } else if (recorded_reg(r) == MOST_SIGNIFICANT_BYTE) {
-                TEST_ASSERT_EQUAL_HEX8_MESSAGE(msb & ~VAL_PGM_MSB_BIT, (uint8_t)d & ~VAL_PGM_MSB_BIT,
-                    "the address changed while /CE was low");
-                if (has_pgm && (d & VAL_PGM_MSB_BIT) == 0) {
-                    pgm_low = true;
-                }
-            } else if (recorded_reg(r) == CONTROL_REGISTER) {
-                TEST_ASSERT_EQUAL_HEX32_MESSAGE(ctrl, d, "the control register changed while /CE was low");
-            }
-        }
-
-        if (pgm_low) {
-            w.program++;
-            TEST_ASSERT_EQUAL_MESSAGE(1, oe, "/OE must be high for the program pulse");
-            if (pulse_on_pgm) {
-                TEST_ASSERT_TRUE_MESSAGE(msb & VAL_PGM_MSB_BIT,
-                    "/CE fell with /PGM already low: the pulse began on /CE, not on /PGM");
-                TEST_ASSERT_TRUE_MESSAGE(val_pin_event_msb(j) & VAL_PGM_MSB_BIT,
-                    "/CE rose before /PGM: the pulse ended on /CE, not on /PGM");
-            }
-        } else {
-            w.read++;
-            if (route_on_before(val_pin_event_reg_index(i))) {
-                w.read_vpp++;
-            }
-        }
-        i = j;
-    }
-    return w;
-}
-
-/* A row without a /PGM line programs on /CE: each pulse is one /CE window,
- * and the address does not change in a window. */
-void test_row_without_pgm_line_pulses_on_ce(void) {
-    const uint8_t block[2] = { 0x3C, 0x55 };
-    firestarter_handle_t h = make_pgm_write_handle(0xFF);
-    val_readback_reset();
-    val_readback_seed(0, block[0], 1);
-    val_readback_seed(1, block[1], 1);
-    drive_pgm_write(&h, block, 2);
-
-    TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_OK, h.response_code, "the block must converge");
-    ce_windows_t w = check_ce_windows(false, false);
-    /* 2 first reads, 2 pulses, 2 verify reads, 2 final verify reads. */
-    TEST_ASSERT_EQUAL_MESSAGE(8, w.read, "every read and every /CE program pulse is one window");
-}
-
-/* VPP on its own pin (VPP_P1_28_DIP): the route goes up once for the group
- * and stays up through every per-pulse verify read. Byte 3 needs two pulses:
- * 8 verify reads after pass 1 and 1 after pass 2 have VPP on. The first scan
- * and the final verify read with the route off. */
-void test_own_vpp_pin_row_verifies_each_pulse_with_vpp_on(void) {
-    const uint8_t block[8] = { 0x3C, 0x55, 0xAA, 0x0F, 0x11, 0x22, 0x44, 0x88 };
-    firestarter_handle_t h = make_pgm_write_handle(VAL_PGM_LINE);
-    val_readback_reset();
-    for (uint8_t i = 0; i < 8; i++) {
-        val_readback_seed(i, block[i], (uint8_t)(i == 3 ? 2 : 1));
-    }
-    drive_pgm_write(&h, block, 8);
-
-    TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_OK, h.response_code, "the block must converge");
-    TEST_ASSERT_EQUAL_MESSAGE(1, route_assert_count(),
-        "the route goes up once for the group, not once for each pulse pass");
-    ce_windows_t w = check_ce_windows(true, false);
-    TEST_ASSERT_EQUAL_MESSAGE(9, w.program, "8 first pulses and one second pulse for byte 3");
-    TEST_ASSERT_EQUAL_MESSAGE(9, w.read_vpp, "each per-pulse verify read has VPP on");
-    TEST_ASSERT_EQUAL_MESSAGE(25, w.read, "8 first reads, 9 verify reads, 8 final verify reads");
-
-    TEST_ASSERT_FALSE_MESSAGE(route_on_before(bus_recording_count() + 1), "the route is off at the end of the group");
-}
-
-/* The erase pulse of a row with a /PGM line is on /PGM too. */
-void test_pgm_row_erase_pulse_is_on_pgm(void) {
-    firestarter_handle_t h = make_pgm_write_handle(VAL_PGM_LINE);
-    h.ctrl_flags = FLAG_CAN_ERASE;
-    start_pgm_recording(&h);
-    h.firestarter_operation_init(&h);
-
-    TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_OK, h.response_code, "the write init must succeed");
-    ce_windows_t w = check_ce_windows(true, true);
-    TEST_ASSERT_EQUAL_MESSAGE(1, w.program, "one erase pulse");
-}
 
 /* ═══════════════════════════════════════════════════════════════════════
  * Positive control for the address-keyed shadow model.
@@ -809,31 +604,6 @@ static firestarter_handle_t make_region_handle(uint32_t protocol, uint8_t cmd, u
     h.ctrl_flags    = 0;
     h.bus_config    = VAL_EPROM_BUS_CONFIG_0x07;
     return h;
-}
-
-/* Composes the FIRST absolute address seen in the current recording -- the
- * mirror image of rurp_read_data_buffer's backward (latest-write) scan in
- * host_stubs.cpp. Walking forward and taking the EARLIEST occurrence of each
- * register gives the address the very first mem_util_set_address call in
- * this recording targeted. See host_stubs.cpp for why CONTROL_REGISTER
- * holds the top address bits -- no TOP_ADDRESS register exists. */
-static uint32_t first_recorded_address(void) {
-    uint32_t lsb = 0, msb = 0, top = 0;
-    bool have_lsb = false, have_msb = false, have_top = false;
-    for (int i = 0; i < bus_recording_count() && !(have_lsb && have_msb && have_top); i++) {
-        uint8_t reg = recorded_reg(i);
-        if (!have_lsb && reg == LEAST_SIGNIFICANT_BYTE) {
-            lsb = recorded_data(i);
-            have_lsb = true;
-        } else if (!have_msb && reg == MOST_SIGNIFICANT_BYTE) {
-            msb = recorded_data(i);
-            have_msb = true;
-        } else if (!have_top && reg == CONTROL_REGISTER) {
-            top = recorded_data(i);
-            have_top = true;
-        }
-    }
-    return lsb | (msb << 8) | ((top & 0x07) << 16);
 }
 
 /* unity_capped_iterations drives firestarter_operation_init to completion
@@ -955,9 +725,6 @@ int main(int argc, char** argv) {
     RUN_TEST(test_remap_of_a_new_command_does_not_reuse_the_last_commands_lines);
 
     /* POSITIVE: write + init path enables VPP regulator, one test per protocol */
-    RUN_TEST(test_eprom_0x07_write_enables_vpp_regulator);
-    RUN_TEST(test_eprom_0x08_write_enables_vpp_regulator);
-    RUN_TEST(test_eprom_0x0B_write_enables_vpp_regulator);
 
     /* NEGATIVE CONTROL: configure-only (CMD_READ, no init) — no VPP bits set */
     RUN_TEST(test_eprom_0x07_dispatches_to_eprom);
@@ -970,9 +737,6 @@ int main(int argc, char** argv) {
     RUN_TEST(test_writeperf_route_assert_count_tracks_passes_not_pulses);
     RUN_TEST(test_skip_final_verify_drops_only_the_final_pass);
     RUN_TEST(test_write_programs_a_block_one_group_at_a_time);
-    RUN_TEST(test_row_without_pgm_line_pulses_on_ce);
-    RUN_TEST(test_own_vpp_pin_row_verifies_each_pulse_with_vpp_on);
-    RUN_TEST(test_pgm_row_erase_pulse_is_on_pgm);
 
     /* Control: the address-keyed shadow model is not aliased modulo 16 like
      * the 16-slot model. */

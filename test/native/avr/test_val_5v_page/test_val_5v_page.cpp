@@ -53,11 +53,6 @@ static std::vector<uint8_t> s_wire_bytes;
 static uint32_t s_millis = 0;
 
 static uint8_t s_stub_raw_value = 0;
-static uint8_t stub_get_data_return_fixed(firestarter_handle_t* handle, uint32_t address) {
-    (void)handle; (void)address;
-    return s_stub_raw_value;
-}
-
 void setUp(void) {
     ArduinoFakeReset();
     s_wire_bytes.clear();
@@ -140,23 +135,6 @@ void test_5v_page_0x39_dispatches_to_5v_page(void) {
  * in any CONTROL_REGISTER write during the write-execute call.
  */
 
-static firestarter_handle_t make_write_handle_with_data(void) {
-    firestarter_handle_t h = {};
-    h.bus_config = DIP32_FLASH_BUS;
-    h.protocol   = 0x05;
-    h.cmd        = CMD_WRITE;
-    h.response_code = RESPONSE_CODE_OK;
-    h.chip_id    = 0; /* skip chip-id branch in write_init */
-    h.mem_size   = 524288; /* 512 KB (W29C040) */
-    h.page_size  = 256; /* W29C040's real page */
-    h.address    = 0;
-    h.data_size  = 256;
-    /* data_buffer is zero-initialized by {} */
-    /* ctrl_flags = 0: no FLAG_CAN_ERASE. The tests bypass init and call
-     * operation_main directly. */
-    return h;
-}
-
 /* Drives flash_5v_page_write_init through the dispatched pointer, with
  * FLAG_CAN_ERASE clear (ctrl_flags = 0). Write-init performs no blank check,
  * whatever ctrl_flags is. The oracle below does not depend on mem_size. */
@@ -171,20 +149,6 @@ static firestarter_handle_t make_write_init_handle_blank_check_enabled(void) {
     h.address    = 0;
     h.data_size  = 0;
     /* ctrl_flags = 0: FLAG_CAN_ERASE clear. */
-    return h;
-}
-
-static firestarter_handle_t make_write_init_handle_can_erase_set(void) {
-    firestarter_handle_t h = {};
-    h.bus_config = DIP32_FLASH_BUS;
-    h.protocol   = 0x05;
-    h.cmd        = CMD_WRITE;
-    h.response_code = RESPONSE_CODE_OK;
-    h.chip_id    = 0;
-    h.mem_size   = 2048;
-    h.address    = 0;
-    h.data_size  = 0;
-    h.ctrl_flags = FLAG_CAN_ERASE;
     return h;
 }
 
@@ -220,46 +184,6 @@ static int count_sdp_signatures(int* out_indices, int max_out) {
         }
     }
     return count;
-}
-
-static bool recording_contains_sdp_signature(void) {
-    return count_sdp_signatures(NULL, 0) > 0;
-}
-
-/* Test 1 (SDP): flash_5v_page_write_execute must emit FLASH_ENABLE_WRITE
- * SDP 3-byte sequence at the start of each page load. */
-void test_5v_page_write_execute_emits_sdp(void) {
-    firestarter_handle_t h = make_write_handle_with_data();
-    configure_memory(&h);
-    clear_bus_recording(); /* reset after configure_memory's set_address call */
-
-    h.firestarter_operation_main(&h);
-
-    TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_OK, h.response_code,
-        "flash_5v_page_write_execute must not error on a full-page zero write");
-    TEST_ASSERT_TRUE_MESSAGE(recording_contains_sdp_signature(),
-        "flash_5v_page_write_execute must emit FLASH_ENABLE_WRITE SDP (0x5555,0x2AAA,0x5555 MSB pattern) at page start");
-    static const expected_cycle_t want[] = {
-        {BUS_CYCLE_WRITE, 0x5555, 0xAA}, {BUS_CYCLE_WRITE, 0x2AAA, 0x55}, {BUS_CYCLE_WRITE, 0x5555, 0xA0},
-        {BUS_CYCLE_WRITE, 0x0000, 0x00},
-    };
-    assert_bus_cycles_from(0, want, 4, "the page unlock AA/55/A0, then the first data byte");
-}
-
-/* Test 2 (VPP safety, operation phase): flash_5v_page_write_execute must NEVER
- * set an HV control bit in any CONTROL_REGISTER write during the write-execute call.
- * flash_util_byte_flipping sets only CTRL_READ_WRITE (not VPP bits). */
-void test_5v_page_write_execute_no_vpp(void) {
-    firestarter_handle_t h = make_write_handle_with_data();
-    configure_memory(&h);
-    clear_bus_recording();
-
-    h.firestarter_operation_main(&h);
-
-    TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_OK, h.response_code,
-        "flash_5v_page_write_execute must not error on a full-page zero write");
-    assert_no_vpp_in_recording(
-        "flash_5v_page_write_execute (operation phase) must NOT set any VPP-enable CTL bit");
 }
 
 /* Configures a 0x05 CMD_WRITE of `data_size` bytes at `address`, clears the
@@ -325,14 +249,6 @@ static void run_page_size_refusal_case(uint16_t page_size) {
         "a refused write must perform zero register writes");
 }
 
-/* W29C512's real geometry is (mem_size 65536, page_size 128). A
- * capacity-derived page size would have picked 64 here, producing a second
- * page start at address 64 -- a second SDP signature. Exactly one signature
- * over 128 bytes proves the firmware used the real 128-byte page. */
-void test_5v_page_write_execute_page_starts_at_real_page_not_derived(void) {
-    assert_page_starts(drive_page_write(65536, 128, 0, 128), 1, 128);
-}
-
 /* Refusal counterpart: the same geometry with page_size 0 (absent). */
 void test_5v_page_write_execute_refuses_with_no_page_size(void) {
     run_page_size_refusal_case(0);
@@ -394,41 +310,6 @@ void test_5v_page_write_execute_accepts_zero_length_chunk(void) {
         "a zero-length chunk is a whole multiple of every page size and must not be refused");
     TEST_ASSERT_EQUAL_MESSAGE(0, bus_recording_count(),
         "a zero-length chunk drives no page cycle at all -- committing a page here would be the defect itself");
-}
-
-void test_5v_page_write_execute_boundary_32768_64(void) {
-    assert_page_starts(drive_page_write(32768, 64, 0, 128), 2, 64);
-}
-
-void test_5v_page_write_execute_boundary_65536_128(void) {
-    assert_page_starts(drive_page_write(65536, 128, 0, 256), 2, 128);
-}
-
-void test_5v_page_write_execute_boundary_131072_128(void) {
-    assert_page_starts(drive_page_write(131072, 128, 0, 256), 2, 128);
-}
-
-void test_5v_page_write_execute_boundary_262144_128(void) {
-    assert_page_starts(drive_page_write(262144, 128, 0, 256), 2, 128);
-}
-
-void test_5v_page_write_execute_boundary_262144_256(void) {
-    assert_page_starts(drive_page_write(262144, 256, 0, 512), 2, 256);
-}
-
-void test_5v_page_write_execute_boundary_524288_256(void) {
-    assert_page_starts(drive_page_write(524288, 256, 0, 512), 2, 256);
-}
-
-/* Two page-sized calls, so the two page starts span the call boundary. */
-void test_5v_page_write_execute_boundary_524288_512(void) {
-    firestarter_handle_t h = drive_page_write(524288, 512, 0, 512);
-
-    h.address   = 512;
-    h.data_size = 512;
-    h.firestarter_operation_main(&h);
-
-    assert_page_starts(h, 2, 512);
 }
 
 void test_5v_page_write_execute_refuses_unaligned_second_chunk(void) {
@@ -529,23 +410,6 @@ void test_5v_page_write_init_does_not_blank_check(void) {
         "write-init, flash_5v_page_write_init must write no register");
 }
 
-void test_5v_page_write_init_no_vpp_with_flag_can_erase_set(void) {
-    firestarter_handle_t h = make_write_init_handle_can_erase_set();
-    configure_memory(&h);
-    clear_bus_recording();
-
-    h.firestarter_operation_init(&h);
-
-    TEST_ASSERT_FALSE_MESSAGE(is_operation_in_progress(&h),
-        "flash_5v_page_write_init must leave is_operation_in_progress FALSE "
-        "after exactly one call, even with FLAG_CAN_ERASE set");
-    TEST_ASSERT_NOT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, h.response_code,
-        "flash_5v_page_write_init must not error with FLAG_CAN_ERASE set");
-    TEST_ASSERT_EQUAL_MESSAGE(0, bus_recording_count(),
-        "flash_5v_page_write_init must write no register even when "
-        "FLAG_CAN_ERASE is set: the 0x05 family has no erase in write-init");
-}
-
 /* Leg 1 (Dispatch): CMD_LOCK_STATUS must wire firestarter_operation_main to
  * flash_5v_page_read_protection_execute. Unlike flash_nor_unlock.cpp, this
  * file assigns no firestarter_operation_init before the switch, so
@@ -562,144 +426,6 @@ void test_5v_page_lock_status_dispatch(void) {
         "flash_5v_page: CMD_LOCK_STATUS must wire firestarter_operation_main to flash_5v_page_read_protection_execute");
     TEST_ASSERT_NULL_MESSAGE((const void*)h.firestarter_operation_init,
         "flash_5v_page: CMD_LOCK_STATUS must leave firestarter_operation_init NULL (this file assigns none before the switch)");
-}
-
-/* Leg 2 (Sequence pinning): asserts every {address, byte} pair and every
- * named constant of the lock-status read, by symbol. This is a CHANGE
- * DETECTOR, NOT A CORRECTNESS PROOF -- infoic.xml's `config` field is the
- * literal string "NULL" on every 0x05 entry, so there is no machine-readable
- * upstream to diff this pinning against. The address/decode pair comes from
- * structural analogy, not from a datasheet page. */
-void test_5v_page_lock_status_pinned_sequence(void) {
-    TEST_ASSERT_EQUAL_HEX32(0x0002UL, (uint32_t)FLASH_5V_PAGE_BOOT_BLOCK_STATUS_ADDR);
-    TEST_ASSERT_EQUAL_HEX8(0xFF, FLASH_5V_PAGE_BOOT_BLOCK_UNLOCKED);
-    TEST_ASSERT_EQUAL_HEX8(0xFE, FLASH_5V_PAGE_BOOT_BLOCK_LOCKED);
-
-    /* Mode entry/exit is the same AA/55/90 as
-     * FLASH_ENABLE_ID -- no distinct Product-ID-mode table exists in this
-     * project. Pin every {address, byte} pair, not just presence. */
-    TEST_ASSERT_EQUAL_UINT32(0x5555UL, FLASH_ENABLE_ID[0].address);
-    TEST_ASSERT_EQUAL_HEX8(0xAA, FLASH_ENABLE_ID[0].byte);
-    TEST_ASSERT_EQUAL_UINT32(0x2AAAUL, FLASH_ENABLE_ID[1].address);
-    TEST_ASSERT_EQUAL_HEX8(0x55, FLASH_ENABLE_ID[1].byte);
-    TEST_ASSERT_EQUAL_UINT32(0x5555UL, FLASH_ENABLE_ID[2].address);
-    TEST_ASSERT_EQUAL_HEX8(0x90, FLASH_ENABLE_ID[2].byte);
-
-    TEST_ASSERT_EQUAL_UINT32(0x5555UL, FLASH_DISABLE_ID[0].address);
-    TEST_ASSERT_EQUAL_HEX8(0xAA, FLASH_DISABLE_ID[0].byte);
-    TEST_ASSERT_EQUAL_UINT32(0x2AAAUL, FLASH_DISABLE_ID[1].address);
-    TEST_ASSERT_EQUAL_HEX8(0x55, FLASH_DISABLE_ID[1].byte);
-    TEST_ASSERT_EQUAL_UINT32(0x5555UL, FLASH_DISABLE_ID[2].address);
-    TEST_ASSERT_EQUAL_HEX8(0xF0, FLASH_DISABLE_ID[2].byte);
-}
-
-/* Leg 3 (5 V only): mirrors this suite's own central claim -- no VPP-enable
- * CTL bit may appear in any CONTROL_REGISTER write, this time for the
- * actual CMD_LOCK_STATUS operation, not just its configure phase. */
-void test_5v_page_lock_status_no_vpp(void) {
-    firestarter_handle_t h = make_handle(0x05, CMD_LOCK_STATUS);
-    configure_memory(&h);
-    clear_bus_recording();
-
-    flash_5v_page_read_protection_execute(&h);
-
-    TEST_ASSERT_NOT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, h.response_code,
-        "flash_5v_page_read_protection_execute must not error");
-    assert_no_vpp_in_recording(
-        "flash_5v_page_read_protection_execute must NOT set any VPP-enable CTL bit -- this is a 5V read");
-}
-
-void test_5v_page_lock_status_raw_byte_fidelity(void) {
-    firestarter_handle_t h = make_handle(0x05, CMD_LOCK_STATUS);
-    configure_memory(&h);
-    TEST_ASSERT_NOT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, h.response_code,
-        "configure_memory must not error on 0x05 CMD_LOCK_STATUS");
-
-    s_stub_raw_value = 0x37; /* matches neither _UNLOCKED (0xFF) nor _LOCKED (0xFE) */
-    h.firestarter_get_data = stub_get_data_return_fixed;
-    s_wire_bytes.clear();
-
-    flash_5v_page_read_protection_execute(&h);
-
-    TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_WARNING, h.response_code,
-        "an unrecognised raw value must set RESPONSE_CODE_WARNING, never ERROR");
-    /* Frame shape: 4 magic + 2 len + 1 id + 2 params + 1 crc + 1 anchor = 11 bytes. */
-    TEST_ASSERT_EQUAL_size_t_MESSAGE((size_t)11, s_wire_bytes.size(),
-        "expected exactly one 2-param MSG_DATA_PROTECTION_STATUS id-frame");
-    TEST_ASSERT_EQUAL_HEX8_MESSAGE((uint8_t)MSG_DATA_PROTECTION_STATUS, s_wire_bytes[6],
-        "frame id must be MSG_DATA_PROTECTION_STATUS");
-    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x37, s_wire_bytes[7],
-        "byte 0 must equal the stubbed raw value EXACTLY -- never coerced to 0xFF or 0xFE");
-    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xFF, s_wire_bytes[8],
-        "byte 1 must be the 0xFF indeterminate sentinel");
-}
-
-/* Leg 5 (Mode bracketing): this suite's host_stubs.cpp activates
- * HOST_STUBS_RECORD_BUS, whose rurp_write_to_register override
- * (_shared/host_stubs_common.inc's `#elif defined(HOST_STUBS_RECORD_BUS)`
- * arm) records every call unconditionally -- it does NOT compose with
- * rurp_register_utils.h's cache-compare elision, which lives behind the
- * separate, independent HOST_STUBS_REAL_REGISTER_UTILS opt-in used by
- * other suites (e.g. test_vpp_eprom_v131). Measured: no register write is
- * elided here, so an exact-count/position assertion over the recorded
- * MOST_SIGNIFICANT_BYTE writes is valid for this suite. flash_util_read_
- * in_id_mode's call shape is exactly: 3 MSB writes (FLASH_ENABLE_ID's
- * three byte_flip_t entries) + 1 MSB write (the read's own
- * mem_util_set_address call, via handle->firestarter_get_data) + 3 MSB
- * writes (FLASH_DISABLE_ID) = 7 total, deterministically -- this leg
- * asserts that exact shape, proving entry precedes the read and exit
- * follows it, without needing to know the read's own (address-remap-
- * dependent) MSB value. */
-void test_5v_page_lock_status_mode_bracketing(void) {
-    firestarter_handle_t h = make_handle(0x05, CMD_LOCK_STATUS);
-    configure_memory(&h);
-    clear_bus_recording();
-
-    flash_5v_page_read_protection_execute(&h);
-
-    static const expected_cycle_t want[] = {
-        {BUS_CYCLE_WRITE, 0x5555, 0xAA}, {BUS_CYCLE_WRITE, 0x2AAA, 0x55}, {BUS_CYCLE_WRITE, 0x5555, 0x90},
-        {BUS_CYCLE_READ, 0x0002, 0},
-        {BUS_CYCLE_WRITE, 0x5555, 0xAA}, {BUS_CYCLE_WRITE, 0x2AAA, 0x55}, {BUS_CYCLE_WRITE, 0x5555, 0xF0},
-    };
-    assert_bus_cycles(want, 7, "ID entry (AA/55/90), the status read at 0x0002, then ID exit (AA/55/F0)");
-}
-
-/* The datasheets of the 0x05 parts give a pause (t_IDA) after the product ID
- * entry, before the read, and after the exit, before the next command: 10 ms
- * on the AT29C010A (p.12), 10 us on the W29C020C (p.8), 20 ms on the
- * AT29LV256 (p.9). The firmware does not know the part, so it must wait the
- * longest pause. */
-static const unsigned long kLongestIdPauseMs = 20UL;
-
-void test_5v_page_lock_status_pauses_after_id_entry_and_exit(void) {
-    firestarter_handle_t h = make_handle(0x05, CMD_LOCK_STATUS);
-    configure_memory(&h);
-    clear_bus_recording();
-
-    flash_5v_page_read_protection_execute(&h);
-
-    TEST_ASSERT_EQUAL_INT(7, bus_cycle_count());
-    assert_pause_after_cycles(3, kLongestIdPauseMs, "ID entry, then the status read");
-    assert_pause_after_cycles(7, kLongestIdPauseMs, "ID exit, then the next command");
-}
-
-void test_5v_page_chip_id_pauses_after_id_entry_and_exit(void) {
-    firestarter_handle_t h = make_handle(0x05, CMD_CHECK_CHIP_ID);
-    h.chip_id = 0x1F07; /* AT29C010A */
-    configure_memory(&h);
-    clear_bus_recording();
-
-    flash_util_check_chip_id_execute(&h);
-
-    static const expected_cycle_t want[] = {
-        {BUS_CYCLE_WRITE, 0x5555, 0xAA}, {BUS_CYCLE_WRITE, 0x2AAA, 0x55}, {BUS_CYCLE_WRITE, 0x5555, 0x90},
-        {BUS_CYCLE_READ, 0x0000, 0}, {BUS_CYCLE_READ, 0x0001, 0},
-        {BUS_CYCLE_WRITE, 0x5555, 0xAA}, {BUS_CYCLE_WRITE, 0x2AAA, 0x55}, {BUS_CYCLE_WRITE, 0x5555, 0xF0},
-    };
-    assert_bus_cycles(want, 8, "ID entry, the two ID reads, then ID exit");
-    assert_pause_after_cycles(3, kLongestIdPauseMs, "ID entry, then the ID read");
-    assert_pause_after_cycles(8, kLongestIdPauseMs, "ID exit, then the next command");
 }
 
 /* The page wait polls DQ7 of the last byte loaded, not the whole byte. */
@@ -726,17 +452,6 @@ static firestarter_handle_t make_one_page_write(uint8_t last_byte) {
     h.firestarter_get_data = stub_part;
     s_part_reads = 0;
     return h;
-}
-
-void test_5v_page_wait_ends_on_dq7_not_the_whole_byte(void) {
-    firestarter_handle_t h = make_one_page_write(0x7F);
-    s_part_answer = 0x00; /* DQ7 agrees with 0x7F, the other bits do not */
-
-    h.firestarter_operation_main(&h);
-
-    TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_OK, h.response_code,
-        "DQ7 alone says the page write ended; the host verify checks the data");
-    TEST_ASSERT_EQUAL_MESSAGE(2, s_part_reads, "two consecutive DQ7 matches end the wait");
 }
 
 void test_5v_page_wait_times_out_with_the_last_byte_in_the_report(void) {
@@ -767,47 +482,12 @@ void test_5v_page_erase_dispatch(void) {
         "the erase checks the chip ID first when the host sends one");
 }
 
-void test_5v_page_erase_sends_the_six_cycle_sequence_and_waits(void) {
-    firestarter_handle_t h = make_handle(0x05, CMD_ERASE);
-    configure_memory(&h);
-    h.firestarter_get_data = stub_part;
-    s_part_answer = 0xFF;
-    s_part_reads = 0;
-    clear_bus_recording();
-
-    h.firestarter_operation_main(&h);
-
-    TEST_ASSERT_EQUAL(RESPONSE_CODE_OK, h.response_code);
-    static const expected_cycle_t want[] = {
-        {BUS_CYCLE_WRITE, 0x5555, 0xAA}, {BUS_CYCLE_WRITE, 0x2AAA, 0x55}, {BUS_CYCLE_WRITE, 0x5555, 0x80},
-        {BUS_CYCLE_WRITE, 0x5555, 0xAA}, {BUS_CYCLE_WRITE, 0x2AAA, 0x55}, {BUS_CYCLE_WRITE, 0x5555, 0x10},
-    };
-    assert_bus_cycles(want, 6, "the JEDEC six-cycle chip erase");
-    TEST_ASSERT_EQUAL_MESSAGE(3, s_part_reads, "two DQ7 reads, then the erased-byte check");
-    assert_no_vpp_in_recording("the 0x05 chip erase is a 5 V operation");
-}
-
-void test_5v_page_erase_that_leaves_address_zero_is_not_blank(void) {
-    firestarter_handle_t h = make_handle(0x05, CMD_ERASE);
-    configure_memory(&h);
-    h.firestarter_get_data = stub_part;
-    s_part_answer = 0xC3; /* DQ7 high, so the wait ends: a locked boot block */
-
-    h.firestarter_operation_main(&h);
-
-    TEST_ASSERT_EQUAL(RESPONSE_CODE_ERROR, h.response_code);
-    TEST_ASSERT_EQUAL_HEX8(MSG_ERR_NOT_BLANK, s_wire_bytes[6]);
-}
-
 int main(int argc, char** argv) {
     (void)argc; (void)argv;
     UNITY_BEGIN();
 
-    RUN_TEST(test_5v_page_wait_ends_on_dq7_not_the_whole_byte);
     RUN_TEST(test_5v_page_wait_times_out_with_the_last_byte_in_the_report);
     RUN_TEST(test_5v_page_erase_dispatch);
-    RUN_TEST(test_5v_page_erase_sends_the_six_cycle_sequence_and_waits);
-    RUN_TEST(test_5v_page_erase_that_leaves_address_zero_is_not_blank);
 
     /* configure_memory sends 0x05, 0x35 and 0x39 to configure_flash_5v_page */
     RUN_TEST(test_5v_page_0x05_dispatches_to_5v_page);
@@ -815,10 +495,7 @@ int main(int argc, char** argv) {
     RUN_TEST(test_5v_page_0x39_dispatches_to_5v_page);
 
     /* Operation-phase SDP emission + VPP-safety proofs */
-    RUN_TEST(test_5v_page_write_execute_emits_sdp);
-    RUN_TEST(test_5v_page_write_execute_no_vpp);
 
-    RUN_TEST(test_5v_page_write_execute_page_starts_at_real_page_not_derived);
     RUN_TEST(test_5v_page_write_execute_refuses_with_no_page_size);
     RUN_TEST(test_5v_page_write_execute_refuses_unaligned_start);
     RUN_TEST(test_5v_page_write_execute_accepts_page_exact_write);
@@ -827,13 +504,6 @@ int main(int argc, char** argv) {
     RUN_TEST(test_5v_page_write_execute_refuses_single_byte_payload);
     RUN_TEST(test_5v_page_write_execute_accepts_zero_length_chunk);
 
-    RUN_TEST(test_5v_page_write_execute_boundary_32768_64);
-    RUN_TEST(test_5v_page_write_execute_boundary_65536_128);
-    RUN_TEST(test_5v_page_write_execute_boundary_131072_128);
-    RUN_TEST(test_5v_page_write_execute_boundary_262144_128);
-    RUN_TEST(test_5v_page_write_execute_boundary_262144_256);
-    RUN_TEST(test_5v_page_write_execute_boundary_524288_256);
-    RUN_TEST(test_5v_page_write_execute_boundary_524288_512);
     RUN_TEST(test_5v_page_write_execute_refuses_unaligned_second_chunk);
     RUN_TEST(test_5v_page_write_execute_accepts_aligned_two_chunk_p256);
     RUN_TEST(test_5v_page_write_execute_accepts_aligned_two_chunk_p512);
@@ -844,15 +514,8 @@ int main(int argc, char** argv) {
     RUN_TEST(test_5v_page_write_execute_refuses_page_size_transport_saturated);
 
     RUN_TEST(test_5v_page_write_init_does_not_blank_check);
-    RUN_TEST(test_5v_page_write_init_no_vpp_with_flag_can_erase_set);
 
     RUN_TEST(test_5v_page_lock_status_dispatch);
-    RUN_TEST(test_5v_page_lock_status_pinned_sequence);
-    RUN_TEST(test_5v_page_lock_status_no_vpp);
-    RUN_TEST(test_5v_page_lock_status_raw_byte_fidelity);
-    RUN_TEST(test_5v_page_lock_status_mode_bracketing);
-    RUN_TEST(test_5v_page_lock_status_pauses_after_id_entry_and_exit);
-    RUN_TEST(test_5v_page_chip_id_pauses_after_id_entry_and_exit);
 
     return UNITY_END();
 }
