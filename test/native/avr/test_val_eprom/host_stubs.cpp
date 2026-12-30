@@ -46,12 +46,18 @@ extern "C" uint16_t rurp_read_voltage_mv() {
 /* This file records the /CE and /OE pins (see val_pin_event_*). */
 #define HOST_STUBS_CUSTOM_CONTROL_PIN
 
+/* This file records the data-bus writes in the same event log as the pins. */
+#define HOST_STUBS_CUSTOM_DATA_BUFFER
+
 #include "../_shared/host_stubs_common.inc"
 
-/* /CE and /OE pin events. Each event holds the number of register writes
- * recorded before it and the address and control register latched at that
- * time, so a test can put the pin edges and the register writes in order. */
+/* /CE and /OE pin events, and data-bus writes (pin VAL_DATA_BUS_EVENT, state
+ * the byte). Each event holds the number of register writes recorded before
+ * it and the address and control register latched at that time, so a test
+ * can put the pin edges, the data-bus writes and the register writes in
+ * order. */
 #define VAL_EPROM_MAX_PIN_EVENTS 1024
+#define VAL_DATA_BUS_EVENT 0xFE
 struct val_pin_event_t {
     uint8_t pin;
     uint8_t state;
@@ -74,6 +80,11 @@ extern "C" void rurp_set_control_pin(uint8_t pin, uint8_t state) {
         e->control = s_latched_control;
     }
     s_val_pin_event_count++;
+}
+
+extern "C" void rurp_write_data_buffer(uint8_t data) {
+    bus_cycle_push(BUS_CYCLE_WRITE, data);
+    rurp_set_control_pin(VAL_DATA_BUS_EVENT, data);
 }
 
 extern "C" void val_pin_events_clear() { s_val_pin_event_count = 0; }

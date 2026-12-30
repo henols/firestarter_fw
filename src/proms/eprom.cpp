@@ -143,9 +143,9 @@ void eprom_erase_execute(firestarter_handle_t* handle) {
 
 /*
  * Wrapped so the single-exit clear covers every exit of this body.
- * eprom_internal_erase's assert is the only write-path code that raises A9
- * together with VPE, and that assert's safety rests on there being no `return`
- * between it and its own clear.
+ * eprom_internal_erase is the only write-path code that raises A9 together
+ * with VPE, and each of its exits turns all high-voltage routes off. A failed
+ * erase sets RESPONSE_CODE_ERROR, so the write stops before it programs.
  */
 static void eprom_internal_write_init_body(firestarter_handle_t* handle) {
     eprom_generic_init(handle);
@@ -539,23 +539,29 @@ void eprom_check_vpp(firestarter_handle_t* handle) {
     handle->firestarter_set_control_register(handle, EPROM_HV_ALL_OFF_MASK, 0);
 }
 
-void eprom_internal_erase(firestarter_handle_t* handle) {
-    LOG_DEBUG_ID_SUB(DBG_INTERNAL_ERASE);
+/*
+ * One erase pulse (Erase Mode row: W27C512 p.2, W27C020 p.2). VPE is on A9
+ * and on the VPP pin, all address pins are low and the data pins are high.
+ * Each latch write puts its byte on the data bus, so the data bus is driven
+ * to FFh after the last latch write before the pulse.
+ */
+static void eprom_internal_erase_pulse(firestarter_handle_t* handle) {
     rurp_chip_input();
-    handle->firestarter_set_control_register(handle, CTRL_VPP_REGULATOR_ENABLE, 1);  // Enable regulator without dropping resistor
-    RURP_DELAY_MS(100);
     handle->firestarter_set_address(handle, 0x0000);
-    handle->firestarter_set_control_register(handle, CTRL_VPP_A9_ENABLE | CTRL_VPE_ENABLE, 1);  // Erase with VPE - assumes CTRL_VPP_VPE_DROP_ENABLE isn't set and left active previously
+    handle->firestarter_set_control_register(handle, CTRL_VPP_A9_ENABLE | CTRL_VPE_ENABLE, 1);
     RURP_DELAY_MS(100);
     const uint32_t pgm_high = handle->bus_config.rw_high_mask;
     if (pgm_high) {
         // /PGM high before /CE falls: the erase pulse is on /PGM.
         handle->firestarter_set_address(handle, pgm_high);
     }
+    rurp_write_data_buffer(0xFF);
+    RURP_DELAY_US(EPROM_ERASE_DATA_SETUP_US);
     rurp_chip_enable();
     if (pgm_high) {
         RURP_DELAY_US(EPROM_PGM_CE_SETUP_US);
         handle->firestarter_set_address(handle, 0x0000);
+        rurp_write_data_buffer(0xFF);
     }
     /* The ERASE pulse width, not the per-byte program width the host sends: the
      * program width is far below the erase pulse minimum and only partially
@@ -565,11 +571,61 @@ void eprom_internal_erase(firestarter_handle_t* handle) {
     mem_util_delay_us(EPROM_ERASE_PULSE_US);
     if (pgm_high) {
         handle->firestarter_set_address(handle, pgm_high);
+        rurp_write_data_buffer(0xFF);
         RURP_DELAY_US(EPROM_PGM_CE_SETUP_US);
     }
-    // After the erase pulse, we should disable the chip to end the programming cycle.
     rurp_chip_disable();
+    // Address and data stay unchanged for the hold time after the pulse.
+    RURP_DELAY_US(EPROM_VPP_HOLD_US);
+}
 
+/*
+ * Erase verify of every byte, from address 0. Returns the first address that
+ * does not read FFh, or mem_size when all bytes are erased.
+ */
+static uint32_t eprom_internal_erase_verify(firestarter_handle_t* handle) {
+    for (uint32_t addr = 0; addr < handle->mem_size; addr++) {
+        if ((addr & 0xFF) == 0) {
+            rurp_watchdog_reset();
+        }
+        if (handle->firestarter_get_data(handle, addr) != 0xFF) {
+            return addr;
+        }
+    }
+    return handle->mem_size;
+}
+
+/*
+ * Smart Erase (W27C512 p.12, W27C020 p.11): an erase pulse, then an erase
+ * verify of every byte. A failed verify gives one more pulse, up to
+ * EPROM_MAX_ERASE_PULSES. Every exit turns all high-voltage routes off: the
+ * budget report does it before it returns.
+ */
+void eprom_internal_erase(firestarter_handle_t* handle) {
+    LOG_DEBUG_ID_SUB(DBG_INTERNAL_ERASE);
+    rurp_chip_input();
+    handle->firestarter_set_control_register(handle, CTRL_VPP_REGULATOR_ENABLE, 1);  // Enable regulator without dropping resistor
+    RURP_DELAY_MS(100);
+    // Erase Verify row: a part with its own VPP pin reads with VPP still at
+    // VPE and A9 at logic level (W27C020 p.2). A part with VPP on /OE reads
+    // with /OE low, so VPE comes off it too (W27C512 p.2).
+    const rurp_register_t verify_off =
+        using_p1_as_vpp(handle) ? CTRL_VPP_A9_ENABLE : (CTRL_VPP_A9_ENABLE | CTRL_VPE_ENABLE);
+    uint8_t pulses = 0;
+    for (;;) {
+        eprom_internal_erase_pulse(handle);
+        pulses++;
+        handle->firestarter_set_control_register(handle, verify_off, 0);
+        RURP_DELAY_US(EPROM_VPP_SETUP_US);
+        const uint32_t first_bad = eprom_internal_erase_verify(handle);
+        if (first_bad >= handle->mem_size) {
+            break;
+        }
+        if (pulses >= EPROM_MAX_ERASE_PULSES) {
+            eprom_internal_report_budget_failure(handle, first_bad, pulses, MSG_ERR_MAX_PULSES);
+            return;
+        }
+    }
     handle->firestarter_set_control_register(handle, EPROM_HV_ALL_OFF_MASK, 0);
 }
 
