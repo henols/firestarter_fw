@@ -244,8 +244,11 @@ four (for example VBB -5 V and VDD +12 V of the TMS2716) is a HARDWARE rule.
 run each part at its datasheet VCC. The shield supplies 5 V, and the CLI
 runs a row with a VCC below 4.5 V only with `--force`. The supply is a
 matter of the hardware, not of the firmware, so the tests do not copy that
-refusal and send no `FLAG_FORCE` for it. `FLAG_FORCE` changes only how the
-firmware handles a chip ID that does not agree.
+refusal and send no `FLAG_FORCE` for it. `FLAG_FORCE` does not change VCC.
+It changes three refusals into warnings: a chip ID that does not agree, a VPP
+rail above its window (`mem_util_check_vpp_window` in `src/proms/memory.cpp`),
+and a memory size below 64 bytes before the 0x0D chip ID read
+(`eeprom28c_check_chip_id` in `src/proms/eeprom_28c.cpp`).
 
 The rail has one level at a time. The latch bits select it:
 
@@ -379,9 +382,9 @@ group. To test one chip, run the tests of each group that has the chip
 - A row that the CLI refuses (for example AT27C011: its pin map reaches 16 KB
   of its 128 KB) is in groups too. Its tests show what the firmware does with
   the row.
-- A row with a VCC below 5 V is grouped as any other row. The CLI runs it
-  only with `--force`, but `FLAG_FORCE` changes only the chip ID handling,
-  so the key does not record it.
+- A row with a VCC below 4.5 V is grouped as any other row. The CLI runs it
+  only with `--force`, but `FLAG_FORCE` does not change VCC, so the key does
+  not record it.
 - A member names its chip. A row has a member for each name that the CLI
   takes for it. An alias without its mode annotation (`DS1230AB` for
   `DS1230AB(RW)`) is a member name when the CLI resolves that name to the
