@@ -1576,6 +1576,18 @@ inline Pinout PINOUT_M48T35() {
             0};
 }
 
+/* Memory_Datasheets/47/M48T35AY.pdf p.5 Figure 4. DIP Connections */
+inline Pinout PINOUT_M48T35AY() {
+    return {"Memory_Datasheets/47/M48T35AY.pdf p.5 Figure 4. DIP Connections",
+            28,
+            {
+                "A14", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2",
+                "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8",
+                "A13", "WE", "VCC",
+            },
+            0};
+}
+
 /* Memory_Datasheets/39/M48T512Y.pdf p.3 Figure 3. 32-pin DIP Connections */
 inline Pinout PINOUT_M48T512Y() {
     return {"Memory_Datasheets/39/M48T512Y.pdf p.3 Figure 3. 32-pin DIP Connections",
@@ -1596,6 +1608,18 @@ inline Pinout PINOUT_M48T59() {
                 "RST", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2",
                 "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8",
                 "IRQ/FT", "WE", "VCC",
+            },
+            0};
+}
+
+/* Memory_Datasheets/47/M48Z08Y.pdf p.4 Figure 4. DIP Connections */
+inline Pinout PINOUT_M48Z08Y() {
+    return {"Memory_Datasheets/47/M48Z08Y.pdf p.4 Figure 4. DIP Connections",
+            28,
+            {
+                "NC", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2",
+                "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8",
+                "NC", "WE", "VCC",
             },
             0};
 }
@@ -1624,6 +1648,30 @@ inline Pinout PINOUT_M48Z129Y() {
             0};
 }
 
+/* Memory_Datasheets/47/M48Z35AY.pdf p.4 Figure 4. DIP Connections */
+inline Pinout PINOUT_M48Z35AY() {
+    return {"Memory_Datasheets/47/M48Z35AY.pdf p.4 Figure 4. DIP Connections",
+            28,
+            {
+                "A14", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2",
+                "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8",
+                "A13", "WE", "VCC",
+            },
+            0};
+}
+
+/* Memory_Datasheets/47/M48Z35V.pdf p.2 Figure 2A. DIP Pin Connections */
+inline Pinout PINOUT_M48Z35V() {
+    return {"Memory_Datasheets/47/M48Z35V.pdf p.2 Figure 2A. DIP Pin Connections",
+            28,
+            {
+                "A14", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2",
+                "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8",
+                "A13", "WE", "VCC",
+            },
+            0};
+}
+
 /* Memory_Datasheets/47/M48Z512.pdf p.2 Figure 2. DIP Pin Connections */
 inline Pinout PINOUT_M48Z512() {
     return {"Memory_Datasheets/47/M48Z512.pdf p.2 Figure 2. DIP Pin Connections",
@@ -1632,6 +1680,18 @@ inline Pinout PINOUT_M48Z512() {
                 "A18", "A16", "A14", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0",
                 "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11",
                 "A9", "A8", "A13", "WE", "A17", "A15", "VCC",
+            },
+            0};
+}
+
+/* Memory_Datasheets/47/M48Z59.pdf p.2 Figure 2A. DIP Pin Connections */
+inline Pinout PINOUT_M48Z59() {
+    return {"Memory_Datasheets/47/M48Z59.pdf p.2 Figure 2A. DIP Pin Connections",
+            28,
+            {
+                "RST", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2",
+                "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8",
+                "CS2", "WE", "VCC",
             },
             0};
 }
@@ -2519,6 +2579,30 @@ inline Pinout PINOUT_W24010() {
                 "NC", "A16", "A14", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0",
                 "DQ1", "DQ2", "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11",
                 "A9", "A8", "A13", "WE", "CS2", "A15", "VCC",
+            },
+            0};
+}
+
+/* Memory_Datasheets/47/W24256.pdf p.1 Pin Configurations */
+inline Pinout PINOUT_W24256() {
+    return {"Memory_Datasheets/47/W24256.pdf p.1 Pin Configurations",
+            28,
+            {
+                "A14", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2",
+                "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8",
+                "A13", "WE", "VCC",
+            },
+            0};
+}
+
+/* Memory_Datasheets/47/W2464.pdf p.1 Pin Configurations */
+inline Pinout PINOUT_W2464() {
+    return {"Memory_Datasheets/47/W2464.pdf p.1 Pin Configurations",
+            28,
+            {
+                "NC", "A12", "A7", "A6", "A5", "A4", "A3", "A2", "A1", "A0", "DQ0", "DQ1", "DQ2",
+                "GND", "DQ3", "DQ4", "DQ5", "DQ6", "DQ7", "CE", "A10", "OE", "A11", "A9", "A8",
+                "CS2", "WE", "VCC",
             },
             0};
 }
