@@ -889,6 +889,21 @@ inline const SramSpec& m48z35ay() {
     return s;
 }
 
+/* Memory_Datasheets/47/M48Z35V.pdf (M48Z35, M48Z35Y, M48Z35V). p.2 Figure
+ * 2A: the DIP pinout; Table 2: VCC -0.3 to 7 V. p.3 Table 3: the operating
+ * modes; VCC 3.0-3.6 V (M48Z35V). p.4: the write starts at the later fall
+ * of W or E. p.5 Table 7: VPFD 2.7-3.0 V (M48Z35V). p.6 Table 8: tREC
+ * 40-200 ms. p.8: write protection continues until VPFD (min) plus tREC
+ * (min), and RAM operation resumes tREC after VCC exceeds VPFD (max). The
+ * data sheet gives no delay from VPFD to the write protection. */
+inline const SramSpec& m48z35v() {
+    static SramSpec s = m48z("M48Z35V", 0x8000, 0, 200000, "Memory_Datasheets/47/M48Z35V.pdf p.4",
+                             "Memory_Datasheets/47/M48Z35V.pdf p.6, p.8",
+                             m48t_truth("Memory_Datasheets/47/M48Z35V.pdf p.3 Table 3. Operating Modes"),
+                             PINOUT_M48Z35V());
+    return s;
+}
+
 /* Memory_Datasheets/47/M48Z08Y.pdf (M48Z08, M48Z18, M48Z08Y). p.4 Figure
  * 4: pins 1 and 26 NC. p.5: VCC -0.3 to 7 V. p.6: VCC 4.5-5.5 V (Z08Y).
  * p.7 Table 6: the operating modes. p.9: the write starts at the later fall
