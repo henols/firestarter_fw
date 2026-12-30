@@ -29049,7 +29049,7 @@
       "id": "boot_block_write:M28F256@INTEL",
       "protocol": 16,
       "operation": "boot_block_write",
-      "key": {"algorithm": 16, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], "rw-pin": 22, "vpp-pin": 21}, "chip-id": 35250, "flags": 2, "memory-size": 32768, "model": "M28F256_INTEL", "needs-force": false, "pin-count": 32, "pinout": "DIP32_28F020", "pulse-delay": 0, "vpp_mv": 12000},
+      "key": {"algorithm": 16, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], "rw-pin": 22, "vpp-pin": 21}, "chip-id": 35250, "flags": 2, "memory-size": 32768, "model": "M28F256_INTEL", "needs-force": false, "pin-count": 32, "pinout": "DIP32_28F020", "pulse-delay": 0, "vpp_mv": 12750},
       "members": [
         {"chip": "M28F256@INTEL", "hosts": ["M28F256_INTEL"]}
       ]
@@ -29371,7 +29371,7 @@
       "id": "check_chip_id:M28F256@INTEL",
       "protocol": 16,
       "operation": "check_chip_id",
-      "key": {"algorithm": 16, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], "rw-pin": 22, "vpp-pin": 21}, "chip-id": 35250, "flags": 2, "memory-size": 32768, "model": "M28F256_INTEL", "needs-force": false, "pin-count": 32, "pinout": "DIP32_28F020", "pulse-delay": 0, "vpp_mv": 12000},
+      "key": {"algorithm": 16, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], "rw-pin": 22, "vpp-pin": 21}, "chip-id": 35250, "flags": 2, "memory-size": 32768, "model": "M28F256_INTEL", "needs-force": false, "pin-count": 32, "pinout": "DIP32_28F020", "pulse-delay": 0, "vpp_mv": 12750},
       "members": [
         {"chip": "M28F256@INTEL", "hosts": ["M28F256_INTEL"]}
       ]
@@ -29693,7 +29693,7 @@
       "id": "erase:M28F256@INTEL",
       "protocol": 16,
       "operation": "erase",
-      "key": {"algorithm": 16, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], "rw-pin": 22, "vpp-pin": 21}, "chip-id": 35250, "flags": 2, "memory-size": 32768, "model": "M28F256_INTEL", "needs-force": false, "pin-count": 32, "pinout": "DIP32_28F020", "pulse-delay": 0, "vpp_mv": 12000},
+      "key": {"algorithm": 16, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], "rw-pin": 22, "vpp-pin": 21}, "chip-id": 35250, "flags": 2, "memory-size": 32768, "model": "M28F256_INTEL", "needs-force": false, "pin-count": 32, "pinout": "DIP32_28F020", "pulse-delay": 0, "vpp_mv": 12750},
       "members": [
         {"chip": "M28F256@INTEL", "hosts": ["M28F256_INTEL"]}
       ]
@@ -30329,7 +30329,7 @@
       "id": "write:M28F256@INTEL",
       "protocol": 16,
       "operation": "write",
-      "key": {"algorithm": 16, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], "rw-pin": 22, "vpp-pin": 21}, "chip-id": 35250, "flags": 2, "memory-size": 32768, "model": "M28F256_INTEL", "needs-force": false, "pin-count": 32, "pinout": "DIP32_28F020", "pulse-delay": 0, "vpp_mv": 12000},
+      "key": {"algorithm": 16, "bus-config": {"bus": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], "rw-pin": 22, "vpp-pin": 21}, "chip-id": 35250, "flags": 2, "memory-size": 32768, "model": "M28F256_INTEL", "needs-force": false, "pin-count": 32, "pinout": "DIP32_28F020", "pulse-delay": 0, "vpp_mv": 12750},
       "members": [
         {"chip": "M28F256@INTEL", "hosts": ["M28F256_INTEL"]}
       ]
