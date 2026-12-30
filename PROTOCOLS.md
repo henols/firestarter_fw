@@ -116,7 +116,12 @@ met on this shield.
 each verify of step 4 with VPP at the program level, as the Program Verify row of its datasheet
 needs. The route goes up at the first pulse of a group and comes down when the group is at target.
 Every other row switches `CTRL_VPE_ENABLE` off after each step 3, so it reads with OE/VPP low. The
-final verify always reads with the route down. The route switches only with /OE and /CE high.
+final verify reads with the route down. One exception applies: on Rev 2.x the VPP bus line of a
+32-pin part is the pin-1 VPP switch, so a read with the regulator on cannot hold pin 1 at VCC level.
+There the route goes up before the first read of the block and stays up for every read of step 4.
+Before the final verify the firmware switches off all high voltage and waits `RURP_VPE_DISCHARGE_MS`
+(200 ms), so the final verify reads with pin 1 at the idle VPE level (VCC level). The next block
+then pays the route settle time again. The route switches only with /OE and /CE high.
 
 After `max_pulses` the write fails with `MSG_ERR_MAX_PULSES`. On `0x0B`, a pulse total that
 reaches `energy_cap_us` fails with `MSG_ERR_ENERGY_CAP`. There is no overprogram pulse. The

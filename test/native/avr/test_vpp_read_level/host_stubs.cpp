@@ -37,8 +37,22 @@ struct read_snapshot_t {
 };
 static read_snapshot_t s_reads[READ_SNAPSHOT_MAX];
 static int s_read_count = 0;
+static int s_reads_total = 0;
+static int s_blank_reads = 0x7FFFFFFF;
+static uint8_t s_read_value = 0xFF;
 
-extern "C" void clear_read_snapshots() { s_read_count = 0; }
+extern "C" void clear_read_snapshots() {
+    s_read_count = 0;
+    s_reads_total = 0;
+    s_blank_reads = 0x7FFFFFFF;
+    s_read_value = 0xFF;
+}
+/* The first `blank_reads` data reads return 0xFF, every later read returns
+ * `value`. */
+extern "C" void set_read_data(int blank_reads, uint8_t value) {
+    s_blank_reads = blank_reads;
+    s_read_value = value;
+}
 extern "C" int read_snapshot_count() { return s_read_count; }
 extern "C" uint8_t read_snapshot_msb(int i) { return s_reads[i].msb; }
 extern "C" rurp_register_t read_snapshot_ctrl_logical(int i) { return s_reads[i].ctrl_logical; }
@@ -51,7 +65,7 @@ extern "C" uint8_t rurp_read_data_buffer() {
         s_reads[s_read_count].ctrl_physical = rurp_map_ctrl_reg_for_hardware_revision(control_register);
         s_read_count++;
     }
-    return 0xFF;
+    return s_reads_total++ < s_blank_reads ? 0xFF : s_read_value;
 }
 
 extern "C" void set_regulator_off_ms(uint32_t ms) { regulator_off_ms = ms; }

@@ -235,6 +235,14 @@ rurp_register_t eprom_hv_route_mask(firestarter_handle_t* handle) {
     return EPROM_HV_ROUTE_MASK;
 }
 
+/* Switch the program route onto the socket and wait for VPP to settle. The
+ * route switches only with /OE and /CE high. */
+static void eprom_internal_route_up(firestarter_handle_t* handle) {
+    rurp_chip_input();
+    handle->firestarter_set_control_register(handle, CTRL_VPE_ENABLE, 1);
+    RURP_DELAY_US(EPROM_VPP_SETUP_US);
+}
+
 /* The public write wrapper owns high-voltage shutdown, including early
  * exits from this internal body. */
 static void eprom_internal_write_execute_body(firestarter_handle_t* handle) {
@@ -270,6 +278,12 @@ static void eprom_internal_write_execute_body(firestarter_handle_t* handle) {
     // for every verify read.
     const bool vpp_in_verify =
         (handle->protocol == PROTO_EPROM_28PIN || handle->protocol == PROTO_EPROM_32PIN) && using_p1_as_vpp(handle);
+    // On Rev 2.x the VPP bus line of a 32-pin part is the pin-1 VPP switch. With
+    // the regulator on, a read cannot drive that line to VCC level, so pin 1
+    // would be at 0 V. Every read of the program loop then runs with the
+    // program route up (Program Verify row of the mode table).
+    const bool reads_need_route = vpp_in_verify && handle->bus_config.read_high_needs_reg_off;
+    bool vpp_on = false;
     // Per-byte progress state is absent on UART-shared Uno targets.
 #ifndef SERIAL_ON_IO
     uint32_t last_emit_ms = RURP_MILLIS();
@@ -306,7 +320,9 @@ static void eprom_internal_write_execute_body(firestarter_handle_t* handle) {
      * first pulse pass of a group and comes down when the group is at target,
      * so each verify read sees VPP at the program level. Otherwise it comes
      * down after every pulse pass, so OE/VPP is fully down for each verify read.
-     * The final verify pass always reads with the route down.
+     * With reads_need_route the route goes up before the first read of the
+     * block and stays up through every group. The final verify pass always
+     * reads with the route down.
      *
      * GROUPS. The loop runs over one EPROM_PROGRAM_GROUP of the block at a time,
      * each group with its own passes, pulse count and energy total. Every count
@@ -326,7 +342,6 @@ static void eprom_internal_write_execute_body(firestarter_handle_t* handle) {
         memset(pending, 0, sizeof(pending));
         uint8_t pulses = 0;
         uint32_t accumulated = 0;
-        bool vpp_on = false;
 
         for (;;) {
             uint16_t remaining = 0;
@@ -384,6 +399,10 @@ static void eprom_internal_write_execute_body(firestarter_handle_t* handle) {
                     continue;
                 }
                 const uint32_t addr = handle->address + base + i;
+                if (reads_need_route && !vpp_on) {
+                    eprom_internal_route_up(handle);
+                    vpp_on = true;
+                }
                 if (handle->firestarter_get_data(handle, addr) == expected) {
                     if (was_pending) {
                         // Converged on this pass, after exactly `pulses` pulses.
@@ -400,9 +419,10 @@ static void eprom_internal_write_execute_body(firestarter_handle_t* handle) {
                 remaining++;
             }
             if (!remaining) {
-                if (vpp_on) {
+                if (vpp_on && !reads_need_route) {
                     rurp_chip_input();
                     handle->firestarter_set_control_register(handle, CTRL_VPE_ENABLE, 0);
+                    vpp_on = false;
                 }
                 break;  // whole group at target
             }
@@ -426,9 +446,7 @@ static void eprom_internal_write_execute_body(firestarter_handle_t* handle) {
             // no cell changes and every byte exhausts max_pulses. The route switches
             // only with /OE and /CE high.
             if (!vpp_on) {
-                rurp_chip_input();
-                handle->firestarter_set_control_register(handle, CTRL_VPE_ENABLE, 1);
-                RURP_DELAY_US(EPROM_VPP_SETUP_US);
+                eprom_internal_route_up(handle);
                 vpp_on = vpp_in_verify;
             }
             for (uint16_t i = 0; i < group_len; i++) {
@@ -461,7 +479,21 @@ static void eprom_internal_write_execute_body(firestarter_handle_t* handle) {
     // ships VERIFY_PER_PULSE -- no final pass. FLAG_SKIP_FINAL_VERIFY drops
     // the pass when the host reads the region back itself (write --verify).
     if (verify_mode == VERIFY_PER_PULSE_PLUS_FINAL && !is_flag_set(FLAG_SKIP_FINAL_VERIFY)) {
+        // The final compare reads with VPP at VCC level. On Rev 2.x a 32-pin
+        // part gets VCC level on pin 1 only through the idle VPE rail, so the
+        // regulator goes off and VPE discharges first. The next block then
+        // asserts the route and settles again.
+        if (reads_need_route) {
+            rurp_chip_input();
+            handle->firestarter_set_control_register(handle, EPROM_HV_ALL_OFF_MASK, 0);
+            vpp_on = false;
+            mem_util_wait_vpe_discharged();
+        }
         memory_verify_execute(handle);
+    }
+    if (vpp_on) {
+        rurp_chip_input();
+        handle->firestarter_set_control_register(handle, CTRL_VPE_ENABLE, 0);
     }
 }
 
@@ -475,7 +507,8 @@ static void eprom_internal_write_execute_body(firestarter_handle_t* handle) {
  * Conditional on RESPONSE_CODE_ERROR, NOT unconditional. An unconditional
  * disable re-arms the once-per-block guard above and re-pays RURP_DELAY_MS(500) on the
  * next block too -- roughly 64 s added to a 64 K Uno write. A successful block
- * must leave the route asserted.
+ * must leave the route asserted, except where the final verify needs the
+ * regulator off (reads_need_route).
  *
  * The operation-level disable is command_done(), which zeroes CONTROL_REGISTER
  * on every command exit regardless.
