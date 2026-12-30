@@ -50,6 +50,9 @@ extern "C" rurp_register_t recorded_data(int i);
 extern "C" void sram_model_reset(uint8_t fill);
 extern "C" void sram_model_stuck_at_one(uint32_t address, uint8_t mask);
 extern "C" uint8_t sram_model_peek(uint32_t address);
+extern "C" void bus_model_reset();
+extern "C" int bus_model_contention_count();
+extern "C" bool bus_model_oe_low();
 
 /* ─── Frame capture ─────────────────────────────────────────────────────── */
 
@@ -237,6 +240,7 @@ void setUp(void) {
     When(Method(ArduinoFake(), millis)).AlwaysReturn(0);
     When(Method(ArduinoFake(), micros)).AlwaysReturn(0);
     clear_bus_recording();
+    bus_model_reset();
 }
 
 void tearDown(void) {}
@@ -355,6 +359,32 @@ void test_bus_reports_the_decoded_address(void) {
     assert_first_failure(1, 0x5A5, 0x00, 0x20);
 }
 
+/* With VPP on, a 27C part in program verify drives D0-D7 when /OE is low.
+ * A read must release the data bus before /OE goes low, and set /OE high
+ * before it returns, so that no later bus write meets the chip outputs. */
+void test_bus_read_never_drives_the_bus_with_oe_low(void) {
+    sram_model_reset(0x00);
+    dispatch(PROTO_SRAM_24PIN);
+    bus_model_reset();
+    uint8_t data = handle.firestarter_get_data(&handle, 0x123);
+    TEST_ASSERT_EQUAL_HEX8(0x00, data);
+    TEST_ASSERT_FALSE_MESSAGE(bus_model_oe_low(), "a read must return with /OE high");
+    handle.firestarter_set_address(&handle, 0x456);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, bus_model_contention_count(),
+        "the programmer must not drive the data bus while /OE is low");
+}
+
+void test_bus_march_run_has_no_contention(void) {
+    sram_model_reset(0x00);
+    dispatch(PROTO_SRAM_24PIN);
+    bus_model_reset();
+    bus_run();
+    TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_OK, handle.response_code, "a good RAM must pass");
+    TEST_ASSERT_FALSE(bus_recording_saturated());
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, bus_model_contention_count(),
+        "the programmer must not drive the data bus while /OE is low");
+}
+
 int main(int argc, char** argv) {
     (void)argc;
     (void)argv;
@@ -366,6 +396,8 @@ int main(int argc, char** argv) {
     RUN_TEST(test_dispatch_installs_engine_for_sram_protocols);
     RUN_TEST(test_dispatch_refuses_other_protocols);
     RUN_TEST(test_bus_reports_the_decoded_address);
+    RUN_TEST(test_bus_read_never_drives_the_bus_with_oe_low);
+    RUN_TEST(test_bus_march_run_has_no_contention);
 
     return UNITY_END();
 }

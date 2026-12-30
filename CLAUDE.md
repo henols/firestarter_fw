@@ -188,8 +188,14 @@ not read FFh gives one more pulse. After `EPROM_MAX_ERASE_PULSES` (20) pulses th
 **VPP during the verify.** A 28-pin or 32-pin row with its own VPP pin (`using_p1_as_vpp`) reads
 each per-pulse verify with VPP at the program level, as the Program Verify row of its datasheet
 needs. The route goes up at the first pulse pass of a group and comes down when the group is at
-target. Every other row drops the route after each pulse pass. The final verify pass always reads
-with the route down. The route switches only with /OE and /CE high.
+target. Every other row drops the route after each pulse pass. The final verify pass reads with
+the route down. One exception applies: on Rev 2.x the VPP bus line of a 32-pin part is the pin-1
+VPP switch (`read_high_needs_reg_off`), so a read with the regulator on cannot hold pin 1 at VCC
+level. There the route goes up before the first read of the block and stays up for every scan and
+per-pulse verify read. Before the final verify pass the firmware switches off all high voltage and
+waits `RURP_VPE_DISCHARGE_MS`, so the pass reads with pin 1 at the idle VPE level (VCC level), as
+a plain read does. The next block then asserts the route and waits the settle time again. The
+route switches only with /OE and /CE high.
 
 **Route selection.** The function `eprom_hv_route_mask()` selects the high-voltage route from the
 `vpp_path` value of the row. `eprom_check_vpp()` and the write path both call it, so the firmware

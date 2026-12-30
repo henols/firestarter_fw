@@ -378,11 +378,18 @@ void memory_read_execute(firestarter_handle_t* handle) {
 }
 
 uint8_t memory_get_data(firestarter_handle_t* handle, uint32_t address) {
-    rurp_chip_output();
+    /*
+     * /OE stays high while the programmer drives D0-D7: the address latches
+     * take their bytes from the data bus. With VPP on, a 27C part in program
+     * verify drives D0-D7 when /OE is low, also with /CE high. The chip may
+     * drive the bus only between rurp_chip_output() and rurp_chip_input().
+     */
+    rurp_chip_input();
     address = mem_util_remap_address_bus(handle, address, READ_FLAG);
 
     handle->firestarter_set_address(handle, address);
     rurp_set_data_input();
+    rurp_chip_output();
 
     /*
      * Address-settling delay: time from address-set to /CE assertion.
@@ -413,6 +420,7 @@ uint8_t memory_get_data(firestarter_handle_t* handle, uint32_t address) {
 
     uint8_t data = rurp_read_data_buffer();
     rurp_chip_disable();
+    rurp_chip_input();
 
     return data;
 }
