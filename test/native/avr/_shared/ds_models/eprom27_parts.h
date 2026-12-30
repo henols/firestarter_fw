@@ -1617,12 +1617,14 @@ inline const EpromSpec& m2732a_intel() {
  * programming sheet. p.4: programming is the same as for the Intel M2732
  * except for the programming voltage, with OE/VPP pulsed to 25 V for the
  * M2732. The model is the M2732A model of the same file with the part name
- * M2732: one CE low pulse of 45-55 ms per byte. */
+ * M2732 and the M2732 programming voltage: one CE low pulse of 45-55 ms per
+ * byte. */
 inline const EpromSpec& m2732() {
     static EpromSpec s = [] {
         EpromSpec e = m2732a_intel();
         e.part = "M2732";
         e.cite_flow = "Memory_Datasheets/47/M2732A_INTEL.pdf p.4 Programming";
+        e.vpp_min_mv = 25000;            /* p.4: OE/VPP pulsed to 25 V for the M2732, no tolerance */
         return e;
     }();
     return s;
