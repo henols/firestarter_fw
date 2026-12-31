@@ -47,6 +47,7 @@ using namespace fakeit;
 
 #include <string>
 #include "messages.h"
+#include "eprom_rows.h"
 
 /* Read-back model + saturation reporter, compiled because host_stubs.cpp
  * defines HOST_STUBS_CUSTOM_READ_DATA_BUFFER. See that file for the
@@ -1436,6 +1437,180 @@ void test_write_keeps_tdh_tvr_and_tvs_around_each_pulse(void) {
     TEST_ASSERT_GREATER_OR_EQUAL_MESSAGE(2, vr, "non-vacuity: a read after each pulse pass");
 }
 
+
+/* ---- The datasheet programming algorithms (FLAG_ALGORITHM_MASK) -------- */
+
+/* The program pulses (/CE low with /OE high and VPP on): their widths in us,
+ * in order, and the shortest time from the end of a program pulse to the
+ * next /OE fall. A /CE low with /OE low is a read. delay() goes to the event
+ * log too, as a delay of ms * 1000 us. */
+static int val_program_pulses(uint32_t* widths, int max, unsigned long* min_to_oe) {
+    rurp_register_t route = 0;
+    unsigned long t = 0, t_start = 0, t_end = 0;
+    bool in_pulse = false, after_pulse = false, oe_low = false;
+    int n = 0;
+    int call = 0;
+    *min_to_oe = ~0UL;
+    const int pins = val_pin_event_count();
+    for (int p = 0; p <= pins; p++) {
+        for (; call < s_ctrl_call_count && s_ctrl_calls[call].pin_index <= p; call++) {
+            const rurp_register_t bits = s_ctrl_calls[call].bits;
+            route = s_ctrl_calls[call].state ? (rurp_register_t)(route | bits) : (rurp_register_t)(route & ~bits);
+        }
+        if (p == pins) break;
+        const uint8_t pin = val_pin_event_pin(p);
+        if (pin == VAL_DELAY_EVENT) {
+            t += val_pin_event_us(p);
+        } else if (pin == CHIP_ENABLE && val_pin_event_state(p) == 0) {
+            in_pulse = !oe_low && (route & (CTRL_VPE_ENABLE | CTRL_VPP_P1_ENABLE));
+            t_start = t;
+        } else if (pin == CHIP_ENABLE) {
+            if (in_pulse) {
+                in_pulse = false;
+                if (n < max) widths[n] = (uint32_t)(t - t_start);
+                n++;
+                t_end = t;
+                after_pulse = true;
+            }
+        } else if (pin == OUTPUT_ENABLE && val_pin_event_state(p) == 0) {
+            oe_low = true;
+            in_pulse = false; /* a read */
+            if (after_pulse) {
+                if (t - t_end < *min_to_oe) *min_to_oe = t - t_end;
+                after_pulse = false;
+            }
+        } else if (pin == OUTPUT_ENABLE) {
+            oe_low = false;
+        }
+    }
+    return n;
+}
+
+static firestarter_handle_t make_algorithm_write_handle(uint16_t code) {
+    firestarter_handle_t h = make_write_handle();
+    h.pulse_delay = 1000;
+    h.ctrl_flags |= (uint16_t)(code << FLAG_ALGORITHM_SHIFT);
+    return h;
+}
+
+/* Writes n bytes of VAL_MARGIN_BLOCK. Byte i verifies after pulses[i]
+ * program pulses: the stub counts reads, and the first read is the skip
+ * check before any pulse. */
+static void drive_algorithm_write(firestarter_handle_t* h, uint8_t n, const uint8_t* pulses) {
+    val_readback_reset();
+    for (uint8_t i = 0; i < n; i++) {
+        val_readback_seed(i, VAL_MARGIN_BLOCK[i], pulses[i]);
+    }
+    configure_margin(h);
+    When(Method(ArduinoFake(), delay)).AlwaysDo([](unsigned long ms) { val_pin_event_record_delay((unsigned int)(ms * 1000UL)); });
+    h->address = 0;
+    h->data_size = n;
+    for (uint8_t i = 0; i < n; i++) {
+        h->data_buffer[i] = (char)VAL_MARGIN_BLOCK[i];
+    }
+    h->firestarter_operation_main(h);
+    TEST_ASSERT_FALSE_MESSAGE(val_pin_events_saturated(), "pin event log saturated");
+    TEST_ASSERT_LESS_OR_EQUAL_MESSAGE(VAL_MARGIN_MAX_CTRL, s_ctrl_call_count, "control call log saturated");
+}
+
+/* 2764A p.5: a byte that verifies after X pulses gets one pulse of 3X ms. */
+void test_algorithm_x25_3x_overprograms_3x_after_the_verify(void) {
+    firestarter_handle_t h = make_algorithm_write_handle(EPROM_ALGORITHM_X25_3X);
+    const uint8_t pulses[2] = {1, 2};
+    drive_algorithm_write(&h, 2, pulses);
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_OK, h.response_code);
+    uint32_t w[8];
+    unsigned long to_oe;
+    const int n = val_program_pulses(w, 8, &to_oe);
+    /* pass 1: both; byte 0 verifies -> 3 ms; pass 2: byte 1; verifies -> 6 ms */
+    TEST_ASSERT_EQUAL_INT(5, n);
+    TEST_ASSERT_EQUAL_UINT32(1000, w[0]);
+    TEST_ASSERT_EQUAL_UINT32(1000, w[1]);
+    TEST_ASSERT_EQUAL_UINT32(3000, w[2]);
+    TEST_ASSERT_EQUAL_UINT32(1000, w[3]);
+    TEST_ASSERT_EQUAL_UINT32(6000, w[4]);
+}
+
+/* MBM27128 Quick Pro: one pulse of 1X ms. */
+void test_algorithm_x20_1x_overprograms_1x_after_the_verify(void) {
+    firestarter_handle_t h = make_algorithm_write_handle(EPROM_ALGORITHM_X20_1X);
+    const uint8_t pulses[1] = {3};
+    drive_algorithm_write(&h, 1, pulses);
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_OK, h.response_code);
+    uint32_t w[8];
+    unsigned long to_oe;
+    TEST_ASSERT_EQUAL_INT(4, val_program_pulses(w, 8, &to_oe));
+    TEST_ASSERT_EQUAL_UINT32(3000, w[3]);
+}
+
+/* M5L2764K p.7: at X = 15 one pulse of 4 x 15 ms, then a verify that passes. */
+void test_algorithm_x15_4x_overprograms_at_the_limit_then_verifies(void) {
+    firestarter_handle_t h = make_algorithm_write_handle(EPROM_ALGORITHM_X15_4X);
+    const uint8_t pulses[1] = {16}; /* verifies after the overprogram pulse */
+    drive_algorithm_write(&h, 1, pulses);
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_OK, h.response_code);
+    uint32_t w[20];
+    unsigned long to_oe;
+    TEST_ASSERT_EQUAL_INT(16, val_program_pulses(w, 20, &to_oe));
+    TEST_ASSERT_EQUAL_UINT32(1000, w[14]);
+    TEST_ASSERT_EQUAL_UINT32(60000, w[15]);
+}
+
+/* M5L2764K p.7: a byte that fails the verify after the overprogram pulse at
+ * X = 15 ends the write. */
+void test_algorithm_x15_4x_fails_after_the_limit_pulse(void) {
+    firestarter_handle_t h = make_algorithm_write_handle(EPROM_ALGORITHM_X15_4X);
+    const uint8_t pulses[1] = {255};
+    drive_algorithm_write(&h, 1, pulses);
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_ERROR, h.response_code);
+    uint32_t w[20];
+    unsigned long to_oe;
+    TEST_ASSERT_EQUAL_INT(16, val_program_pulses(w, 20, &to_oe));
+    TEST_ASSERT_EQUAL_UINT32(60000, w[15]);
+    TEST_ASSERT_EQUAL_UINT8(17, val_readback_read_count(0)); /* the skip check, 15 verifies, one after the limit pulse */
+}
+
+/* Code 0: the row default, 25 pulses and no overprogram pulse. */
+void test_algorithm_code_0_keeps_the_row_default(void) {
+    firestarter_handle_t h = make_algorithm_write_handle(0);
+    const uint8_t pulses[2] = {1, 2};
+    drive_algorithm_write(&h, 2, pulses);
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_OK, h.response_code);
+    uint32_t w[8];
+    unsigned long to_oe;
+    TEST_ASSERT_EQUAL_INT(3, val_program_pulses(w, 8, &to_oe));
+    TEST_ASSERT_EQUAL_UINT32(1000, w[2]);
+}
+
+/* M5L2764K p.5 tOES 20 us; MBM27128 p.4-21 TPHDZ + TDZGL 50 us. A part with
+ * its own VPP pin verifies with VPP still on, so no route settle comes
+ * between the pulse and the read. */
+void test_verify_read_waits_after_the_pulse(void) {
+    firestarter_handle_t h = make_algorithm_write_handle(EPROM_ALGORITHM_X25_3X);
+    h.bus_config.vpp_line = VPP_P1_28_DIP;
+    const uint8_t pulses[2] = {1, 2};
+    drive_algorithm_write(&h, 2, pulses);
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_OK, h.response_code);
+    uint32_t w[8];
+    unsigned long to_oe;
+    TEST_ASSERT_EQUAL_INT(5, val_program_pulses(w, 8, &to_oe));
+    TEST_ASSERT_TRUE_MESSAGE(to_oe != ~0UL, "non-vacuity: a read after a pulse");
+    TEST_ASSERT_GREATER_OR_EQUAL_MESSAGE(50, to_oe, "pulse end to /OE low");
+}
+
+/* Other protocols ignore the algorithm flags. */
+void test_algorithm_flags_are_ignored_on_0x0b(void) {
+    firestarter_handle_t h = make_algorithm_write_handle(EPROM_ALGORITHM_X15_4X);
+    h.protocol = 0x0B;
+    h.pins = 24;
+    const uint8_t pulses[1] = {1};
+    drive_algorithm_write(&h, 1, pulses);
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_OK, h.response_code);
+    uint32_t w[8];
+    unsigned long to_oe;
+    TEST_ASSERT_EQUAL_INT(1, val_program_pulses(w, 8, &to_oe));
+}
+
 int main(int argc, char** argv) {
     (void)argc; (void)argv;
     UNITY_BEGIN();
@@ -1492,6 +1667,13 @@ int main(int argc, char** argv) {
     RUN_TEST(test_margin_preflight_edge_does_not_follow_the_host_target);
     RUN_TEST(test_write_keeps_tdh_tvr_and_tvs_around_each_pulse);
     RUN_TEST(test_preflight_without_margin_flag_keeps_the_normal_window);
+    RUN_TEST(test_algorithm_x25_3x_overprograms_3x_after_the_verify);
+    RUN_TEST(test_algorithm_x20_1x_overprograms_1x_after_the_verify);
+    RUN_TEST(test_algorithm_x15_4x_overprograms_at_the_limit_then_verifies);
+    RUN_TEST(test_algorithm_x15_4x_fails_after_the_limit_pulse);
+    RUN_TEST(test_algorithm_code_0_keeps_the_row_default);
+    RUN_TEST(test_verify_read_waits_after_the_pulse);
+    RUN_TEST(test_algorithm_flags_are_ignored_on_0x0b);
 
     return UNITY_END();
 }

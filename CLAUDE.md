@@ -300,6 +300,11 @@ Control flag `0x08` in `firestarter.h` is **reserved. Never reuse it.** Shipped 
 Control flag `FLAG_MARGIN_MODE` (`0x1000`) applies to protocols `0x07` and `0x08` only. The host
 sets it from the chip database fact `programming.margin_mode`.
 
+Control flag field `FLAG_ALGORITHM_MASK` (`0x6000`, shift 13) applies to protocols `0x07` and
+`0x08` only. It holds the datasheet programming algorithm code. The host sets it from the chip
+database fact `programming.fast_algorithm`. The codes are generated into `include/eprom_rows.h`
+(`EPROM_ALGORITHM_*`) from the meta `tools/protocol/eprom_rows.toml`.
+
 ### Hardware Revision Detection
 
 The shield has no pull-up on A3: Rev 2.x has R41 to ground, and Rev 0/1 has nothing. A3 on a

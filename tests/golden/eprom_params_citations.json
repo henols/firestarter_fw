@@ -25,14 +25,6 @@
     "evidence_ceiling": "verify_mode encodes WHEN to verify and never at what VCC. Every datasheet read for this table specifies its final verification pass at a raised VCC for threshold margin (ST M27C512/M27C1001: 1st VCC=6V, 2nd VCC=4.2V; Microchip 27C512A: VCC=VPP=4.5V/5.5V for the Express final check; AMD Am27C020: VCC=VPP=5.25V after programming at 6.25V). The RURP shield has no VCC-raise path -- the ~6.25V program-VCC ceiling this milestone measured is the practical ceiling for this hardware -- so a verify-VCC column could only ever record a value the firmware has no way to act on. D-02 forbids that column outright; this paragraph is the place that constraint is recorded in the same file as the numbers, not only in Phase 146's ledger.",
     "named_divergences": [
       {
-        "id": "F-140-05",
-        "row": "0x07",
-        "column": "overprogram_factor",
-        "statement": "PROJECT.md's throughput table implies 3 for 0x07, but the shipped value is 0; the 22 Intel-family 1ms parts on this row (Intel 2764 / 2764A / 27128 / 27128A / 27512, TI TMS2764, NEC UPD2764, ST M2764A and the rest of the 1000 microsecond sub-population) genuinely want a 3xN margin pulse, which the 0x07 datasheets cited for the shipped value of 0 do not apply.",
-        "phase_146_handoff": "Serving the Intel-family 1ms sub-population correctly requires splitting 0x07 into a second row, which TABLE-05's no-second-dispatch-key constraint forbids in this milestone. Recorded as a Phase 146 follow-up candidate, not silently dropped.",
-        "removed": "The overprogram feature and the overprogram_factor and overprogram_cap_us columns were removed: no row applied an overprogram pulse. Serving the parts named here needs that feature back, not only a nonzero factor."
-      },
-      {
         "id": "D-06",
         "row": "0x08",
         "column": "overprogram_factor",

@@ -100,6 +100,13 @@ extern "C" {
     #define EPROM_DATA_HOLD_US 3
 
     /*
+     * The end of a program pulse to the next /OE fall (a verify read). tOES
+     * 20 us: M5L2764K p.5 and p.6 (/PGM high to /OE low). TPHDZ + TDZGL
+     * >= 50 us: MBM27128 p.4-21. One wait after each pulse pass.
+     */
+    #define EPROM_PULSE_TO_VERIFY_US 50
+
+    /*
      * VPP recovery: the route goes off, then this wait before the next /CE
      * fall of a read. tVR 2 us: M27C512 p.16 Table 13 (tVPLEL), W27C512 p.7
      * (TVR), M27C801 p.8 Table 11 (tVPLEL), 2732A p.6 (tVR).
