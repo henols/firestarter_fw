@@ -714,39 +714,43 @@ void test_erase_pulse_on_ce_has_data_high_and_address_low(void) {
     }
 }
 
-/* A row with a /PGM line: /PGM is high when /CE falls, the pulse is the /PGM
- * fall, and the data bus is FFh after that latch write, with A0-A12 low.
- * /PGM rises before /CE. */
-void test_erase_pulse_on_pgm_has_data_high_after_the_pgm_fall(void) {
+/* A row with a /PGM line: /PGM is a latch output, and a latch write puts
+ * its byte on the data pins. So /PGM is low before the pulse, the data bus is
+ * FFh after the last latch write, and the pulse is on /CE: no latch write
+ * inside it. */
+void test_erase_pulse_on_a_pgm_row_is_on_ce_with_pgm_low(void) {
     firestarter_handle_t h = make_erase_handle(0x07, 28, &VAL_EPROM_BUS_CONFIG_PGM_28, 64, 1, 0);
     configure_erase(&h);
     h.firestarter_operation_main(&h);
 
     TEST_ASSERT_EQUAL_INT(RESPONSE_CODE_OK, h.response_code);
+    TEST_ASSERT_EQUAL_INT(1, s_erase_pulses);
+    TEST_ASSERT_FALSE(val_pin_events_saturated());
     const int fall = val_nth_erase_ce_fall(0);
     TEST_ASSERT_TRUE(fall > 0);
-    TEST_ASSERT_TRUE_MESSAGE(val_pin_event_msb(fall) & VAL_PGM_MSB_BIT, "/PGM must be high when /CE falls");
-    const int data = val_data_write_before(fall, NULL);
-    TEST_ASSERT_TRUE(data >= 0);
-    TEST_ASSERT_EQUAL_HEX8(0xFF, val_pin_event_state(data));
+    TEST_ASSERT_FALSE_MESSAGE(val_pin_event_msb(fall) & VAL_PGM_MSB_BIT, "/PGM must be low when /CE falls");
+    unsigned int setup_us = 0;
+    const int data = val_data_write_before(fall, &setup_us);
+    TEST_ASSERT_TRUE_MESSAGE(data >= 0, "the data bus must be driven just before /CE falls");
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xFF, val_pin_event_state(data), "the data pins must be high");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(val_pin_event_reg_index(data), val_pin_event_reg_index(fall),
+        "no latch write may change the data bus between the FFh write and the pulse");
+    TEST_ASSERT_TRUE_MESSAGE(setup_us >= VAL_ERASE_T_DS_US,
+        "the data pins must be stable for tDS before /CE falls");
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x00, val_pin_event_lsb(fall), "A0-A7 must be low during the pulse");
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x00, (uint8_t)(val_pin_event_msb(fall) & 0x1F), "A8-A12 must be low");
 
-    int pgm_low = -1;
     int rise = -1;
     for (int i = fall + 1; i < val_pin_event_count(); i++) {
-        if (pgm_low < 0 && val_pin_event_pin(i) == VAL_DATA_BUS_EVENT && !(val_pin_event_msb(i) & VAL_PGM_MSB_BIT)) {
-            pgm_low = i;
-        }
-        if (val_pin_event_pin(i) == CHIP_ENABLE && val_pin_event_state(i) == 1) {
+        if (val_pin_event_pin(i) == CHIP_ENABLE) {
             rise = i;
             break;
         }
     }
-    TEST_ASSERT_TRUE_MESSAGE(pgm_low > fall, "the data bus must be driven after the /PGM fall");
-    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xFF, val_pin_event_state(pgm_low), "the data pins must be high during the pulse");
-    TEST_ASSERT_EQUAL_HEX8(0x00, val_pin_event_lsb(pgm_low));
-    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x00, (uint8_t)(val_pin_event_msb(pgm_low) & 0x1F), "A8-A12 must be low");
-    TEST_ASSERT_TRUE(rise > pgm_low);
-    TEST_ASSERT_TRUE_MESSAGE(val_pin_event_msb(rise) & VAL_PGM_MSB_BIT, "/PGM must rise before /CE");
+    TEST_ASSERT_TRUE(rise > fall);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(1, val_pin_event_state(rise), "the pulse ends when /CE rises");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(val_pin_event_reg_index(fall), val_pin_event_reg_index(rise),
+        "no latch write may happen inside the /CE pulse");
 }
 
 /* A part that is erased after the first pulse: one pulse and one erase verify
@@ -1355,6 +1359,83 @@ void test_preflight_without_margin_flag_keeps_the_normal_window(void) {
     TEST_ASSERT_EQUAL(RESPONSE_CODE_OK, margin_preflight(12900, 0, false).response_code);
 }
 
+/* ═══════════════════════════════════════════════════════════════════════
+ * The waits around the program pulse. tDH 2 us: the data and the address
+ * hold after /CE rises (2764A p.8, M27C512 p.16 Table 13). tVR 2 us: /CE
+ * falls for a read 2 us after VPP falls (M27C512 p.16 tVPLEL, W27C512 p.7).
+ * tVS 2 us: VPP rises 2 us after /CE rises (W27C512 p.7).
+ * ═══════════════════════════════════════════════════════════════════════ */
+
+#define VAL_T_DH_US 2u
+#define VAL_T_VR_US 2u
+#define VAL_T_VS_US 2u
+
+/* The delay after event `rise` before the next data-bus write or latch
+ * write. */
+static unsigned long val_bus_quiet_us(int rise) {
+    unsigned long us = 0;
+    const int reg = val_pin_event_reg_index(rise);
+    for (int i = rise + 1; i < val_pin_event_count(); i++) {
+        if (val_pin_event_reg_index(i) != reg || val_pin_event_pin(i) == VAL_DATA_BUS_EVENT) {
+            return us;
+        }
+        if (val_pin_event_pin(i) == VAL_DELAY_EVENT) {
+            us += val_pin_event_us(i);
+        }
+    }
+    return us;
+}
+
+void test_write_keeps_tdh_tvr_and_tvs_around_each_pulse(void) {
+    firestarter_handle_t h = make_write_handle();
+    drive_margin_write(&h, VAL_MARGIN_BLOCK, 8, 3);
+    TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_OK, h.response_code, "the block must converge");
+
+    rurp_register_t route = 0;
+    unsigned long t = 0, t_ce_rise = 0, t_vpe_off = 0;
+    bool vpe_fell = false;
+    int dh = 0, vr = 0, vs = 0;
+    int call = 0;
+    const int pins = val_pin_event_count();
+    for (int p = 0; p <= pins; p++) {
+        for (; call < s_ctrl_call_count && s_ctrl_calls[call].pin_index <= p; call++) {
+            const rurp_register_t bits = s_ctrl_calls[call].bits;
+            const bool state = s_ctrl_calls[call].state;
+            const rurp_register_t before = route;
+            route = state ? (rurp_register_t)(route | bits) : (rurp_register_t)(route & ~bits);
+            if ((bits & CTRL_VPE_ENABLE) && state && !(before & CTRL_VPE_ENABLE)) {
+                TEST_ASSERT_GREATER_OR_EQUAL_MESSAGE(VAL_T_VS_US, t - t_ce_rise, "tVS: VPP rose too soon after /CE rose");
+                vs++;
+            }
+            if ((bits & CTRL_VPE_ENABLE) && !state && (before & CTRL_VPE_ENABLE)) {
+                t_vpe_off = t;
+                vpe_fell = true;
+            }
+        }
+        if (p == pins) break;
+        const uint8_t pin = val_pin_event_pin(p);
+        if (pin == VAL_DELAY_EVENT) {
+            t += val_pin_event_us(p);
+        } else if (pin == CHIP_ENABLE && val_pin_event_state(p) == 0) {
+            if (vpe_fell) {
+                TEST_ASSERT_GREATER_OR_EQUAL_MESSAGE(VAL_T_VR_US, t - t_vpe_off, "tVR: /CE fell too soon after VPP fell");
+                vr++;
+                vpe_fell = false;
+            }
+        } else if (pin == CHIP_ENABLE) {
+            t_ce_rise = t;
+            if (route & CTRL_VPE_ENABLE) {
+                TEST_ASSERT_GREATER_OR_EQUAL_MESSAGE(VAL_T_DH_US, val_bus_quiet_us(p),
+                    "tDH: the bus changed too soon after the program pulse");
+                dh++;
+            }
+        }
+    }
+    TEST_ASSERT_EQUAL_MESSAGE(9, dh, "non-vacuity: eight pulses, then one more for byte 3");
+    TEST_ASSERT_EQUAL_MESSAGE(2, vs, "non-vacuity: two pulse passes");
+    TEST_ASSERT_GREATER_OR_EQUAL_MESSAGE(2, vr, "non-vacuity: a read after each pulse pass");
+}
+
 int main(int argc, char** argv) {
     (void)argc; (void)argv;
     UNITY_BEGIN();
@@ -1391,7 +1472,7 @@ int main(int argc, char** argv) {
 
     /* Erase pulse pins and Smart Erase verify. */
     RUN_TEST(test_erase_pulse_on_ce_has_data_high_and_address_low);
-    RUN_TEST(test_erase_pulse_on_pgm_has_data_high_after_the_pgm_fall);
+    RUN_TEST(test_erase_pulse_on_a_pgm_row_is_on_ce_with_pgm_low);
     RUN_TEST(test_erase_verify_reads_every_byte_after_the_pulse);
     RUN_TEST(test_erase_gives_one_more_pulse_for_a_failed_byte);
     RUN_TEST(test_erase_fails_after_twenty_pulses);
@@ -1409,6 +1490,7 @@ int main(int argc, char** argv) {
     RUN_TEST(test_margin_preflight_refuses_a_rail_above_12500_also_with_force);
     RUN_TEST(test_margin_preflight_accepts_12500_and_warns_below_it);
     RUN_TEST(test_margin_preflight_edge_does_not_follow_the_host_target);
+    RUN_TEST(test_write_keeps_tdh_tvr_and_tvs_around_each_pulse);
     RUN_TEST(test_preflight_without_margin_flag_keeps_the_normal_window);
 
     return UNITY_END();

@@ -236,11 +236,21 @@ rurp_register_t eprom_hv_route_mask(firestarter_handle_t* handle) {
 }
 
 /* Switch the program route onto the socket and wait for VPP to settle. The
- * route switches only with /OE and /CE high. */
+ * route switches only with /OE and /CE high, and VPP rises tVS after /CE
+ * rose. */
 static void eprom_internal_route_up(firestarter_handle_t* handle) {
     rurp_chip_input();
+    RURP_DELAY_US(EPROM_VPP_CE_SETUP_US);
     handle->firestarter_set_control_register(handle, CTRL_VPE_ENABLE, 1);
     RURP_DELAY_US(EPROM_VPP_SETUP_US);
+}
+
+/* Switch the program route off the socket. The next read sets /CE low tVR
+ * after VPP fell. */
+static void eprom_internal_route_down(firestarter_handle_t* handle) {
+    rurp_chip_input();
+    handle->firestarter_set_control_register(handle, CTRL_VPE_ENABLE, 0);
+    RURP_DELAY_US(EPROM_VPP_RECOVERY_US);
 }
 
 static bool eprom_internal_margin_mode(firestarter_handle_t* handle) {
@@ -454,8 +464,7 @@ static void eprom_internal_write_execute_body(firestarter_handle_t* handle) {
             }
             if (!remaining) {
                 if (vpp_on && !reads_need_route) {
-                    rurp_chip_input();
-                    handle->firestarter_set_control_register(handle, CTRL_VPE_ENABLE, 0);
+                    eprom_internal_route_down(handle);
                     vpp_on = false;
                 }
                 break;  // whole group at target
@@ -501,12 +510,12 @@ static void eprom_internal_write_execute_body(firestarter_handle_t* handle) {
                 if (pending[i >> 3] & (uint8_t)(1u << (i & 7))) {
                     handle->firestarter_set_data(handle, handle->address + base + i,
                                                  (uint8_t)handle->data_buffer[base + i]);
+                    RURP_DELAY_US(EPROM_DATA_HOLD_US);
                 }
             }
             if (!vpp_on) {
                 RURP_DELAY_US(EPROM_VPP_HOLD_US);
-                rurp_chip_input();
-                handle->firestarter_set_control_register(handle, CTRL_VPE_ENABLE, 0);
+                eprom_internal_route_down(handle);
             }
             pulses++;
             accumulated += org_delay;  // pulse widths only
@@ -539,8 +548,7 @@ static void eprom_internal_write_execute_body(firestarter_handle_t* handle) {
         memory_verify_execute(handle);
     }
     if (vpp_on) {
-        rurp_chip_input();
-        handle->firestarter_set_control_register(handle, CTRL_VPE_ENABLE, 0);
+        eprom_internal_route_down(handle);
     }
 }
 
@@ -635,38 +643,25 @@ void eprom_check_vpp(firestarter_handle_t* handle) {
 /*
  * One erase pulse (Erase Mode row: W27C512 p.2, W27C020 p.2). VPE is on A9
  * and on the VPP pin, all address pins are low and the data pins are high.
- * Each latch write puts its byte on the data bus, so the data bus is driven
- * to FFh after the last latch write before the pulse.
+ * Address 0 also holds /PGM low on a row with a /PGM line. Each latch write
+ * puts its byte on the data bus, so the data bus is driven to FFh after the
+ * last latch write, and the pulse is on /CE: no latch changes while /CE is
+ * low.
  */
 static void eprom_internal_erase_pulse(firestarter_handle_t* handle) {
     rurp_chip_input();
     handle->firestarter_set_address(handle, 0x0000);
     handle->firestarter_set_control_register(handle, CTRL_VPP_A9_ENABLE | CTRL_VPE_ENABLE, 1);
     RURP_DELAY_MS(100);
-    const uint32_t pgm_high = handle->bus_config.rw_high_mask;
-    if (pgm_high) {
-        // /PGM high before /CE falls: the erase pulse is on /PGM.
-        handle->firestarter_set_address(handle, pgm_high);
-    }
     rurp_write_data_buffer(0xFF);
     RURP_DELAY_US(EPROM_ERASE_DATA_SETUP_US);
     rurp_chip_enable();
-    if (pgm_high) {
-        RURP_DELAY_US(EPROM_PGM_CE_SETUP_US);
-        handle->firestarter_set_address(handle, 0x0000);
-        rurp_write_data_buffer(0xFF);
-    }
     /* The ERASE pulse width, not the per-byte program width the host sends: the
      * program width is far below the erase pulse minimum and only partially
      * erases the part. include/eprom.h's EPROM_ERASE_PULSE_US has the bounds.
      * Routed through mem_util_delay_us because 100000 us is far over the AVR
      * delayMicroseconds ceiling. */
     mem_util_delay_us(EPROM_ERASE_PULSE_US);
-    if (pgm_high) {
-        handle->firestarter_set_address(handle, pgm_high);
-        rurp_write_data_buffer(0xFF);
-        RURP_DELAY_US(EPROM_PGM_CE_SETUP_US);
-    }
     rurp_chip_disable();
     // Address and data stay unchanged for the hold time after the pulse.
     RURP_DELAY_US(EPROM_VPP_HOLD_US);

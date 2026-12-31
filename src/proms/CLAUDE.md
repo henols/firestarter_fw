@@ -14,18 +14,18 @@ the byte matches the data or a budget ends.
 **Pulse width.** The database `pulse-delay` field sets the width. The row fallback applies only
 when `pulse_delay == 0`.
 
-**Pulse pin.** The program pulse is on /CE (`memory_set_data`), with /PGM held low through the
-address latch. /PGM is a latch bit, and the latches share the data bus with the part: a /PGM edge
-puts the latch byte on the data pins while /CE is low. The erase pulse of a row with a /PGM line
-(`bus_config.rw_line` not `0xFF`) is on /PGM, inside a window where /CE is already low:
-/CE falls `EPROM_PGM_CE_SETUP_US` (3 µs) before /PGM falls and rises the same time after /PGM
-rises. A row without a /PGM line gets the erase pulse on /CE.
+**Pulse pin.** The program pulse and the erase pulse are on /CE (`memory_set_data`,
+`eprom_internal_erase_pulse`), with /PGM held low through the address latch. /PGM is a latch bit,
+and the latches share the data bus with the part: a /PGM edge puts the latch byte on the data pins.
+A datasheet that starts the pulse on /PGM with /CE already low (tCES) is therefore not met on this
+shield. After /CE rises the bus holds `EPROM_DATA_HOLD_US` (tDH). VPP rises
+`EPROM_VPP_CE_SETUP_US` after /CE rose (tVS), and a read sets /CE low `EPROM_VPP_RECOVERY_US`
+after VPP fell (tVR, `eprom_internal_route_down`).
 
 **Erase.** The erase row puts all address pins low and the data pins high (W27C512 p.2, W27C020
-p.2). The firmware drives the data bus to FFh after the last latch write, `EPROM_ERASE_DATA_SETUP_US`
-(3 µs, tDS 2 µs) before the pulse. On a /PGM row each /PGM edge is a latch write that puts the latch
-byte on the data pins, so the firmware drives FFh again after it; tDS and the data-high rule cannot
-be met at the /PGM edge on this shield. After each 100 ms pulse an erase verify reads every byte
+p.2); on a row with a /PGM line, address 0 also holds /PGM low. The firmware drives the data bus
+to FFh after the last latch write, `EPROM_ERASE_DATA_SETUP_US` (3 µs, tDS 2 µs) before the /CE
+pulse. After each 100 ms pulse an erase verify reads every byte
 from address 0 (Smart Erase, W27C512 p.12, W27C020 p.11). A row with its own VPP pin reads with VPP
 at VPE and A9 at logic level; any other row reads with all high-voltage routes off. A byte that does
 not read FFh gives one more pulse. After `EPROM_MAX_ERASE_PULSES` (20) pulses the erase stops with
