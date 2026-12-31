@@ -1087,6 +1087,274 @@ void test_write_init_no_longer_refuses_when_target_region_is_non_blank(void) {
         "recorder saturated -- the addresses composed during this run would be unreliable");
 }
 
+/* ═══════════════════════════════════════════════════════════════════════
+ * MARGIN MODE (FLAG_MARGIN_MODE, protocols 0x07 and 0x08).
+ *
+ * SET and RESET (M27C512 p.14 Tables 11-12 and p.15 Figure 8, M27C801 p.7
+ * Tables 9-10 and p.8 Figure 6): VID on A9, then VPP (tA9HVPH 2 us), /CE low
+ * after VPP (tVPHEL 2 us), A8 high, A10 high (SET) or low (RESET) through
+ * the pulse, VPP held after /CE rises (tEXVPX 2 us), A9 held after VPP falls
+ * (tVPXA9X 2 us). SET comes before the first program pulse, RESET after the
+ * last one, and a program pulse has A9 at a logic level.
+ *
+ * The cases wrap the control register like the erase cases, and replay the
+ * wrapper calls and the pin event log in order. The time is the sum of the
+ * recorded delays.
+ * ═══════════════════════════════════════════════════════════════════════ */
+
+extern "C" void val_set_voltage_mv(uint16_t mv);
+
+#define VAL_MARGIN_T_STEP_US 2u
+#define VAL_MARGIN_MAX_CTRL 512
+#define VAL_MSB_A8  0x01
+#define VAL_MSB_A10 0x04
+
+struct val_ctrl_call_t {
+    rurp_register_t bits;
+    bool state;
+    int pin_index;
+};
+static val_ctrl_call_t s_ctrl_calls[VAL_MARGIN_MAX_CTRL];
+static int s_ctrl_call_count = 0;
+
+static void val_margin_set_control_register(firestarter_handle_t* h, rurp_register_t bits, bool state) {
+    if (s_ctrl_call_count < VAL_MARGIN_MAX_CTRL) {
+        s_ctrl_calls[s_ctrl_call_count].bits = bits;
+        s_ctrl_calls[s_ctrl_call_count].state = state;
+        s_ctrl_calls[s_ctrl_call_count].pin_index = val_pin_event_count();
+    }
+    s_ctrl_call_count++;
+    s_set_control_register(h, bits, state);
+}
+
+static firestarter_handle_t make_margin_write_handle(uint32_t protocol, uint8_t pins) {
+    firestarter_handle_t h = make_write_handle();
+    h.protocol = protocol;
+    h.pins = pins;
+    h.vpp_mv = 12500;
+    h.ctrl_flags |= FLAG_MARGIN_MODE;
+    return h;
+}
+
+/* configure_memory, then the wrapper in front of the control register. */
+static void configure_margin(firestarter_handle_t* h) {
+    configure_memory(h);
+    s_set_control_register = h->firestarter_set_control_register;
+    h->firestarter_set_control_register = val_margin_set_control_register;
+    s_ctrl_call_count = 0;
+    val_pin_events_clear();
+    clear_bus_recording();
+}
+
+static void drive_margin_write(firestarter_handle_t* h, const uint8_t* block, uint8_t n,
+                               uint8_t slow_byte) {
+    val_readback_reset();
+    for (uint8_t i = 0; i < n; i++) {
+        val_readback_seed(i, block[i], (uint8_t)(i == slow_byte ? 2 : 1));
+    }
+    configure_margin(h);
+    h->address = 0;
+    h->data_size = n;
+    for (uint8_t i = 0; i < n; i++) {
+        h->data_buffer[i] = (char)block[i];
+    }
+    h->firestarter_operation_main(h);
+    TEST_ASSERT_FALSE_MESSAGE(val_pin_events_saturated(), "pin event log saturated");
+    TEST_ASSERT_LESS_OR_EQUAL_MESSAGE(VAL_MARGIN_MAX_CTRL, s_ctrl_call_count, "control call log saturated");
+}
+
+/* Replays the control calls and the pin events. Each /CE fall with VPP on is
+ * one letter in `out`: 'S' a SET pulse, 'R' a RESET pulse, 'P' a program
+ * pulse. Asserts the order and the waits of the MARGIN MODE steps. */
+static int val_margin_pulse_sequence(char* out, int max) {
+    rurp_register_t route = 0;
+    unsigned long t = 0, t_a9_on = 0, t_vpe_on = 0, t_vpe_off = 0, t_ce_rise = 0;
+    bool in_margin_pulse = false, after_margin_pulse = false;
+    uint8_t margin_msb = 0;
+    int n = 0;
+    int call = 0;
+    const int pins = val_pin_event_count();
+    for (int p = 0; p <= pins; p++) {
+        for (; call < s_ctrl_call_count && s_ctrl_calls[call].pin_index <= p; call++) {
+            const rurp_register_t bits = s_ctrl_calls[call].bits;
+            const bool state = s_ctrl_calls[call].state;
+            const rurp_register_t before = route;
+            route = state ? (rurp_register_t)(route | bits) : (rurp_register_t)(route & ~bits);
+            if ((bits & CTRL_VPP_A9_ENABLE) && state && !(before & CTRL_VPP_A9_ENABLE)) {
+                TEST_ASSERT_FALSE_MESSAGE(before & CTRL_VPE_ENABLE, "A9 gets VID before VPP rises");
+                t_a9_on = t;
+            }
+            if ((bits & CTRL_VPE_ENABLE) && state && !(before & CTRL_VPE_ENABLE)) {
+                if (route & CTRL_VPP_A9_ENABLE) {
+                    TEST_ASSERT_GREATER_OR_EQUAL_MESSAGE(VAL_MARGIN_T_STEP_US, t - t_a9_on, "tA9HVPH");
+                }
+                t_vpe_on = t;
+            }
+            if ((bits & CTRL_VPE_ENABLE) && !state && (before & CTRL_VPE_ENABLE)) {
+                if ((route & CTRL_VPP_A9_ENABLE) && after_margin_pulse) {
+                    TEST_ASSERT_GREATER_OR_EQUAL_MESSAGE(VAL_MARGIN_T_STEP_US, t - t_ce_rise, "tEXVPX");
+                }
+                t_vpe_off = t;
+            }
+            if ((bits & CTRL_VPP_A9_ENABLE) && !state && (before & CTRL_VPP_A9_ENABLE)) {
+                TEST_ASSERT_FALSE_MESSAGE(route & CTRL_VPE_ENABLE, "VPP falls before A9 leaves VID");
+                TEST_ASSERT_GREATER_OR_EQUAL_MESSAGE(VAL_MARGIN_T_STEP_US, t - t_vpe_off, "tVPXA9X");
+                after_margin_pulse = false;
+            }
+        }
+        if (p == pins) break;
+        const uint8_t pin = val_pin_event_pin(p);
+        if (pin == VAL_DELAY_EVENT) {
+            t += val_pin_event_us(p);
+        } else if (pin == CHIP_ENABLE && val_pin_event_state(p) == 0 && (route & CTRL_VPE_ENABLE)) {
+            char kind = 'P';
+            if (route & CTRL_VPP_A9_ENABLE) {
+                margin_msb = val_pin_event_msb(p);
+                TEST_ASSERT_TRUE_MESSAGE(margin_msb & VAL_MSB_A8, "A8 is high in the SET and RESET pulses");
+                TEST_ASSERT_GREATER_OR_EQUAL_MESSAGE(VAL_MARGIN_T_STEP_US, t - t_vpe_on, "tVPHEL");
+                kind = (margin_msb & VAL_MSB_A10) ? 'S' : 'R';
+                in_margin_pulse = true;
+            }
+            if (n < max) out[n] = kind;
+            n++;
+        } else if (pin == CHIP_ENABLE && val_pin_event_state(p) != 0 && in_margin_pulse) {
+            TEST_ASSERT_EQUAL_HEX8_MESSAGE(margin_msb, val_pin_event_msb(p),
+                                           "A8 and A10 hold until /CE rises (tA10HEH, tA10LEH)");
+            in_margin_pulse = false;
+            after_margin_pulse = true;
+            t_ce_rise = t;
+        }
+    }
+    TEST_ASSERT_EQUAL_HEX16_MESSAGE(0, route & (CTRL_VPP_A9_ENABLE | CTRL_VPE_ENABLE),
+                                    "A9 and VPP end at logic level");
+    return n;
+}
+
+static const uint8_t VAL_MARGIN_BLOCK[8] = { 0x3C, 0x55, 0xAA, 0x0F, 0x11, 0x22, 0x44, 0x88 };
+
+void test_margin_mode_is_set_before_the_first_pulse_and_reset_after_the_last(void) {
+    firestarter_handle_t h = make_margin_write_handle(0x07, 28);
+    drive_margin_write(&h, VAL_MARGIN_BLOCK, 8, 0xFF);
+    TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_OK, h.response_code, "the block must converge");
+
+    char seq[32] = {};
+    const int n = val_margin_pulse_sequence(seq, 31);
+    TEST_ASSERT_EQUAL_STRING_MESSAGE("SPPPPPPPPR", seq,
+        "one SET pulse, the eight program pulses with A9 at logic level, one RESET pulse");
+    TEST_ASSERT_EQUAL(10, n);
+}
+
+void test_margin_mode_is_set_once_for_a_block_of_two_passes(void) {
+    firestarter_handle_t h = make_margin_write_handle(0x08, 32);
+    drive_margin_write(&h, VAL_MARGIN_BLOCK, 8, 3);
+    TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_OK, h.response_code, "the block must converge");
+
+    char seq[32] = {};
+    val_margin_pulse_sequence(seq, 31);
+    TEST_ASSERT_EQUAL_STRING_MESSAGE("SPPPPPPPPPR", seq,
+        "the second pass of byte 3 is in the same MARGIN MODE: one SET, nine pulses, one RESET");
+}
+
+void test_margin_mode_flag_has_no_effect_on_the_0x0B_row(void) {
+    firestarter_handle_t h = make_margin_write_handle(0x0B, 24);
+    drive_margin_write(&h, VAL_MARGIN_BLOCK, 8, 0xFF);
+    TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_OK, h.response_code, "the block must converge");
+
+    char seq[32] = {};
+    val_margin_pulse_sequence(seq, 31);
+    TEST_ASSERT_EQUAL_STRING_MESSAGE("PPPPPPPP", seq, "no SET and no RESET pulse on 0x0B");
+}
+
+void test_write_without_margin_flag_sends_no_margin_pulse(void) {
+    firestarter_handle_t h = make_margin_write_handle(0x07, 28);
+    h.ctrl_flags &= (uint16_t)~FLAG_MARGIN_MODE;
+    drive_margin_write(&h, VAL_MARGIN_BLOCK, 8, 0xFF);
+    TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_OK, h.response_code, "the block must converge");
+
+    char seq[32] = {};
+    val_margin_pulse_sequence(seq, 31);
+    TEST_ASSERT_EQUAL_STRING("PPPPPPPP", seq);
+}
+
+void test_margin_mode_is_not_reset_after_a_failed_byte(void) {
+    firestarter_handle_t h = make_margin_write_handle(0x07, 28);
+    /* Byte 2 never converges: the write stops at max_pulses (FAIL exit of the
+     * flowchart, no RESET). */
+    val_readback_reset();
+    configure_margin(&h);
+    for (uint8_t i = 0; i < 4; i++) {
+        val_readback_seed(i, VAL_MARGIN_BLOCK[i], (uint8_t)(i == 2 ? 255 : 1));
+    }
+    h.address = 0;
+    h.data_size = 4;
+    for (uint8_t i = 0; i < 4; i++) {
+        h.data_buffer[i] = (char)VAL_MARGIN_BLOCK[i];
+    }
+    h.firestarter_operation_main(&h);
+    TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, h.response_code, "byte 2 exhausts max_pulses");
+    TEST_ASSERT_FALSE_MESSAGE(val_pin_events_saturated(), "pin event log saturated");
+
+    rurp_register_t route = 0;
+    int resets = 0, sets = 0;
+    for (int c = 0; c < s_ctrl_call_count && c < VAL_MARGIN_MAX_CTRL; c++) {
+        route = s_ctrl_calls[c].state ? (rurp_register_t)(route | s_ctrl_calls[c].bits)
+                                      : (rurp_register_t)(route & ~s_ctrl_calls[c].bits);
+    }
+    for (int p = 0; p < val_pin_event_count(); p++) {
+        if (val_pin_event_pin(p) == CHIP_ENABLE && val_pin_event_state(p) == 0) {
+            const uint8_t msb = val_pin_event_msb(p);
+            if ((msb & VAL_MSB_A8) && (msb & VAL_MSB_A10)) sets++;
+            else if (msb & VAL_MSB_A8) resets++;
+        }
+    }
+    TEST_ASSERT_EQUAL_MESSAGE(1, sets, "one SET pulse before the first program pulse");
+    TEST_ASSERT_EQUAL_MESSAGE(0, resets, "no RESET pulse after a failed byte");
+    TEST_ASSERT_EQUAL_HEX16_MESSAGE(0, route & (CTRL_VPP_A9_ENABLE | CTRL_VPE_ENABLE),
+                                    "the write wrapper turns A9 and VPP off on the error exit");
+}
+
+/* Pre-flight rail check of a MARGIN MODE write: refused above
+ * EPROM_MARGIN_RAIL_MV (12.50 V), also with FLAG_FORCE, before A9 gets the
+ * rail. Warned below it. */
+static firestarter_handle_t margin_preflight(uint16_t rail_mv, uint16_t extra_flags, bool margin,
+                                             uint16_t target_mv = 12500) {
+    firestarter_handle_t h = make_margin_write_handle(0x07, 28);
+    h.ctrl_flags |= extra_flags;
+    h.vpp_mv = target_mv;
+    if (!margin) {
+        h.ctrl_flags &= (uint16_t)~FLAG_MARGIN_MODE;
+    }
+    val_set_voltage_mv(rail_mv);
+    configure_margin(&h);
+    h.firestarter_operation_init(&h);
+    val_set_voltage_mv(12000);
+    for (int c = 0; c < s_ctrl_call_count && c < VAL_MARGIN_MAX_CTRL; c++) {
+        TEST_ASSERT_FALSE_MESSAGE((s_ctrl_calls[c].bits & CTRL_VPP_A9_ENABLE) && s_ctrl_calls[c].state,
+                                  "the pre-flight check never puts the rail on A9");
+    }
+    return h;
+}
+
+void test_margin_preflight_refuses_a_rail_above_12500_also_with_force(void) {
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_ERROR, margin_preflight(12510, 0, true).response_code);
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_ERROR, margin_preflight(12510, FLAG_FORCE, true).response_code);
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_ERROR, margin_preflight(12501, FLAG_FORCE, true).response_code);
+}
+
+void test_margin_preflight_accepts_12500_and_warns_below_it(void) {
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_OK, margin_preflight(12500, 0, true).response_code);
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_WARNING, margin_preflight(12490, 0, true).response_code);
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_WARNING, margin_preflight(12499, 0, true).response_code);
+}
+
+void test_margin_preflight_edge_does_not_follow_the_host_target(void) {
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_ERROR, margin_preflight(13000, FLAG_FORCE, true, 13000).response_code);
+}
+
+void test_preflight_without_margin_flag_keeps_the_normal_window(void) {
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_OK, margin_preflight(12900, 0, false).response_code);
+}
+
 int main(int argc, char** argv) {
     (void)argc; (void)argv;
     UNITY_BEGIN();
@@ -1131,6 +1399,17 @@ int main(int argc, char** argv) {
     RUN_TEST(test_write_init_stops_when_the_erase_fails);
     RUN_TEST(test_erase_sends_a_keep_alive_line_with_ce_high);
     RUN_TEST(test_erase_sends_no_keep_alive_line_inside_the_interval);
+
+    /* MARGIN MODE SET and RESET around the program pulses of a block. */
+    RUN_TEST(test_margin_mode_is_set_before_the_first_pulse_and_reset_after_the_last);
+    RUN_TEST(test_margin_mode_is_set_once_for_a_block_of_two_passes);
+    RUN_TEST(test_margin_mode_flag_has_no_effect_on_the_0x0B_row);
+    RUN_TEST(test_write_without_margin_flag_sends_no_margin_pulse);
+    RUN_TEST(test_margin_mode_is_not_reset_after_a_failed_byte);
+    RUN_TEST(test_margin_preflight_refuses_a_rail_above_12500_also_with_force);
+    RUN_TEST(test_margin_preflight_accepts_12500_and_warns_below_it);
+    RUN_TEST(test_margin_preflight_edge_does_not_follow_the_host_target);
+    RUN_TEST(test_preflight_without_margin_flag_keeps_the_normal_window);
 
     return UNITY_END();
 }

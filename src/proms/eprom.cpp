@@ -243,6 +243,36 @@ static void eprom_internal_route_up(firestarter_handle_t* handle) {
     RURP_DELAY_US(EPROM_VPP_SETUP_US);
 }
 
+static bool eprom_internal_margin_mode(firestarter_handle_t* handle) {
+    return is_flag_set(FLAG_MARGIN_MODE) &&
+           (handle->protocol == PROTO_EPROM_28PIN || handle->protocol == PROTO_EPROM_32PIN);
+}
+
+/*
+ * SET (set == true) or RESET MARGIN MODE: VID on A9, A8 high, VPP on the VPP
+ * pin, then one /CE pulse with A10 high (SET) or low (RESET). M27C512 p.14
+ * Table 12 and p.15 Figure 8, M27C801 p.7 Table 10 and p.8 Figure 6. The rail
+ * is up (regulator and route mask on). The sequence ends with VPP and A9 off.
+ */
+static void eprom_internal_margin_step(firestarter_handle_t* handle, bool set) {
+    rurp_chip_input();
+    // A9 gets the rail before VPP (tA9HVPH), so VPP comes down first.
+    handle->firestarter_set_control_register(handle, CTRL_VPE_ENABLE, 0);
+    uint32_t address = (1UL << 8) | (set ? (1UL << 10) : 0);
+    handle->firestarter_set_address(handle, mem_util_remap_address_bus(handle, address, WRITE_FLAG));
+    RURP_DELAY_US(EPROM_MARGIN_STEP_US);
+    handle->firestarter_set_control_register(handle, CTRL_VPP_A9_ENABLE, 1);
+    RURP_DELAY_US(EPROM_MARGIN_STEP_US);
+    eprom_internal_route_up(handle);
+    rurp_chip_enable();
+    mem_util_delay_us(handle->pulse_delay);
+    rurp_chip_disable();
+    RURP_DELAY_US(EPROM_MARGIN_STEP_US);
+    handle->firestarter_set_control_register(handle, CTRL_VPE_ENABLE, 0);
+    RURP_DELAY_US(EPROM_MARGIN_STEP_US);
+    handle->firestarter_set_control_register(handle, CTRL_VPP_A9_ENABLE, 0);
+}
+
 /* The public write wrapper owns high-voltage shutdown, including early
  * exits from this internal body. */
 static void eprom_internal_write_execute_body(firestarter_handle_t* handle) {
@@ -284,6 +314,10 @@ static void eprom_internal_write_execute_body(firestarter_handle_t* handle) {
     // program route up (Program Verify row of the mode table).
     const bool reads_need_route = vpp_in_verify && handle->bus_config.read_high_needs_reg_off;
     bool vpp_on = false;
+    // MARGIN MODE is set once per block, before its first program pulse, and
+    // reset after its last. A block with no byte to program sends neither.
+    const bool margin_mode = eprom_internal_margin_mode(handle);
+    bool margin_set = false;
     // Per-byte progress state is absent on UART-shared Uno targets.
 #ifndef SERIAL_ON_IO
     uint32_t last_emit_ms = RURP_MILLIS();
@@ -445,6 +479,11 @@ static void eprom_internal_write_execute_body(firestarter_handle_t* handle) {
             // fires with the 12 V rail generated but never switched onto the part, so
             // no cell changes and every byte exhausts max_pulses. The route switches
             // only with /OE and /CE high.
+            if (margin_mode && !margin_set) {
+                eprom_internal_margin_step(handle, true);
+                margin_set = true;
+                vpp_on = false;
+            }
             if (!vpp_on) {
                 eprom_internal_route_up(handle);
                 vpp_on = vpp_in_verify;
@@ -472,6 +511,14 @@ static void eprom_internal_write_execute_body(firestarter_handle_t* handle) {
             pulses++;
             accumulated += org_delay;  // pulse widths only
         }
+    }
+
+    // RESET MARGIN MODE after the last pulse and before the final read. An
+    // error exit above skips it (FAIL exit of the flowchart); the wrapper turns
+    // all high voltage off.
+    if (margin_set) {
+        eprom_internal_margin_step(handle, false);
+        vpp_on = false;
     }
 
     // verify_mode: 0x07/0x08 ship VERIFY_PER_PULSE_PLUS_FINAL -- one more
@@ -568,7 +615,20 @@ void eprom_check_vpp(firestarter_handle_t* handle) {
     RURP_DELAY_MS(100);
     uint16_t vpp_mv = rurp_read_voltage_mv();
     LOG_DEBUG_ID_SUB_U16(DBG_CHECKING_VPP_VOLTAGE, vpp_mv);
-    mem_util_check_vpp_window(handle, vpp_mv);
+    if (handle->cmd == CMD_WRITE && eprom_internal_margin_mode(handle)) {
+        // MARGIN MODE puts the rail on A9 too, so a rail above the VID maximum
+        // is refused also with FLAG_FORCE, and a rail below the VPP minimum
+        // warns (EPROM_MARGIN_RAIL_MV).
+        if (vpp_mv > EPROM_MARGIN_RAIL_MV) {
+            mem_util_report_voltage(handle, vpp_mv, EPROM_MARGIN_RAIL_MV, MSG_ERR_VPP_HIGH_MV,
+                                    RESPONSE_CODE_ERROR);
+        } else if (vpp_mv < EPROM_MARGIN_RAIL_MV) {
+            mem_util_report_voltage(handle, vpp_mv, EPROM_MARGIN_RAIL_MV, MSG_WARN_VPP_LOW_MV,
+                                    RESPONSE_CODE_WARNING);
+        }
+    } else {
+        mem_util_check_vpp_window(handle, vpp_mv);
+    }
     handle->firestarter_set_control_register(handle, EPROM_HV_ALL_OFF_MASK, 0);
 }
 

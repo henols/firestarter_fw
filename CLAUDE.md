@@ -215,6 +215,17 @@ focused executable regression test; source text checks must not substitute for o
 **No overprogram.** The firmware has no overprogram (margin) pulse. No 27C row uses DQ7 polling.
 DQ7 polling is a flash-family method.
 
+**MARGIN MODE (`FLAG_MARGIN_MODE`, `0x1000`).** The host sets the flag for a part whose datasheet
+programs in MARGIN MODE (M27C512, M27C801). On `0x07` and `0x08` the write then SETs MARGIN MODE
+once per block before the first program pulse, and RESETs it after the last pulse and before the
+final verify: VID on A9 (`CTRL_VPP_A9_ENABLE`), A8 high, VPP on, then one /CE pulse with A10 high
+(SET) or low (RESET). VPP and A9 use the same rail. The VID maximum and the VPP minimum are both
+12.50 V, so the pre-flight check of a flagged write refuses a rail above `EPROM_MARGIN_RAIL_MV`
+(12.50 V), also with `FLAG_FORCE`, and warns on a rail below it. The edge does not follow the
+`vpp_mv` of the frame. An error exit skips the RESET; the wrapper turns all high voltage off. The
+flag has no effect on other protocols. The write does not raise VCC: refer to "Program-VCC limit
+(accepted)".
+
 **Progress inside a block.** The per-byte loop sends `MSG_DATA_PROGRESS` (`0xE0`). A timer at
 `EPROM_PROGRESS_EMIT_INTERVAL_MS` (1000 ms) controls the send. A byte count does not. The payload
 is the absolute chip address and the operation end address. Two code paths send `0xE0`: this loop,
@@ -491,6 +502,9 @@ Control flag `0x08` in `firestarter.h` is **reserved. Never reuse it.** It was t
 flag. Shipped hosts still send it. `constants.py` in `firestarter_app` records the same reservation.
 
 `firestarter_app/firestarter/constants.py` duplicates these values. Change both sides together.
+
+Control flag `FLAG_MARGIN_MODE` (`0x1000`) applies to protocols `0x07` and `0x08` only. The host
+sets it from the chip database fact `programming.margin_mode`.
 
 ### Hardware Revision Detection
 

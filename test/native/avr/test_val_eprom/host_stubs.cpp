@@ -29,11 +29,13 @@ extern "C" {
  * eprom_check_vpp takes the early-return path, never writing VPP bits. */
 #define HOST_STUBS_CUSTOM_HW_REVISION
 
-/* The rail measures VAL_EPROM_VPP_MV, the VPP every handle in the suite sets,
- * so eprom_check_vpp sees an in-window rail. */
+/* The rail measures 12000 mV, the VPP of most handles in the suite, so
+ * eprom_check_vpp sees an in-window rail. A test can set another reading. */
 #define HOST_STUBS_CUSTOM_VOLTAGE_MV
+static uint16_t s_val_voltage_mv = 12000;
+extern "C" void val_set_voltage_mv(uint16_t mv) { s_val_voltage_mv = mv; }
 extern "C" uint16_t rurp_read_voltage_mv() {
-    return 12000;
+    return s_val_voltage_mv;
 }
 
 /* Opt OUT of the shared .inc's default
