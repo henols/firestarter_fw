@@ -22,8 +22,6 @@ with the RURP shield. The `firestarter` command-line tool installs it on your bo
 
 ## Project
 
-- [CHANGELOG.md](https://github.com/henols/firestarter/blob/main/CHANGELOG.md): the one change log
-  for all Firestarter parts.
 - [Report a problem](https://github.com/henols/firestarter/issues) in the project issue tracker.
 - [MIT license](LICENSE).
 - [Buy me a coffee on Ko-fi](https://ko-fi.com/E1E21I2WWW).
