@@ -298,7 +298,11 @@ Control flag `0x08` in `firestarter.h` is **reserved. Never reuse it.** Shipped 
 `firestarter_app/firestarter/constants.py` duplicates these values. Change both sides together.
 
 Control flag `FLAG_MARGIN_MODE` (`0x1000`) applies to protocols `0x07` and `0x08` only. The host
-sets it from the chip database fact `programming.margin_mode`.
+sets it from the chip database fact `programming.margin_mode`. On a part without MARGIN MODE, the
+SET and RESET steps are program pulses, so a write with the flag runs only after it read and matched
+the chip ID: a chip-ID mismatch is an error also with `FLAG_FORCE`. Without a chip ID, or on a DAC
+board (no chip-ID read during a write), `configure_eprom` refuses the write with
+`MSG_ERR_NOT_SUPPORTED`.
 
 Control flag field `FLAG_ALGORITHM_MASK` (`0x6000`, shift 13) applies to protocols `0x07` and
 `0x08` only. It holds the datasheet programming algorithm code. The host sets it from the chip

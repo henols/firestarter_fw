@@ -141,6 +141,17 @@ void test_write_with_chip_id_needs_force(void) {
     TEST_ASSERT_NOT_EQUAL(RESPONSE_CODE_ERROR, f.response_code);
 }
 
+/* A margin-mode write needs the chip-ID read, which a DAC board does not do
+ * during a write: refused also with FLAG_FORCE. */
+void test_margin_mode_write_is_refused_also_with_force(void) {
+    firestarter_handle_t h = make_handle(CMD_WRITE, FLAG_SKIP_ERASE | FLAG_FORCE | FLAG_MARGIN_MODE);
+    h.chip_id = 0x203D;
+    configure_memory(&h);
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_ERROR, h.response_code);
+    TEST_ASSERT_NULL(h.firestarter_operation_main);
+    TEST_ASSERT_FALSE(any_hv_write());
+}
+
 void test_erase_and_chip_id_run_at_the_host_operation_voltage(void) {
     set_mock_vpp_mv(11500);
     firestarter_handle_t e = make_handle(CMD_ERASE, FLAG_OP_VOLTAGE);
@@ -168,6 +179,7 @@ int main(int, char**) {
     RUN_TEST(test_chip_id_check_is_refused);
     RUN_TEST(test_write_that_pre_erases_is_refused);
     RUN_TEST(test_write_with_chip_id_needs_force);
+    RUN_TEST(test_margin_mode_write_is_refused_also_with_force);
     RUN_TEST(test_erase_and_chip_id_run_at_the_host_operation_voltage);
     return UNITY_END();
 }

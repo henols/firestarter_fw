@@ -191,7 +191,8 @@ static inline bool is_memory_cmd(uint8_t cmd) {
 // A protocol 0x07 or 0x08 write sets MARGIN MODE before the first program
 // pulse of each block and resets it after the last pulse. The host sets it for
 // a part whose programming flowchart has the SET and RESET MARGIN MODE steps.
-// Other protocols and other commands ignore it.
+// The write needs a chip ID, reads it first and stops on a mismatch also with
+// FLAG_FORCE. Other protocols and other commands ignore it.
 #define FLAG_MARGIN_MODE 0x1000
 
 // Bits 0x6000: the datasheet programming algorithm of a protocol 0x07 or 0x08
