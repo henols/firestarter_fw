@@ -167,15 +167,17 @@ __attribute__((noinline)) bool init_programmer_framed(firestarter_handle_t* hand
 #endif
     LOG_INFO_ID_U8(MSG_INFO_CMD, (uint8_t)handle->cmd);
     // MSG_OK_READY parameters are length-discriminated:
-    // [buffer_size u16 BE][hw_revision u8][ver_len u8][ver bytes].
+    // [buffer_size u16 BE][hw_revision u8][ver_len u8][ver bytes][vcc_mv u16 BE].
     // Keep the shape identical for every command so hosts can decode by length.
     // The host calculates the write-time budget itself (write_budget.py).
+    // vcc_mv is the measured board supply (0 when the reading failed). The host
+    // compares it with the operating VCC of the chip.
     // This reply is sent before HV is enabled, so a host can reject safely.
     {
         const char* _ver = FW_VERSION;
         uint8_t _vlen = (uint8_t)strlen(_ver);
         if (_vlen > 32) _vlen = 32;
-        uint8_t _ready[4 + 32];
+        uint8_t _ready[4 + 32 + 2];
         // buffer_size is the chunk size for THIS command: page families get
         // whole pages only (ready_chunk.h). The host reads it from every ack.
         static_assert(DATA_BUFFER_SIZE >= READY_CHUNK_PAGE_MAX,
@@ -191,7 +193,10 @@ __attribute__((noinline)) bool init_programmer_framed(firestarter_handle_t* hand
 #endif
         _ready[3] = _vlen;
         memcpy(_ready + 4, _ver, _vlen);
-        LOG_OK_ID_BYTES(MSG_OK_READY, _ready, (uint8_t)(4 + _vlen));
+        const uint16_t _vcc = rurp_read_vcc_mv();
+        _ready[4 + _vlen] = (uint8_t)((_vcc >> 8) & 0xFF);
+        _ready[5 + _vlen] = (uint8_t)(_vcc & 0xFF);
+        LOG_OK_ID_BYTES(MSG_OK_READY, _ready, (uint8_t)(6 + _vlen));
     }
     op_reset_timeout();
     return true;
