@@ -112,6 +112,11 @@ bus with the part: each /PGM latch edge puts the latch byte on the data pins of 
 datasheet that gives the program pulse on /PGM with /CE already low (tCES, tELPL) is therefore not
 met on this shield.
 
+**Waits around the pulse.** After /CE rises, the address and the data hold `EPROM_DATA_HOLD_US`
+(3 µs, tDH 2 µs) before the next latch write. VPP rises `EPROM_VPP_CE_SETUP_US` (3 µs, tVS 2 µs)
+after /CE rose. After VPP falls, the next read sets /CE low `EPROM_VPP_RECOVERY_US` (3 µs, tVR
+2 µs) later.
+
 **VPP during the verify.** A 28-pin or 32-pin row with its own VPP pin (`using_p1_as_vpp`) reads
 each verify of step 4 with VPP at the program level, as the Program Verify row of its datasheet
 needs. The route goes up at the first pulse of a group and comes down when the group is at target.
@@ -132,11 +137,11 @@ the loop. `0x0B` does no final pass. The host sets `FLAG_SKIP_FINAL_VERIFY` for 
 because it reads the region back itself.
 
 **Erase.** Only when the host sets `FLAG_CAN_ERASE`. For an electrically erasable part, the
-firmware puts VPE on A9 and on OE/VPP. A row with a /PGM line gets the erase pulse on /PGM: /CE
-falls `EPROM_PGM_CE_SETUP_US` (3 µs) before /PGM falls and rises the same time after /PGM rises.
-A row without a /PGM line holds CE low for the erase pulse. All address pins are low, and the data
-bus is driven to FFh `EPROM_ERASE_DATA_SETUP_US` (3 µs) before the pulse. A /PGM edge is a latch
-write and puts the latch byte on the data pins, so the firmware drives FFh again after it. After
+firmware puts VPE on A9 and on OE/VPP. All address pins are low, and on a row with a /PGM line
+address 0 also holds /PGM low. The data bus is driven to FFh after the last latch write,
+`EPROM_ERASE_DATA_SETUP_US` (3 µs) before the pulse, and the pulse is on CE, so no latch changes
+the data pins during it. A datasheet that gives the erase pulse on /PGM with /CE already low
+(tCES) is not met on this shield, for the reason of the program pulse. After
 each 100 ms pulse an erase verify reads every byte from address 0: with VPP at VPE and A9 at logic
 level on a row with its own VPP pin, with all routes off on any other row. A failed byte gives one
 more pulse, up to `EPROM_MAX_ERASE_PULSES` (20). Then the erase fails with `MSG_ERR_MAX_PULSES`. A

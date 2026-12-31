@@ -92,14 +92,24 @@ extern "C" {
     #define EPROM_ERASE_PULSE_US 100000UL
 
     /*
-     * /CE low time before /PGM falls and after /PGM rises, for the erase pulse
-     * of a row with a /PGM line (bus_config.rw_line). The erase pulse of these
-     * parts is on /PGM, inside a window where /CE is already low.
-     *
-     * Datasheet floors: TCES 1 us before /PGM falls and TCEH 1 us after /PGM
-     * rises (SST27SF010).
+     * Data and address hold after /CE rises at the end of a program pulse,
+     * before the next latch write changes the data bus. tDH 2 us: 2764A p.8,
+     * M27C512 p.16 Table 13 (tEHQX), W27C512 p.7 (TDH), M27C1001 p.17
+     * Table 11, W27C020 p.7 (TDH), M27C801 p.8 Table 11 (tEHQX).
      */
-    #define EPROM_PGM_CE_SETUP_US 3
+    #define EPROM_DATA_HOLD_US 3
+
+    /*
+     * VPP recovery: the route goes off, then this wait before the next /CE
+     * fall of a read. tVR 2 us: M27C512 p.16 Table 13 (tVPLEL), W27C512 p.7
+     * (TVR), M27C801 p.8 Table 11 (tVPLEL), 2732A p.6 (tVR).
+     */
+    #define EPROM_VPP_RECOVERY_US 3
+
+    /*
+     * /CE high before VPP rises. tVS 2 us: W27C512 p.7 (TVS).
+     */
+    #define EPROM_VPP_CE_SETUP_US 3
 
     /*
      * Data setup before the erase pulse. The Erase Mode row puts the data pins
