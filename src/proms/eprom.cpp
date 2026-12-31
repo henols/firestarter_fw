@@ -40,6 +40,8 @@ void eprom_internal_set_control_register(firestarter_handle_t* handle, rurp_regi
 static void (*ep_set_control_register)(struct firestarter_handle*, rurp_register_t, bool);
 
 void eprom_generic_init(firestarter_handle_t* handle);
+static bool eprom_internal_margin_mode(firestarter_handle_t* handle);
+static bool eprom_internal_margin_write(firestarter_handle_t* handle);
 
 static_assert(FLAG_ALGORITHM_MASK == EPROM_ALGORITHM_FLAG_MASK && FLAG_ALGORITHM_SHIFT == EPROM_ALGORITHM_FLAG_SHIFT,
               "firestarter.h and eprom_rows.h must give the same algorithm field");
@@ -68,27 +70,35 @@ static uint8_t eprom_internal_algorithm_code(firestarter_handle_t* handle) {
 void configure_eprom(firestarter_handle_t* handle) {
     LOG_DEBUG_ID_SUB(DBG_CONFIGURING_EPROM);
 
+    // On a part without MARGIN MODE, the SET and RESET steps are program
+    // pulses. A write with FLAG_MARGIN_MODE therefore runs only after it read
+    // and matched the chip ID of the part (eprom_generic_init), and --force
+    // does not skip that. A margin-mode write without a chip ID is refused.
+    const bool margin_write = eprom_internal_margin_write(handle);
+    bool refuse = margin_write && handle->chip_id == 0;
+
     // DAC regulation has no validated erase or chip-ID voltage unless the host
     // supplies one (FLAG_OP_VOLTAGE: vpp_mv is that operation's voltage).
     // Refuse a standalone erase or chip-ID without it, and the automatic
     // pre-erase of a write, before any handler or high-voltage bit exists.
     // --force does not override this. A
     // write that asks for a chip-ID check is refused unless --force, which
-    // skips the check (eprom_generic_init).
+    // skips the check (eprom_generic_init). A margin-mode write cannot skip
+    // the check, so it is refused also with --force.
     if (mem_util_vpp_dac_active()) {
-        bool needs_unvalidated_voltage =
-            ((handle->cmd == CMD_ERASE || handle->cmd == CMD_CHECK_CHIP_ID) && !is_flag_set(FLAG_OP_VOLTAGE)) ||
-            (handle->cmd == CMD_WRITE &&
-             ((is_flag_set(FLAG_CAN_ERASE) && !is_flag_set(FLAG_SKIP_ERASE)) ||
-              (handle->chip_id > 0 && !is_flag_set(FLAG_FORCE))));
-        if (needs_unvalidated_voltage) {
-            handle->firestarter_operation_init = NULL;
-            handle->firestarter_operation_main = NULL;
-            handle->firestarter_operation_end = NULL;
-            LOG_ERROR_ID(MSG_ERR_NOT_SUPPORTED);
-            handle->response_code = RESPONSE_CODE_ERROR;
-            return;
-        }
+        refuse = refuse ||
+                 ((handle->cmd == CMD_ERASE || handle->cmd == CMD_CHECK_CHIP_ID) && !is_flag_set(FLAG_OP_VOLTAGE)) ||
+                 (handle->cmd == CMD_WRITE &&
+                  ((is_flag_set(FLAG_CAN_ERASE) && !is_flag_set(FLAG_SKIP_ERASE)) ||
+                   (handle->chip_id > 0 && !is_flag_set(FLAG_FORCE)) || margin_write));
+    }
+    if (refuse) {
+        handle->firestarter_operation_init = NULL;
+        handle->firestarter_operation_main = NULL;
+        handle->firestarter_operation_end = NULL;
+        LOG_ERROR_ID(MSG_ERR_NOT_SUPPORTED);
+        handle->response_code = RESPONSE_CODE_ERROR;
+        return;
     }
 
     // Only the commands that drive high voltage get an init. A read (and the
@@ -287,6 +297,10 @@ static void eprom_internal_route_down(firestarter_handle_t* handle) {
 static bool eprom_internal_margin_mode(firestarter_handle_t* handle) {
     return is_flag_set(FLAG_MARGIN_MODE) &&
            (handle->protocol == PROTO_EPROM_28PIN || handle->protocol == PROTO_EPROM_32PIN);
+}
+
+static bool eprom_internal_margin_write(firestarter_handle_t* handle) {
+    return handle->cmd == CMD_WRITE && eprom_internal_margin_mode(handle);
 }
 
 /*
@@ -834,8 +848,11 @@ void eprom_generic_init(firestarter_handle_t* handle) {
     }
     // The chip-ID read needs a voltage a DAC board does not regulate; configure_eprom
     // let this write through only under --force, so the check is skipped.
+    // A chip-ID mismatch of a margin-mode write is an error also with --force
+    // (configure_eprom).
     if (handle->chip_id > 0 && !mem_util_vpp_dac_active()) {
-        eprom_internal_check_chip_id(handle, is_flag_set(FLAG_FORCE) ? RESPONSE_CODE_WARNING : RESPONSE_CODE_ERROR);
+        const bool warn_only = is_flag_set(FLAG_FORCE) && !eprom_internal_margin_write(handle);
+        eprom_internal_check_chip_id(handle, warn_only ? RESPONSE_CODE_WARNING : RESPONSE_CODE_ERROR);
     }
 }
 

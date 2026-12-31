@@ -1132,13 +1132,27 @@ static void val_margin_set_control_register(firestarter_handle_t* h, rurp_regist
     s_set_control_register(h, bits, state);
 }
 
+/* The chip ID of M27C512: manufacturer 20h, device 3Dh. A margin-mode write
+ * needs a chip ID. */
+#define VAL_MARGIN_CHIP_ID 0x203D
+
 static firestarter_handle_t make_margin_write_handle(uint32_t protocol, uint8_t pins) {
     firestarter_handle_t h = make_write_handle();
     h.protocol = protocol;
     h.pins = pins;
     h.vpp_mv = 12500;
+    h.chip_id = VAL_MARGIN_CHIP_ID;
     h.ctrl_flags |= FLAG_MARGIN_MODE;
     return h;
+}
+
+/* The part in the socket answers the chip-ID read (A9 at VID, addresses 0
+ * and 1) with this ID. The 16-slot read-back model keys on the low address
+ * byte only, so the A9 route bit in the control register does not move the
+ * read. */
+static void val_seed_chip_id(uint16_t chip_id) {
+    val_readback_seed(0, (uint8_t)(chip_id >> 8), 0);
+    val_readback_seed(1, (uint8_t)(chip_id & 0xFF), 0);
 }
 
 /* configure_memory, then the wrapper in front of the control register. */
@@ -1320,9 +1334,11 @@ void test_margin_mode_is_not_reset_after_a_failed_byte(void) {
 
 /* Pre-flight rail check of a MARGIN MODE write: refused above
  * EPROM_MARGIN_RAIL_MV (12.50 V), also with FLAG_FORCE, before A9 gets the
- * rail. Warned below it. */
+ * rail. Warned below it. After the rail check, the chip-ID read puts the rail
+ * on A9; the part answers with socket_id. */
 static firestarter_handle_t margin_preflight(uint16_t rail_mv, uint16_t extra_flags, bool margin,
-                                             uint16_t target_mv = 12500) {
+                                             uint16_t target_mv = 12500,
+                                             uint16_t socket_id = VAL_MARGIN_CHIP_ID) {
     firestarter_handle_t h = make_margin_write_handle(0x07, 28);
     h.ctrl_flags |= extra_flags;
     h.vpp_mv = target_mv;
@@ -1331,13 +1347,70 @@ static firestarter_handle_t margin_preflight(uint16_t rail_mv, uint16_t extra_fl
     }
     val_set_voltage_mv(rail_mv);
     configure_margin(&h);
+    val_seed_chip_id(socket_id);
     h.firestarter_operation_init(&h);
     val_set_voltage_mv(12000);
-    for (int c = 0; c < s_ctrl_call_count && c < VAL_MARGIN_MAX_CTRL; c++) {
-        TEST_ASSERT_FALSE_MESSAGE((s_ctrl_calls[c].bits & CTRL_VPP_A9_ENABLE) && s_ctrl_calls[c].state,
-                                  "the pre-flight check never puts the rail on A9");
+    if (h.response_code == RESPONSE_CODE_ERROR && socket_id == VAL_MARGIN_CHIP_ID) {
+        for (int c = 0; c < s_ctrl_call_count && c < VAL_MARGIN_MAX_CTRL; c++) {
+            TEST_ASSERT_FALSE_MESSAGE((s_ctrl_calls[c].bits & CTRL_VPP_A9_ENABLE) && s_ctrl_calls[c].state,
+                                      "a refused rail never gets onto A9");
+        }
     }
     return h;
+}
+
+/* The frame IDs that the operation sent. */
+static bool val_frame_sent(uint8_t id) {
+    std::vector<uint8_t> ids;
+    captured_frame_ids(&ids);
+    for (size_t i = 0; i < ids.size(); i++) {
+        if (ids[i] == id) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static void val_capture_frames(void) {
+    capture_serial_writes();
+    When(Method(ArduinoFake(Serial), flush)).AlwaysReturn();
+    captured_frames.clear();
+}
+
+/* On a part without MARGIN MODE, SET and RESET are program pulses. A wrong
+ * part in the socket stops a margin-mode write also with FLAG_FORCE. */
+void test_margin_write_stops_on_a_chip_id_mismatch_also_with_force(void) {
+    val_capture_frames();
+    firestarter_handle_t h = margin_preflight(12500, FLAG_FORCE, true, 12500, 0x208D);
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_ERROR, h.response_code);
+    TEST_ASSERT_TRUE(val_frame_sent((uint8_t)MSG_ERR_CHIP_ID_MISMATCH));
+    TEST_ASSERT_FALSE(val_frame_sent((uint8_t)MSG_WARN_CHIP_ID_MISMATCH));
+}
+
+void test_write_without_margin_mode_warns_on_a_chip_id_mismatch_with_force(void) {
+    val_capture_frames();
+    firestarter_handle_t h = margin_preflight(12500, FLAG_FORCE, false, 12500, 0x208D);
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_WARNING, h.response_code);
+    TEST_ASSERT_TRUE(val_frame_sent((uint8_t)MSG_WARN_CHIP_ID_MISMATCH));
+}
+
+void test_margin_write_runs_after_a_matching_chip_id(void) {
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_OK, margin_preflight(12500, FLAG_FORCE, true).response_code);
+}
+
+void test_margin_write_without_a_chip_id_is_refused(void) {
+    firestarter_handle_t h = make_margin_write_handle(0x07, 28);
+    h.chip_id = 0;
+    configure_memory(&h);
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_ERROR, h.response_code);
+    TEST_ASSERT_NULL(h.firestarter_operation_init);
+    TEST_ASSERT_NULL(h.firestarter_operation_main);
+
+    firestarter_handle_t r = make_margin_write_handle(0x07, 28);
+    r.chip_id = 0;
+    r.cmd = CMD_READ;
+    configure_memory(&r);
+    TEST_ASSERT_NOT_EQUAL(RESPONSE_CODE_ERROR, r.response_code);
 }
 
 void test_margin_preflight_refuses_a_rail_above_12500_also_with_force(void) {
@@ -1665,6 +1738,10 @@ int main(int argc, char** argv) {
     RUN_TEST(test_margin_preflight_refuses_a_rail_above_12500_also_with_force);
     RUN_TEST(test_margin_preflight_accepts_12500_and_warns_below_it);
     RUN_TEST(test_margin_preflight_edge_does_not_follow_the_host_target);
+    RUN_TEST(test_margin_write_stops_on_a_chip_id_mismatch_also_with_force);
+    RUN_TEST(test_write_without_margin_mode_warns_on_a_chip_id_mismatch_with_force);
+    RUN_TEST(test_margin_write_runs_after_a_matching_chip_id);
+    RUN_TEST(test_margin_write_without_a_chip_id_is_refused);
     RUN_TEST(test_write_keeps_tdh_tvr_and_tvs_around_each_pulse);
     RUN_TEST(test_preflight_without_margin_flag_keeps_the_normal_window);
     RUN_TEST(test_algorithm_x25_3x_overprograms_3x_after_the_verify);
