@@ -24,12 +24,9 @@ tag in reach, the fallback in `include/version.h` (`0.0.0`) applies. `release.ym
 tag into `include/version.h` before it builds, because the CMake build of the PY32F071 port reads the header.
 
 `build.yml` ignores a commit that touches only `**.md`, `**.sh`, `.gitignore`, `docs/`,
-`documents/`, `images/`, `.vscode/` or `.editorconfig/`. It runs these steps in this order:
-
-1. `pio test -e native`.
-2. `pio test -e native_nodevtools` (no dev tools and no RAM test).
-3. `pytest tests/ -v` (host compile-and-run regression tests).
-4. `pio run` three times: plain, with `-D DEV_TOOLS=1`, and with `-D RAM_TEST=0`.
+`documents/`, `images/`, `.vscode/` or `.editorconfig/`. It runs the three test commands of
+"Tests" below, in that order, then `pio run` three times: plain, with `-D DEV_TOOLS=1`, and with
+`-D RAM_TEST=0`.
 
 `release.yml` runs the same tests, then builds the configuration that the tag asks for.
 
@@ -130,7 +127,7 @@ the code:
    `PROTO_SRAM_32PIN_NVRAM` (`0x29`) → `configure_sram()`. This arm never enables the VPP regulator.
 7. All other values → `configure_not_implemented()`. This catches FWH (`0x11`) and GAL/PLD (`0x2A`,
    `0x2B`, `0x2C`), which RURP hardware cannot drive, `protocol == 0` and each unknown
-   value (`0x34`, removed in henols/firestarter#224, is one). It returns `MSG_ERR_PROTOCOL_NOT_IMPLEMENTED` (`0xBB`) and
+   value (for example `0x34`). It returns `MSG_ERR_PROTOCOL_NOT_IMPLEMENTED` (`0xBB`) and
    changes no hardware state.
 
 `configure_memory` selects the handler before it touches the bus. It writes address 0 to the
@@ -146,10 +143,10 @@ are in `src/proms/`.
 
 | Protocol | `PROTO_` token | File | VPP | Behaviour |
 |---|---|---|---|---|
-| `0x07` | `PROTO_EPROM_28PIN` | `eprom.cpp` | Drop-resistor route | 28-pin UV-EPROM. Refer to the 27C section. |
-| `0x08` | `PROTO_EPROM_32PIN` | `eprom.cpp` | Drop-resistor route | 32-pin UV-EPROM. Refer to the 27C section. |
-| `0x0B` | `PROTO_EPROM_24PIN` | `eprom.cpp` | Direct VPE route | 24-pin UV-EPROM. Refer to the 27C section. |
-| `0x0D` | `PROTO_EEPROM_PARALLEL` | `eeprom_28c.cpp` | None (5V) | SDP disable, then DQ7 page poll. Refer to the 0x0D section. |
+| `0x07` | `PROTO_EPROM_28PIN` | `eprom.cpp` | Drop-resistor route | 28-pin UV-EPROM. Refer to `src/proms/CLAUDE.md`. |
+| `0x08` | `PROTO_EPROM_32PIN` | `eprom.cpp` | Drop-resistor route | 32-pin UV-EPROM. Refer to `src/proms/CLAUDE.md`. |
+| `0x0B` | `PROTO_EPROM_24PIN` | `eprom.cpp` | Direct VPE route | 24-pin UV-EPROM. Refer to `src/proms/CLAUDE.md`. |
+| `0x0D` | `PROTO_EEPROM_PARALLEL` | `eeprom_28c.cpp` | None (5V) | SDP disable, then DQ7 page poll. Refer to `src/proms/CLAUDE.md`. |
 | `0x0E`, `0x27`, `0x28`, `0x29` | `PROTO_SRAM_32PIN`, `_24PIN`, `_28PIN`, `_32PIN_NVRAM` | `sram.cpp`, `march.cpp` | None (5V) | Generic read and write. `CMD_RAM_TEST` (`18`) runs March C- on all four protocols, once for each data background (`0x00`, `0x55`, `0x33`, `0x0F`). It stops at the first failure and sends `MSG_ERR_RAM_TEST` (`0xC5`) with the element (`background × 6 + element`, 0-23), address, expected value and value read. The firmware cannot tell a non-volatile row from a volatile one. The host warns that the stored data is lost on a non-volatile part, and runs the test. |
 | `0x06` | `PROTO_FLASH_NOR_UNLOCK` | `flash_nor_unlock.cpp` | None (5V) | AMD unlock. Chip erase, or sector erase at a non-zero address. Each program and erase waits on DQ7. A write at a non-zero address does not erase. The command cycles go to 5555h/2AAAh, or to 555h/2AAh when the host sets `FLAG_UNLOCK_555` (`0x800`, `flash_util_load_command_P`). |
 | `0x05` | `PROTO_FLASH_5V_PAGE` | `flash_5v_page.cpp` | None (5V) | Page write, then DQ7 poll. Software chip erase. |
@@ -157,215 +154,15 @@ are in `src/proms/`.
 | `0x39` | `PROTO_PHANTOM_0x39` | `flash_5v_page.cpp` | None (5V) | Phantom. No database chips. No upstream algorithm constant exists. |
 | `0x10` | `PROTO_FLASH_INTEL` | `flash_intel.cpp` | Regulator on pin 1 (`CTRL_VPP_P1_ENABLE`), routed only after the rail measures in the window | Command register, status-register poll. |
 
-### The three 27C rows (`0x07`, `0x08`, `0x0B`)
+### Handler details
 
-The three rows share one write path in `eprom.cpp`. This section gives the shared behaviour first.
-The table after it gives only the differences.
+`src/proms/CLAUDE.md` holds the write path of the three 27C rows (`0x07`, `0x08`, `0x0B`) and the
+notes of protocol `0x0D`. It loads when you work in `src/proms/`. These rules apply everywhere:
 
-**Per-byte loop.** The path applies a fixed-width pulse and then reads the byte. It repeats until
-the byte matches the data or a budget ends.
-
-**Pulse width.** The database `pulse-delay` field sets the width. The row fallback applies only
-when `pulse_delay == 0`.
-
-**Pulse pin.** The program pulse is on /CE (`memory_set_data`), with /PGM held low through the
-address latch. /PGM is a latch bit, and the latches share the data bus with the part: a /PGM edge
-puts the latch byte on the data pins while /CE is low. The erase pulse of a row with a /PGM line
-(`bus_config.rw_line` not `0xFF`) is on /PGM, inside a window where /CE is already low:
-/CE falls `EPROM_PGM_CE_SETUP_US` (3 µs) before /PGM falls and rises the same time after /PGM
-rises. A row without a /PGM line gets the erase pulse on /CE.
-
-**Erase.** The erase row puts all address pins low and the data pins high (W27C512 p.2, W27C020
-p.2). The firmware drives the data bus to FFh after the last latch write, `EPROM_ERASE_DATA_SETUP_US`
-(3 µs, tDS 2 µs) before the pulse. On a /PGM row each /PGM edge is a latch write that puts the latch
-byte on the data pins, so the firmware drives FFh again after it; tDS and the data-high rule cannot
-be met at the /PGM edge on this shield. After each 100 ms pulse an erase verify reads every byte
-from address 0 (Smart Erase, W27C512 p.12, W27C020 p.11). A row with its own VPP pin reads with VPP
-at VPE and A9 at logic level; any other row reads with all high-voltage routes off. A byte that does
-not read FFh gives one more pulse. After `EPROM_MAX_ERASE_PULSES` (20) pulses the erase stops with
-`MSG_ERR_MAX_PULSES` (`{address, pulse_count}`), and a write stops before it programs.
-During the erase the firmware sends the text line `DEBUG: Erasing` every
-`EPROM_ERASE_KEEP_ALIVE_MS` (1000 ms), with /CE high. The host resets its 10 s response timeout on
-each line and does not answer a DEBUG line. An erase verify of a 512 KiB part takes about 15 s on an
-Uno. On an Uno the line is sent in communication mode, between two reads.
-
-**VPP during the verify.** A 28-pin or 32-pin row with its own VPP pin (`using_p1_as_vpp`) reads
-each per-pulse verify with VPP at the program level, as the Program Verify row of its datasheet
-needs. The route goes up at the first pulse pass of a group and comes down when the group is at
-target. Every other row drops the route after each pulse pass. The final verify pass reads with
-the route down. One exception applies: on Rev 2.x the VPP bus line of a 32-pin part is the pin-1
-VPP switch (`read_high_needs_reg_off`), so a read with the regulator on cannot hold pin 1 at VCC
-level. There the route goes up before the first read of the block and stays up for every scan and
-per-pulse verify read. Before the final verify pass the firmware switches off all high voltage and
-waits `RURP_VPE_DISCHARGE_MS`, so the pass reads with pin 1 at the idle VPE level (VCC level), as
-a plain read does. The next block then asserts the route and waits the settle time again. The
-route switches only with /OE and /CE high.
-
-**Route selection.** The function `eprom_hv_route_mask()` selects the high-voltage route from the
-`vpp_path` value of the row. `eprom_check_vpp()` and the write path both call it, so the firmware
-measures the same route that it applies. The option `--vpe-as-vpp` changes the route to the direct
-VPE path.
-
-**High-voltage teardown.** Each **error** exit from the write path goes through one exit wrapper.
-That wrapper disables all high-voltage routes in the control register. A **successful** block
-leaves the route on, so the next block does not pay the settle time again. `command_done()` disables
-the route at the end of the operation. This hardware-level teardown sequence still needs a
-focused executable regression test; source text checks must not substitute for one.
-
-**No overprogram.** The firmware has no overprogram (margin) pulse. No 27C row uses DQ7 polling.
-DQ7 polling is a flash-family method.
-
-**MARGIN MODE (`FLAG_MARGIN_MODE`, `0x1000`).** The host sets the flag for a part whose datasheet
-programs in MARGIN MODE (M27C512, M27C801). On `0x07` and `0x08` the write then SETs MARGIN MODE
-once per block before the first program pulse, and RESETs it after the last pulse and before the
-final verify: VID on A9 (`CTRL_VPP_A9_ENABLE`), A8 high, VPP on, then one /CE pulse with A10 high
-(SET) or low (RESET). VPP and A9 use the same rail. The VID maximum and the VPP minimum are both
-12.50 V, so the pre-flight check of a flagged write refuses a rail above `EPROM_MARGIN_RAIL_MV`
-(12.50 V), also with `FLAG_FORCE`, and warns on a rail below it. The edge does not follow the
-`vpp_mv` of the frame. An error exit skips the RESET; the wrapper turns all high voltage off. The
-flag has no effect on other protocols. The write does not raise VCC: refer to "Program-VCC limit
-(accepted)".
-
-**Progress inside a block.** The per-byte loop sends `MSG_DATA_PROGRESS` (`0xE0`). A timer at
-`EPROM_PROGRESS_EMIT_INTERVAL_MS` (1000 ms) controls the send. A byte count does not. The payload
-is the absolute chip address and the operation end address. Two code paths send `0xE0`: this loop,
-and `march_execute()` in `march.cpp` (refer to "The RAM test progress frame" below). Two limits
-apply to this loop:
-
-- **EPROM path only.** Flash, EEPROM (`0x0D`), SRAM and all other families send progress once per
-  block.
-- **`leonardo` and native only.** On `SERIAL_ON_IO` targets (`uno`, `uno328pb`) the send and its
-  `last_emit_ms` state compile out. This is a hardware limit:
-  1. `rurp_set_programmer_mode()` stops the UART for the full programmer-mode window.
-  2. The Uno `rurp_log_id` override then holds frames in a 4-slot buffer (`include/deferred_log.h`).
-  3. When that buffer is full, an error, control or data frame replaces the newest INFO or WARN
-     frame. A new INFO or WARN frame, or any frame when no INFO or WARN frame is held, is lost
-     without an error.
-  4. A progress frame per byte would fill the buffer with frames that must not be lost, so a later
-     `MSG_ERR_MAX_PULSES` frame could still be lost and a program failure would become a host
-     transport timeout.
-
-  The `test_messages` suite tests the buffer rule in `deferred_log.h`. Native tests do not compile
-  `src/boards/uno_rurp_shield.cpp`, and the capture stub lacks its `com_mode` gate. Verify the
-  behavior on the target board before changing this path.
-
-**The RAM test progress frame.** `march_execute()` sends one `MSG_DATA_PROGRESS` frame per batch
-callback (`MARCH_BATCH_SIZE` addresses), on every target, `uno` and `uno328pb` included. The last
-batch reports the total. The host does not ack these frames. The rule that keeps this safe on
-`SERIAL_ON_IO` targets: **one `march_execute()` callback sends at most one frame.** A batch that
-finds a bad cell sends `MSG_ERR_RAM_TEST` and returns before the progress send. A second frame in
-the same callback could fill the 4-slot buffer and lose `MSG_ERR_RAM_TEST`. Verify the behavior on
-the target board before you change either sender.
-
-Per-row differences:
-
-| | `0x07` | `0x08` | `0x0B` |
-|---|---|---|---|
-| Pins | 28 | 32 | 24 |
-| `vpp_path` | `VPP_PATH_DROP_RESISTOR` | `VPP_PATH_DROP_RESISTOR` | `VPP_PATH_DIRECT_VPE` |
-| Fallback width | 1000µs | 100µs | 500µs |
-| `verify_mode` | `VERIFY_PER_PULSE_PLUS_FINAL` | `VERIFY_PER_PULSE_PLUS_FINAL` | `VERIFY_PER_PULSE` |
-| `max_pulses` | 25 | 25 | 255 |
-| `energy_cap_us` | 0 (no cap) | 0 (no cap) | 50000 (50 ms) |
-| `--vpe-as-vpp` | Changes the route to direct VPE | Changes the route to direct VPE | No effect. The route is already direct. |
-
-The table is in `src/proms/eprom_params.cpp`, and `configure_eprom()` in `eprom.cpp` applies the
-fallback widths. `max_pulses`, `energy_cap_us` and the fallback widths come from the generated
-`include/eprom_rows.h` (meta `tools/protocol/eprom_rows.toml`).
-
-`VERIFY_PER_PULSE_PLUS_FINAL` reads the full array one more time after the loop is complete. A
-mismatch in that pass sends `MSG_ERR_VERIFY` (`0xAF`) with the same 5-byte payload that
-`memory_verify_execute` uses. `VERIFY_PER_PULSE` reads each byte after each pulse and does no final
-pass. `FLAG_SKIP_FINAL_VERIFY` (`0x200`) drops the final pass: the host sets it for
-`write --verify`, which reads the whole region back itself. The per-pulse verify always runs.
-
-**Error IDs per row:**
-
-- `MSG_ERR_MAX_PULSES` (`0xBD`) can occur on all three rows.
-- `MSG_ERR_ENERGY_CAP` (`0xBE`) needs `energy_cap_us > 0`. It can occur on `0x0B` only.
-- The pre-flight refusal `MSG_ERR_PULSE_TOO_WIDE` (`0xAE`) can occur on all three rows for a pulse
-  above `EPROM_PULSE_MAX_US` (65535µs). On `0x0B` it also occurs for a pulse above `energy_cap_us`.
-
-**The `0x0B` energy cap.** Each shipped pulse width divides 50000µs exactly. 200µs, 500µs and 1000µs
-give 250, 100 and 50 pulses. With an arbitrary `--pulse-us` value `w`, the total at failure is
-less than `energy_cap_us + w`. The largest possible total is 99998µs, from two pulses at
-`w = 49999`. At `w = energy_cap_us` only one pulse can occur.
-
-**The `0x08` drop bit.** The drop bit selects the VPP *level*. It does not select a route.
-
-- On Rev 2-class hardware (`REVISION_2_0`, `_2_1`, `_2_2`, `_2_3`) the bit stays set through each
-  `set_address()` of the block.
-- On Rev 0 and Rev 1 the firmware clears the bit after the first `set_address()`. The two logical
-  bits share one physical line on that hardware.
-
-The preserve mask (`mem_util_ctrl_keep_mask` in `memory.cpp`, derived once per command into
-`bus_config.ctrl_keep_mask`) uses the hardware revision only, inside `#ifdef HARDWARE_REVISION`.
-`eprom.cpp` has no `handle->pins >= 32` clear.
-
-The firmware turns on the pin-1 VPP switch (the Q8 collector). Jumpers, not the firmware, connect
-that switch to the socket:
-
-- Rev 0/1: JP3 connects it to socket pin 1 ("32pin") or socket pin 3 ("28pin").
-- Rev 2.x: JP5 is a solder jumper that ships bridged. It connects the switch to socket pin 1. That is
-  pin 1 of a 32-pin part, so JP4 stays open. JP4's common pad is also socket pin 1. On Rev 2.2 and
-  later, the pole toward the board edge joins it to socket pin 3 (28-pin pin 1). The pole toward
-  the ZIF socket joins it to socket pin 25 (24-pin pin 21). The Rev 2.0/2.1 "Closed" position is
-  inferred to reach socket pin 3. It is not measured.
-
-**Pin 1 during a read (32-pin VPP-on-pin-1 parts, issue #142).** A read drives the VPP bus line
-high, because these parts need VPP at VCC level in read mode. On Rev 2.x, line 21 is the pin-1
-switch itself, so the read puts VPE on pin 1. With the regulator off, +5 V holds VPE at about
-4.8 V through L1 and D1. Two rules apply:
-
-- The read drives line 21 high only while `CTRL_VPP_REGULATOR_ENABLE` is off
-  (`read_high_needs_reg_off`). The chip-ID read and the reads in the write path do not drive it
-  high. In the write path only the program route puts VPP on pin 1 (refer to "VPP during the
-  verify").
-- A `CMD_READ` waits until `RURP_VPE_DISCHARGE_MS` (200 ms) has passed since the regulator was
-  last switched off (`rurp_get_regulator_off_ms()`), so that C9 can discharge.
-
-On Rev 0/1, line 21 is the A18 latch bit, which reaches pin 1 through D33 as a logic level, so no
-wait is necessary.
-
-The host table `firestarter_app/firestarter/jumper_table.py` gives the setting for each pin map.
-Only the control-register stream shows the `0x08` route. No test on a real part shows it. This is not a claim that `0x08` VPP is
-correct on silicon.
-
-**Program-VCC limit (accepted).** The four vendor algorithms raise VCC to about 6.25V during
-programming. This shield cannot raise VCC. The per-byte loop gives correct timing, pulse count and
-verify. It cannot give the silicon margin that the raised VCC gives. The `verify_mode` comment in
-`include/eprom_params.h` names this limit.
-
-### Protocol `0x0D` notes (AT28C and 28C-family EEPROM)
-
-`configure_eeprom28c()` in `eeprom_28c.cpp` has a **standalone chip erase**. Its `CMD_ERASE` arm
-calls `eeprom28c_erase_execute`. That function sends the **software** six-byte chip-erase sequence
-from the Atmel application note "Software Chip Erase" (Rev. 0544B-10/98):
-
-```
-5555<-AA, 2AAA<-55, 5555<-80, 5555<-AA, 2AAA<-55, 5555<-10
-```
-
-The erase uses the same timed write function as the SDP sequences:
-
-1. An SDP-disable sequence runs first.
-2. The six-byte erase sequence runs.
-3. An unconditional `RURP_DELAY_MS(AT28C_TEC_MAX_MS)` follows. This is the 20 ms `tEC`, with no poll.
-
-The six writes are inline, not a `.data` table, so the erase uses 0 bytes of RAM. No sector erase
-exists.
-
-**Do not implement the datasheet *hardware* Chip Erase mode.** It needs **12V on OE, pin 22** of
-`DIP28_28C256`, and that voltage damages a 5V part. Do not add that 12V path from the datasheet. For the same reason, algorithm 5
-never gets `FLAG_CAN_ERASE`. No firmware function implements the 12V path.
-
-`write` does **no blank check** on this protocol. Each page write erases the page internally. The
-host `blank` command is available as a separate step.
-
-**Only software tests prove this code.** `0x0D` stays `UNVERIFIED`. No test shows that the write
-path works on a real part. The firmware reports that it sent the SDP-disable sequence and how long
-the sequence took. The part does not report its SDP state. A sent sequence therefore proves nothing
-about the state before or after. `PROTOCOLS.md` has the full model.
+- **Never implement the datasheet *hardware* Chip Erase of the 28C EEPROMs.** It needs 12V on OE
+  (pin 22 of `DIP28_28C256`), and that voltage damages a 5V part.
+- Each error exit of the 27C write path goes through the one exit wrapper that turns off all
+  high-voltage routes. Keep it that way.
 
 ### Wire Protocol
 
@@ -378,7 +175,7 @@ baud. `cmd_decode()` in `src/command_decoder.c` decodes the frame into `firestar
 
 Each multi-byte field is big-endian. `cf_payload_kind()` gives the payload of each command: the
 58-byte memory payload, the 14-byte config payload, or no payload. A command that the table does not
-name carries no payload. The dispatch switch then refuses it with `MSG_ERR_UNKNOWN_CMD`, as before.
+name carries no payload. The dispatch switch then refuses it with `MSG_ERR_UNKNOWN_CMD`.
 
 **`include/command_frame.h` is a generated file. Do not edit it.** The source of truth is
 `tools/protocol/command_frame.toml` in the meta repository. Codegen runs only there. The same run
@@ -409,10 +206,6 @@ The decoder checks the full frame before it writes any handle field. The refusal
   `MISSING_FIELD` code (`mem_util_refuse_missing_vpp`). The `0x0D` and `0x10` chip-ID steps
   measure their rail against `AT28C_A9_ID_MV` and `FLASH_INTEL_A9_ID_MV` (12 V, the datasheet A9
   identification voltage) when the frame has no `vpp_mv`.
-
-Before the binary protocol, the JSON parser clamped the read timings to 1000 µs. The decoder
-refuses them. It also refuses the bus-line values that the JSON parser used as unchecked shift
-counts (issue #115).
 
 ### Operation-Setup Ack (`MSG_OK_READY`)
 
@@ -498,8 +291,7 @@ and `0x100` in a build with it.
 Control flag `FLAG_UNLOCK_555` (`0x800`) applies to protocol `0x06` only. The host sets it from
 the chip database fact `programming.unlock_addresses`.
 
-Control flag `0x08` in `firestarter.h` is **reserved. Never reuse it.** It was the skip-blank-check
-flag. Shipped hosts still send it. `constants.py` in `firestarter_app` records the same reservation.
+Control flag `0x08` in `firestarter.h` is **reserved. Never reuse it.** Shipped hosts still send it. `constants.py` in `firestarter_app` records the same reservation.
 
 `firestarter_app/firestarter/constants.py` duplicates these values. Change both sides together.
 
@@ -530,8 +322,7 @@ rename or add a band, update that section in the same change.
 
 `platform/py32f071/DESIGN.md` is the one design record for the port. It holds the flash map and
 config storage, the three-tier flash path, the flash budget, the USB identity and the MicroPetal Uno
-R1 board (`micropetal`), the only board of the port. The project owner tested its socket commands on a
-MicroPetal Uno before the board went to the stable channel. `platform/py32f071/README.md` gives the status and points to it.
+R1 board (`micropetal`), the only board of the port. `platform/py32f071/README.md` gives the status and points to it.
 
 Treat `DESIGN.md` as design documentation, not a test oracle. Changes to flash geometry, the
 configuration region or hardware assumptions require review against the actual linker and
@@ -540,10 +331,19 @@ is evidence of correct hardware behavior.
 
 **When you change a fact in `DESIGN.md`, update the linker script or source in the same commit.**
 
-## Native (Host) Test Environment
+## Tests
+
+```bash
+pio test -e native              # the Unity suites in test/native/avr/, with dev tools
+pio test -e native_nodevtools   # the suites whose behaviour depends on DEV_TOOLS or RAM_TEST
+pytest tests/ -v                # host tests that compile and run production code
+pio run                         # build the AVR images
+```
 
 The Unity suites under `test/native/avr/` run on the host through PlatformIO `platform = native`.
-They need no AVR board.
+They need no AVR board. These three commands test the firmware itself: dispatch, refusals,
+messages, address remapping, limits and high-voltage safety. They do not test that a handler
+drives a chip as its datasheet tells.
 
 ### Configuration
 
@@ -561,10 +361,33 @@ the pointers that the expected `configure_<family>()` sets (`_shared/dispatch_ex
 
 ### Chip protocol tests
 
-The tests of the chip protocols are not in this repository. `henols/firestarter_protocol_tests`
-compiles the handlers of a checkout of this repository and runs them against datasheet models of the
-chips: `./ptest all --fw PATH`. Run it after a change in `src/proms/`. The suites here test only the
-firmware itself: dispatch, refusals, messages, address remapping, limits and high-voltage safety.
+The tests of the chip protocols are in `henols/firestarter_protocol_tests` (the meta submodule
+`firestarter_protocol_tests/`). `ptest` compiles the real handlers of `src/proms/` and the shield
+register code of a firmware checkout for the computer. Only the board functions below them are
+replaced. Each operation of each protocol then runs against datasheet models of the baseline chips,
+on the three RURP shield profiles. A model reports each datasheet rule that the handler breaks
+(a signal level, a setup or hold time, a pulse width, the pin that gets the high voltage), and the
+test compares the memory of the chip and the result with the expected ones.
+
+```bash
+cd ../firestarter_protocol_tests
+./ptest all                                   # every protocol and operation, on ../firestarter_fw
+./ptest 0x07 write --chip W27C512 --shield rev2.2-2.3
+./ptest all --fw /path/to/worktree            # a firmware checkout in another place
+```
+
+- Run `./ptest all` before and after a change in `src/proms/` or in the shield code, and compare
+  the two `report/report.md` files. Each failure there names the rule, the datasheet page, the
+  expected and the actual behaviour, and the last bus cycles.
+- The exit code is 1 when a test is FAIL. LIMITED means that only rules that no firmware can meet
+  on that shield are broken. UNSUPPORTED means that the test cannot run on that shield.
+- No CI of this repository runs it. The `firmware.yml` workflow of the protocol tests repository
+  (manual) runs it on a branch, tag or commit of this repository.
+- A FAIL is a firmware bug or a wrong host row. Never change a model or a test there to make the
+  firmware pass.
+- The models check signals, not voltages, and the clock is virtual. The tests cannot find a wrong
+  voltage or a maximum time that depends on the speed of the microcontroller. A chip on the bench
+  is the proof for those.
 
 ### Add a native test suite
 
