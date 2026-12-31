@@ -267,8 +267,7 @@ void test_case_group4a_0x0d_erase_dispatches_to_a_real_op_erase03(void) {
     TEST_ASSERT_NOT_NULL_MESSAGE(h_erase.firestarter_operation_main,
         "Case group 4a: CMD_ERASE on 0x0D must set a non-NULL "
         "firestarter_operation_main -- configure_eeprom28c has a `case CMD_ERASE:` arm "
-        "assigning eeprom28c_erase_execute; the stream-equality case in test_eeprom28c_sdp.cpp "
-        "checks that the arm emits the AN-0544B erase sequence");
+        "assigning eeprom28c_erase_execute");
     TEST_ASSERT_NULL_MESSAGE(h_erase.firestarter_operation_init,
         "Case group 4a: CMD_ERASE's init is NULL -- configure_eeprom28c's "
         "case CMD_ERASE: arm assigns only firestarter_operation_main, like case CMD_SDP_LOCK: "

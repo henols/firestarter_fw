@@ -634,21 +634,16 @@ static int case25_serial_read() {
 }
 
 /*
- * With main non-NULL, op_execute_stateful_operation enters the REAL
- * INIT/MAIN/END housekeeping state machine (operation_utils.cpp), which gates
- * every phase transition behind op_wait_for_ack(). Completion needs FOUR
- * calls to
- * op_execute_simple_operation (INIT-start ack, MAIN-start ack + the actual
- * erase run, END-start ack, and the final ack that flips
- * is_all_operations_done()'s message check), each consuming one ACK. The
- * loop below drives exactly that, bounded well above the deterministic
- * count so a shape change fails loudly rather than hanging. */
-void test_case25_cmd_erase_on_0x0d_dispatches_and_succeeds_erase03(void) {
-    firestarter_handle_t h = make_erase_handle(SDP_BUS_CONFIGS[0]); /* protocol 0x0D, ctrl_flags 0 */
+ * CMD_ERASE on 0x0D dispatches to the datasheet Chip Erase. This suite models
+ * hardware revision 0, which cannot measure the rail, so the erase refuses with
+ * MSG_ERR_REV0_VPP_RD before any high voltage. The op layer still completes.
+ */
+void test_case25_cmd_erase_on_0x0d_dispatches_to_the_chip_erase(void) {
+    firestarter_handle_t h = make_erase_handle(SDP_BUS_CONFIGS[0]);
+    h.ctrl_flags = FLAG_CAN_ERASE;
     configure_memory(&h);
     TEST_ASSERT_NOT_NULL_MESSAGE(h.firestarter_operation_main,
-        "Case 25 precondition: configure_eeprom28c has a case CMD_ERASE: arm "
-        "assigning eeprom28c_erase_execute, so main must be non-NULL on 0x0D");
+        "Case 25: configure_eeprom28c assigns eeprom28c_erase_execute for CMD_ERASE");
     h.firestarter_get_data = mock_get_data_keyed;
     reset_register_cache(0x00, 0x00, 0x00);
     clear_strobes();
@@ -660,28 +655,21 @@ void test_case25_cmd_erase_on_0x0d_dispatches_and_succeeds_erase03(void) {
 
     bool finished = false;
     int calls = 0;
-    const int MAX_CALLS = 10; /* deterministic trace needs exactly 4; generous margin, not an escape hatch */
+    const int MAX_CALLS = 10;
     while (!finished && calls < MAX_CALLS) {
         finished = op_execute_simple_operation(&h);
         calls++;
     }
 
-    TEST_ASSERT_TRUE_MESSAGE(finished,
-        "Case 25: op_execute_simple_operation must reach completion (true) within MAX_CALLS "
-        "iterations of the real ACK-gated INIT/MAIN/END state machine");
-    TEST_ASSERT_EQUAL_MESSAGE(4, calls,
-        "Case 25: completion must take exactly four engine calls -- the INIT-start "
-        "ack, the MAIN-start ack plus the erase run, the END-start ack, and the final ack that "
-        "flips the all-operations-done message check");
-    TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_OK, h.response_code,
-        "Case 25: CMD_ERASE on 0x0D must report RESPONSE_CODE_OK -- the dispatch arm routes to "
-        "a real operation, not to the generic op-layer refusal");
-
+    TEST_ASSERT_TRUE_MESSAGE(finished, "Case 25: the op layer completes");
+    TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, h.response_code,
+        "Case 25: on revision 0 the Chip Erase refuses");
     std::vector<uint8_t> ids;
     captured_frame_ids(&ids);
+    TEST_ASSERT_TRUE_MESSAGE(ids_contains(ids, (uint8_t)MSG_ERR_REV0_VPP_RD),
+        "Case 25: the refusal is MSG_ERR_REV0_VPP_RD");
     TEST_ASSERT_FALSE_MESSAGE(ids_contains(ids, (uint8_t)MSG_ERR_NOT_SUPPORTED),
-        "Case 25: MSG_ERR_NOT_SUPPORTED must NOT appear in the captured frame ids for a "
-        "CMD_ERASE attempt on protocol 0x0D");
+        "Case 25: CMD_ERASE on 0x0D reaches a real operation");
 }
 
 /* ─────────────────────────────────────────────────────────────────────────
@@ -927,7 +915,7 @@ int main(int argc, char** argv) {
     RUN_TEST(test_case21_lock_tblc_budget_warn_fires);
     RUN_TEST(test_case22_lock_tblc_budget_warn_does_not_fire_at_normal_elapsed);
     RUN_TEST(test_case24_null_main_refusal_emits_not_supported_and_error_response);
-    RUN_TEST(test_case25_cmd_erase_on_0x0d_dispatches_and_succeeds_erase03);
+    RUN_TEST(test_case25_cmd_erase_on_0x0d_dispatches_to_the_chip_erase);
 #if DEV_TOOLS
     RUN_TEST(test_case26_write_execute_reports_worst_interval_on_completing_write);
     RUN_TEST(test_case27_write_execute_reports_worst_interval_on_aborting_write);

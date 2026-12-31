@@ -36,12 +36,24 @@
 // thing as AT28C_TBLC_MAX_US, which bounds the inter-byte window.
 #define AT28C_TWC_MAX_MS 10
 
-// t_EC, ms: whole-device erase cycle following the six-byte erase sequence
-// [Atmel AN "Software Chip Erase" Rev 0544B-10/98, t_EC 20 ms max]. The note
-// forbids any byte load until the erase completes, so this must stay an
-// UNCONDITIONAL DELAY -- the erase path must not reuse the SDP completion
-// poll.
-#define AT28C_TEC_MAX_MS 20
+// The datasheet Chip Erase (Chip Clear): /CE low, /OE at VH, then /WE low for
+// tW. VH is 12.0 V +/- 0.5 V and /OE is rated to 13.5 V (AT28C16 p.4, p.7;
+// AT28C17 p.4, p.7; AT28C64 p.3, p.6; AT28PC64 p.8; 28C04A, 28C16A, 28C17A and
+// 28C64A Figure 1-4): tS and tH 1 us minimum, tW 10 ms minimum. The times
+// cover the largest values of every 28C datasheet with this mode: UPD28C64 p.4
+// (OE setup 0.5 us, CE hold 5 us, OE hold tCH + 3 us), AT28C256 p.15 (tS 5 us)
+// and AT28C010 p.7 (tH 10 ms).
+#define AT28C_CHIP_ERASE_VH_MIN_MV 11500
+#define AT28C_CHIP_ERASE_VH_MAX_MV 12500
+// /OE at VH to the fall of /CE and /WE.
+#define AT28C_CHIP_ERASE_TS_US 5
+// /WE low with /CE low and /OE at VH. Twice the minimum.
+#define AT28C_CHIP_ERASE_TW_MS 20
+// The rise of /WE to the rise of /CE (UPD28C64 tCH).
+#define AT28C_CHIP_ERASE_TCH_US 5
+// The rise of /CE to /OE leaving VH. It also gives tH, the rise of /WE to /OE
+// leaving VH.
+#define AT28C_CHIP_ERASE_TH_MS 10
 // Device identification raises A9 to 12V +/- 0.5V (AT28C64/AT28C256 data
 // sheets, "Device Identification"). The chip database carries no VPP for a
 // 5V EEPROM, so this is the target the chip-ID step measures the rail against.
@@ -92,8 +104,7 @@ static void eeprom28c_emit_sdp_sequence_timed(firestarter_handle_t* handle, cons
                                                uint8_t emitted_msg_id, uint8_t done_us_msg_id);
 static void eeprom28c_sdp_unlock_execute(firestarter_handle_t* handle);
 static void eeprom28c_sdp_lock_execute(firestarter_handle_t* handle);
-// The AN-0544B SOFTWARE six-byte chip erase -- deliberately NOT the
-// datasheet's HARDWARE Chip Erase mode (12V on OE).
+// The datasheet Chip Erase with /OE at VH.
 static void eeprom28c_erase_execute(firestarter_handle_t* handle);
 
 // AT28C SDP disable: 6-write sequence to magic addresses. Byte-identical to
@@ -333,38 +344,79 @@ static void eeprom28c_sdp_lock_execute(firestarter_handle_t* handle) {
     RURP_DELAY_MS(AT28C_TWC_MAX_MS);
 }
 
-// Six-byte SOFTWARE chip erase [Atmel AN "Software Chip Erase" Rev
-// 0544B-10/98]. Drives every byte to 0xFF; the device times the cycle
-// internally (t_EC), so no completion poll is permitted. The SDP-disable prefix
-// below leaves SDP disabled; this handler does not lock the chip again.
-//
-// NOT the datasheet's HARDWARE chip-erase mode, which drives 12V onto OE
-// (DIP28_28C256 pin 22). This handler energises no programming rail at all.
-//
-// Prefixed with an SDP-disable even though the application note is silent on
-// whether the erase code is decoded on a protected part. The asymmetry
-// justifies it: if it is not decoded, the result is a phantom erase reporting
-// OK having erased nothing, and SDP state is unreadable on this family so no
-// oracle could catch it afterwards. On an already-unprotected part the cost
-// is six harmless writes and one t_WC wait.
-//
-// Device-global by construction: it ignores any sector address, and no
-// post-erase blank check is wired.
+// Switch the regulator on alone and measure the rail before /OE gets it. A
+// rail above VH max is refused, also with FLAG_FORCE: /OE gets it. A rail below
+// VH min warns; the verify after the pulse then shows whether the part erased.
+// Rev 0 cannot measure the rail, so it refuses.
+static bool eeprom28c_chip_erase_rail_up(firestarter_handle_t* handle) {
+#ifdef HARDWARE_REVISION
+    if (rurp_get_hardware_revision() == REVISION_0) {
+        LOG_FAIL_ID(handle, MSG_ERR_REV0_VPP_RD);
+        return false;
+    }
+#endif
+    if (mem_util_refuse_bad_calibration(handle)) {
+        return false;
+    }
+    handle->firestarter_set_control_register(handle, CTRL_VPP_REGULATOR_ENABLE, 1);
+    RURP_DELAY_MS(50);
+    uint16_t vpp_mv = rurp_read_voltage_mv();
+    if (vpp_mv > AT28C_CHIP_ERASE_VH_MAX_MV) {
+        mem_util_report_voltage(handle, vpp_mv, AT28C_CHIP_ERASE_VH_MAX_MV, MSG_ERR_VPP_HIGH_MV,
+                                RESPONSE_CODE_ERROR);
+        handle->firestarter_set_control_register(handle, CTRL_VPP_REGULATOR_ENABLE, 0);
+        return false;
+    }
+    if (vpp_mv < AT28C_CHIP_ERASE_VH_MIN_MV) {
+        mem_util_report_voltage(handle, vpp_mv, AT28C_CHIP_ERASE_VH_MIN_MV, MSG_WARN_VPP_LOW_MV,
+                                RESPONSE_CODE_WARNING);
+    }
+    return true;
+}
+
+// Set /WE through its bus line: low with WRITE_FLAG, high with READ_FLAG. Each
+// latch write puts its byte on the data bus, so the bus is driven to FFh again
+// after it: the UPD28C64 needs the data inputs high during the erase.
+static void eeprom28c_chip_erase_we(firestarter_handle_t* handle, uint8_t read_write) {
+    handle->firestarter_set_address(handle, mem_util_remap_address_bus(handle, 0, read_write));
+    rurp_write_data_buffer(0xFF);
+}
+
+// The datasheet Chip Erase. The host sets FLAG_CAN_ERASE only for a part whose
+// datasheet gives this mode and rates /OE for VH. The route switches onto /OE
+// (socket pin 24) only with /OE and /CE high. After the pulse every byte is read;
+// a byte that is not FFh is a verify error. The erase ignores a sector address.
 static void eeprom28c_erase_execute(firestarter_handle_t* handle) {
     LOG_DEBUG_ID_SUB(DBG_CHIP_ERASE);
-    eeprom28c_sdp_unlock_execute(handle);
-    // eeprom28c_wait_for_sdp_completion (inside the prefix above) ends in
-    // reads through handle->firestarter_get_data, which leaves the data bus
-    // configured as an input. Re-arm it for output before the first erase
-    // write below, or every erase byte is silently dropped.
+    if (!is_flag_set(FLAG_CAN_ERASE)) {
+        LOG_FAIL_ID(handle, MSG_ERR_NOT_SUPPORTED);
+        return;
+    }
+    rurp_chip_disable();
+    rurp_chip_input();
+    if (!eeprom28c_chip_erase_rail_up(handle)) {
+        return;
+    }
     rurp_set_data_output();
-    handle->firestarter_set_data(handle, 0x5555, 0xAA);
-    handle->firestarter_set_data(handle, 0x2AAA, 0x55);
-    handle->firestarter_set_data(handle, 0x5555, 0x80);
-    handle->firestarter_set_data(handle, 0x5555, 0xAA);
-    handle->firestarter_set_data(handle, 0x2AAA, 0x55);
-    handle->firestarter_set_data(handle, 0x5555, 0x10);
-    RURP_DELAY_MS(AT28C_TEC_MAX_MS);
+    eeprom28c_chip_erase_we(handle, READ_FLAG);
+    handle->firestarter_set_control_register(handle, CTRL_VPE_ENABLE, 1);
+    rurp_write_data_buffer(0xFF);
+    RURP_DELAY_US(AT28C_CHIP_ERASE_TS_US);
+    rurp_chip_enable();
+    eeprom28c_chip_erase_we(handle, WRITE_FLAG);
+    RURP_DELAY_MS(AT28C_CHIP_ERASE_TW_MS);
+    eeprom28c_chip_erase_we(handle, READ_FLAG);
+    RURP_DELAY_US(AT28C_CHIP_ERASE_TCH_US);
+    rurp_chip_disable();
+    RURP_DELAY_MS(AT28C_CHIP_ERASE_TH_MS);
+    handle->firestarter_set_control_register(handle, CTRL_VPE_ENABLE | CTRL_VPP_REGULATOR_ENABLE, 0);
+    for (uint32_t address = 0; address < handle->mem_size; address++) {
+        uint8_t value = handle->firestarter_get_data(handle, address);
+        if (value != 0xFF) {
+            mem_util_report_verify_mismatch(handle, address, 0xFF, value);
+            return;
+        }
+    }
 }
 
 void eeprom28c_write_init(firestarter_handle_t* handle) {

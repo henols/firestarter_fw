@@ -27,7 +27,7 @@ sections below say where.
 | `0x07` | `PROTO_EPROM_28PIN` | `configure_eprom()`, `eprom.cpp` | VPP through the drop resistor. |
 | `0x08` | `PROTO_EPROM_32PIN` | `configure_eprom()`, `eprom.cpp` | VPP through the drop resistor. |
 | `0x0B` | `PROTO_EPROM_24PIN` | `configure_eprom()`, `eprom.cpp` | Direct VPE rail. |
-| `0x0D` | `PROTO_EEPROM_PARALLEL` | `configure_eeprom28c()`, `eeprom_28c.cpp` | 5 V write. The chip-ID read puts VPP on A9. |
+| `0x0D` | `PROTO_EEPROM_PARALLEL` | `configure_eeprom28c()`, `eeprom_28c.cpp` | 5 V write. The chip-ID read puts VPP on A9. The chip erase puts VPP on /OE. |
 | `0x0E` | `PROTO_SRAM_32PIN` | `configure_sram()`, `sram.cpp` | 5 V only. |
 | `0x10` | `PROTO_FLASH_INTEL` | `configure_flash_intel()`, `flash_intel.cpp` | VPP regulator on socket pin 1. |
 | `0x27` | `PROTO_SRAM_24PIN` | `configure_sram()`, `sram.cpp` | 5 V only. |
@@ -156,14 +156,19 @@ the erase verify the firmware sends the text line `DEBUG: Erasing` every
 - **Write.** A page at a time, from the `page-size` field (a default when the value is not valid).
   After the last byte of a page, a DQ7 poll with a timeout, then a read-back of the page. No blank
   check: the chip erases each page when it writes it.
-- **Erase.** The SDP disable, then the software chip erase `AA, 55, 80, AA, 55, 10`, then the
-  erase time with no poll. Always the full chip.
+- **Erase.** The datasheet Chip Erase (Chip Clear). The firmware switches the regulator on and
+  measures the rail. It refuses a rail above 12.5 V, also with `FLAG_FORCE`, and warns below
+  11.5 V (VH, 12.0 V +/- 0.5 V). Rev 0 cannot measure the rail, so it refuses. With /CE and /OE
+  high and the data bus at FFh, it switches the rail onto /OE (socket pin 24), waits 5 µs, sets /CE
+  low and /WE low for 20 ms, sets /WE high, waits 5 µs, sets /CE high, waits 10 ms, and switches
+  the rail off. Then it reads every byte. A byte that is not FFh gives `MSG_ERR_VERIFY`. Always the
+  full chip. The firmware erases only with `FLAG_CAN_ERASE`.
 - **SDP commands.** `CMD_SDP_UNLOCK` sends the SDP disable. `CMD_SDP_LOCK` sends
   `5555<-AA, 2AAA<-55, 5555<-A0`.
 
 > [!WARNING]
-> Do not add the datasheet hardware chip-erase mode. It puts a high voltage on OE, and that
-> voltage can damage a 5 V EEPROM.
+> The chip erase puts VH on /OE. The host sets `FLAG_CAN_ERASE` on `0x0D` only for a part whose
+> datasheet gives this mode and rates /OE for VH. A part without that rating can be damaged.
 
 ## `0x10`: Intel 28F command-register flash
 

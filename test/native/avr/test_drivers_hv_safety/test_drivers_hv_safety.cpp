@@ -12,6 +12,9 @@
  *     they raise A9.
  *   - configure_memory refuses a protocol with no handler before it writes
  *     to any register.
+ *   - The AT28C Chip Erase measures the rail before /OE gets it, refuses a
+ *     rail above VH max, and runs only with FLAG_CAN_ERASE on a board that can
+ *     measure the rail. No other 0x0D operation puts the rail on /OE.
  */
 
 #include <Arduino.h>
@@ -167,6 +170,87 @@ void test_eprom_write_stops_and_drops_hv_when_host_gone(void) {
     TEST_ASSERT_EQUAL(RESPONSE_CODE_ERROR, h.response_code);
     TEST_ASSERT_TRUE_MESSAGE(first_assert_of(CTRL_VPE_ENABLE) >= 0, "the pulse pass must have been reached");
     TEST_ASSERT_TRUE(last_write_clears(EPROM_HV_ALL_OFF_MASK));
+}
+
+/* ---- AT28C Chip Erase (0x0D) ---- */
+
+static firestarter_handle_t run_28c_erase(uint16_t measured, uint32_t flags) {
+    set_mock_vpp_mv(measured);
+    firestarter_handle_t h = make_handle(0x0D, CMD_ERASE, 0, flags);
+    h.mem_size = 0x100;
+    configure_memory(&h);
+    wire_mocks(&h);
+    h.firestarter_operation_main(&h);
+    return h;
+}
+
+void test_28c_erase_measures_the_rail_before_oe_gets_it(void) {
+    firestarter_handle_t h = run_28c_erase(12000, FLAG_CAN_ERASE);
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_OK, h.response_code);
+    int reg = first_assert_of(CTRL_VPP_REGULATOR_ENABLE);
+    int oe = first_assert_of(CTRL_VPE_ENABLE);
+    TEST_ASSERT_TRUE(reg >= 0);
+    TEST_ASSERT_TRUE(oe > reg);
+    TEST_ASSERT_TRUE(last_write_clears(CTRL_VPE_ENABLE | CTRL_VPP_REGULATOR_ENABLE));
+}
+
+void test_28c_erase_high_rail_never_raises_oe(void) {
+    const uint32_t flags[] = {FLAG_CAN_ERASE, FLAG_CAN_ERASE | FLAG_FORCE};
+    for (unsigned i = 0; i < 2; i++) {
+        s_ctrl_count = 0;
+        firestarter_handle_t h = run_28c_erase(12600, flags[i]);
+        TEST_ASSERT_EQUAL(RESPONSE_CODE_ERROR, h.response_code);
+        TEST_ASSERT_EQUAL_INT(-1, first_assert_of(CTRL_VPE_ENABLE));
+        TEST_ASSERT_TRUE(last_write_clears(CTRL_VPP_REGULATOR_ENABLE));
+    }
+}
+
+void test_28c_erase_low_rail_warns_and_erases(void) {
+    firestarter_handle_t h = run_28c_erase(11000, FLAG_CAN_ERASE);
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_WARNING, h.response_code);
+    TEST_ASSERT_TRUE(first_assert_of(CTRL_VPE_ENABLE) >= 0);
+    TEST_ASSERT_TRUE(last_write_clears(CTRL_VPE_ENABLE | CTRL_VPP_REGULATOR_ENABLE));
+}
+
+void test_28c_erase_without_the_erase_flag_asserts_no_rail(void) {
+    firestarter_handle_t h = run_28c_erase(12000, 0);
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_ERROR, h.response_code);
+    TEST_ASSERT_EQUAL_INT(-1, first_assert_of(CTRL_VPP_REGULATOR_ENABLE | CTRL_VPE_ENABLE));
+}
+
+void test_28c_erase_rev0_asserts_no_rail(void) {
+    set_mock_hw_rev(0);
+    firestarter_handle_t h = run_28c_erase(12000, FLAG_CAN_ERASE);
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_ERROR, h.response_code);
+    TEST_ASSERT_EQUAL_INT(-1, first_assert_of(CTRL_VPP_REGULATOR_ENABLE | CTRL_VPE_ENABLE));
+}
+
+void test_28c_erase_bad_calibration_asserts_no_rail(void) {
+    rurp_get_config()->r2 = 0;
+    firestarter_handle_t h = run_28c_erase(12000, FLAG_CAN_ERASE);
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_ERROR, h.response_code);
+    TEST_ASSERT_EQUAL_INT(-1, first_assert_of(CTRL_VPP_REGULATOR_ENABLE | CTRL_VPE_ENABLE));
+}
+
+/* A byte that did not erase is a verify error. The reads come after the rail
+ * is off /OE. */
+void test_28c_erase_byte_not_ffh_is_a_verify_error(void) {
+    s_read_value = 0x00;
+    firestarter_handle_t h = run_28c_erase(12000, FLAG_CAN_ERASE);
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_ERROR, h.response_code);
+    TEST_ASSERT_TRUE(last_write_clears(CTRL_VPE_ENABLE | CTRL_VPP_REGULATOR_ENABLE));
+}
+
+/* A 0x0D write never puts the rail on /OE. */
+void test_28c_write_never_raises_oe(void) {
+    set_mock_vpp_mv(12000);
+    firestarter_handle_t h = make_handle(0x0D, CMD_WRITE, 0, FLAG_CAN_ERASE);
+    h.chip_id = 0x1E1E;
+    s_read_value = 0x1E;
+    configure_memory(&h);
+    wire_mocks(&h);
+    h.firestarter_operation_init(&h);
+    TEST_ASSERT_EQUAL_INT(-1, first_assert_of(CTRL_VPE_ENABLE));
 }
 
 /* ---- AT28C chip-ID (0x0D) ---- */
@@ -393,6 +477,14 @@ int main(int, char**) {
     RUN_TEST(test_eprom_pulse_at_max_accepted_on_uncapped_rows);
     RUN_TEST(test_eprom_write_without_a_row_asserts_no_route);
     RUN_TEST(test_eprom_write_stops_and_drops_hv_when_host_gone);
+    RUN_TEST(test_28c_erase_measures_the_rail_before_oe_gets_it);
+    RUN_TEST(test_28c_erase_high_rail_never_raises_oe);
+    RUN_TEST(test_28c_erase_low_rail_warns_and_erases);
+    RUN_TEST(test_28c_erase_without_the_erase_flag_asserts_no_rail);
+    RUN_TEST(test_28c_erase_rev0_asserts_no_rail);
+    RUN_TEST(test_28c_erase_bad_calibration_asserts_no_rail);
+    RUN_TEST(test_28c_erase_byte_not_ffh_is_a_verify_error);
+    RUN_TEST(test_28c_write_never_raises_oe);
     RUN_TEST(test_28c_chip_id_high_vpp_never_raises_a9);
     RUN_TEST(test_28c_chip_id_bad_calibration_refused_before_hv);
     RUN_TEST(test_28c_chip_id_nominal_reads_id);

@@ -146,7 +146,7 @@ are in `src/proms/`.
 | `0x07` | `PROTO_EPROM_28PIN` | `eprom.cpp` | Drop-resistor route | 28-pin UV-EPROM. Refer to `src/proms/CLAUDE.md`. |
 | `0x08` | `PROTO_EPROM_32PIN` | `eprom.cpp` | Drop-resistor route | 32-pin UV-EPROM. Refer to `src/proms/CLAUDE.md`. |
 | `0x0B` | `PROTO_EPROM_24PIN` | `eprom.cpp` | Direct VPE route | 24-pin UV-EPROM. Refer to `src/proms/CLAUDE.md`. |
-| `0x0D` | `PROTO_EEPROM_PARALLEL` | `eeprom_28c.cpp` | None (5V) | SDP disable, then DQ7 page poll. Refer to `src/proms/CLAUDE.md`. |
+| `0x0D` | `PROTO_EEPROM_PARALLEL` | `eeprom_28c.cpp` | None for a write. A9 for the chip ID, /OE (`CTRL_VPE_ENABLE`) for the chip erase | SDP disable, then DQ7 page poll. Refer to `src/proms/CLAUDE.md`. |
 | `0x0E`, `0x27`, `0x28`, `0x29` | `PROTO_SRAM_32PIN`, `_24PIN`, `_28PIN`, `_32PIN_NVRAM` | `sram.cpp`, `march.cpp` | None (5V) | Generic read and write. `CMD_RAM_TEST` (`18`) runs March C- on all four protocols, once for each data background (`0x00`, `0x55`, `0x33`, `0x0F`). It stops at the first failure and sends `MSG_ERR_RAM_TEST` (`0xC5`) with the element (`background × 6 + element`, 0-23), address, expected value and value read. The firmware cannot tell a non-volatile row from a volatile one. The host warns that the stored data is lost on a non-volatile part, and runs the test. |
 | `0x06` | `PROTO_FLASH_NOR_UNLOCK` | `flash_nor_unlock.cpp` | None (5V) | AMD unlock. Chip erase, or sector erase at a non-zero address. Each program and erase waits on DQ7. A write at a non-zero address does not erase. The command cycles go to 5555h/2AAAh, or to 555h/2AAh when the host sets `FLAG_UNLOCK_555` (`0x800`, `flash_util_load_command_P`). |
 | `0x05` | `PROTO_FLASH_5V_PAGE` | `flash_5v_page.cpp` | None (5V) | Page write, then DQ7 poll. Software chip erase. |
@@ -159,8 +159,10 @@ are in `src/proms/`.
 `src/proms/CLAUDE.md` holds the write path of the three 27C rows (`0x07`, `0x08`, `0x0B`) and the
 notes of protocol `0x0D`. It loads when you work in `src/proms/`. These rules apply everywhere:
 
-- **Never implement the datasheet *hardware* Chip Erase of the 28C EEPROMs.** It needs 12V on OE
-  (pin 22 of `DIP28_28C256`), and that voltage damages a 5V part.
+- **The `0x0D` erase is the datasheet Chip Erase, with VH (12 V) on /OE.** The host sets
+  `FLAG_CAN_ERASE` only for a part whose datasheet gives this mode and rates /OE for VH. The
+  firmware puts the rail on /OE only inside `CMD_ERASE` with that flag, after the rail measures at
+  or below VH max. No other `0x0D` operation puts the rail on /OE.
 - Each error exit of the 27C write path goes through the one exit wrapper that turns off all
   high-voltage routes. Keep it that way.
 
