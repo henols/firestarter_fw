@@ -104,7 +104,8 @@ skips the check and warns. A read never switches a high-voltage route on.
 2. Read each byte of the block that is not `0xFF`, and mark each byte that does not match.
 3. Switch `CTRL_VPE_ENABLE` on, if it is off. Pulse CE low on each marked byte for the pulse
    width, with /PGM held low.
-4. Read the marked bytes again. Repeat steps 3 and 4 until all bytes match.
+4. Wait `EPROM_PULSE_TO_VERIFY_US` (50 µs), then read the marked bytes again. Repeat steps 3 and
+   4 until all bytes match.
 
 **Program pulse pin.** The program pulse is on /CE. On a row with a /PGM line, /PGM stays low
 through the address latch for the full write. /PGM is a latch bit, and the latches share the data
@@ -115,7 +116,9 @@ met on this shield.
 **Waits around the pulse.** After /CE rises, the address and the data hold `EPROM_DATA_HOLD_US`
 (3 µs, tDH 2 µs) before the next latch write. VPP rises `EPROM_VPP_CE_SETUP_US` (3 µs, tVS 2 µs)
 after /CE rose. After VPP falls, the next read sets /CE low `EPROM_VPP_RECOVERY_US` (3 µs, tVR
-2 µs) later.
+2 µs) later. After the last pulse of a pass, the first read sets /OE low
+`EPROM_PULSE_TO_VERIFY_US` (50 µs) or more after /CE rose (M5L2764K tOES 20 µs, MBM27128 TPHDZ +
+TDZGL 50 µs).
 
 **VPP during the verify.** A 28-pin or 32-pin row with its own VPP pin (`using_p1_as_vpp`) reads
 each verify of step 4 with VPP at the program level, as the Program Verify row of its datasheet
@@ -129,8 +132,26 @@ Before the final verify the firmware switches off all high voltage and waits `RU
 then pays the route settle time again. The route switches only with /OE and /CE high.
 
 After `max_pulses` the write fails with `MSG_ERR_MAX_PULSES`. On `0x0B`, a pulse total that
-reaches `energy_cap_us` fails with `MSG_ERR_ENERGY_CAP`. There is no overprogram pulse. The
-datasheet source of each budget value is in `tests/golden/eprom_params_citations.json`.
+reaches `energy_cap_us` fails with `MSG_ERR_ENERGY_CAP`. The datasheet source of each budget value
+is in `tests/golden/eprom_params_citations.json`.
+
+**Programming algorithm (`FLAG_ALGORITHM_MASK`, `0x6000`).** On `0x07` and `0x08` the host sends
+the datasheet algorithm of the part as a code in flag bits 13–14. The host takes it from the chip
+database fact `programming.fast_algorithm`. Code 0 is the row default: `max_pulses` pulses and no
+overprogram pulse. The other codes select a row of `EPROM_ALGORITHM_TABLE` in `eprom_rows.h`
+(meta `tools/protocol/eprom_rows.toml`):
+
+| Code | Name | Pulses | Overprogram pulse | At the limit |
+|---|---|---|---|---|
+| 1 | `x25_3x` | 25 | 3X | `MSG_ERR_MAX_PULSES` |
+| 2 | `x15_4x` | 15 | 4X | One pulse of 4 × 15 × the width, then a verify |
+| 3 | `x20_1x` | 20 | 1X | `MSG_ERR_MAX_PULSES` |
+
+A byte that verifies after X pulses gets one overprogram pulse of factor × X × the pulse width,
+in the same scan, with no verify after it. The final verify reads it. With `x15_4x` a byte that is
+still bad after 15 pulses gets the long pulse and one verify; a mismatch then gives
+`MSG_ERR_MAX_PULSES`. A code above `EPROM_ALGORITHM_COUNT` is refused before any high voltage with
+`MSG_ERR_BAD_COMMAND` (`CF_REFUSE_FLAGS`). Other protocols ignore the field.
 
 **Verify.** With `VERIFY_PER_PULSE_PLUS_FINAL`, the firmware reads the full block once more after
 the loop. `0x0B` does no final pass. The host sets `FLAG_SKIP_FINAL_VERIFY` for `write --verify`,

@@ -24,10 +24,9 @@ static const uint8_t EPROM_PARAM_KEYS[] PROGMEM = { 0x07, 0x08, 0x0B };
  * an explicit "no datasheet basis" note -- lives in the sidecar
  * tests/golden/eprom_params_citations.json.
  *
- * Known divergence: the Intel-family 1 ms parts on 0x07 want a margin pulse.
- * The firmware has no overprogram pulse, so serving them would need one
- * and a second 0x07 row, which the table's no-second-dispatch-key
- * rule forbids.
+ * The pulse count and the overprogram pulse of a datasheet algorithm come
+ * from the algorithm code in the command flags (EPROM_ALGORITHM_TABLE in
+ * eprom_rows.h). The row values apply to code 0.
  */
 /* energy_cap_us, max_pulses and vpp_path come from eprom_rows.h, generated from
  * the meta repo's eprom_rows.toml. The host's write timeout and rail choice use

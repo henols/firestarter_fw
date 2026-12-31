@@ -27,4 +27,30 @@
 #define EPROM_ROW_0B_FALLBACK_PULSE_US 500UL
 #define EPROM_ROW_0B_VPP_PATH VPP_PATH_DIRECT_VPE
 
+/* The datasheet programming algorithms of 0x07 and 0x08: the code is in
+ * the command flags (EPROM_ALGORITHM_FLAG_MASK >> EPROM_ALGORITHM_FLAG_SHIFT).
+ * Code 0 is the row default. Per code: max pulses, overprogram factor,
+ * overprogram at the limit. */
+#define EPROM_ALGORITHM_FLAG_SHIFT 13
+#define EPROM_ALGORITHM_FLAG_MASK 0x6000
+#define EPROM_ALGORITHM_COUNT 3
+/* { max pulses, overprogram factor, overprogram at the limit } of code 1, 2 ... */
+#define EPROM_ALGORITHM_TABLE { \
+    {25, 3, 0}, /* 1 x25_3x */ \
+    {15, 4, 1}, /* 2 x15_4x */ \
+    {20, 1, 0}, /* 3 x20_1x */ \
+}
+#define EPROM_ALGORITHM_X25_3X 1
+#define EPROM_ALGORITHM_X25_3X_MAX_PULSES 25
+#define EPROM_ALGORITHM_X25_3X_OVERPROGRAM_FACTOR 3
+#define EPROM_ALGORITHM_X25_3X_OVERPROGRAM_AT_LIMIT 0
+#define EPROM_ALGORITHM_X15_4X 2
+#define EPROM_ALGORITHM_X15_4X_MAX_PULSES 15
+#define EPROM_ALGORITHM_X15_4X_OVERPROGRAM_FACTOR 4
+#define EPROM_ALGORITHM_X15_4X_OVERPROGRAM_AT_LIMIT 1
+#define EPROM_ALGORITHM_X20_1X 3
+#define EPROM_ALGORITHM_X20_1X_MAX_PULSES 20
+#define EPROM_ALGORITHM_X20_1X_OVERPROGRAM_FACTOR 1
+#define EPROM_ALGORITHM_X20_1X_OVERPROGRAM_AT_LIMIT 0
+
 #endif  // __EPROM_ROWS_H__

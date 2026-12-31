@@ -19,6 +19,7 @@
 #include "rurp_pinout.h"
 #include "operation_utils.h"
 #include "proto_constants.h"
+#include "command_frame.h"
 
 
 void eprom_erase_execute(firestarter_handle_t* handle);
@@ -39,6 +40,30 @@ void eprom_internal_set_control_register(firestarter_handle_t* handle, rurp_regi
 static void (*ep_set_control_register)(struct firestarter_handle*, rurp_register_t, bool);
 
 void eprom_generic_init(firestarter_handle_t* handle);
+
+static_assert(FLAG_ALGORITHM_MASK == EPROM_ALGORITHM_FLAG_MASK && FLAG_ALGORITHM_SHIFT == EPROM_ALGORITHM_FLAG_SHIFT,
+              "firestarter.h and eprom_rows.h must give the same algorithm field");
+static_assert(EPROM_ALGORITHM_COUNT <= (EPROM_ALGORITHM_FLAG_MASK >> EPROM_ALGORITHM_FLAG_SHIFT),
+              "every algorithm code must fit the flag field");
+
+/* The datasheet programming algorithm of a 0x07 or 0x08 write
+ * (EPROM_ALGORITHM_TABLE, eprom_rows.h). */
+typedef struct {
+    uint8_t max_pulses;           /* initial pulses per byte (X) before the limit */
+    uint8_t overprogram_factor;   /* a byte that verifies after X pulses: one pulse of factor * X * width */
+    uint8_t overprogram_at_limit; /* 1: at the limit one pulse of factor * max_pulses * width, then a verify */
+} eprom_algorithm_t;
+
+static const eprom_algorithm_t EPROM_ALGORITHMS[EPROM_ALGORITHM_COUNT] PROGMEM = EPROM_ALGORITHM_TABLE;
+
+/* The algorithm code of the command flags. 0: the row default. Other
+ * protocols ignore the flags. */
+static uint8_t eprom_internal_algorithm_code(firestarter_handle_t* handle) {
+    if (handle->protocol != PROTO_EPROM_28PIN && handle->protocol != PROTO_EPROM_32PIN) {
+        return 0;
+    }
+    return (uint8_t)((handle->ctrl_flags & FLAG_ALGORITHM_MASK) >> FLAG_ALGORITHM_SHIFT);
+}
 
 void configure_eprom(firestarter_handle_t* handle) {
     LOG_DEBUG_ID_SUB(DBG_CONFIGURING_EPROM);
@@ -123,6 +148,12 @@ void configure_eprom(firestarter_handle_t* handle) {
     if (handle->pulse_delay > EPROM_PULSE_MAX_US ||
         (energy_cap_us > 0 && handle->pulse_delay > energy_cap_us)) {
         LOG_FAIL_ID_U32(handle, MSG_ERR_PULSE_TOO_WIDE, handle->pulse_delay);
+        return;
+    }
+
+    // Refusal 3: an algorithm code that EPROM_ALGORITHM_TABLE does not have.
+    if (eprom_internal_algorithm_code(handle) > EPROM_ALGORITHM_COUNT) {
+        LOG_FAIL_ID_U8(handle, MSG_ERR_BAD_COMMAND, CF_REFUSE_FLAGS);
         return;
     }
 }
@@ -283,6 +314,27 @@ static void eprom_internal_margin_step(firestarter_handle_t* handle, bool set) {
     handle->firestarter_set_control_register(handle, CTRL_VPP_A9_ENABLE, 0);
 }
 
+/* The overprogram pulse of a byte that verified after X pulses: one pulse
+ * of `multiple` (factor * X) times the pulse width. The route goes up for it
+ * if it is down (vpp_on false) and comes down after it. The next read of the
+ * part comes EPROM_PULSE_TO_VERIFY_US after the pulse. */
+static void __attribute__((noinline)) eprom_internal_overprogram(firestarter_handle_t* handle, uint32_t address,
+                                                                 uint8_t data, uint16_t multiple, bool vpp_on) {
+    rurp_watchdog_reset();
+    if (!vpp_on) {
+        eprom_internal_route_up(handle);
+    }
+    const uint32_t org_delay = handle->pulse_delay;
+    handle->pulse_delay = org_delay * multiple;
+    handle->firestarter_set_data(handle, address, data);
+    handle->pulse_delay = org_delay;
+    RURP_DELAY_US(EPROM_DATA_HOLD_US + EPROM_PULSE_TO_VERIFY_US);
+    if (!vpp_on) {
+        RURP_DELAY_US(EPROM_VPP_HOLD_US);
+        eprom_internal_route_down(handle);
+    }
+}
+
 /* The public write wrapper owns high-voltage shutdown, including early
  * exits from this internal body. */
 static void eprom_internal_write_execute_body(firestarter_handle_t* handle) {
@@ -310,6 +362,17 @@ static void eprom_internal_write_execute_body(firestarter_handle_t* handle) {
 
     uint32_t energy_cap_us      = pgm_read_dword(&row->energy_cap_us);
     uint8_t  max_pulses         = pgm_read_byte(&row->max_pulses);
+    uint8_t  overprogram_factor = 0;
+    // The pulse passes allowed: max_pulses, plus the overprogram pass at the
+    // limit of an algorithm with overprogram_at_limit.
+    uint8_t  pass_limit = max_pulses;
+    const uint8_t algorithm = eprom_internal_algorithm_code(handle);
+    if (algorithm) {
+        const eprom_algorithm_t* a = &EPROM_ALGORITHMS[algorithm - 1];
+        max_pulses = pgm_read_byte(&a->max_pulses);
+        overprogram_factor = pgm_read_byte(&a->overprogram_factor);
+        pass_limit = max_pulses + pgm_read_byte(&a->overprogram_at_limit);
+    }
     uint8_t  verify_mode        = pgm_read_byte(&row->verify_mode);
     uint32_t org_delay = handle->pulse_delay;
     // A 28- or 32-pin part with its own VPP pin verifies with /PGM high and VPP
@@ -349,7 +412,13 @@ static void eprom_internal_write_execute_body(firestarter_handle_t* handle) {
      * Pulse and verify invariants:
      *   - A 0xFF target is never read and never pulsed; an already-matching byte
      *     is read once and never pulsed.
-     *   - The pulse width is always org_delay, never grown.
+     *   - The pulse width of a pulse pass is org_delay, never grown. The one
+     *     exception is the pass after max_pulses of an algorithm with
+     *     overprogram_at_limit: its width is factor * max_pulses * org_delay,
+     *     and the scan after it is the last verify.
+     *   - The overprogram pulse of a datasheet algorithm (the flags) is one
+     *     pulse of factor * X * org_delay right after the verify that
+     *     converges the byte (X = `pulses` <= max_pulses).
      *   - `pulses` is the per-BYTE count, not a pass counter: every flagged byte
      *     is strobed exactly once per pulse pass.
      *   - max_pulses / energy_cap_us are tested only AFTER a failed verify and
@@ -451,6 +520,13 @@ static void eprom_internal_write_execute_body(firestarter_handle_t* handle) {
                     if (was_pending) {
                         // Converged on this pass, after exactly `pulses` pulses.
                         pending[i >> 3] &= (uint8_t)~mask;
+                        // The overprogram pulse of the algorithm: factor * X
+                        // times the pulse width, with no verify after it. The
+                        // final verify pass reads the byte.
+                        if (overprogram_factor && pulses <= max_pulses) {
+                            eprom_internal_overprogram(handle, addr, expected,
+                                                       (uint16_t)overprogram_factor * pulses, vpp_on);
+                        }
                     }
                     continue;
                 }
@@ -472,7 +548,7 @@ static void eprom_internal_write_execute_body(firestarter_handle_t* handle) {
             // Budgets are checked only AFTER a failed verify (the scan above),
             // so a byte that converges on its last permitted pulse succeeds
             // instead of failing at the boundary.
-            if (pulses >= max_pulses) {
+            if (pulses >= pass_limit) {
                 eprom_internal_report_budget_failure(handle, first_bad, pulses, MSG_ERR_MAX_PULSES);
                 return;
             }
@@ -497,13 +573,20 @@ static void eprom_internal_write_execute_body(firestarter_handle_t* handle) {
                 eprom_internal_route_up(handle);
                 vpp_on = vpp_in_verify;
             }
+            // The pass after max_pulses (overprogram_at_limit only): each byte
+            // that did not verify gets one pulse of factor * max_pulses times
+            // the pulse width. The scan after it is the last verify.
+            if (pulses == max_pulses) {
+                handle->pulse_delay = org_delay * ((uint16_t)overprogram_factor * max_pulses);
+            }
             for (uint16_t i = 0; i < group_len; i++) {
                 // A pass over a full group at a wide pulse runs far past the
                 // watchdog period.
                 rurp_watchdog_reset();
                 if (rurp_serial_port_host_gone()) {
                     // The host closed the port. No frame: nobody reads it.
-                    // The single-exit wrapper turns all HV routes off.
+                    // The single-exit wrapper turns all HV routes off. The
+                    // next frame sets pulse_delay again.
                     handle->response_code = RESPONSE_CODE_ERROR;
                     return;
                 }
@@ -513,6 +596,9 @@ static void eprom_internal_write_execute_body(firestarter_handle_t* handle) {
                     RURP_DELAY_US(EPROM_DATA_HOLD_US);
                 }
             }
+            handle->pulse_delay = org_delay;
+            // The next read (the verify scan) comes tOES after the last pulse.
+            RURP_DELAY_US(EPROM_PULSE_TO_VERIFY_US);
             if (!vpp_on) {
                 RURP_DELAY_US(EPROM_VPP_HOLD_US);
                 eprom_internal_route_down(handle);

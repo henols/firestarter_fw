@@ -57,8 +57,25 @@ That wrapper disables all high-voltage routes in the control register. A **succe
 leaves the route on, so the next block does not pay the settle time again. `command_done()` disables
 the route at the end of the operation.
 
-**No overprogram.** The firmware has no overprogram (margin) pulse. No 27C row uses DQ7 polling.
-DQ7 polling is a flash-family method.
+**Programming algorithm (`FLAG_ALGORITHM_MASK`, `0x6000`).** On `0x07` and `0x08` flag bits
+13–14 carry the datasheet algorithm code. The host sets it from the chip database fact
+`programming.fast_algorithm`. Code 0 is the row default: `max_pulses` pulses, no overprogram
+pulse. Codes 1 to `EPROM_ALGORITHM_COUNT` select a row of `EPROM_ALGORITHM_TABLE` in the generated
+`include/eprom_rows.h`: `max_pulses`, `overprogram_factor` and `overprogram_at_limit`.
+
+- A byte that verifies after X pulses gets one pulse of `overprogram_factor` × X × the pulse width
+  (`eprom_internal_overprogram`), in the scan that found it. No verify follows it; the final
+  verify reads it. The byte needs no second bitmask: the scan already knows X.
+- At `max_pulses` with `overprogram_at_limit` (Intel 2764/27128, M5L2764K), one more pulse pass
+  runs at `overprogram_factor` × `max_pulses` × the pulse width, and the scan after it is the last
+  verify. A mismatch gives `MSG_ERR_MAX_PULSES`. Without it the write fails at the limit.
+- `configure_eprom` refuses a code above `EPROM_ALGORITHM_COUNT` with `MSG_ERR_BAD_COMMAND`
+  (`CF_REFUSE_FLAGS`) before any high voltage. Other protocols ignore the field.
+
+**Pulse to verify.** After a pulse pass the first read waits `EPROM_PULSE_TO_VERIFY_US` (50 µs)
+after /CE rose: M5L2764K tOES 20 µs, MBM27128 TPHDZ + TDZGL 50 µs. It is one wait per pass.
+
+No 27C row uses DQ7 polling. DQ7 polling is a flash-family method.
 
 **MARGIN MODE (`FLAG_MARGIN_MODE`, `0x1000`).** The host sets the flag for a part whose datasheet
 programs in MARGIN MODE (M27C512, M27C801). On `0x07` and `0x08` the write then SETs MARGIN MODE

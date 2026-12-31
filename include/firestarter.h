@@ -194,6 +194,14 @@ static inline bool is_memory_cmd(uint8_t cmd) {
 // Other protocols and other commands ignore it.
 #define FLAG_MARGIN_MODE 0x1000
 
+// Bits 0x6000: the datasheet programming algorithm of a protocol 0x07 or 0x08
+// write, a code of EPROM_ALGORITHM_TABLE in eprom_rows.h. 0 is the row default:
+// the max_pulses of the row and no overprogram pulse. The host sets it for a
+// part whose database row names the algorithm. Other protocols and other
+// commands ignore it.
+#define FLAG_ALGORITHM_MASK 0x6000
+#define FLAG_ALGORITHM_SHIFT 13
+
 #define is_flag_set(flag) \
     ((handle->ctrl_flags & flag) == flag)
 
@@ -227,7 +235,7 @@ typedef struct firestarter_handle {
     uint32_t pulse_delay;
     uint32_t read_settling_us;   /* address-settling delay before /CE assert (µs; 0 = no settling delay) */
     uint32_t read_strobe_us;     /* /CE read-strobe pulse width (µs; 0 = use default 3µs) */
-    uint16_t ctrl_flags;         /* largest flag is 0x1000 (FLAG_MARGIN_MODE). A flag above
+    uint16_t ctrl_flags;         /* highest flag bits are 0x6000 (FLAG_ALGORITHM_MASK). A flag above
                                    * 0xFFFF needs this field widened. */
     uint16_t chip_id;
     uint16_t page_size;          /* per-chip page-write size delivered by the host over the wire;
