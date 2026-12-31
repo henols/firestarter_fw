@@ -97,6 +97,14 @@ extern "C" {
 // (pot at maximum) reaches 5.5 V in about 90 ms. The wait is about twice that.
 #define RURP_VPE_DISCHARGE_MS         200
 
+// Rev 2.x switches the VCC pin of a 24-pin part (socket pin 28, from A13) and
+// of a 28-pin part (socket pin 30, from A17) with a bus line. command_done()
+// writes 0 to the address and control registers, so the first address write of
+// each command powers the part up. The AT28C and AT29C datasheets give a VCC
+// power-on delay (tPUW) of 5 ms (typical) before the first write, and the part
+// ignores an earlier write. The wait is twice that.
+#define RURP_SWITCHED_VCC_POWER_UP_MS 10
+
 // ---- Section 2b: EPROM high-voltage composite masks (EPROM_HV_*) -------
 // Defined beside the CTRL_* bits they are built from so they cannot drift.
 //

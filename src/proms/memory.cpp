@@ -43,6 +43,7 @@ void memory_set_control_register(firestarter_handle_t* handle, rurp_register_t b
 bool memory_get_control_register(firestarter_handle_t* handle, rurp_register_t bit);
 uint8_t memory_get_data(firestarter_handle_t* handle, uint32_t address);
 void memory_set_data(firestarter_handle_t* handle, uint32_t address, uint8_t data);
+static bool mem_util_vcc_is_switched(const firestarter_handle_t* handle);
 
 void configure_memory(firestarter_handle_t* handle) {
     LOG_DEBUG_ID_SUB(DBG_CONFIGURING_MEMORY);
@@ -95,7 +96,12 @@ void configure_memory(firestarter_handle_t* handle) {
     if (handle->cmd == CMD_READ && handle->bus_config.read_high_needs_reg_off) {
         mem_util_wait_vpe_discharged();
     }
-    mem_util_set_address(handle, 0);
+    // Address 0 with the static-high lines, which every access of the command
+    // drives. On Rev 2.x one of them can be the VCC line of a 24-pin part.
+    mem_util_set_address(handle, handle->bus_config.static_high_mask);
+    if (mem_util_vcc_is_switched(handle)) {
+        RURP_DELAY_MS(RURP_SWITCHED_VCC_POWER_UP_MS);
+    }
     configure(handle);
 }
 
@@ -115,6 +121,29 @@ rurp_register_t mem_util_calculate_lsb_register(firestarter_handle_t* handle, ui
 
 rurp_register_t mem_util_calculate_msb_register(firestarter_handle_t* handle, uint32_t address) {
     return ((address >> 8) & 0xFF);
+}
+
+/* True when the VCC pin of the part follows a bus line: a 24-pin or 28-pin
+ * part on a Rev 2.x shield. The first address write of a command then powers
+ * the part up. */
+static bool mem_util_vcc_is_switched(const firestarter_handle_t* handle) {
+#ifdef HARDWARE_REVISION
+    if (handle->pins >= 32) {
+        return false;
+    }
+    switch (rurp_get_hardware_revision()) {
+    case REVISION_2_0:
+    case REVISION_2_1:
+    case REVISION_2_2:
+    case REVISION_2_3:
+        return true;
+    default:
+        return false;
+    }
+#else
+    (void)handle;
+    return false;
+#endif
 }
 
 /* The control-register bits that every address write preserves. It depends
