@@ -173,13 +173,33 @@ address latch. /PGM is a latch bit, and the latches share the data bus with the 
 puts the latch byte on the data pins while /CE is low. The erase pulse of a row with a /PGM line
 (`bus_config.rw_line` not `0xFF`) is on /PGM, inside a window where /CE is already low:
 /CE falls `EPROM_PGM_CE_SETUP_US` (3 µs) before /PGM falls and rises the same time after /PGM
-rises. The data pins are don't-care in the erase row of these parts.
+rises. A row without a /PGM line gets the erase pulse on /CE.
+
+**Erase.** The erase row puts all address pins low and the data pins high (W27C512 p.2, W27C020
+p.2). The firmware drives the data bus to FFh after the last latch write, `EPROM_ERASE_DATA_SETUP_US`
+(3 µs, tDS 2 µs) before the pulse. On a /PGM row each /PGM edge is a latch write that puts the latch
+byte on the data pins, so the firmware drives FFh again after it; tDS and the data-high rule cannot
+be met at the /PGM edge on this shield. After each 100 ms pulse an erase verify reads every byte
+from address 0 (Smart Erase, W27C512 p.12, W27C020 p.11). A row with its own VPP pin reads with VPP
+at VPE and A9 at logic level; any other row reads with all high-voltage routes off. A byte that does
+not read FFh gives one more pulse. After `EPROM_MAX_ERASE_PULSES` (20) pulses the erase stops with
+`MSG_ERR_MAX_PULSES` (`{address, pulse_count}`), and a write stops before it programs.
+During the erase the firmware sends the text line `DEBUG: Erasing` every
+`EPROM_ERASE_KEEP_ALIVE_MS` (1000 ms), with /CE high. The host resets its 10 s response timeout on
+each line and does not answer a DEBUG line. An erase verify of a 512 KiB part takes about 15 s on an
+Uno. On an Uno the line is sent in communication mode, between two reads.
 
 **VPP during the verify.** A 28-pin or 32-pin row with its own VPP pin (`using_p1_as_vpp`) reads
 each per-pulse verify with VPP at the program level, as the Program Verify row of its datasheet
 needs. The route goes up at the first pulse pass of a group and comes down when the group is at
-target. Every other row drops the route after each pulse pass. The final verify pass always reads
-with the route down. The route switches only with /OE and /CE high.
+target. Every other row drops the route after each pulse pass. The final verify pass reads with
+the route down. One exception applies: on Rev 2.x the VPP bus line of a 32-pin part is the pin-1
+VPP switch (`read_high_needs_reg_off`), so a read with the regulator on cannot hold pin 1 at VCC
+level. There the route goes up before the first read of the block and stays up for every scan and
+per-pulse verify read. Before the final verify pass the firmware switches off all high voltage and
+waits `RURP_VPE_DISCHARGE_MS`, so the pass reads with pin 1 at the idle VPE level (VCC level), as
+a plain read does. The next block then asserts the route and waits the settle time again. The
+route switches only with /OE and /CE high.
 
 **Route selection.** The function `eprom_hv_route_mask()` selects the high-voltage route from the
 `vpp_path` value of the row. `eprom_check_vpp()` and the write path both call it, so the firmware
@@ -194,6 +214,17 @@ focused executable regression test; source text checks must not substitute for o
 
 **No overprogram.** The firmware has no overprogram (margin) pulse. No 27C row uses DQ7 polling.
 DQ7 polling is a flash-family method.
+
+**MARGIN MODE (`FLAG_MARGIN_MODE`, `0x1000`).** The host sets the flag for a part whose datasheet
+programs in MARGIN MODE (M27C512, M27C801). On `0x07` and `0x08` the write then SETs MARGIN MODE
+once per block before the first program pulse, and RESETs it after the last pulse and before the
+final verify: VID on A9 (`CTRL_VPP_A9_ENABLE`), A8 high, VPP on, then one /CE pulse with A10 high
+(SET) or low (RESET). VPP and A9 use the same rail. The VID maximum and the VPP minimum are both
+12.50 V, so the pre-flight check of a flagged write refuses a rail above `EPROM_MARGIN_RAIL_MV`
+(12.50 V), also with `FLAG_FORCE`, and warns on a rail below it. The edge does not follow the
+`vpp_mv` of the frame. An error exit skips the RESET; the wrapper turns all high voltage off. The
+flag has no effect on other protocols. The write does not raise VCC: refer to "Program-VCC limit
+(accepted)".
 
 **Progress inside a block.** The per-byte loop sends `MSG_DATA_PROGRESS` (`0xE0`). A timer at
 `EPROM_PROGRESS_EMIT_INTERVAL_MS` (1000 ms) controls the send. A byte count does not. The payload
@@ -471,6 +502,9 @@ Control flag `0x08` in `firestarter.h` is **reserved. Never reuse it.** It was t
 flag. Shipped hosts still send it. `constants.py` in `firestarter_app` records the same reservation.
 
 `firestarter_app/firestarter/constants.py` duplicates these values. Change both sides together.
+
+Control flag `FLAG_MARGIN_MODE` (`0x1000`) applies to protocols `0x07` and `0x08` only. The host
+sets it from the chip database fact `programming.margin_mode`.
 
 ### Hardware Revision Detection
 

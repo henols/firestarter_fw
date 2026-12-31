@@ -43,6 +43,10 @@ using namespace fakeit;
 #include "../_shared/bus_recording.h"
 #include "../_shared/dispatch_expect.h"
 #include "../_shared/pin_map.h"
+#include "../_shared/frame_capture.h"
+
+#include <string>
+#include "messages.h"
 
 /* Read-back model + saturation reporter, compiled because host_stubs.cpp
  * defines HOST_STUBS_CUSTOM_READ_DATA_BUFFER. See that file for the
@@ -58,6 +62,9 @@ extern "C" void val_shadow_reset();
 extern "C" void val_shadow_enable();
 extern "C" void val_shadow_seed(uint32_t address, uint8_t value);
 
+/* Puts each delayMicroseconds() call in the pin event log (host_stubs.cpp). */
+extern "C" void val_pin_event_record_delay(unsigned int us);
+
 void setUp(void) {
     ArduinoFakeReset();
     When(OverloadedMethod(ArduinoFake(Serial), write, size_t(uint8_t))).AlwaysReturn(1);
@@ -72,8 +79,10 @@ void setUp(void) {
      * (only uno/uno328pb define SERIAL_ON_IO). millis() is pinned to a
      * constant so the time-keyed emit never fires -- it writes no register, so
      * it cannot perturb the counts, but a frozen clock keeps the recording
-     * minimal and the cases deterministic. */
-    When(Method(ArduinoFake(), delayMicroseconds)).AlwaysReturn();
+     * minimal and the cases deterministic. Each delayMicroseconds() call goes
+     * to the pin event log, so the erase cases can check the delay between a
+     * data-bus write and a pin edge. */
+    When(Method(ArduinoFake(), delayMicroseconds)).AlwaysDo([](unsigned int us) { val_pin_event_record_delay(us); });
     When(Method(ArduinoFake(), millis)).AlwaysReturn(0);
     clear_bus_recording();
     val_readback_reset();
@@ -496,15 +505,16 @@ void test_write_programs_a_block_one_group_at_a_time(void) {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════
- * The erase pulse and the verify read, at pin level.
+ * The erase pulse and the erase verify, at pin level.
  *
- * The erase pulse of a row with a /PGM line (rw_line) is on /PGM, inside a
- * window where /CE is already low (SST27SF010: TCES, TCEH). A row with its
- * own VPP pin reads the per-pulse verify with VPP at the program level
- * (M27C1001 p.9 §2.5, 2764A p.5: Program Verify row).
+ * Erase Mode row (W27C512 p.2, W27C020 p.2): VPE on A9 and on the VPP pin,
+ * all address pins low, the data pins high, data stable tDS before the
+ * pulse. Smart Erase (W27C512 p.12, W27C020 p.11): after each pulse an erase
+ * verify of every byte; a failed byte gives one more pulse, up to 20 pulses.
  *
- * The fixture is the DIP28_2764 pin map: A0-A12 on bus lines 0-12, /PGM on
- * line 14 (bit 6 of the MSB register), VPP on line 15 (VPP_P1_28_DIP).
+ * The /PGM fixture is the DIP28_2764 pin map: A0-A12 on bus lines 0-12,
+ * /PGM on line 14 (bit 6 of the MSB register), VPP on line 15
+ * (VPP_P1_28_DIP).
  * ═══════════════════════════════════════════════════════════════════════ */
 
 extern "C" void val_pin_events_clear();
@@ -516,26 +526,391 @@ extern "C" int val_pin_event_reg_index(int i);
 extern "C" uint8_t val_pin_event_lsb(int i);
 extern "C" uint8_t val_pin_event_msb(int i);
 extern "C" rurp_register_t val_pin_event_control(int i);
+extern "C" unsigned int val_pin_event_us(int i);
+
+/* The pin values of a data-bus write and of a delay in the pin event log
+ * (host_stubs.cpp). */
+#define VAL_DATA_BUS_EVENT 0xFE
+#define VAL_DELAY_EVENT 0xFD
+
+/* Data setup time before the erase pulse: tDS, W27C512 p.7, W27C020 p.7. */
+#define VAL_ERASE_T_DS_US 2u
 
 #define VAL_PGM_LINE 14
 #define VAL_PGM_MSB_BIT ((uint8_t)(1u << (VAL_PGM_LINE - 8)))
 
 /* The shared stub's rurp_read_from_register returns 0, so a set_address()
  * after a route switch records a control register without the route bits.
- * The route state therefore comes from the set_control_register calls: each
- * call that switches CTRL_VPE_ENABLE is logged with the number of register
- * writes recorded before it. */
-#define VAL_MAX_ROUTE_EVENTS 64
+ * The route state therefore comes from the set_control_register calls, which
+ * the erase cases wrap. s_route holds the bits as the eprom code sets them,
+ * before the P1 remap of CTRL_VPE_ENABLE. */
 static void (*s_set_control_register)(firestarter_handle_t*, rurp_register_t, bool);
-static int s_route_event_count = 0;
-static int s_route_event_index[VAL_MAX_ROUTE_EVENTS];
-static bool s_route_event_state[VAL_MAX_ROUTE_EVENTS];
+static rurp_register_t s_route = 0;
 
-struct ce_windows_t {
-    int program;    // windows in which /PGM is low at some time
-    int read;       // all other windows
-    int read_vpp;   // read windows with the program route on
+/* Erase model. An erase pulse is a /CE fall while A9 is at VPE. A byte reads
+ * FFh, except s_unerased_address, which reads 00h until the part has had
+ * s_pulses_to_erase pulses. The model reads no pin, so the pin event log
+ * holds only the erase pulses. */
+static int s_pin_seen = 0;
+static int s_erase_pulses = 0;
+static int s_pulses_to_erase = 1;
+static uint32_t s_unerased_address = 0;
+static uint32_t s_reads_after_pulse = 0;
+static int s_reads_with_a9 = 0;
+static int s_reads_with_vpe = 0;
+static int s_reads = 0;
+
+static void val_count_erase_pulses(void) {
+    const int n = val_pin_event_count();
+    for (int i = s_pin_seen; i < n; i++) {
+        if (val_pin_event_pin(i) == CHIP_ENABLE && val_pin_event_state(i) == 0 &&
+            (s_route & CTRL_VPP_A9_ENABLE)) {
+            s_erase_pulses++;
+            s_reads_after_pulse = 0;
+        }
+    }
+    s_pin_seen = n;
+}
+
+static void val_erase_set_control_register(firestarter_handle_t* h, rurp_register_t bits, bool state) {
+    val_count_erase_pulses();
+    s_route = state ? (rurp_register_t)(s_route | bits) : (rurp_register_t)(s_route & ~bits);
+    s_set_control_register(h, bits, state);
+}
+
+static uint8_t val_erase_get_data(firestarter_handle_t* h, uint32_t address) {
+    (void)h;
+    val_count_erase_pulses();
+    s_reads++;
+    s_reads_after_pulse++;
+    if (s_route & CTRL_VPP_A9_ENABLE) s_reads_with_a9++;
+    if (s_route & CTRL_VPE_ENABLE) s_reads_with_vpe++;
+    if (address == s_unerased_address && s_erase_pulses < s_pulses_to_erase) {
+        return 0x00;
+    }
+    return 0xFF;
+}
+
+static const bus_config_t VAL_EPROM_BUS_CONFIG_PGM_28 = {
+    { 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x0B, 0x0C, 0xFF },
+    0x00001FFFUL,
+    13,
+    VAL_PGM_LINE,
+    VPP_P1_28_DIP,
+    0x00,
+    0x00000000UL
 };
+
+static const bus_config_t VAL_EPROM_BUS_CONFIG_PGM_32 = {
+    { 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0xFF },
+    0x0000FFFFUL,
+    16,
+    0x16,
+    VPP_P1_32_DIP,
+    0x00,
+    0x00000000UL
+};
+
+static firestarter_handle_t make_erase_handle(uint32_t protocol, uint8_t pins, const bus_config_t* config,
+                                              uint32_t mem_size, int pulses_to_erase, uint32_t unerased) {
+    firestarter_handle_t h = {};
+    h.protocol      = protocol;
+    h.cmd           = CMD_ERASE;
+    h.pins          = pins;
+    h.response_code = RESPONSE_CODE_OK;
+    h.vpp_mv        = 12000;
+    h.mem_size      = mem_size;
+    h.ctrl_flags    = FLAG_CAN_ERASE;
+    h.bus_config    = *config;
+    s_route = 0;
+    s_pin_seen = 0;
+    s_erase_pulses = 0;
+    s_pulses_to_erase = pulses_to_erase;
+    s_unerased_address = unerased;
+    s_reads_after_pulse = 0;
+    s_reads_with_a9 = 0;
+    s_reads_with_vpe = 0;
+    s_reads = 0;
+    return h;
+}
+
+/* configure_memory, then the erase model in place of the bus reads and the
+ * route wrapper in front of the control register. */
+static void configure_erase(firestarter_handle_t* h) {
+    configure_memory(h);
+    s_set_control_register = h->firestarter_set_control_register;
+    h->firestarter_set_control_register = val_erase_set_control_register;
+    h->firestarter_get_data = val_erase_get_data;
+    val_pin_events_clear();
+    clear_bus_recording();
+}
+
+/* Index of the n-th /CE fall with A9 at VPE in the pin event log, or -1. */
+static int val_nth_erase_ce_fall(int n) {
+    /* The erase pulse function raises A9 once per pulse and the model reads
+     * no pin, so every /CE fall in the log is an erase pulse. */
+    int seen = 0;
+    for (int i = 0; i < val_pin_event_count(); i++) {
+        if (val_pin_event_pin(i) == CHIP_ENABLE && val_pin_event_state(i) == 0) {
+            if (seen == n) return i;
+            seen++;
+        }
+    }
+    return -1;
+}
+
+/* Index of the data-bus write just before event `at`, with only delays
+ * between them, or -1. `setup_us`, when not NULL, gets the sum of those
+ * delays. */
+static int val_data_write_before(int at, unsigned int* setup_us) {
+    unsigned int us = 0;
+    for (int i = at - 1; i >= 0; i--) {
+        if (val_pin_event_pin(i) == VAL_DELAY_EVENT) {
+            us += val_pin_event_us(i);
+            continue;
+        }
+        if (val_pin_event_pin(i) != VAL_DATA_BUS_EVENT) {
+            return -1;
+        }
+        if (setup_us) {
+            *setup_us = us;
+        }
+        return i;
+    }
+    return -1;
+}
+
+/* A row with no /PGM line (W27C512: pulse on /CE, VPP on /OE): the data bus
+ * is FFh after the last latch write, before /CE falls, with every address
+ * line low. */
+void test_erase_pulse_on_ce_has_data_high_and_address_low(void) {
+    firestarter_handle_t h = make_erase_handle(0x07, 28, &VAL_EPROM_BUS_CONFIG_0x07, 64, 1, 0);
+    configure_erase(&h);
+    h.firestarter_operation_main(&h);
+
+    TEST_ASSERT_EQUAL_INT_MESSAGE(RESPONSE_CODE_OK, h.response_code, "an erased part must end the erase OK");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(1, s_erase_pulses, "an erased part needs one erase pulse");
+    TEST_ASSERT_FALSE(val_pin_events_saturated());
+
+    const int fall = val_nth_erase_ce_fall(0);
+    TEST_ASSERT_TRUE_MESSAGE(fall > 0, "the erase pulse must be a /CE fall");
+    unsigned int setup_us = 0;
+    const int data = val_data_write_before(fall, &setup_us);
+    TEST_ASSERT_TRUE_MESSAGE(data >= 0, "the data bus must be driven just before /CE falls");
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xFF, val_pin_event_state(data), "the data pins must be high");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(val_pin_event_reg_index(data), val_pin_event_reg_index(fall),
+        "no latch write may change the data bus between the FFh write and the pulse");
+    TEST_ASSERT_TRUE_MESSAGE(setup_us >= VAL_ERASE_T_DS_US,
+        "the data pins must be stable for tDS before /CE falls");
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x00, val_pin_event_lsb(fall), "A0-A7 must be low during the pulse");
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x00, val_pin_event_msb(fall), "A8-A15 must be low during the pulse");
+
+    for (int i = fall + 1; i < val_pin_event_count(); i++) {
+        if (val_pin_event_pin(i) == CHIP_ENABLE) {
+            TEST_ASSERT_EQUAL_INT_MESSAGE(val_pin_event_reg_index(fall), val_pin_event_reg_index(i),
+                "no latch write may happen inside the /CE pulse");
+            break;
+        }
+    }
+}
+
+/* A row with a /PGM line: /PGM is high when /CE falls, the pulse is the /PGM
+ * fall, and the data bus is FFh after that latch write, with A0-A12 low.
+ * /PGM rises before /CE. */
+void test_erase_pulse_on_pgm_has_data_high_after_the_pgm_fall(void) {
+    firestarter_handle_t h = make_erase_handle(0x07, 28, &VAL_EPROM_BUS_CONFIG_PGM_28, 64, 1, 0);
+    configure_erase(&h);
+    h.firestarter_operation_main(&h);
+
+    TEST_ASSERT_EQUAL_INT(RESPONSE_CODE_OK, h.response_code);
+    const int fall = val_nth_erase_ce_fall(0);
+    TEST_ASSERT_TRUE(fall > 0);
+    TEST_ASSERT_TRUE_MESSAGE(val_pin_event_msb(fall) & VAL_PGM_MSB_BIT, "/PGM must be high when /CE falls");
+    const int data = val_data_write_before(fall, NULL);
+    TEST_ASSERT_TRUE(data >= 0);
+    TEST_ASSERT_EQUAL_HEX8(0xFF, val_pin_event_state(data));
+
+    int pgm_low = -1;
+    int rise = -1;
+    for (int i = fall + 1; i < val_pin_event_count(); i++) {
+        if (pgm_low < 0 && val_pin_event_pin(i) == VAL_DATA_BUS_EVENT && !(val_pin_event_msb(i) & VAL_PGM_MSB_BIT)) {
+            pgm_low = i;
+        }
+        if (val_pin_event_pin(i) == CHIP_ENABLE && val_pin_event_state(i) == 1) {
+            rise = i;
+            break;
+        }
+    }
+    TEST_ASSERT_TRUE_MESSAGE(pgm_low > fall, "the data bus must be driven after the /PGM fall");
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0xFF, val_pin_event_state(pgm_low), "the data pins must be high during the pulse");
+    TEST_ASSERT_EQUAL_HEX8(0x00, val_pin_event_lsb(pgm_low));
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x00, (uint8_t)(val_pin_event_msb(pgm_low) & 0x1F), "A8-A12 must be low");
+    TEST_ASSERT_TRUE(rise > pgm_low);
+    TEST_ASSERT_TRUE_MESSAGE(val_pin_event_msb(rise) & VAL_PGM_MSB_BIT, "/PGM must rise before /CE");
+}
+
+/* A part that is erased after the first pulse: one pulse and one erase verify
+ * of every byte, then all high-voltage routes off. */
+void test_erase_verify_reads_every_byte_after_the_pulse(void) {
+    firestarter_handle_t h = make_erase_handle(0x07, 28, &VAL_EPROM_BUS_CONFIG_0x07, 512, 1, 0);
+    configure_erase(&h);
+    h.firestarter_operation_main(&h);
+
+    TEST_ASSERT_EQUAL_INT(RESPONSE_CODE_OK, h.response_code);
+    TEST_ASSERT_EQUAL_INT(1, s_erase_pulses);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(512, s_reads_after_pulse, "the erase verify must read every byte");
+    TEST_ASSERT_EQUAL_HEX16_MESSAGE(0, s_route & EPROM_HV_ALL_OFF_MASK, "all high-voltage routes must end off");
+}
+
+/* A byte that is not erased after the first pulse gives a second pulse; the
+ * erase verify after the last pulse reads every byte. */
+void test_erase_gives_one_more_pulse_for_a_failed_byte(void) {
+    firestarter_handle_t h = make_erase_handle(0x07, 28, &VAL_EPROM_BUS_CONFIG_0x07, 512, 2, 300);
+    configure_erase(&h);
+    h.firestarter_operation_main(&h);
+
+    TEST_ASSERT_EQUAL_INT(RESPONSE_CODE_OK, h.response_code);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(2, s_erase_pulses, "a failed erase verify must give one more pulse");
+    TEST_ASSERT_EQUAL_UINT32(512, s_reads_after_pulse);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(301 + 512, s_reads, "the first verify must stop at the failed byte");
+}
+
+/* A part that does not erase in 20 pulses: MSG_ERR_MAX_PULSES with the first
+ * failed address and the pulse count, an error response, and all
+ * high-voltage routes off. */
+void test_erase_fails_after_twenty_pulses(void) {
+    capture_serial_writes();
+    When(Method(ArduinoFake(Serial), flush)).AlwaysReturn();
+    captured_frames.clear();
+
+    firestarter_handle_t h = make_erase_handle(0x07, 28, &VAL_EPROM_BUS_CONFIG_0x07, 512, 99, 0x123);
+    configure_erase(&h);
+    h.firestarter_operation_main(&h);
+
+    TEST_ASSERT_EQUAL_INT(RESPONSE_CODE_ERROR, h.response_code);
+    TEST_ASSERT_EQUAL_INT(EPROM_MAX_ERASE_PULSES, s_erase_pulses);
+    TEST_ASSERT_EQUAL_HEX16(0, s_route & EPROM_HV_ALL_OFF_MASK);
+
+    std::vector<uint8_t> ids;
+    std::vector<std::vector<uint8_t>> params;
+    captured_frame_ids(&ids);
+    captured_frame_params(&params);
+    int found = -1;
+    for (size_t i = 0; i < ids.size(); i++) {
+        if (ids[i] == (uint8_t)MSG_ERR_MAX_PULSES) found = (int)i;
+    }
+    TEST_ASSERT_TRUE_MESSAGE(found >= 0, "a part that does not erase must raise MSG_ERR_MAX_PULSES");
+    TEST_ASSERT_EQUAL_size_t(4, params[found].size());
+    TEST_ASSERT_EQUAL_HEX8(0x00, params[found][0]);
+    TEST_ASSERT_EQUAL_HEX8(0x01, params[found][1]);
+    TEST_ASSERT_EQUAL_HEX8(0x23, params[found][2]);
+    TEST_ASSERT_EQUAL_UINT8(EPROM_MAX_ERASE_PULSES, params[found][3]);
+}
+
+/* Erase Verify row. A part with its own VPP pin (W27C020) reads with VPP at
+ * VPE and A9 at logic level; a part with VPP on /OE (W27C512) reads with VPE
+ * off. */
+void test_erase_verify_keeps_vpp_only_on_a_part_with_its_own_vpp_pin(void) {
+    firestarter_handle_t own = make_erase_handle(0x08, 32, &VAL_EPROM_BUS_CONFIG_PGM_32, 256, 1, 0);
+    configure_erase(&own);
+    own.firestarter_operation_main(&own);
+    TEST_ASSERT_EQUAL_INT(RESPONSE_CODE_OK, own.response_code);
+    TEST_ASSERT_EQUAL_INT(256, s_reads);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, s_reads_with_a9, "A9 must be at logic level during the erase verify");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(256, s_reads_with_vpe, "VPP must stay at VPE during the erase verify");
+    TEST_ASSERT_EQUAL_HEX16(0, s_route & EPROM_HV_ALL_OFF_MASK);
+
+    firestarter_handle_t oe = make_erase_handle(0x07, 28, &VAL_EPROM_BUS_CONFIG_0x07, 256, 1, 0);
+    configure_erase(&oe);
+    oe.firestarter_operation_main(&oe);
+    TEST_ASSERT_EQUAL_INT(RESPONSE_CODE_OK, oe.response_code);
+    TEST_ASSERT_EQUAL_INT(256, s_reads);
+    TEST_ASSERT_EQUAL_INT(0, s_reads_with_a9);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, s_reads_with_vpe, "/OE carries no VPE during the erase verify");
+}
+
+/* A write whose erase fails stops in its init: the error stays, so the write
+ * programs nothing. */
+void test_write_init_stops_when_the_erase_fails(void) {
+    capture_serial_writes();
+    When(Method(ArduinoFake(Serial), flush)).AlwaysReturn();
+    captured_frames.clear();
+
+    firestarter_handle_t h = make_erase_handle(0x07, 28, &VAL_EPROM_BUS_CONFIG_0x07, 256, 99, 0);
+    h.cmd = CMD_WRITE;
+    configure_erase(&h);
+    h.firestarter_operation_init(&h);
+
+    TEST_ASSERT_EQUAL_INT(EPROM_MAX_ERASE_PULSES, s_erase_pulses);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(RESPONSE_CODE_ERROR, h.response_code,
+        "a failed erase must fail the write init");
+    TEST_ASSERT_EQUAL_HEX16(0, s_route & EPROM_HV_ALL_OFF_MASK);
+}
+
+/* The host stops an operation after 10 s without a line. During an erase the
+ * firmware sends a "DEBUG:" line once per EPROM_ERASE_KEEP_ALIVE_MS, and only
+ * with /CE high. The clock moves EPROM_ERASE_KEEP_ALIVE_MS on each read of
+ * it, so each check in the erase verify (one per 256 bytes) sends a line. */
+static unsigned long s_clock_ms = 0;
+static std::vector<uint8_t> s_serial_out;
+static int s_writes_with_ce_low = 0;
+
+static bool val_ce_is_low(void) {
+    for (int i = val_pin_event_count() - 1; i >= 0; i--) {
+        if (val_pin_event_pin(i) == CHIP_ENABLE) {
+            return val_pin_event_state(i) == 0;
+        }
+    }
+    return false;
+}
+
+void test_erase_sends_a_keep_alive_line_with_ce_high(void) {
+    s_clock_ms = 0;
+    s_serial_out.clear();
+    s_writes_with_ce_low = 0;
+    When(Method(ArduinoFake(), millis)).AlwaysDo([]() -> unsigned long {
+        s_clock_ms += EPROM_ERASE_KEEP_ALIVE_MS;
+        return s_clock_ms;
+    });
+    When(OverloadedMethod(ArduinoFake(Serial), write, size_t(const uint8_t*, size_t)))
+        .AlwaysDo([](const uint8_t* data, size_t count) -> size_t {
+            if (val_ce_is_low()) s_writes_with_ce_low++;
+            s_serial_out.insert(s_serial_out.end(), data, data + count);
+            return count;
+        });
+    When(Method(ArduinoFake(Serial), flush)).AlwaysReturn();
+
+    firestarter_handle_t h = make_erase_handle(0x07, 28, &VAL_EPROM_BUS_CONFIG_0x07, 512, 1, 0);
+    configure_erase(&h);
+    h.firestarter_operation_main(&h);
+
+    TEST_ASSERT_EQUAL_INT(RESPONSE_CODE_OK, h.response_code);
+    TEST_ASSERT_EQUAL_INT(1, s_erase_pulses);
+    const std::string line = "DEBUG: Erasing\r\n";
+    TEST_ASSERT_EQUAL_STRING_MESSAGE((line + line).c_str(),
+        std::string(s_serial_out.begin(), s_serial_out.end()).c_str(),
+        "the erase verify of 512 bytes must send two keep-alive lines");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, s_writes_with_ce_low, "a keep-alive line must be sent with /CE high");
+    When(Method(ArduinoFake(), millis)).AlwaysReturn(0);
+}
+
+/* With the clock still, the erase sends nothing. */
+void test_erase_sends_no_keep_alive_line_inside_the_interval(void) {
+    s_serial_out.clear();
+    When(OverloadedMethod(ArduinoFake(Serial), write, size_t(const uint8_t*, size_t)))
+        .AlwaysDo([](const uint8_t* data, size_t count) -> size_t {
+            s_serial_out.insert(s_serial_out.end(), data, data + count);
+            return count;
+        });
+    When(Method(ArduinoFake(Serial), flush)).AlwaysReturn();
+
+    firestarter_handle_t h = make_erase_handle(0x07, 28, &VAL_EPROM_BUS_CONFIG_0x07, 512, 1, 0);
+    configure_erase(&h);
+    h.firestarter_operation_main(&h);
+
+    TEST_ASSERT_EQUAL_INT(RESPONSE_CODE_OK, h.response_code);
+    TEST_ASSERT_EQUAL_UINT32(0, s_serial_out.size());
+}
 
 /* ═══════════════════════════════════════════════════════════════════════
  * Positive control for the address-keyed shadow model.
@@ -712,6 +1087,274 @@ void test_write_init_no_longer_refuses_when_target_region_is_non_blank(void) {
         "recorder saturated -- the addresses composed during this run would be unreliable");
 }
 
+/* ═══════════════════════════════════════════════════════════════════════
+ * MARGIN MODE (FLAG_MARGIN_MODE, protocols 0x07 and 0x08).
+ *
+ * SET and RESET (M27C512 p.14 Tables 11-12 and p.15 Figure 8, M27C801 p.7
+ * Tables 9-10 and p.8 Figure 6): VID on A9, then VPP (tA9HVPH 2 us), /CE low
+ * after VPP (tVPHEL 2 us), A8 high, A10 high (SET) or low (RESET) through
+ * the pulse, VPP held after /CE rises (tEXVPX 2 us), A9 held after VPP falls
+ * (tVPXA9X 2 us). SET comes before the first program pulse, RESET after the
+ * last one, and a program pulse has A9 at a logic level.
+ *
+ * The cases wrap the control register like the erase cases, and replay the
+ * wrapper calls and the pin event log in order. The time is the sum of the
+ * recorded delays.
+ * ═══════════════════════════════════════════════════════════════════════ */
+
+extern "C" void val_set_voltage_mv(uint16_t mv);
+
+#define VAL_MARGIN_T_STEP_US 2u
+#define VAL_MARGIN_MAX_CTRL 512
+#define VAL_MSB_A8  0x01
+#define VAL_MSB_A10 0x04
+
+struct val_ctrl_call_t {
+    rurp_register_t bits;
+    bool state;
+    int pin_index;
+};
+static val_ctrl_call_t s_ctrl_calls[VAL_MARGIN_MAX_CTRL];
+static int s_ctrl_call_count = 0;
+
+static void val_margin_set_control_register(firestarter_handle_t* h, rurp_register_t bits, bool state) {
+    if (s_ctrl_call_count < VAL_MARGIN_MAX_CTRL) {
+        s_ctrl_calls[s_ctrl_call_count].bits = bits;
+        s_ctrl_calls[s_ctrl_call_count].state = state;
+        s_ctrl_calls[s_ctrl_call_count].pin_index = val_pin_event_count();
+    }
+    s_ctrl_call_count++;
+    s_set_control_register(h, bits, state);
+}
+
+static firestarter_handle_t make_margin_write_handle(uint32_t protocol, uint8_t pins) {
+    firestarter_handle_t h = make_write_handle();
+    h.protocol = protocol;
+    h.pins = pins;
+    h.vpp_mv = 12500;
+    h.ctrl_flags |= FLAG_MARGIN_MODE;
+    return h;
+}
+
+/* configure_memory, then the wrapper in front of the control register. */
+static void configure_margin(firestarter_handle_t* h) {
+    configure_memory(h);
+    s_set_control_register = h->firestarter_set_control_register;
+    h->firestarter_set_control_register = val_margin_set_control_register;
+    s_ctrl_call_count = 0;
+    val_pin_events_clear();
+    clear_bus_recording();
+}
+
+static void drive_margin_write(firestarter_handle_t* h, const uint8_t* block, uint8_t n,
+                               uint8_t slow_byte) {
+    val_readback_reset();
+    for (uint8_t i = 0; i < n; i++) {
+        val_readback_seed(i, block[i], (uint8_t)(i == slow_byte ? 2 : 1));
+    }
+    configure_margin(h);
+    h->address = 0;
+    h->data_size = n;
+    for (uint8_t i = 0; i < n; i++) {
+        h->data_buffer[i] = (char)block[i];
+    }
+    h->firestarter_operation_main(h);
+    TEST_ASSERT_FALSE_MESSAGE(val_pin_events_saturated(), "pin event log saturated");
+    TEST_ASSERT_LESS_OR_EQUAL_MESSAGE(VAL_MARGIN_MAX_CTRL, s_ctrl_call_count, "control call log saturated");
+}
+
+/* Replays the control calls and the pin events. Each /CE fall with VPP on is
+ * one letter in `out`: 'S' a SET pulse, 'R' a RESET pulse, 'P' a program
+ * pulse. Asserts the order and the waits of the MARGIN MODE steps. */
+static int val_margin_pulse_sequence(char* out, int max) {
+    rurp_register_t route = 0;
+    unsigned long t = 0, t_a9_on = 0, t_vpe_on = 0, t_vpe_off = 0, t_ce_rise = 0;
+    bool in_margin_pulse = false, after_margin_pulse = false;
+    uint8_t margin_msb = 0;
+    int n = 0;
+    int call = 0;
+    const int pins = val_pin_event_count();
+    for (int p = 0; p <= pins; p++) {
+        for (; call < s_ctrl_call_count && s_ctrl_calls[call].pin_index <= p; call++) {
+            const rurp_register_t bits = s_ctrl_calls[call].bits;
+            const bool state = s_ctrl_calls[call].state;
+            const rurp_register_t before = route;
+            route = state ? (rurp_register_t)(route | bits) : (rurp_register_t)(route & ~bits);
+            if ((bits & CTRL_VPP_A9_ENABLE) && state && !(before & CTRL_VPP_A9_ENABLE)) {
+                TEST_ASSERT_FALSE_MESSAGE(before & CTRL_VPE_ENABLE, "A9 gets VID before VPP rises");
+                t_a9_on = t;
+            }
+            if ((bits & CTRL_VPE_ENABLE) && state && !(before & CTRL_VPE_ENABLE)) {
+                if (route & CTRL_VPP_A9_ENABLE) {
+                    TEST_ASSERT_GREATER_OR_EQUAL_MESSAGE(VAL_MARGIN_T_STEP_US, t - t_a9_on, "tA9HVPH");
+                }
+                t_vpe_on = t;
+            }
+            if ((bits & CTRL_VPE_ENABLE) && !state && (before & CTRL_VPE_ENABLE)) {
+                if ((route & CTRL_VPP_A9_ENABLE) && after_margin_pulse) {
+                    TEST_ASSERT_GREATER_OR_EQUAL_MESSAGE(VAL_MARGIN_T_STEP_US, t - t_ce_rise, "tEXVPX");
+                }
+                t_vpe_off = t;
+            }
+            if ((bits & CTRL_VPP_A9_ENABLE) && !state && (before & CTRL_VPP_A9_ENABLE)) {
+                TEST_ASSERT_FALSE_MESSAGE(route & CTRL_VPE_ENABLE, "VPP falls before A9 leaves VID");
+                TEST_ASSERT_GREATER_OR_EQUAL_MESSAGE(VAL_MARGIN_T_STEP_US, t - t_vpe_off, "tVPXA9X");
+                after_margin_pulse = false;
+            }
+        }
+        if (p == pins) break;
+        const uint8_t pin = val_pin_event_pin(p);
+        if (pin == VAL_DELAY_EVENT) {
+            t += val_pin_event_us(p);
+        } else if (pin == CHIP_ENABLE && val_pin_event_state(p) == 0 && (route & CTRL_VPE_ENABLE)) {
+            char kind = 'P';
+            if (route & CTRL_VPP_A9_ENABLE) {
+                margin_msb = val_pin_event_msb(p);
+                TEST_ASSERT_TRUE_MESSAGE(margin_msb & VAL_MSB_A8, "A8 is high in the SET and RESET pulses");
+                TEST_ASSERT_GREATER_OR_EQUAL_MESSAGE(VAL_MARGIN_T_STEP_US, t - t_vpe_on, "tVPHEL");
+                kind = (margin_msb & VAL_MSB_A10) ? 'S' : 'R';
+                in_margin_pulse = true;
+            }
+            if (n < max) out[n] = kind;
+            n++;
+        } else if (pin == CHIP_ENABLE && val_pin_event_state(p) != 0 && in_margin_pulse) {
+            TEST_ASSERT_EQUAL_HEX8_MESSAGE(margin_msb, val_pin_event_msb(p),
+                                           "A8 and A10 hold until /CE rises (tA10HEH, tA10LEH)");
+            in_margin_pulse = false;
+            after_margin_pulse = true;
+            t_ce_rise = t;
+        }
+    }
+    TEST_ASSERT_EQUAL_HEX16_MESSAGE(0, route & (CTRL_VPP_A9_ENABLE | CTRL_VPE_ENABLE),
+                                    "A9 and VPP end at logic level");
+    return n;
+}
+
+static const uint8_t VAL_MARGIN_BLOCK[8] = { 0x3C, 0x55, 0xAA, 0x0F, 0x11, 0x22, 0x44, 0x88 };
+
+void test_margin_mode_is_set_before_the_first_pulse_and_reset_after_the_last(void) {
+    firestarter_handle_t h = make_margin_write_handle(0x07, 28);
+    drive_margin_write(&h, VAL_MARGIN_BLOCK, 8, 0xFF);
+    TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_OK, h.response_code, "the block must converge");
+
+    char seq[32] = {};
+    const int n = val_margin_pulse_sequence(seq, 31);
+    TEST_ASSERT_EQUAL_STRING_MESSAGE("SPPPPPPPPR", seq,
+        "one SET pulse, the eight program pulses with A9 at logic level, one RESET pulse");
+    TEST_ASSERT_EQUAL(10, n);
+}
+
+void test_margin_mode_is_set_once_for_a_block_of_two_passes(void) {
+    firestarter_handle_t h = make_margin_write_handle(0x08, 32);
+    drive_margin_write(&h, VAL_MARGIN_BLOCK, 8, 3);
+    TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_OK, h.response_code, "the block must converge");
+
+    char seq[32] = {};
+    val_margin_pulse_sequence(seq, 31);
+    TEST_ASSERT_EQUAL_STRING_MESSAGE("SPPPPPPPPPR", seq,
+        "the second pass of byte 3 is in the same MARGIN MODE: one SET, nine pulses, one RESET");
+}
+
+void test_margin_mode_flag_has_no_effect_on_the_0x0B_row(void) {
+    firestarter_handle_t h = make_margin_write_handle(0x0B, 24);
+    drive_margin_write(&h, VAL_MARGIN_BLOCK, 8, 0xFF);
+    TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_OK, h.response_code, "the block must converge");
+
+    char seq[32] = {};
+    val_margin_pulse_sequence(seq, 31);
+    TEST_ASSERT_EQUAL_STRING_MESSAGE("PPPPPPPP", seq, "no SET and no RESET pulse on 0x0B");
+}
+
+void test_write_without_margin_flag_sends_no_margin_pulse(void) {
+    firestarter_handle_t h = make_margin_write_handle(0x07, 28);
+    h.ctrl_flags &= (uint16_t)~FLAG_MARGIN_MODE;
+    drive_margin_write(&h, VAL_MARGIN_BLOCK, 8, 0xFF);
+    TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_OK, h.response_code, "the block must converge");
+
+    char seq[32] = {};
+    val_margin_pulse_sequence(seq, 31);
+    TEST_ASSERT_EQUAL_STRING("PPPPPPPP", seq);
+}
+
+void test_margin_mode_is_not_reset_after_a_failed_byte(void) {
+    firestarter_handle_t h = make_margin_write_handle(0x07, 28);
+    /* Byte 2 never converges: the write stops at max_pulses (FAIL exit of the
+     * flowchart, no RESET). */
+    val_readback_reset();
+    configure_margin(&h);
+    for (uint8_t i = 0; i < 4; i++) {
+        val_readback_seed(i, VAL_MARGIN_BLOCK[i], (uint8_t)(i == 2 ? 255 : 1));
+    }
+    h.address = 0;
+    h.data_size = 4;
+    for (uint8_t i = 0; i < 4; i++) {
+        h.data_buffer[i] = (char)VAL_MARGIN_BLOCK[i];
+    }
+    h.firestarter_operation_main(&h);
+    TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, h.response_code, "byte 2 exhausts max_pulses");
+    TEST_ASSERT_FALSE_MESSAGE(val_pin_events_saturated(), "pin event log saturated");
+
+    rurp_register_t route = 0;
+    int resets = 0, sets = 0;
+    for (int c = 0; c < s_ctrl_call_count && c < VAL_MARGIN_MAX_CTRL; c++) {
+        route = s_ctrl_calls[c].state ? (rurp_register_t)(route | s_ctrl_calls[c].bits)
+                                      : (rurp_register_t)(route & ~s_ctrl_calls[c].bits);
+    }
+    for (int p = 0; p < val_pin_event_count(); p++) {
+        if (val_pin_event_pin(p) == CHIP_ENABLE && val_pin_event_state(p) == 0) {
+            const uint8_t msb = val_pin_event_msb(p);
+            if ((msb & VAL_MSB_A8) && (msb & VAL_MSB_A10)) sets++;
+            else if (msb & VAL_MSB_A8) resets++;
+        }
+    }
+    TEST_ASSERT_EQUAL_MESSAGE(1, sets, "one SET pulse before the first program pulse");
+    TEST_ASSERT_EQUAL_MESSAGE(0, resets, "no RESET pulse after a failed byte");
+    TEST_ASSERT_EQUAL_HEX16_MESSAGE(0, route & (CTRL_VPP_A9_ENABLE | CTRL_VPE_ENABLE),
+                                    "the write wrapper turns A9 and VPP off on the error exit");
+}
+
+/* Pre-flight rail check of a MARGIN MODE write: refused above
+ * EPROM_MARGIN_RAIL_MV (12.50 V), also with FLAG_FORCE, before A9 gets the
+ * rail. Warned below it. */
+static firestarter_handle_t margin_preflight(uint16_t rail_mv, uint16_t extra_flags, bool margin,
+                                             uint16_t target_mv = 12500) {
+    firestarter_handle_t h = make_margin_write_handle(0x07, 28);
+    h.ctrl_flags |= extra_flags;
+    h.vpp_mv = target_mv;
+    if (!margin) {
+        h.ctrl_flags &= (uint16_t)~FLAG_MARGIN_MODE;
+    }
+    val_set_voltage_mv(rail_mv);
+    configure_margin(&h);
+    h.firestarter_operation_init(&h);
+    val_set_voltage_mv(12000);
+    for (int c = 0; c < s_ctrl_call_count && c < VAL_MARGIN_MAX_CTRL; c++) {
+        TEST_ASSERT_FALSE_MESSAGE((s_ctrl_calls[c].bits & CTRL_VPP_A9_ENABLE) && s_ctrl_calls[c].state,
+                                  "the pre-flight check never puts the rail on A9");
+    }
+    return h;
+}
+
+void test_margin_preflight_refuses_a_rail_above_12500_also_with_force(void) {
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_ERROR, margin_preflight(12510, 0, true).response_code);
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_ERROR, margin_preflight(12510, FLAG_FORCE, true).response_code);
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_ERROR, margin_preflight(12501, FLAG_FORCE, true).response_code);
+}
+
+void test_margin_preflight_accepts_12500_and_warns_below_it(void) {
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_OK, margin_preflight(12500, 0, true).response_code);
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_WARNING, margin_preflight(12490, 0, true).response_code);
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_WARNING, margin_preflight(12499, 0, true).response_code);
+}
+
+void test_margin_preflight_edge_does_not_follow_the_host_target(void) {
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_ERROR, margin_preflight(13000, FLAG_FORCE, true, 13000).response_code);
+}
+
+void test_preflight_without_margin_flag_keeps_the_normal_window(void) {
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_OK, margin_preflight(12900, 0, false).response_code);
+}
+
 int main(int argc, char** argv) {
     (void)argc; (void)argv;
     UNITY_BEGIN();
@@ -745,6 +1388,28 @@ int main(int argc, char** argv) {
     /* Write-init performs no blank check. */
     RUN_TEST(test_write_init_performs_no_blank_check_at_all);
     RUN_TEST(test_write_init_no_longer_refuses_when_target_region_is_non_blank);
+
+    /* Erase pulse pins and Smart Erase verify. */
+    RUN_TEST(test_erase_pulse_on_ce_has_data_high_and_address_low);
+    RUN_TEST(test_erase_pulse_on_pgm_has_data_high_after_the_pgm_fall);
+    RUN_TEST(test_erase_verify_reads_every_byte_after_the_pulse);
+    RUN_TEST(test_erase_gives_one_more_pulse_for_a_failed_byte);
+    RUN_TEST(test_erase_fails_after_twenty_pulses);
+    RUN_TEST(test_erase_verify_keeps_vpp_only_on_a_part_with_its_own_vpp_pin);
+    RUN_TEST(test_write_init_stops_when_the_erase_fails);
+    RUN_TEST(test_erase_sends_a_keep_alive_line_with_ce_high);
+    RUN_TEST(test_erase_sends_no_keep_alive_line_inside_the_interval);
+
+    /* MARGIN MODE SET and RESET around the program pulses of a block. */
+    RUN_TEST(test_margin_mode_is_set_before_the_first_pulse_and_reset_after_the_last);
+    RUN_TEST(test_margin_mode_is_set_once_for_a_block_of_two_passes);
+    RUN_TEST(test_margin_mode_flag_has_no_effect_on_the_0x0B_row);
+    RUN_TEST(test_write_without_margin_flag_sends_no_margin_pulse);
+    RUN_TEST(test_margin_mode_is_not_reset_after_a_failed_byte);
+    RUN_TEST(test_margin_preflight_refuses_a_rail_above_12500_also_with_force);
+    RUN_TEST(test_margin_preflight_accepts_12500_and_warns_below_it);
+    RUN_TEST(test_margin_preflight_edge_does_not_follow_the_host_target);
+    RUN_TEST(test_preflight_without_margin_flag_keeps_the_normal_window);
 
     return UNITY_END();
 }

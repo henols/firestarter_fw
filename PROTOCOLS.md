@@ -43,11 +43,6 @@ This page tells what each handler does and in which order. It does not give the 
 pulse counts or voltage limits: they are constants in the handler file, and they can change. The
 message IDs are in the generated `include/messages.h`.
 
-Some sections name a gap between the firmware and a chip datasheet, for the parts that they
-list. The chip protocol tests in
-[henols/firestarter_protocol_tests](https://github.com/henols/firestarter_protocol_tests) compare
-the handlers with datasheet models and keep the full record.
-
 ## `0x05`: 5 V page-write flash
 
 - **Write.** The host sends the page size. The page size must be a power of two, and the start
@@ -60,17 +55,9 @@ the handlers with datasheet models and keep the full record.
   F0` leaves it. Lock status is the boot-block byte at `0x0002` in ID mode (Winbond W29C020C
   datasheet).
 - **ID-mode timing.** After the entry and after the exit, the firmware pauses for
-  `FLASH_ID_PAUSE_MS`. The datasheets give this pause after the entry and after the exit: 10 µs on
-  the W29C020C (p.8), 10 ms on the W29C022 (p.8) and the AT29C010A (p.12). `FLASH_ID_PAUSE_MS` is
-  not shorter than the longest of them.
-- **Six-byte ID entry.** The firmware sends only the three-byte entry `AA, 55, 90`. The W29EE011,
-  W29EE012 and W29C011A datasheets give only the six-byte entry `AA, 55, 80, AA, 55, 60` (p.8 of
-  each). They do not define the three-byte entry, so the chip ID and the lock status of these parts
-  can be wrong. The W29C020C and the W29C022 accept both entries (p.8, note 7).
+  `FLASH_ID_PAUSE_MS`. The firmware sends only the three-byte entry `AA, 55, 90`.
 - **Boot-block decode.** The firmware decodes `0xFF` as unlocked (`0x00`) and `0xFE` as locked
-  (`0x01`). The W29C020C and W29C022 datasheets give the opposite: `FFh` is lockout active and
-  `FEh` is lockout inactive (p.8 of each, notes 4 and 5). Thus the decode of these parts is
-  reversed.
+  (`0x01`).
 
 ## `0x06`: AMD and SST unlock-sequence flash
 
@@ -82,13 +69,7 @@ the handlers with datasheet models and keep the full record.
 - **Chip ID and lock status.** The same ID mode as `0x05`. Lock status is the sector-protection
   byte at `0x0002` in ID mode (AMD Am29F040B datasheet). It shows the lowest sector only.
   The firmware compares the full byte: `0x00` is unprotected, `0x01` is protected, and each other
-  value gives the decode `0xFF` with a warning. The Am29F040B datasheet defines the full byte: `00h`
-  or `01h` (p.12, note 8). Other datasheets define fewer bits. The AT49F002 defines only DQ0
-  (p.4). The W39F010 defines DQ0 and DQ1, one bit for each of its two boot blocks (p.13, note 4).
-  On these parts a locked block can give a value other than `0x01`, and the decode is then
-  unknown. Top-boot parts keep the status in the top block: at `3C002h` on the AT49F002NT
-  (AT49F002 p.4) and the S29C51002T (S29C51002 p.11). The firmware reads only `0x0002`, so it
-  does not read the status of these parts.
+  value gives the decode `0xFF` with a warning.
 - **Command-cycle addresses.** Each `5555` and `2AAA` cycle above goes to `555` and `2AA` when the
   host sets `FLAG_UNLOCK_555` (`0x800`). The host sets it for a part whose datasheet gives the
   cycles at 555h/2AAh and that compares address bits above A10 in them (SST29SF, AMIC A29002,
@@ -141,7 +122,12 @@ met on this shield.
 each verify of step 4 with VPP at the program level, as the Program Verify row of its datasheet
 needs. The route goes up at the first pulse of a group and comes down when the group is at target.
 Every other row switches `CTRL_VPE_ENABLE` off after each step 3, so it reads with OE/VPP low. The
-final verify always reads with the route down. The route switches only with /OE and /CE high.
+final verify reads with the route down. One exception applies: on Rev 2.x the VPP bus line of a
+32-pin part is the pin-1 VPP switch, so a read with the regulator on cannot hold pin 1 at VCC level.
+There the route goes up before the first read of the block and stays up for every read of step 4.
+Before the final verify the firmware switches off all high voltage and waits `RURP_VPE_DISCHARGE_MS`
+(200 ms), so the final verify reads with pin 1 at the idle VPE level (VCC level). The next block
+then pays the route settle time again. The route switches only with /OE and /CE high.
 
 After `max_pulses` the write fails with `MSG_ERR_MAX_PULSES`. On `0x0B`, a pulse total that
 reaches `energy_cap_us` fails with `MSG_ERR_ENERGY_CAP`. There is no overprogram pulse. The
@@ -154,9 +140,15 @@ because it reads the region back itself.
 **Erase.** Only when the host sets `FLAG_CAN_ERASE`. For an electrically erasable part, the
 firmware puts VPE on A9 and on OE/VPP. A row with a /PGM line gets the erase pulse on /PGM: /CE
 falls `EPROM_PGM_CE_SETUP_US` (3 µs) before /PGM falls and rises the same time after /PGM rises.
-The data pins are don't-care in the erase row, so the /PGM latch edges do not matter there. A row
-without a /PGM line holds CE low for the erase pulse. A write erases first, unless the host sets
-`FLAG_SKIP_ERASE`.
+A row without a /PGM line holds CE low for the erase pulse. All address pins are low, and the data
+bus is driven to FFh `EPROM_ERASE_DATA_SETUP_US` (3 µs) before the pulse. A /PGM edge is a latch
+write and puts the latch byte on the data pins, so the firmware drives FFh again after it. After
+each 100 ms pulse an erase verify reads every byte from address 0: with VPP at VPE and A9 at logic
+level on a row with its own VPP pin, with all routes off on any other row. A failed byte gives one
+more pulse, up to `EPROM_MAX_ERASE_PULSES` (20). Then the erase fails with `MSG_ERR_MAX_PULSES`. A
+write erases first, unless the host sets `FLAG_SKIP_ERASE`, and stops when the erase fails. During
+the erase verify the firmware sends the text line `DEBUG: Erasing` every
+`EPROM_ERASE_KEEP_ALIVE_MS` (1000 ms), so the host response timeout (10 s) does not expire.
 
 **Chip ID.** The regulator without the drop resistor, VPP on A9, then a read of `0x0000` and
 `0x0001`.
@@ -202,18 +194,12 @@ regulator. A write holds WE low and pulses CE; a read holds WE high and sets OE 
 is no erase.
 
 **Second chip select.** Some parts have a second chip select that must be high for each access:
-CS2 or E2. Examples are the Winbond W24010 (CS2, pin 30), the Winbond W2464 (CS2, pin 26) and the
-ST M48Z59 (E2, pin 26). The firmware does not know about this pin. The host sets its bus line in
-the `static_high_mask` of the frame, from the `static-high-pins` of the pin map, and the firmware
-sets that line high on each address write. If the pin is not in `static-high-pins`, its bus line
-stays low and the part is never selected: writes have no effect and reads do not give the data of
-the part. The M48Z59 has the database row and the pin map of the M48T59, on which pin 26 is an
-open-drain output. That pin map does not hold pin 26 high, so an M48Z59 is never selected.
+CS2 or E2. The firmware does not know about this pin. The host sets its bus line in the
+`static_high_mask` of the frame, from the `static-high-pins` of the pin map, and the firmware sets
+that line high on each address write. A line that is not in the mask stays low.
 
-**Timekeeper parts.** An M48T timekeeper NVRAM has its clock registers in the highest bytes of the
-address range. The firmware operates it as an SRAM. A write or a RAM test of the full address
-range also writes the clock registers. This can stop the oscillator, set a wrong time, and arm
-the watchdog and the alarm.
+**Timekeeper parts.** The firmware operates an M48T timekeeper NVRAM as an SRAM. A write or a RAM
+test of the full address range also writes the clock registers in the highest bytes.
 
 ## Pulse width and program VCC
 
@@ -237,7 +223,7 @@ In the firmware, `FLAG_FORCE` changes these errors into warnings:
 - A chip ID that does not match, in the chip-ID check before an operation. The standalone chip-ID
   check (`CMD_CHECK_CHIP_ID`) of `0x07`, `0x08`, `0x0B` and `0x0D` stays an error. On `0x05`,
   `0x06` and `0x10` the standalone check also gives a warning.
-- A VPP rail above its window.
+- A VPP rail above its window. The MARGIN MODE refusal of a rail above 12.50 V stays an error.
 - On `0x0D`, a chip size too small for the A9 chip-ID read (`MSG_ERR_MEM_SIZE_TOO_SMALL` becomes
   `MSG_WARN_MEM_SIZE_TOO_SMALL`).
 
@@ -245,6 +231,12 @@ On a DAC board, `0x07`, `0x08` and `0x0B` refuse a write that asks for a chip-ID
 `FLAG_FORCE` they do the write and skip the chip-ID check. `FLAG_FORCE` does not override the
 DAC-board refusal of the erase before a write, or of a standalone erase or chip-ID check that has
 no operation voltage (`FLAG_OP_VOLTAGE`). It never overrides a failure of the VPP regulator.
+
+A part that programs in MARGIN MODE (M27C512, M27C801) gets `FLAG_MARGIN_MODE` (`0x1000`) from
+the host. The `0x07`/`0x08` write then sets MARGIN MODE before the first program pulse of each
+block and resets it after the last pulse. VID on A9 and VPP come from the same rail, so the host
+asks for 12.50 V, the one value in both ranges. Before any high voltage goes to A9, the firmware
+refuses a rail above 12.50 V, also with `--force`, and warns on a rail below 12.50 V.
 
 ## Protocol IDs that the firmware does not implement
 

@@ -101,6 +101,45 @@ extern "C" {
      */
     #define EPROM_PGM_CE_SETUP_US 3
 
+    /*
+     * Data setup before the erase pulse. The Erase Mode row puts the data pins
+     * high, and the data must be stable tDS (2 us) before the pulse starts
+     * (W27C512 p.2 and p.7, W27C020 p.2 and p.7).
+     */
+    #define EPROM_ERASE_DATA_SETUP_US 3
+
+    /*
+     * Erase pulses before the erase fails with MSG_ERR_MAX_PULSES. Smart Erase
+     * gives at most 20 pulses of 100 ms, each followed by an erase verify of
+     * every byte (W27C512 p.12, W27C020 p.11).
+     */
+    #define EPROM_MAX_ERASE_PULSES 20
+
+    /*
+     * Wait between the steps of the SET and RESET MARGIN MODE sequence: A9 at
+     * VID before VPP rises (tA9HVPH 2 us), VPP and A9 held after /CE rises
+     * (tEXVPX 2 us), A9 held after VPP falls (tVPXA9X 2 us), A10 held after
+     * /CE rises (tEXA10X 1 us). M27C512 p.14 Table 12, M27C801 p.7 Table 10.
+     * VPP high to /CE low (tVPHEL 2 us) uses EPROM_VPP_SETUP_US.
+     */
+    #define EPROM_MARGIN_STEP_US 3
+
+    /*
+     * Rail of a write with FLAG_MARGIN_MODE. A9 and the VPP pin share the
+     * rail. The VID maximum (12.5 V) and the VPP minimum (12.50 V) are both
+     * 12.50 V (M27C512 p.14 Table 11, M27C801 p.7 Table 9). Above this value
+     * the pre-flight check refuses the write, also with FLAG_FORCE, before A9
+     * gets high voltage. Below it the check warns.
+     */
+    #define EPROM_MARGIN_RAIL_MV 12500
+
+    /*
+     * Interval of the "DEBUG:" keep-alive line during an erase. The host stops
+     * an operation after 10 s without a line, and an erase verify of a 512 KiB
+     * part takes about 15 s on an Uno.
+     */
+    #define EPROM_ERASE_KEEP_ALIVE_MS 1000
+
 #ifdef __cplusplus
 }
 #endif
