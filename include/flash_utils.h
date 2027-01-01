@@ -57,22 +57,15 @@ extern "C" {
     #define FLASH_NOR_UNLOCK_PROTECT_UNPROTECTED   0x00
     #define FLASH_NOR_UNLOCK_PROTECT_PROTECTED     0x01
 
-    /* Sequence B -- 0x05 Winbond Product-ID boot-block protection status.
-     * [Winbond W29C020C, "Product Identification Entry/Exit" and the adjoining
-     * boot-block protection-status description, p.9 -- print revision not
-     * independently confirmed.]
-     *
-     * There is no Product-ID entry distinct from FLASH_ENABLE_ID:
-     * flash_util_get_chip_id already drives that exact AA/55/90 sequence on this
-     * family, confirmed on silicon. No separate table.
-     *
-     * The status-read address is sourced by structural analogy to that confirmed
-     * manufacturer/device word pair rather than from an independently re-checked
-     * page -- the lowest-confidence citation here, stated as such. Addressing path
-     * as Sequence A. */
+    /* Sequence B -- 0x05 boot block lockout detection.
+     * [W29C020C.pdf p.4, Boot Block Operation.] Enter the Product
+     * Identification mode (AA/55/90, the FLASH_ENABLE_ID table), then read
+     * address 00002h for the first boot block. FFh tells that the boot block
+     * lockout is set. FEh tells that it is not set and the block can be
+     * programmed. Exit with FLASH_DISABLE_ID. Addressing path as Sequence A. */
     #define FLASH_5V_PAGE_BOOT_BLOCK_STATUS_ADDR   0x0002UL
-    #define FLASH_5V_PAGE_BOOT_BLOCK_UNLOCKED      0xFF
-    #define FLASH_5V_PAGE_BOOT_BLOCK_LOCKED        0xFE
+    #define FLASH_5V_PAGE_BOOT_BLOCK_UNLOCKED      0xFE
+    #define FLASH_5V_PAGE_BOOT_BLOCK_LOCKED        0xFF
 
     void flash_util_byte_flipping(firestarter_handle_t* handle, const byte_flip_t* byte_flips, size_t size);
     void flash_util_byte_flipping_P(firestarter_handle_t* handle, const byte_flip_t* byte_flips_P, size_t size);
