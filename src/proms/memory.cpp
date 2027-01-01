@@ -367,19 +367,11 @@ static bool set_address_valid = false;
 static uint32_t set_address_high = 0;
 static rurp_register_t set_address_ctrl = 0;
 
-void mem_util_set_address(firestarter_handle_t* handle, uint32_t address) {
-#ifdef DEBUG_ADDRESS
-    LOG_DEBUG_ID_SUB_U24(DBG_ADDRESS, address);
-#endif
+// The full address write: LSB, MSB, then the control register. noinline keeps
+// its register saves out of the hit path of mem_util_set_address().
+static __attribute__((noinline)) void mem_util_set_address_full(firestarter_handle_t* handle, uint32_t address) {
     uint8_t lsb = mem_util_calculate_lsb_register(handle, address);
     rurp_write_to_register(LEAST_SIGNIFICANT_BYTE, lsb);
-
-    const uint32_t high = address >> 8;
-    if (set_address_valid && high == set_address_high &&
-        rurp_read_from_register(MOST_SIGNIFICANT_BYTE) == (uint8_t)high &&
-        rurp_read_from_register(CONTROL_REGISTER) == set_address_ctrl) {
-        return;
-    }
 
     uint8_t msb = mem_util_calculate_msb_register(handle, address);
     rurp_write_to_register(MOST_SIGNIFICANT_BYTE, msb);
@@ -387,13 +379,30 @@ void mem_util_set_address(firestarter_handle_t* handle, uint32_t address) {
     rurp_register_t top_address = mem_util_calculate_top_address_register(handle, address);
     rurp_write_to_register(CONTROL_REGISTER, top_address);
 
-    set_address_high = high;
+    set_address_high = address >> 8;
     set_address_ctrl = rurp_read_from_register(CONTROL_REGISTER);
     set_address_valid = true;
 
 #ifdef DEBUG_ADDRESS
     LOG_DEBUG_ID_SUB_U8_U8_U8(DBG_TOP_MSB_LSB, (uint8_t)top_address, msb, lsb);
 #endif
+}
+
+void mem_util_set_address(firestarter_handle_t* handle, uint32_t address) {
+#ifdef DEBUG_ADDRESS
+    LOG_DEBUG_ID_SUB_U24(DBG_ADDRESS, address);
+#endif
+    // The fast-path check reads only the MSB and control caches, which the
+    // LSB write does not change, so it can come before the LSB write. Each
+    // path then ends in one call.
+    const uint32_t high = address >> 8;
+    if (set_address_valid && high == set_address_high &&
+        rurp_read_from_register(MOST_SIGNIFICANT_BYTE) == (uint8_t)high &&
+        rurp_read_from_register(CONTROL_REGISTER) == set_address_ctrl) {
+        rurp_write_to_register(LEAST_SIGNIFICANT_BYTE, mem_util_calculate_lsb_register(handle, address));
+        return;
+    }
+    mem_util_set_address_full(handle, address);
 }
 
 void memory_read_execute(firestarter_handle_t* handle) {
