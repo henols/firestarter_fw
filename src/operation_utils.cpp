@@ -267,9 +267,6 @@ static inline bool _check_response(firestarter_handle_t* handle) {
             break;
         case RESPONSE_CODE_WARNING:
             break;
-        case RESPONSE_CODE_DATA:
-            rurp_communication_write(handle->data_buffer, handle->data_size);
-            break;
         case RESPONSE_CODE_ERROR:
         default:
             return false;

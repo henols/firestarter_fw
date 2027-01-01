@@ -92,7 +92,6 @@ int rurp_communication_read_data(char* buf, size_t cap) {
     rx_pos += n;
     return (int)n;
 }
-size_t rurp_communication_write(const char*, size_t n) { return n; }
 #if RURP_HAS_HOST_SESSIONS
 int rurp_communication_tx_failed(void) { return 0; }
 #endif
@@ -121,6 +120,53 @@ static bool reopen_in_read = false;  // the host reopens it during a chip read
 bool fs_session_changed(void) { return reopened; }
 #endif
 
+#if RURP_STREAMED_READ
+// The streamed read: the real memory_read_execute sends each chunk through
+// these stubs while it reads the fake chip below.
+void memory_read_execute(firestarter_handle_t* handle);
+static uint8_t chip_byte(uint32_t address) { return (uint8_t)(address * 7 + 3); }
+static uint8_t fake_get_data(firestarter_handle_t*, uint32_t address) { return chip_byte(address); }
+static bool frame_open = false;
+static uint16_t frame_len = 0;
+static std::vector<uint8_t> frame;      // payload of the open frame
+static std::vector<uint16_t> pieces;    // sizes of the writes of the open frame
+static std::vector<uint8_t> streamed;   // payload of every finished frame
+static bool refuse_begin = false;       // the host reopened the port
+static int fail_write_at = -1;          // index of the write that fails
+static unsigned failed_frames = 0;
+bool rurp_frame_stream_begin(uint8_t id, uint16_t n) {
+    assert(id == MSG_DATA_CHUNK && !frame_open);
+    if (refuse_begin) return false;
+    frame_open = true;
+    frame_len = n;
+    frame.clear();
+    pieces.clear();
+    return true;
+}
+bool rurp_frame_stream_write(const uint8_t* data, uint16_t n) {
+    assert(frame_open);
+    if ((int)pieces.size() == fail_write_at) return false;
+    pieces.push_back(n);
+    frame.insert(frame.end(), data, data + n);
+    return true;
+}
+void rurp_frame_stream_end(bool ok) {
+    assert(frame_open);
+    frame_open = false;
+    if (!ok) {
+        failed_frames++;
+        return;
+    }
+    // Each write is one 64-byte piece, except the last of the frame.
+    assert(frame.size() == frame_len);
+    for (size_t i = 0; i + 1 < pieces.size(); i++) assert(pieces[i] == 64);
+    assert(!pieces.empty() && pieces.back() >= 1 && pieces.back() <= 64);
+    streamed.insert(streamed.end(), frame.begin(), frame.end());
+    chunks.push_back(frame_len);
+    send(host_reply ? host_reply : "OK");
+}
+#endif
+
 static void write_main(firestarter_handle_t* h) {
     if (written_at == 0xFFFFFFFF) written_at = h->address;
     written.insert(written.end(), h->data_buffer, h->data_buffer + h->data_size);
@@ -130,7 +176,8 @@ static void read_main(firestarter_handle_t* h) {
 #if RURP_HAS_HOST_SESSIONS
     if (reopen_in_read) reopened = true;
 #endif
-    uint32_t remaining = h->mem_size - h->address;
+    // As memory_read_execute: up to a whole buffer, cut at the operation end.
+    uint32_t remaining = mem_util_operation_end(h) - h->address;
     h->data_size = remaining < 64 ? remaining : 64;  // a 64-byte buffer
     memset(h->data_buffer, 0x5A, h->data_size);
 }
@@ -144,6 +191,14 @@ static void reset(uint8_t cmd, uint32_t address, uint32_t mem_size, uint32_t reg
     handle.mem_size = mem_size;
     handle.region_end = region_end;
     handle.firestarter_operation_main = cmd == CMD_WRITE ? write_main : read_main;
+#if RURP_STREAMED_READ
+    if (cmd == CMD_READ) handle.firestarter_operation_main = memory_read_execute;
+    handle.firestarter_get_data = fake_get_data;
+    streamed.clear();
+    refuse_begin = false;
+    fail_write_at = -1;
+    failed_frames = 0;
+#endif
     rx.clear();
     rx_pos = 0;
     ids.clear();
@@ -185,6 +240,43 @@ static bool has_error() {
 }
 
 int main() {
+#if RURP_STREAMED_READ
+    // A read without region-end runs to mem_size: whole buffers, then a
+    // short chunk, with the chip bytes in address order.
+    reset(CMD_READ, 0, 1100, 0);
+    run(eprom_read);
+    assert(!has_error() && count(MSG_MAIN_DONE) == 1);
+    assert(chunks.size() == 3 && chunks[0] == DATA_BUFFER_SIZE && chunks[1] == DATA_BUFFER_SIZE);
+    assert(chunks[2] == 1100 - 2 * DATA_BUFFER_SIZE && count(MSG_DATA_SENDING) == 3);
+    assert(streamed.size() == 1100);
+    for (uint32_t a = 0; a < 1100; a++) assert(streamed[a] == chip_byte(a));
+    puts("PASS streamed read to mem_size");
+
+    // A read with region-end stops there and cuts the last chunk.
+    reset(CMD_READ, 16, 4096, 16 + DATA_BUFFER_SIZE + 88);
+    run(eprom_read);
+    assert(!has_error() && count(MSG_MAIN_DONE) == 1);
+    assert(chunks.size() == 2 && chunks[0] == DATA_BUFFER_SIZE && chunks[1] == 88);
+    assert(handle.address == 16 + DATA_BUFFER_SIZE + 88);
+    for (uint32_t i = 0; i < streamed.size(); i++) assert(streamed[i] == chip_byte(16 + i));
+    puts("PASS streamed read honours region end");
+
+    // A refused frame (the host reopened the port) ends the read at once,
+    // without an ack wait.
+    reset(CMD_READ, 0, 1024, 0);
+    refuse_begin = true;
+    run(eprom_read);
+    assert(chunks.empty() && count(MSG_MAIN_DONE) == 0 && fake_ms < 1000);
+    puts("PASS streamed read ends on a refused frame");
+
+    // A failed write ends the frame as incomplete and ends the read at once.
+    reset(CMD_READ, 0, 1024, 0);
+    fail_write_at = 2;
+    run(eprom_read);
+    assert(chunks.empty() && failed_frames == 1 && count(MSG_MAIN_DONE) == 0 && fake_ms < 1000);
+    puts("PASS streamed read ends on a failed write");
+    return 0;
+#endif
 #if RURP_HAS_HOST_SESSIONS
     // Only the reopen cases run on this platform.
     // The host reopens the port during a chip read. The read ends before it
@@ -302,8 +394,9 @@ int main() {
 
 
 # The py32 case also sets RURP_HAS_HOST_SESSIONS, as the CMake build does.
-@pytest.mark.parametrize("defines", [[], ["-DRURP_PLATFORM_PY32F071", "-DRURP_HAS_HOST_SESSIONS=1"]],
-                         ids=["avr", "py32"])
+@pytest.mark.parametrize("defines", [[], ["-DRURP_PLATFORM_PY32F071", "-DRURP_HAS_HOST_SESSIONS=1"],
+                                     ["-DRURP_STREAMED_READ=1"]],
+                         ids=["avr", "py32", "streamed"])
 def test_write_and_read_transfer_loops(tmp_path: Path, defines: list[str]) -> None:
     (tmp_path / "Arduino.h").write_text(ARDUINO_H)
     driver = tmp_path / "driver.cpp"
@@ -323,6 +416,14 @@ def test_write_and_read_transfer_loops(tmp_path: Path, defines: list[str]) -> No
     assert result.returncode == 0, (
         f"transfer loop test failed:\n{result.stdout}\n{result.stderr}"
     )
+    if "-DRURP_STREAMED_READ=1" in defines:
+        assert result.stdout.splitlines() == [
+            "PASS streamed read to mem_size",
+            "PASS streamed read honours region end",
+            "PASS streamed read ends on a refused frame",
+            "PASS streamed read ends on a failed write",
+        ]
+        return
     if defines:
         assert result.stdout.splitlines() == ["PASS reopen ends read", "PASS reopen ends write"]
         return

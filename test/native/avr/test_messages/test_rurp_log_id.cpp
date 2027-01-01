@@ -42,6 +42,7 @@ extern "C" {
 }
 #include "deferred_log.h"
 #include "logging_id.h"
+#include "rurp_serial_utils.h"
 // Table-free reference CRC8, independent of CRC8_TABLE in
 // rurp_serial_utils.cpp. If the production table drifts off-spec, the
 // reference disagrees with the frame's CRC byte and the test fails.
@@ -325,6 +326,36 @@ void test_wide_frame_sizes_up_to_the_length_field_limit(void) {
     TEST_ASSERT_EQUAL_size_t(0, capture_wide(MSG_DATA_CHUNK, params, 65534).size());
 }
 
+static std::vector<uint8_t> capture_streamed(uint8_t id, const uint8_t* params, uint16_t n,
+                                             uint16_t piece) {
+    captured.clear();
+    if (rurp_frame_stream_begin(id, n)) {
+        bool ok = true;
+        for (uint32_t off = 0; ok && off < n; off += piece) {
+            const uint16_t len = (uint16_t)(n - off < piece ? n - off : piece);
+            ok = rurp_frame_stream_write(params + off, len);
+        }
+        rurp_frame_stream_end(ok);
+    }
+    return captured;
+}
+
+void test_streamed_frame_is_byte_identical_to_the_wide_frame(void) {
+    static uint8_t params[65533];
+    for (size_t i = 0; i < sizeof(params); i++) params[i] = (uint8_t)(i * 13 + (i >> 8));
+    const uint16_t counts[] = { 0, 1, 64, 1792, 65533 };
+    const uint16_t pieces[] = { 1, 63, 64, 65, 1792 };
+    for (uint16_t n : counts) {
+        const std::vector<uint8_t> wide = capture_wide(MSG_DATA_CHUNK, params, n);
+        assert_frame(wide, MSG_DATA_CHUNK, params, n);
+        for (uint16_t piece : pieces) {
+            const std::vector<uint8_t> streamed = capture_streamed(MSG_DATA_CHUNK, params, n, piece);
+            TEST_ASSERT_EQUAL_size_t(wide.size(), streamed.size());
+            TEST_ASSERT_EQUAL_MEMORY(wide.data(), streamed.data(), wide.size());
+        }
+    }
+}
+
 /* Uno deferred-log queue. */
 
 static void push_ids(deferred_log_t* log, const uint8_t* ids, size_t n) {
@@ -462,6 +493,7 @@ int main(int argc, char** argv) {
     RUN_TEST(test_ok_ready_u16_param_frame);
     RUN_TEST(test_narrow_and_wide_frames_are_byte_identical);
     RUN_TEST(test_wide_frame_sizes_up_to_the_length_field_limit);
+    RUN_TEST(test_streamed_frame_is_byte_identical_to_the_wide_frame);
     RUN_TEST(test_deferred_error_replaces_the_newest_info_frame);
     RUN_TEST(test_deferred_error_keeps_the_order_of_protocol_frames);
     RUN_TEST(test_deferred_full_queue_drops_a_new_info_frame);
