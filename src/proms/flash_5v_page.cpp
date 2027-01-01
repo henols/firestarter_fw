@@ -28,6 +28,18 @@
 // starts after the window.
 #define FLASH_5V_PAGE_TBLC_US 300U
 
+// Boot block lockout detection, in software product-ID mode: 00002h gives the
+// lower boot block, the address 14 below the top gives the upper one. FFh: the
+// block is locked and cannot be programmed. FEh: the block can be programmed.
+// A lock on either block disables the chip erase. [AT29C010A.pdf p.4,
+// W29C020C.pdf p.4] The Atmel parts give the upper address as FFFF2h: the
+// address pins above the top of the part do not exist, so it is the same
+// byte.
+#define FLASH_5V_PAGE_UPPER_STATUS_BELOW_TOP 14UL
+
+// A boot block of the part in the write in progress is locked.
+static bool flash_5v_page_write_locked;
+
 static bool flash_5v_page_mask(uint16_t requested, uint32_t* out_mask) {
     if (requested == 0) {
         return false;
@@ -57,11 +69,10 @@ void configure_flash_5v_page(firestarter_handle_t* handle) {
         // Software chip erase: the W29C020C "Software Chip Erase"
         // command, which the AT29C and SST29EE parts share, at the same
         // 5555/2AAA unlock addresses as this protocol's page writes. Address 0
-        // must read 0xFF afterwards: a part whose boot-block lockout is set
-        // ignores the chip erase, and that check catches it when the locked
-        // block is at address 0.
+        // must read 0xFF afterwards. A locked boot block disables the chip
+        // erase, so the init reads the lock first.
         case CMD_ERASE:
-            handle->firestarter_operation_init = flash_util_check_chip_id_init;
+            handle->firestarter_operation_init = flash_5v_page_write_init;
             handle->firestarter_operation_main = flash_util_chip_erase;
             break;
         // A second query arm, modelled on CMD_CHECK_CHIP_ID just above.
@@ -79,14 +90,43 @@ void configure_flash_5v_page(firestarter_handle_t* handle) {
     }
 }
 
+// The init of the write and the erase. The erase first checks the chip ID when
+// the host sends one. With FLAG_BOOT_BLOCK_LOCKOUT it then reads the boot block
+// lockout in ID mode. Only a part with boot blocks defines the two
+// status addresses (a part without them defines only 00000h and 00001h
+// [AT29C256.pdf p.10]). A lock sends the address of the block: 0 for the lower
+// block, the top address for the upper one; the upper status is read only when
+// the lower block is not locked. On an erase without FLAG_FORCE it
+// is an error, and an init error ends the command before the erase cycles.
+// Otherwise it is a warning, and a write reads each chunk back.
 void flash_5v_page_write_init(firestarter_handle_t* handle) {
-    if (!is_operation_in_progress(handle)) {
-        if (handle->response_code == RESPONSE_CODE_ERROR) {
-            return;
-        }
+    if (handle->cmd == CMD_ERASE) {
+        flash_util_check_chip_id_init(handle);
+    }
+    if (handle->response_code == RESPONSE_CODE_ERROR) {
+        return;
     }
     // Flash4 auto-erases each page, so requiring a blank chip before a
     // write would reject valid operations.
+    flash_5v_page_write_locked = false;
+    if (!is_flag_set(FLAG_BOOT_BLOCK_LOCKOUT)) {
+        return;
+    }
+    uint32_t block = 0;
+    if (flash_util_read_in_id_mode(handle, FLASH_5V_PAGE_BOOT_BLOCK_STATUS_ADDR) != FLASH_5V_PAGE_BOOT_BLOCK_LOCKED) {
+        block = handle->mem_size - 1;
+        if (flash_util_read_in_id_mode(handle, block + 1 - FLASH_5V_PAGE_UPPER_STATUS_BELOW_TOP) !=
+            FLASH_5V_PAGE_BOOT_BLOCK_LOCKED) {
+            return;
+        }
+    }
+    flash_5v_page_write_locked = true;
+    uint8_t id = MSG_WARN_FL4_BOOT_BLOCK_LOCKED;
+    if (handle->cmd == CMD_ERASE && !is_flag_set(FLAG_FORCE)) {
+        id = MSG_ERR_FL4_BOOT_BLOCK_LOCKED;
+    }
+    LOG_ID_U24(id, block);
+    handle->response_code = msg_response_code(id);
 }
 
 void flash_5v_page_write_execute(firestarter_handle_t* handle) {
@@ -114,21 +154,23 @@ void flash_5v_page_write_execute(firestarter_handle_t* handle) {
          * sequence the page-buffer write is silently rejected.
          * Call per-page-START (not per-byte) — calling per-byte would abort
          * the current page load and restart it after each byte. */
-        bool is_page_start = (address & page_mask) == 0;
-        bool is_first_byte = (i == 0);
-        if (is_page_start || is_first_byte) {
+        if ((address & page_mask) == 0) {
             flash_execute_command(FLASH_ENABLE_WRITE);
         }
 
         handle->firestarter_set_data(handle, address, expected);
 
-        bool reached_page_end = ((address + 1) & page_mask) == 0;
-        bool is_last_byte = i == handle->data_size - 1;
-        if (reached_page_end || is_last_byte) {
+        if (((address + 1) & page_mask) == 0) {
             if (!flash_5v_page_wait_for_page_write(handle, address, expected)) {
                 return;
             }
         }
+    }
+    // A page in a locked boot block keeps its data, and DQ7 of the old byte can
+    // equal DQ7 of the new one. After the last cycle true data is valid on all
+    // outputs [AT29C010A.pdf p.3], so the chunk is read back.
+    if (flash_5v_page_write_locked) {
+        mem_util_verify_buffer(handle, 0, handle->data_size);
     }
 }
 

@@ -150,8 +150,8 @@ void test_nor_unlock_offset_write_init_does_not_erase(void) {
     TEST_ASSERT_EQUAL_MESSAGE(0, bus_recording_count(), "no erase command cycle at all");
 }
 
-/* Protocol 0x05 ignores FLAG_UNLOCK_555: its command cycles stay at
- * 5555h/2AAAh. */
+/* On protocol 0x05 bit 0x800 is FLAG_BOOT_BLOCK_LOCKOUT, not
+ * FLAG_UNLOCK_555: the command cycles stay at 5555h/2AAAh. */
 void test_5v_page_ignores_unlock_555(void) {
     firestarter_handle_t h = make_handle(CMD_WRITE);
     h.protocol = 0x05;

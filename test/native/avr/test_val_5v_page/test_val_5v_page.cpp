@@ -508,6 +508,252 @@ void test_5v_page_lock_status_fe_is_not_locked(void) {
     check_lock_status_decode(0xFE, 0x00);
 }
 
+/* Boot block lockout. In software product-ID mode 00002h gives the lower
+ * boot block and the address 14 below the top gives the upper one: FFh
+ * locked, FEh programmable. A lock on either block disables the chip erase,
+ * and a locked block keeps its data. [AT29C010A.pdf p.4, W29C020C.pdf p.4]
+ *
+ * The fake part answers the two status addresses with s_lock_lower and
+ * s_lock_upper, the written window with s_array, and every other address
+ * with FFh (erased). It ignores every write, so s_array is what the part
+ * keeps. */
+static const uint32_t LOCK_MEM_SIZE = 131072; /* AT29C010A */
+static const uint32_t LOCK_WINDOW = 0x1000;
+static uint8_t s_lock_lower = 0xFE;
+static uint8_t s_lock_upper = 0xFE;
+static uint8_t s_array[64];
+static int s_status_reads = 0;
+static uint8_t stub_locked_part(firestarter_handle_t* handle, uint32_t address) {
+    (void)handle;
+    if (address == 0x00002UL) {
+        s_status_reads++;
+        return s_lock_lower;
+    }
+    if (address == LOCK_MEM_SIZE - 14) {
+        s_status_reads++;
+        return s_lock_upper;
+    }
+    if (address >= LOCK_WINDOW && address < LOCK_WINDOW + sizeof(s_array)) {
+        s_part_reads++;
+        return s_array[address - LOCK_WINDOW];
+    }
+    return 0xFF;
+}
+
+static void reset_lock_part(uint8_t lower, uint8_t upper) {
+    s_lock_lower = lower;
+    s_lock_upper = upper;
+    s_status_reads = 0;
+    s_part_reads = 0;
+}
+
+/* Returns the index of the first wire frame with message `id`, or -1. A
+ * frame is AA 55 AA 55, a u16 length, the id, the parameters, the CRC and 0A. */
+static int find_frame(uint8_t id) {
+    size_t i = 0;
+    while (i + 7 <= s_wire_bytes.size()) {
+        if (s_wire_bytes[i] == 0xAA && s_wire_bytes[i + 1] == 0x55 && s_wire_bytes[i + 2] == 0xAA &&
+            s_wire_bytes[i + 3] == 0x55) {
+            if (s_wire_bytes[i + 6] == id) {
+                return (int)i;
+            }
+            const size_t len = ((size_t)s_wire_bytes[i + 4] << 8) | s_wire_bytes[i + 5];
+            i += 6 + len + 1;
+        } else {
+            i++;
+        }
+    }
+    return -1;
+}
+
+static uint32_t frame_u24(int at) {
+    return ((uint32_t)s_wire_bytes[at + 7] << 16) | ((uint32_t)s_wire_bytes[at + 8] << 8) | s_wire_bytes[at + 9];
+}
+
+/* Counts the chip-erase confirm cycles: 10h to 5555h. */
+static int count_chip_erase_confirms(void) {
+    int n = 0;
+    for (int i = 0; i < bus_cycle_count(); i++) {
+        if (bus_cycle_kind(i) == BUS_CYCLE_WRITE && bus_cycle_address(i) == 0x5555 && bus_cycle_data(i) == 0x10) {
+            n++;
+        }
+    }
+    return n;
+}
+
+/* An erase of a part with the datasheet boot block lockout: the host sets
+ * FLAG_BOOT_BLOCK_LOCKOUT. */
+static firestarter_handle_t run_lock_erase(uint8_t lower, uint8_t upper, uint16_t flags) {
+    firestarter_handle_t h = make_handle(0x05, CMD_ERASE);
+    h.mem_size   = LOCK_MEM_SIZE;
+    h.chip_id    = 0; /* no chip-ID check: the fake part has no ID mode */
+    h.ctrl_flags = flags;
+    configure_memory(&h);
+    h.firestarter_get_data = stub_locked_part;
+    reset_lock_part(lower, upper);
+    clear_bus_recording();
+    s_wire_bytes.clear();
+
+    /* As operation_utils.cpp runs a command: an init error ends it, and main
+     * runs after an OK or WARNING init. */
+    h.firestarter_operation_init(&h);
+    if (h.response_code != RESPONSE_CODE_ERROR) {
+        h.firestarter_operation_main(&h);
+    }
+    return h;
+}
+
+void test_5v_page_erase_refused_on_locked_lower_block(void) {
+    firestarter_handle_t h = run_lock_erase(0xFF, 0xFE, FLAG_BOOT_BLOCK_LOCKOUT);
+
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_ERROR, h.response_code);
+    const int at = find_frame(MSG_ERR_FL4_BOOT_BLOCK_LOCKED);
+    TEST_ASSERT_TRUE_MESSAGE(at >= 0, "a locked boot block must refuse the erase with the boot-block message");
+    TEST_ASSERT_EQUAL_HEX32(0x000000, frame_u24(at));
+    TEST_ASSERT_EQUAL_MESSAGE(0, count_chip_erase_confirms(), "a refused erase sends no chip-erase cycle");
+}
+
+void test_5v_page_erase_refused_on_locked_upper_block(void) {
+    firestarter_handle_t h = run_lock_erase(0xFE, 0xFF, FLAG_BOOT_BLOCK_LOCKOUT);
+
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_ERROR, h.response_code);
+    const int at = find_frame(MSG_ERR_FL4_BOOT_BLOCK_LOCKED);
+    TEST_ASSERT_TRUE(at >= 0);
+    TEST_ASSERT_EQUAL_HEX32(LOCK_MEM_SIZE - 1, frame_u24(at));
+    TEST_ASSERT_EQUAL(0, count_chip_erase_confirms());
+}
+
+void test_5v_page_erase_forced_on_locked_block_warns_and_erases(void) {
+    firestarter_handle_t h = run_lock_erase(0xFF, 0xFE, FLAG_BOOT_BLOCK_LOCKOUT | FLAG_FORCE);
+
+    TEST_ASSERT_TRUE_MESSAGE(find_frame(MSG_WARN_FL4_BOOT_BLOCK_LOCKED) >= 0, "FLAG_FORCE makes the lock a warning");
+    TEST_ASSERT_TRUE(find_frame(MSG_ERR_FL4_BOOT_BLOCK_LOCKED) < 0);
+    TEST_ASSERT_EQUAL_MESSAGE(1, count_chip_erase_confirms(), "FLAG_FORCE sends the chip erase");
+    TEST_ASSERT_NOT_EQUAL(RESPONSE_CODE_ERROR, h.response_code);
+}
+
+void test_5v_page_erase_runs_when_no_block_is_locked(void) {
+    firestarter_handle_t h = run_lock_erase(0xFE, 0xFE, FLAG_BOOT_BLOCK_LOCKOUT);
+
+    TEST_ASSERT_EQUAL(2, s_status_reads);
+    TEST_ASSERT_TRUE(find_frame(MSG_ERR_FL4_BOOT_BLOCK_LOCKED) < 0);
+    TEST_ASSERT_TRUE(find_frame(MSG_WARN_FL4_BOOT_BLOCK_LOCKED) < 0);
+    TEST_ASSERT_EQUAL(1, count_chip_erase_confirms());
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_OK, h.response_code);
+}
+
+/* The erase init checks the chip ID first. A mismatch ends the command
+ * before the lock read and the erase. The fake part reads FFh at 00000h and
+ * 00001h. */
+void test_5v_page_erase_with_a_wrong_chip_id_stops_before_the_lock(void) {
+    firestarter_handle_t h = make_handle(0x05, CMD_ERASE);
+    h.mem_size   = LOCK_MEM_SIZE;
+    h.chip_id    = 0x1FD5;
+    h.ctrl_flags = FLAG_BOOT_BLOCK_LOCKOUT;
+    configure_memory(&h);
+    h.firestarter_get_data = stub_locked_part;
+    reset_lock_part(0xFF, 0xFE);
+    clear_bus_recording();
+
+    h.firestarter_operation_init(&h);
+
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_ERROR, h.response_code);
+    TEST_ASSERT_EQUAL(0, s_status_reads);
+    TEST_ASSERT_EQUAL(0, count_chip_erase_confirms());
+}
+
+void test_5v_page_erase_without_the_flag_reads_no_lock(void) {
+    firestarter_handle_t h = run_lock_erase(0xFF, 0xFF, 0);
+
+    TEST_ASSERT_EQUAL_MESSAGE(0, s_status_reads,
+        "a part without boot blocks defines only 00000h and 00001h in ID mode [AT29C256.pdf p.10]");
+    TEST_ASSERT_EQUAL(1, count_chip_erase_confirms());
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_OK, h.response_code);
+}
+
+/* One page of 55h at LOCK_WINDOW, with write_init run first. s_array is what
+ * the part holds after the page write. */
+static firestarter_handle_t run_lock_write(uint8_t lower, uint8_t kept) {
+    firestarter_handle_t h = {};
+    h.bus_config    = DIP32_FLASH_BUS;
+    h.protocol      = 0x05;
+    h.cmd           = CMD_WRITE;
+    h.response_code = RESPONSE_CODE_OK;
+    h.chip_id       = 0x1FD5;
+    h.ctrl_flags    = FLAG_BOOT_BLOCK_LOCKOUT;
+    h.mem_size      = LOCK_MEM_SIZE;
+    h.page_size     = sizeof(s_array);
+    h.address       = LOCK_WINDOW;
+    h.data_size     = sizeof(s_array);
+    for (size_t i = 0; i < sizeof(s_array); i++) {
+        h.data_buffer[i] = 0x55;
+        s_array[i] = kept;
+    }
+    configure_memory(&h);
+    h.firestarter_get_data = stub_locked_part;
+    reset_lock_part(lower, 0xFE);
+    s_wire_bytes.clear();
+
+    h.firestarter_operation_init(&h);
+    h.firestarter_operation_main(&h);
+    return h;
+}
+
+void test_5v_page_locked_write_catches_a_page_that_kept_its_data(void) {
+    /* 00h kept where 55h was written: DQ7 is 0 in both, so the DQ7 poll
+     * alone passes. */
+    firestarter_handle_t h = run_lock_write(0xFF, 0x00);
+
+    TEST_ASSERT_TRUE_MESSAGE(find_frame(MSG_WARN_FL4_BOOT_BLOCK_LOCKED) >= 0, "the write warns once about the lock");
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_ERROR, h.response_code);
+    const int at = find_frame(MSG_ERR_VERIFY);
+    TEST_ASSERT_TRUE_MESSAGE(at >= 0, "a page that kept its data must fail with MSG_ERR_VERIFY");
+    /* [expected][observed][u24 address] */
+    TEST_ASSERT_EQUAL_HEX8(0x55, s_wire_bytes[at + 7]);
+    TEST_ASSERT_EQUAL_HEX8(0x00, s_wire_bytes[at + 8]);
+    TEST_ASSERT_EQUAL_HEX8(0x00, s_wire_bytes[at + 9]);
+    TEST_ASSERT_EQUAL_HEX8(0x10, s_wire_bytes[at + 10]);
+    TEST_ASSERT_EQUAL_HEX8(0x00, s_wire_bytes[at + 11]);
+}
+
+void test_5v_page_locked_write_outside_the_block_succeeds(void) {
+    firestarter_handle_t h = run_lock_write(0xFF, 0x55);
+
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_WARNING, h.response_code);
+    TEST_ASSERT_TRUE(find_frame(MSG_ERR_VERIFY) < 0);
+    TEST_ASSERT_TRUE_MESSAGE(s_part_reads >= (int)sizeof(s_array), "a locked part reads each page back");
+}
+
+void test_5v_page_write_without_the_flag_reads_no_lock(void) {
+    firestarter_handle_t h = {};
+    h.bus_config    = DIP32_FLASH_BUS;
+    h.protocol      = 0x05;
+    h.cmd           = CMD_WRITE;
+    h.response_code = RESPONSE_CODE_OK;
+    h.chip_id       = 0x1FDC;
+    h.mem_size      = LOCK_MEM_SIZE;
+    h.page_size     = sizeof(s_array);
+    h.address       = LOCK_WINDOW;
+    h.data_size     = sizeof(s_array);
+    configure_memory(&h);
+    h.firestarter_get_data = stub_locked_part;
+    reset_lock_part(0xFF, 0xFF);
+
+    h.firestarter_operation_init(&h);
+    h.firestarter_operation_main(&h);
+
+    TEST_ASSERT_EQUAL(0, s_status_reads);
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_OK, h.response_code);
+}
+
+void test_5v_page_unlocked_write_reads_no_page_back(void) {
+    firestarter_handle_t h = run_lock_write(0xFE, 0x55);
+
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_OK, h.response_code);
+    TEST_ASSERT_TRUE(find_frame(MSG_WARN_FL4_BOOT_BLOCK_LOCKED) < 0);
+    TEST_ASSERT_EQUAL_MESSAGE(2, s_part_reads, "no lock: only the two DQ7 polls of the last byte read the part");
+}
+
 int main(int argc, char** argv) {
     (void)argc; (void)argv;
     UNITY_BEGIN();
@@ -544,6 +790,17 @@ int main(int argc, char** argv) {
     RUN_TEST(test_5v_page_lock_status_dispatch);
     RUN_TEST(test_5v_page_lock_status_ff_is_locked);
     RUN_TEST(test_5v_page_lock_status_fe_is_not_locked);
+
+    RUN_TEST(test_5v_page_erase_refused_on_locked_lower_block);
+    RUN_TEST(test_5v_page_erase_refused_on_locked_upper_block);
+    RUN_TEST(test_5v_page_erase_forced_on_locked_block_warns_and_erases);
+    RUN_TEST(test_5v_page_erase_runs_when_no_block_is_locked);
+    RUN_TEST(test_5v_page_erase_without_the_flag_reads_no_lock);
+    RUN_TEST(test_5v_page_erase_with_a_wrong_chip_id_stops_before_the_lock);
+    RUN_TEST(test_5v_page_locked_write_catches_a_page_that_kept_its_data);
+    RUN_TEST(test_5v_page_locked_write_outside_the_block_succeeds);
+    RUN_TEST(test_5v_page_unlocked_write_reads_no_page_back);
+    RUN_TEST(test_5v_page_write_without_the_flag_reads_no_lock);
 
     return UNITY_END();
 }

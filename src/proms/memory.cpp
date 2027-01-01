@@ -543,14 +543,20 @@ void memory_verify_execute(firestarter_handle_t* handle) {
         LOG_FAIL_ID(handle, MSG_ERR_OUT_OF_RANGE);
         return;
     }
-    for (uint32_t i = 0; i < handle->data_size; i++) {
-        uint8_t byte = handle->firestarter_get_data(handle, handle->address + i);
-        uint8_t expected = handle->data_buffer[i];
-        if (byte != expected) {
-            mem_util_report_verify_mismatch(handle, handle->address + i, expected, byte);
-            return;
+    mem_util_verify_buffer(handle, 0, handle->data_size);
+}
+
+bool mem_util_verify_buffer(firestarter_handle_t* handle, uint16_t first, uint16_t end) {
+    for (uint16_t i = first; i < end; i++) {
+        const uint8_t expected = (uint8_t)handle->data_buffer[i];
+        const uint32_t address = handle->address + i;
+        const uint8_t observed = handle->firestarter_get_data(handle, address);
+        if (observed != expected) {
+            mem_util_report_verify_mismatch(handle, address, expected, observed);
+            return false;
         }
     }
+    return true;
 }
 
 uint16_t mem_util_read_u16_be(firestarter_handle_t* handle, uint32_t address) {
@@ -558,7 +564,8 @@ uint16_t mem_util_read_u16_be(firestarter_handle_t* handle, uint32_t address) {
     return value | handle->firestarter_get_data(handle, address + 1);
 }
 
-void mem_util_report_verify_mismatch(firestarter_handle_t* handle, uint32_t address, uint8_t expected, uint8_t observed) {
+// noinline: every caller shares one copy of the frame build.
+__attribute__((noinline)) void mem_util_report_verify_mismatch(firestarter_handle_t* handle, uint32_t address, uint8_t expected, uint8_t observed) {
     uint8_t _b[5] = {
         expected,
         observed,

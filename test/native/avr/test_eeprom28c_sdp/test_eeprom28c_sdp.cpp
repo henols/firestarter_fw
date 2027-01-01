@@ -710,7 +710,7 @@ static firestarter_handle_t make_page_load_handle(uint32_t address, uint32_t dat
 /* Always-succeeds mock: returns exactly the byte the write intended for that
  * address (derived from h->address and h->data_buffer), so both
  * eeprom28c_wait_for_page_write's DQ7-complement poll and
- * eeprom28c_verify_page_readback's whole-byte compare see the expected value
+ * mem_util_verify_buffer's whole-byte compare see the expected value
  * on the FIRST read at every flush window -- the driven write completes
  * normally, all the way to the loop's normal exit. */
 static uint8_t mock_get_data_page_load_ok(firestarter_handle_t* h, uint32_t address) {
