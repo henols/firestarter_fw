@@ -269,6 +269,7 @@ target_compile_options(
         -Wall
         -Wextra
         -Os
+        -flto
         $<$<COMPILE_LANGUAGE:CXX>:-fno-exceptions>
         $<$<COMPILE_LANGUAGE:CXX>:-fno-rtti>
 )
@@ -278,6 +279,8 @@ target_link_options(
     PRIVATE
         -mcpu=cortex-m0plus
         -mthumb
+        -Os
+        -flto
         "-T${LINKER_SCRIPT}"
         -nostartfiles
         --specs=nano.specs

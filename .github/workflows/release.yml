@@ -204,9 +204,10 @@ jobs:
           fi
           # The ARM linker removes the firestarter_dev_tools_image marker
           # (--gc-sections), so look for the dev command handlers of
-          # src/dev_tools.cpp in the symbol table instead.
+          # src/dev_tools.cpp in the symbol table instead. With LTO the
+          # compiler can add a suffix to the name (dt_set_registers.constprop.0).
           arm-none-eabi-nm "$ELF_PATH" > "$RUNNER_TEMP/$BOARD.nm"
-          if grep -Eq ' dt_set_registers$' "$RUNNER_TEMP/$BOARD.nm"; then HAS_DEV=true; else HAS_DEV=false; fi
+          if grep -Eq ' dt_set_registers(\.[[:alnum:]_.]+)?$' "$RUNNER_TEMP/$BOARD.nm"; then HAS_DEV=true; else HAS_DEV=false; fi
           if [ "$HAS_DEV" != "$PRERELEASE" ]; then
             echo "::error::$BOARD image: dev commands present=$HAS_DEV, expected $PRERELEASE"
             exit 1

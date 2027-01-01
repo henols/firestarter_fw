@@ -279,11 +279,11 @@ endpoint NAKs until main drains enough space; no full-frame ring allocation is
 needed. Host regressions cover production-sized frames and a 4096-byte stress
 configuration, which is now the production size.
 
-The 4096-byte budget is measured. Static RAM (`.data` + `.bss`) is 8888 bytes,
-which leaves 8512 bytes between `_ebss` and `_estack`. The worst-case stack,
-taken from the disassembled image, is 708 bytes for the deepest direct chain
-from `main`. Counting each indirect call as the deepest chain gives 1416 bytes,
-and the deepest ISR chain adds 168 bytes. The margin is more than 6 KB. 4096 is
+The 4096-byte budget is measured. Static RAM (`.data` + `.bss`) is 8900 bytes,
+which leaves 8508 bytes between `_ebss` and `_estack`. The worst-case stack,
+taken from the disassembled image (`-Os -flto`), is 684 bytes for the deepest
+direct chain from `main`. Counting each indirect call as the deepest chain gives
+924 bytes, and the deepest ISR chain adds 136 bytes. The margin is more than 7 KB. 4096 is
 also the largest chunk the host accepts, so the buffer must not be larger.
 
 On a W27C512 (64 KiB), 4096 bytes against 512 bytes makes a read 8% faster
