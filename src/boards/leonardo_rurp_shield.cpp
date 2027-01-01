@@ -22,8 +22,6 @@
 #define PORTC_CONTROL_MASK 0x80
 
 
-uint8_t control_pins = 0x00;
-
 void rurp_board_setup() {
     // Drive CE and OE high (chip disabled, outputs off) in the port latches
     // before the pins become outputs, so they never pulse low.
@@ -54,11 +52,7 @@ void rurp_board_setup() {
 }
 
 void rurp_set_control_pin(uint8_t pin, uint8_t state) {
-    // Update the state of the logical control pins
-    control_pins = state ? (control_pins | pin) : (control_pins & ~pin);
-
-    // Map logical control_pins bits to physical port pins
-    // The control lines are scattered across PORTB, PORTC, and PORTD.
+    // Each logical control bit drives one port pin:
     // Logical Bit -> Arduino Pin -> MCU Pin
     // ---------------------------------------
     // Bit 0       -> D8          -> PB4
@@ -67,18 +61,22 @@ void rurp_set_control_pin(uint8_t pin, uint8_t state) {
     // Bit 3       -> D11         -> PB7
     // Bit 4       -> D12         -> PD6
     // Bit 5       -> D13         -> PC7
-
-    // Bits 0-3 -> PB4-PB7
-    uint8_t portb_val = control_pins << 4;
-    // Bit 4 -> PD6
-    uint8_t portd_val = (control_pins & 0x10) << 2;
-    // Bit 5 -> PC7
-    uint8_t portc_val = (control_pins & 0x20) << 2;
-
-    // Atomically update the ports using read-modify-write
-    PORTB = (PORTB & ~PORTB_CONTROL_MASK) | portb_val;
-    PORTD = (PORTD & ~PORTD_CONTROL_MASK) | portd_val;
-    PORTC = (PORTC & ~PORTC_CONTROL_MASK) | portc_val;
+    //
+    // Only the pins of `pin` change. No other code writes these port bits, and
+    // the port registers are 0 after reset, so the other control pins keep
+    // their state.
+    const uint8_t portb_bits = (uint8_t)(pin << 4);
+    const uint8_t portd_bits = (uint8_t)((pin & 0x10) << 2);
+    const uint8_t portc_bits = (uint8_t)((pin & 0x20) << 2);
+    if (state) {
+        PORTB |= portb_bits;
+        PORTD |= portd_bits;
+        PORTC |= portc_bits;
+    } else {
+        PORTB &= (uint8_t)~portb_bits;
+        PORTD &= (uint8_t)~portd_bits;
+        PORTC &= (uint8_t)~portc_bits;
+    }
 }
 
 uint8_t rurp_user_button_pressed() {

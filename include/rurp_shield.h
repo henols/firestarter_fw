@@ -141,28 +141,39 @@ extern "C" {
 
     /* Logical control helpers are typed inline functions rather than
      * function-like macros. This preserves zero-overhead call sites while
-     * avoiding repeated argument evaluation and improving portability. */
-    static inline void rurp_set_chip_enable(uint8_t state) {
+     * avoiding repeated argument evaluation and improving portability.
+     * On the Uno and the 328PB all control pins are on PORTB, and with a
+     * constant pin and state rurp_set_control_pin() becomes one SBI or CBI.
+     * always_inline puts that instruction at each call site. Without it, -Os
+     * keeps each helper as a function, and each use costs a CALL and a RET.
+     * On the other boards rurp_set_control_pin() is larger, and a copy at
+     * each call site makes the image larger. */
+#if defined(ARDUINO_AVR_UNO) || defined(ARDUINO_AVR_ATmega328PB)
+#define RURP_CTRL_INLINE static inline __attribute__((always_inline))
+#else
+#define RURP_CTRL_INLINE static inline
+#endif
+    RURP_CTRL_INLINE void rurp_set_chip_enable(uint8_t state) {
         rurp_set_control_pin(CHIP_ENABLE, state);
     }
 
-    static inline void rurp_set_chip_output(uint8_t state) {
+    RURP_CTRL_INLINE void rurp_set_chip_output(uint8_t state) {
         rurp_set_control_pin(OUTPUT_ENABLE, state);
     }
 
-    static inline void rurp_chip_enable(void) {
+    RURP_CTRL_INLINE void rurp_chip_enable(void) {
         rurp_set_chip_enable(0);  // CE active low: enable chip
     }
 
-    static inline void rurp_chip_disable(void) {
+    RURP_CTRL_INLINE void rurp_chip_disable(void) {
         rurp_set_chip_enable(1);  // CE active low: disable chip
     }
 
-    static inline void rurp_chip_output(void) {
+    RURP_CTRL_INLINE void rurp_chip_output(void) {
         rurp_set_chip_output(0);  // OE active low: enable chip output
     }
 
-    static inline void rurp_chip_input(void) {
+    RURP_CTRL_INLINE void rurp_chip_input(void) {
         rurp_set_chip_output(1);  // OE active low: disable chip output
     }
 
