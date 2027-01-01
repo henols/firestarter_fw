@@ -543,13 +543,11 @@ void memory_verify_execute(firestarter_handle_t* handle) {
         LOG_FAIL_ID(handle, MSG_ERR_OUT_OF_RANGE);
         return;
     }
-    if (handle->data_size > 0) {
-        mem_util_verify_buffer(handle, 0, handle->data_size - 1);
-    }
+    mem_util_verify_buffer(handle, 0, handle->data_size);
 }
 
-bool mem_util_verify_buffer(firestarter_handle_t* handle, uint32_t first, uint32_t last) {
-    for (uint32_t i = first; i <= last; i++) {
+bool mem_util_verify_buffer(firestarter_handle_t* handle, uint16_t first, uint16_t end) {
+    for (uint16_t i = first; i < end; i++) {
         const uint8_t expected = (uint8_t)handle->data_buffer[i];
         const uint32_t address = handle->address + i;
         const uint8_t observed = handle->firestarter_get_data(handle, address);

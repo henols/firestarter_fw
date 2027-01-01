@@ -586,7 +586,7 @@ static int count_chip_erase_confirms(void) {
 static firestarter_handle_t run_lock_erase(uint8_t lower, uint8_t upper, uint16_t flags) {
     firestarter_handle_t h = make_handle(0x05, CMD_ERASE);
     h.mem_size   = LOCK_MEM_SIZE;
-    h.chip_id    = 0x1FD5;
+    h.chip_id    = 0; /* no chip-ID check: the fake part has no ID mode */
     h.ctrl_flags = flags;
     configure_memory(&h);
     h.firestarter_get_data = stub_locked_part;
@@ -594,7 +594,12 @@ static firestarter_handle_t run_lock_erase(uint8_t lower, uint8_t upper, uint16_
     clear_bus_recording();
     s_wire_bytes.clear();
 
-    h.firestarter_operation_main(&h);
+    /* As operation_utils.cpp runs a command: an init error ends it, and main
+     * runs after an OK or WARNING init. */
+    h.firestarter_operation_init(&h);
+    if (h.response_code != RESPONSE_CODE_ERROR) {
+        h.firestarter_operation_main(&h);
+    }
     return h;
 }
 
@@ -635,6 +640,26 @@ void test_5v_page_erase_runs_when_no_block_is_locked(void) {
     TEST_ASSERT_TRUE(find_frame(MSG_WARN_FL4_BOOT_BLOCK_LOCKED) < 0);
     TEST_ASSERT_EQUAL(1, count_chip_erase_confirms());
     TEST_ASSERT_EQUAL(RESPONSE_CODE_OK, h.response_code);
+}
+
+/* The erase init checks the chip ID first. A mismatch ends the command
+ * before the lock read and the erase. The fake part reads FFh at 00000h and
+ * 00001h. */
+void test_5v_page_erase_with_a_wrong_chip_id_stops_before_the_lock(void) {
+    firestarter_handle_t h = make_handle(0x05, CMD_ERASE);
+    h.mem_size   = LOCK_MEM_SIZE;
+    h.chip_id    = 0x1FD5;
+    h.ctrl_flags = FLAG_BOOT_BLOCK_LOCKOUT;
+    configure_memory(&h);
+    h.firestarter_get_data = stub_locked_part;
+    reset_lock_part(0xFF, 0xFE);
+    clear_bus_recording();
+
+    h.firestarter_operation_init(&h);
+
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_ERROR, h.response_code);
+    TEST_ASSERT_EQUAL(0, s_status_reads);
+    TEST_ASSERT_EQUAL(0, count_chip_erase_confirms());
 }
 
 void test_5v_page_erase_without_the_flag_reads_no_lock(void) {
@@ -771,6 +796,7 @@ int main(int argc, char** argv) {
     RUN_TEST(test_5v_page_erase_forced_on_locked_block_warns_and_erases);
     RUN_TEST(test_5v_page_erase_runs_when_no_block_is_locked);
     RUN_TEST(test_5v_page_erase_without_the_flag_reads_no_lock);
+    RUN_TEST(test_5v_page_erase_with_a_wrong_chip_id_stops_before_the_lock);
     RUN_TEST(test_5v_page_locked_write_catches_a_page_that_kept_its_data);
     RUN_TEST(test_5v_page_locked_write_outside_the_block_succeeds);
     RUN_TEST(test_5v_page_unlocked_write_reads_no_page_back);

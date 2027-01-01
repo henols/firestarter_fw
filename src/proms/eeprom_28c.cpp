@@ -543,7 +543,7 @@ void eeprom28c_write_execute(firestarter_handle_t* handle) {
                 page_load_aborted = true;
                 break;
             }
-            if (!mem_util_verify_buffer(handle, window_start, i)) {
+            if (!mem_util_verify_buffer(handle, window_start, i + 1)) {
                 page_load_aborted = true;
                 break;
             }

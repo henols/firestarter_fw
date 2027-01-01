@@ -53,29 +53,7 @@ static bool flash_5v_page_mask(uint16_t requested, uint32_t* out_mask) {
 
 void flash_5v_page_write_init(firestarter_handle_t* handle);
 void flash_5v_page_write_execute(firestarter_handle_t* handle);
-static bool flash_5v_page_wait_for_page_write(firestarter_handle_t* handle, uint32_t first, uint32_t last);
-static void flash_5v_page_chip_erase(firestarter_handle_t* handle);
-
-// Reads the boot block lockout, and returns true when a block is locked. A
-// lock sends `id` with the address of the block: 0 for the lower block, the
-// top address for the upper one. Only a part with boot blocks defines the two
-// status addresses in ID mode (a part without them defines only 00000h and
-// 00001h [AT29C256.pdf p.10]), so the lockout is read only with
-// FLAG_BOOT_BLOCK_LOCKOUT.
-static bool flash_5v_page_check_lock(firestarter_handle_t* handle, uint8_t id) {
-    if (!is_flag_set(FLAG_BOOT_BLOCK_LOCKOUT)) {
-        return false;
-    }
-    const bool lower =
-        flash_util_read_in_id_mode(handle, FLASH_5V_PAGE_BOOT_BLOCK_STATUS_ADDR) == FLASH_5V_PAGE_BOOT_BLOCK_LOCKED;
-    if (!lower && flash_util_read_in_id_mode(handle, handle->mem_size - FLASH_5V_PAGE_UPPER_STATUS_BELOW_TOP) !=
-                      FLASH_5V_PAGE_BOOT_BLOCK_LOCKED) {
-        return false;
-    }
-    LOG_ID_U24(id, lower ? 0 : handle->mem_size - 1);
-    handle->response_code = msg_response_code(id);
-    return true;
-}
+static bool flash_5v_page_wait_for_page_write(firestarter_handle_t* handle, uint32_t address, uint8_t expected);
 
 void configure_flash_5v_page(firestarter_handle_t* handle) {
     LOG_DEBUG_ID_SUB(DBG_CONFIGURING_FLASH4);
@@ -92,10 +70,10 @@ void configure_flash_5v_page(firestarter_handle_t* handle) {
         // command, which the AT29C and SST29EE parts share, at the same
         // 5555/2AAA unlock addresses as this protocol's page writes. Address 0
         // must read 0xFF afterwards. A locked boot block disables the chip
-        // erase, so flash_5v_page_chip_erase reads the lock first.
+        // erase, so the init reads the lock first.
         case CMD_ERASE:
-            handle->firestarter_operation_init = flash_util_check_chip_id_init;
-            handle->firestarter_operation_main = flash_5v_page_chip_erase;
+            handle->firestarter_operation_init = flash_5v_page_write_init;
+            handle->firestarter_operation_main = flash_util_chip_erase;
             break;
         // A second query arm, modelled on CMD_CHECK_CHIP_ID just above.
         // Unlike flash_nor_unlock.cpp, this
@@ -112,26 +90,43 @@ void configure_flash_5v_page(firestarter_handle_t* handle) {
     }
 }
 
+// The init of the write and the erase. The erase first checks the chip ID when
+// the host sends one. With FLAG_BOOT_BLOCK_LOCKOUT it then reads the boot block
+// lockout in ID mode. Only a part with boot blocks defines the two
+// status addresses (a part without them defines only 00000h and 00001h
+// [AT29C256.pdf p.10]). A lock sends the address of the block: 0 for the lower
+// block, the top address for the upper one; the upper status is read only when
+// the lower block is not locked. On an erase without FLAG_FORCE it
+// is an error, and an init error ends the command before the erase cycles.
+// Otherwise it is a warning, and a write reads each chunk back.
 void flash_5v_page_write_init(firestarter_handle_t* handle) {
-    if (!is_operation_in_progress(handle)) {
-        if (handle->response_code == RESPONSE_CODE_ERROR) {
-            return;
-        }
+    if (handle->cmd == CMD_ERASE) {
+        flash_util_check_chip_id_init(handle);
+    }
+    if (handle->response_code == RESPONSE_CODE_ERROR) {
+        return;
     }
     // Flash4 auto-erases each page, so requiring a blank chip before a
     // write would reject valid operations.
-    flash_5v_page_write_locked = flash_5v_page_check_lock(handle, MSG_WARN_FL4_BOOT_BLOCK_LOCKED);
-}
-
-// The chip erase. A locked boot block disables it, so a lock refuses the erase
-// before any command cycle. FLAG_FORCE makes that a warning.
-static void flash_5v_page_chip_erase(firestarter_handle_t* handle) {
-    const bool force = is_flag_set(FLAG_FORCE);
-    if (flash_5v_page_check_lock(handle, force ? MSG_WARN_FL4_BOOT_BLOCK_LOCKED : MSG_ERR_FL4_BOOT_BLOCK_LOCKED) &&
-        !force) {
+    flash_5v_page_write_locked = false;
+    if (!is_flag_set(FLAG_BOOT_BLOCK_LOCKOUT)) {
         return;
     }
-    flash_util_chip_erase(handle);
+    uint32_t block = 0;
+    if (flash_util_read_in_id_mode(handle, FLASH_5V_PAGE_BOOT_BLOCK_STATUS_ADDR) != FLASH_5V_PAGE_BOOT_BLOCK_LOCKED) {
+        block = handle->mem_size - 1;
+        if (flash_util_read_in_id_mode(handle, block + 1 - FLASH_5V_PAGE_UPPER_STATUS_BELOW_TOP) !=
+            FLASH_5V_PAGE_BOOT_BLOCK_LOCKED) {
+            return;
+        }
+    }
+    flash_5v_page_write_locked = true;
+    uint8_t id = MSG_WARN_FL4_BOOT_BLOCK_LOCKED;
+    if (handle->cmd == CMD_ERASE && !is_flag_set(FLAG_FORCE)) {
+        id = MSG_ERR_FL4_BOOT_BLOCK_LOCKED;
+    }
+    LOG_ID_U24(id, block);
+    handle->response_code = msg_response_code(id);
 }
 
 void flash_5v_page_write_execute(firestarter_handle_t* handle) {
@@ -150,7 +145,6 @@ void flash_5v_page_write_execute(firestarter_handle_t* handle) {
         LOG_FAIL_ID_BYTES(handle, MSG_ERR_FL4_PAGE_ALIGN, _b, 5);
         return;
     }
-    uint32_t page_first = 0;
     for (uint32_t i = 0; i < handle->data_size; i++) {
         uint32_t address = handle->address + i;
         uint8_t expected = handle->data_buffer[i];
@@ -160,41 +154,32 @@ void flash_5v_page_write_execute(firestarter_handle_t* handle) {
          * sequence the page-buffer write is silently rejected.
          * Call per-page-START (not per-byte) — calling per-byte would abort
          * the current page load and restart it after each byte. */
-        bool is_page_start = (address & page_mask) == 0;
-        bool is_first_byte = (i == 0);
-        if (is_page_start || is_first_byte) {
+        if ((address & page_mask) == 0) {
             flash_execute_command(FLASH_ENABLE_WRITE);
-            page_first = i;
         }
 
         handle->firestarter_set_data(handle, address, expected);
 
-        bool reached_page_end = ((address + 1) & page_mask) == 0;
-        bool is_last_byte = i == handle->data_size - 1;
-        if (reached_page_end || is_last_byte) {
-            if (!flash_5v_page_wait_for_page_write(handle, page_first, i)) {
+        if (((address + 1) & page_mask) == 0) {
+            if (!flash_5v_page_wait_for_page_write(handle, address, expected)) {
                 return;
             }
         }
     }
+    // A page in a locked boot block keeps its data, and DQ7 of the old byte can
+    // equal DQ7 of the new one. After the last cycle true data is valid on all
+    // outputs [AT29C010A.pdf p.3], so the chunk is read back.
+    if (flash_5v_page_write_locked) {
+        mem_util_verify_buffer(handle, 0, handle->data_size);
+    }
 }
 
-// Waits for the page write of data_buffer[first..last], by DQ7 polling the
-// last byte loaded. Only DQ7 says the cycle is done; the other outputs may
-// still be invalid when it flips, so the byte itself is not compared -- the
-// host verify does that. A page in a locked boot block keeps its data, and DQ7
-// of the old byte can equal DQ7 of the new one. So when a block is locked, the
-// page is read back after the cycle, when true data is valid on all outputs
-// [AT29C010A.pdf p.3].
-static bool flash_5v_page_wait_for_page_write(firestarter_handle_t* handle, uint32_t first, uint32_t last) {
-    const uint32_t address = handle->address + last;
-    const uint8_t expected = handle->data_buffer[last];
+// Waits for the page write, by DQ7 polling the last byte loaded. Only DQ7
+// says the cycle is done; the other outputs may still be invalid when it
+// flips, so the byte itself is not compared -- the host verify does that.
+static bool flash_5v_page_wait_for_page_write(firestarter_handle_t* handle, uint32_t address, uint8_t expected) {
     RURP_DELAY_US(FLASH_5V_PAGE_TBLC_US);
-    const bool ready = flash_util_wait_ready(handle, address, expected, FLASH_5V_PAGE_WRITE_TIMEOUT_MS);
-    if (flash_5v_page_write_locked) {
-        return mem_util_verify_buffer(handle, first, last);
-    }
-    if (ready) {
+    if (flash_util_wait_ready(handle, address, expected, FLASH_5V_PAGE_WRITE_TIMEOUT_MS)) {
         return true;
     }
     uint8_t _b[5];
