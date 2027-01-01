@@ -293,9 +293,9 @@ extern "C" void rurp_board_setup() {}
 extern "C" void rurp_load_config() {}
 
 // The shipped defaults, not zeros. A zero-initialised config means r2 == 0,
-// which is an unusable divider calibration -- mem_util_refuse_bad_calibration
-// correctly refuses every voltage-gated operation against it, so the whole HV
-// path would be untestable. A real board always carries a calibration.
+// which is an unusable divider calibration -- mem_util_rail_measurable then
+// skips every voltage measurement, so the measured HV path would be
+// untestable. A real board always carries a calibration.
 // The fourth member stays 0 so the modelled hardware revision is unchanged.
 extern "C" {
 #include "rurp_voltage_math.h"

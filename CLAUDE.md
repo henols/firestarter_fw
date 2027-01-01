@@ -160,9 +160,13 @@ are in `src/proms/`.
 notes of protocol `0x0D`. It loads when you work in `src/proms/`. These rules apply everywhere:
 
 - **The `0x0D` erase is the datasheet Chip Erase, with VH (12 V) on /OE.** The host sets
-  `FLAG_CAN_ERASE` only for a part whose datasheet gives this mode and rates /OE for VH. The
-  firmware puts the rail on /OE only inside `CMD_ERASE` with that flag, after the rail measures at
-  or below VH max. No other `0x0D` operation puts the rail on /OE.
+  `FLAG_CAN_ERASE` for every `0x0D` EEPROM. The firmware puts the rail on /OE only inside
+  `CMD_ERASE` with that flag. A rail above VH max is an error, a warning with `FLAG_FORCE`. When
+  the rail cannot be measured (Rev 0, or an unusable calibration), the erase warns and runs. No
+  other `0x0D` operation puts the rail on /OE.
+- **Refuse only what the shield cannot do.** A voltage check that fails is an error that
+  `FLAG_FORCE` turns into a warning. When the rail cannot be measured, `mem_util_rail_measurable()`
+  warns and the operation runs without the check.
 - Each error exit of the 27C write path goes through the one exit wrapper that turns off all
   high-voltage routes. Keep it that way.
 

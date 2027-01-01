@@ -276,15 +276,21 @@ void mem_util_warn_if_uncalibrated(firestarter_handle_t* handle) {
 #endif
 }
 
-bool mem_util_refuse_bad_calibration(firestarter_handle_t* handle) {
+bool mem_util_rail_measurable(firestarter_handle_t* handle) {
+#ifdef HARDWARE_REVISION
+    if (rurp_get_hardware_revision() == REVISION_0) {
+        LOG_FAIL_ID(handle, MSG_WARN_REV0_VPP_UNSUPPORTED);
+        return false;
+    }
+#endif
     rurp_configuration_t* cfg = rurp_get_config();
     if (rurp_calibration_is_plausible((uint32_t)cfg->r1, (uint32_t)cfg->r2,
                                       rurp_reference_mv(cfg->bandgap_mv))) {
-        return false;
+        return true;
     }
-    LOG_DATA_ID_U32_U32(MSG_ERR_CALIBRATION, cfg->r1, cfg->r2);
-    handle->response_code = msg_response_code(MSG_ERR_CALIBRATION);
-    return true;
+    LOG_DATA_ID_U32_U32(MSG_WARN_CALIBRATION, cfg->r1, cfg->r2);
+    handle->response_code = msg_response_code(MSG_WARN_CALIBRATION);
+    return false;
 }
 
 bool mem_util_refuse_missing_vpp(firestarter_handle_t* handle) {

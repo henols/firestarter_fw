@@ -701,16 +701,8 @@ void eprom_check_vpp(firestarter_handle_t* handle) {
     if (mem_util_refuse_missing_vpp(handle)) {
         return;
     }
-#ifdef HARDWARE_REVISION
-    if (rurp_get_hardware_revision() == REVISION_0) {
-        LOG_FAIL_ID(handle, MSG_WARN_REV0_VPP_UNSUPPORTED);
-        return;
-    }
-#endif
-    // Pre-flight, before ANY high-voltage bit: an unusable calibration makes
-    // the reading 0 mV, which the low-side test below would report as a
-    // WARNING and let the write proceed against an unmeasured rail.
-    if (mem_util_refuse_bad_calibration(handle)) {
+    // Rev 0 or an unusable calibration: the write runs without the check.
+    if (!mem_util_rail_measurable(handle)) {
         return;
     }
 
@@ -732,12 +724,14 @@ void eprom_check_vpp(firestarter_handle_t* handle) {
     uint16_t vpp_mv = rurp_read_voltage_mv();
     LOG_DEBUG_ID_SUB_U16(DBG_CHECKING_VPP_VOLTAGE, vpp_mv);
     if (eprom_internal_margin_write(handle)) {
-        // MARGIN MODE puts the rail on A9 too, so a rail above the VID maximum
-        // is refused also with FLAG_FORCE, and a rail below the VPP minimum
-        // warns (EPROM_MARGIN_RAIL_MV).
+        // MARGIN MODE puts the rail on A9 too, so the limit is the VID maximum
+        // (EPROM_MARGIN_RAIL_MV). Above it is an error, a warning with
+        // FLAG_FORCE. Below the VPP minimum is a warning.
         if (vpp_mv > EPROM_MARGIN_RAIL_MV) {
-            mem_util_report_voltage(handle, vpp_mv, EPROM_MARGIN_RAIL_MV, MSG_ERR_VPP_HIGH_MV,
-                                    RESPONSE_CODE_ERROR);
+            bool force = is_flag_set(FLAG_FORCE);
+            mem_util_report_voltage(handle, vpp_mv, EPROM_MARGIN_RAIL_MV,
+                                    force ? MSG_WARN_VPP_HIGH_MV : MSG_ERR_VPP_HIGH_MV,
+                                    force ? RESPONSE_CODE_WARNING : RESPONSE_CODE_ERROR);
         } else if (vpp_mv < EPROM_MARGIN_RAIL_MV) {
             mem_util_report_voltage(handle, vpp_mv, EPROM_MARGIN_RAIL_MV, MSG_WARN_VPP_LOW_MV,
                                     RESPONSE_CODE_WARNING);

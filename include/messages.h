@@ -12,7 +12,7 @@
  * then synced here. Edit the catalog there and re-sync.
  *
  * Catalog version: 1
- * Total messages: 93
+ * Total messages: 94
  */
 
 #ifndef __MESSAGES_H__
@@ -37,7 +37,7 @@ extern "C" {
 
 // --- Severity id ranges (inclusive) ---
 #define MSG_WARN_ID_MIN 0x80
-#define MSG_WARN_ID_MAX 0x8B
+#define MSG_WARN_ID_MAX 0x8C
 #define MSG_ERR_ID_MIN 0xA0
 #define MSG_ERR_ID_MAX 0xC5
 
@@ -86,6 +86,7 @@ extern "C" {
 #define MSG_WARN_NOT_CALIBRATED           0x89
 #define MSG_WARN_VPP_LOW_MV               0x8A
 #define MSG_WARN_VPP_HIGH_MV              0x8B
+#define MSG_WARN_CALIBRATION              0x8C
 #define MSG_ERR_BAD_FRAME                 0xA0
 #define MSG_ERR_NO_CMD                    0xA1
 #define MSG_ERR_SETUP                     0xA2

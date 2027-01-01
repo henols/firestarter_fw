@@ -41,26 +41,17 @@ static bool flash_intel_poll_sr(firestarter_handle_t* handle, uint16_t timeout_m
 // the socket. On a refusal both bits are cleared, because the END phase does
 // not run after an init that fails.
 //
-// Rev 0 cannot measure the rail: the helper warns and asserts both bits
-// without a reading, and skips the calibration refusal, as eprom_check_vpp
-// does.
+// When the rail cannot be measured (Rev 0, or an unusable calibration), the
+// helper warns and asserts both bits without a reading.
 static bool flash_intel_vpp_up(firestarter_handle_t* handle) {
     LOG_DEBUG_ID_SUB(DBG_CHECK_VPP_INTEL);
     if (mem_util_refuse_missing_vpp(handle)) {
         return false;
     }
-#ifdef HARDWARE_REVISION
-    if (rurp_get_hardware_revision() == REVISION_0) {
-        LOG_FAIL_ID(handle, MSG_WARN_REV0_VPP_UNSUPPORTED);
+    if (!mem_util_rail_measurable(handle)) {
         handle->firestarter_set_control_register(handle, FLASH_INTEL_HV_MASK, 1);
         RURP_DELAY_MS(500);
         return true;
-    }
-#endif
-    // Pre-flight, before the regulator is asserted: an unusable calibration
-    // would read 0 mV and only raise a low-side WARNING.
-    if (mem_util_refuse_bad_calibration(handle)) {
-        return false;
     }
     mem_util_warn_if_uncalibrated(handle);  // see eprom_check_vpp for why
     // DAC board: regulate to the target first. Erase uses the same rail as
@@ -211,21 +202,14 @@ static bool flash_intel_poll_sr(firestarter_handle_t* handle, uint16_t timeout_m
 // would read array data.
 //
 // The regulator is asserted alone and measured before A9 is raised, so an
-// over-voltage rail never reaches the socket. The pin 1 route stays off. Rev 0
-// cannot measure the rail, so it skips the measurement. A row without a
+// over-voltage rail never reaches the socket. The pin 1 route stays off. When
+// the rail cannot be measured (Rev 0, or an unusable calibration), the check
+// skips the measurement. A row without a
 // vpp_mv measures against FLASH_INTEL_A9_ID_MV; handle->vpp_mv is restored
 // before return, so a later write or erase still refuses that row.
 void flash_intel_check_chip_id(firestarter_handle_t* handle) {
     LOG_DEBUG_ID_SUB(DBG_CHECK_CHIP_ID);
-    bool measure = true;
-#ifdef HARDWARE_REVISION
-    if (rurp_get_hardware_revision() == REVISION_0) {
-        measure = false;
-    }
-#endif
-    if (measure && mem_util_refuse_bad_calibration(handle)) {
-        return;
-    }
+    const bool measure = mem_util_rail_measurable(handle);
     const uint16_t row_vpp_mv = handle->vpp_mv;
     if (handle->vpp_mv == 0) {
         handle->vpp_mv = FLASH_INTEL_A9_ID_MV;

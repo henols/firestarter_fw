@@ -83,7 +83,7 @@ once per block before the first program pulse, and RESETs it after the last puls
 final verify: VID on A9 (`CTRL_VPP_A9_ENABLE`), A8 high, VPP on, then one /CE pulse with A10 high
 (SET) or low (RESET). VPP and A9 use the same rail. The VID maximum and the VPP minimum are both
 12.50 V, so the pre-flight check of a flagged write refuses a rail above `EPROM_MARGIN_RAIL_MV`
-(12.50 V), also with `FLAG_FORCE`, and warns on a rail below it. The edge does not follow the
+(12.50 V), a warning with `FLAG_FORCE`, and warns on a rail below it. The edge does not follow the
 `vpp_mv` of the frame. An error exit skips the RESET; the wrapper turns all high voltage off. The
 flag has no effect on other protocols. The write does not raise VCC: refer to "Program-VCC limit
 (accepted)".
@@ -203,18 +203,18 @@ calls `eeprom28c_erase_execute`, the datasheet Chip Erase (Chip Clear): /CE low,
 /WE low for tW (AT28C16, AT28C17, AT28C64, AT28PC64, Microchip 28C04A/16A/17A/64A).
 
 1. Without `FLAG_CAN_ERASE` it refuses with `MSG_ERR_NOT_SUPPORTED`.
-2. Rev 0 cannot measure the rail, so it refuses with `MSG_ERR_REV0_VPP_RD`. A bad calibration
-   refuses too.
-3. The regulator goes on alone. A rail above `AT28C_CHIP_ERASE_VH_MAX_MV` (12.5 V) is refused,
-   also with `FLAG_FORCE`. A rail below `AT28C_CHIP_ERASE_VH_MIN_MV` (11.5 V) warns.
+2. The regulator goes on alone. When the rail cannot be measured (Rev 0 gives
+   `MSG_WARN_REV0_VPP_UNSUPPORTED`, an unusable calibration gives `MSG_WARN_CALIBRATION`), the
+   erase continues without a reading.
+3. A rail above `AT28C_CHIP_ERASE_VH_MAX_MV` (12.5 V) is an error, a warning with `FLAG_FORCE`. A
+   rail below `AT28C_CHIP_ERASE_VH_MIN_MV` (11.5 V) warns.
 4. With /CE and /OE high and the data bus at FFh, `CTRL_VPE_ENABLE` switches the rail onto /OE
    (socket pin 24 for 24-, 28- and 32-pin parts). Then tS, /CE low, /WE low for tW, /WE high,
    /CE high, and the rail off. /WE is the `rw_line` bus line.
 5. Every byte is read. A byte that is not FFh gives `MSG_ERR_VERIFY`.
 
-The host decides which parts get `FLAG_CAN_ERASE` (catalog `can_erase` without the SDP bits). The
-firmware does not know the part. **Do not put the rail on /OE in any other `0x0D` operation**, and
-do not erase a part without the flag: VH on /OE damages a part whose /OE is not rated for it.
+The host sets `FLAG_CAN_ERASE` for every `0x0D` EEPROM. The firmware does not know the part, and
+the operator sets the rail. **Do not put the rail on /OE in any other `0x0D` operation.**
 
 `write` does **no blank check** on this protocol. Each page write erases the page internally. The
 host `blank` command is available as a separate step.
