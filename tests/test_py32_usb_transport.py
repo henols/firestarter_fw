@@ -94,6 +94,9 @@ static inline void USBD_IRQHandler(void) {}
 #pragma once
 #define TIMEOUT_MS 1000
 void _firestarter_emit_frame_wide(uint8_t id, const uint8_t *params, uint16_t param_count);
+bool rurp_frame_stream_begin(uint8_t id, uint16_t param_count);
+bool rurp_frame_stream_write(const uint8_t *data, uint16_t count);
+void rurp_frame_stream_end(bool ok);
 bool fs_session_changed(void);
 static inline void _firestarter_emit_frame(uint8_t id, const uint8_t *params, uint8_t param_count) {
     _firestarter_emit_frame_wide(id, params, param_count);
