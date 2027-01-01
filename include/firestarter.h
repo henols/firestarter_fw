@@ -143,6 +143,7 @@ static inline bool is_memory_cmd(uint8_t cmd) {
 }
 
 #define RESPONSE_CODE_OK 1
+// Not used. Do not reuse this value.
 #define RESPONSE_CODE_DATA 3
 #define RESPONSE_CODE_WARNING 2
 #define RESPONSE_CODE_ERROR 0

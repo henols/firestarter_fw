@@ -235,91 +235,6 @@ int rurp_communication_read_data(char* buffer, size_t cap) {
     return (int)out;
 }
 
-// COBS streaming encoder — the dormant mirror of
-// rurp_communication_read_data above. Dead code in all shipping envs, kept
-// for contract symmetry and Unity round-trip coverage.
-//
-// Emit [COBS(payload + CRC8(payload))][0x00] directly to the serial port.
-// ~6 B stack: run_start, run_len, crc.  No second buffer: run data bytes are
-// emitted via rurp_serial_port_write(buffer+run_start, run_len) from the source
-// buffer; the single CRC byte is held in a 1-byte local.
-//
-// CRC8 uses the EXISTING crc8_ccitt PROGMEM table accessor.
-// No size>>8 / size&0xFF len_u16 prefix and no XOR checksum.
-size_t rurp_communication_write(const char* buffer, size_t size) {
-    /* Step 1: compute CRC8-CCITT over raw payload. */
-    uint8_t crc = 0;
-    for (size_t k = 0; k < size; k++) {
-        crc = crc8_ccitt(crc, (uint8_t)buffer[k]);
-    }
-
-    /* Step 2: COBS-encode the logical stream [buffer[0..size-1] | crc_byte]
-     * directly to the serial port.  Logical stream length = size + 1.
-     *
-     * We scan for runs of ≤254 non-zero bytes.  When a zero is encountered or
-     * the 254-byte run limit is hit, we emit:
-     *   (a) the run-code byte  (run_len+1  for normal run, 0xFF for 254-run)
-     *   (b) the run bytes      (write directly from buffer[] sub-slice)
-     *
-     * The CRC byte is treated as a virtual (size)th index: value = crc,
-     * handled after the payload loop.
-     *
-     * A 254-run code is 0xFF; no implicit zero follows.
-     * The loop variable `i` walks 0..size-1 (payload) then we handle CRC.
-     */
-    size_t run_start = 0;
-    uint8_t run_len = 0;
-
-    for (size_t i = 0; i < size; i++) {
-        uint8_t byte_val = (uint8_t)buffer[i];
-
-        if (byte_val == 0x00) {
-            /* End current run at this zero. Emit code + run bytes. */
-            rurp_serial_port_write_byte((uint8_t)(run_len + 1));
-            if (run_len > 0) {
-                rurp_serial_port_write((const uint8_t*)buffer + run_start, run_len);
-            }
-            /* Zero itself is represented by the run-code; not emitted. */
-            run_start = i + 1;
-            run_len = 0;
-        } else {
-            run_len++;
-            if (run_len == 254) {
-                /* 254-byte run limit: emit code 0xFF + run bytes, start new run. */
-                rurp_serial_port_write_byte((uint8_t)0xFF);
-                rurp_serial_port_write((const uint8_t*)buffer + run_start, 254);
-                run_start = i + 1;
-                run_len = 0;
-            }
-        }
-    }
-
-    /* Handle the CRC byte as the (N+1)th payload byte.
-     * Post-loop invariant: run_len is 0..253 (never 254; the loop resets it
-     * when the 254-run boundary fires).  Only two cases remain. */
-    if (crc == 0x00) {
-        /* CRC is zero: end current run, then add a 0x01 run for the zero CRC. */
-        rurp_serial_port_write_byte((uint8_t)(run_len + 1));
-        if (run_len > 0) {
-            rurp_serial_port_write((const uint8_t*)buffer + run_start, run_len);
-        }
-        rurp_serial_port_write_byte((uint8_t)0x01); /* run-code for the zero CRC byte */
-    } else {
-        /* CRC is non-zero and fits in the current run: append it. */
-        rurp_serial_port_write_byte((uint8_t)(run_len + 2)); /* +2: +1 for run semantics, +1 for CRC */
-        if (run_len > 0) {
-            rurp_serial_port_write((const uint8_t*)buffer + run_start, run_len);
-        }
-        rurp_serial_port_write_byte(crc);
-    }
-
-    /* Frame delimiter. */
-    rurp_serial_port_write_byte((uint8_t)0x00);
-    rurp_serial_port_flush();
-
-    return size; /* bytes of payload written */
-}
-
 // --- ID-encoded log frame emitter ---
 //
 // Wire frame layout (9+ bytes, u16 len):
@@ -372,11 +287,21 @@ static bool emit_segment(const uint8_t* data, uint16_t count) {
 // The narrow _firestarter_emit_frame in rurp_serial_utils.h calls this one, so
 // every frame has the same bytes whatever its parameter count type.
 void _firestarter_emit_frame_wide(uint8_t id, const uint8_t* params, uint16_t param_count) {
+    if (rurp_frame_stream_begin(id, param_count)) {
+        // The params go out in one write call.
+        rurp_frame_stream_end(rurp_frame_stream_write(params, param_count));
+    }
+}
+
+// CRC8 of the open frame. Only one frame is open at a time.
+static uint8_t stream_crc;
+
+bool rurp_frame_stream_begin(uint8_t id, uint16_t param_count) {
     // The u16 length field counts id + params + crc, so it can carry at most
     // 65533 parameter bytes. A longer frame would wrap the length and desync
     // the host decoder, so it is not sent.
     if (param_count > 65533) {
-        return;
+        return false;
     }
 
     // Length field (u16 big-endian): counts id + params + crc; excludes the
@@ -396,19 +321,34 @@ void _firestarter_emit_frame_wide(uint8_t id, const uint8_t* params, uint16_t pa
     // after it fails the frame in the transport.
     if (fs_session_changed()) {
         rurp_communication_frame_end();
-        return;
+        return false;
     }
-    if (emit_segment(header, sizeof(header)) &&
-        emit_segment(params, param_count)) {
-        // CRC8 over [id, params], calculated after the params write returns.
-        // The transport still sends the queued bytes while the CRC loop runs,
-        // and the params go out in one write call.
-        uint8_t crc = crc8_ccitt(0, id);
-        for (uint16_t i = 0; i < param_count; i++) {
-            crc = crc8_ccitt(crc, params[i]);
-        }
+    if (!emit_segment(header, sizeof(header))) {
+        rurp_communication_frame_end();
+        return false;
+    }
+    stream_crc = crc8_ccitt(0, id);
+    return true;
+}
+
+bool rurp_frame_stream_write(const uint8_t* data, uint16_t count) {
+    if (!emit_segment(data, count)) {
+        return false;
+    }
+    // The CRC is updated after the write returns. The transport still sends
+    // the queued bytes while the CRC loop runs.
+    uint8_t crc = stream_crc;
+    for (uint16_t i = 0; i < count; i++) {
+        crc = crc8_ccitt(crc, data[i]);
+    }
+    stream_crc = crc;
+    return true;
+}
+
+void rurp_frame_stream_end(bool ok) {
+    if (ok) {
         // CRC byte, then the 0x0A re-sync anchor.
-        const uint8_t trailer[2] = { crc, 0x0A };
+        const uint8_t trailer[2] = { stream_crc, 0x0A };
         if (emit_segment(trailer, sizeof(trailer))) {
             rurp_serial_port_flush();
         }

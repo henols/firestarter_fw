@@ -130,17 +130,14 @@ static inline bool _process_outgoing_data(firestarter_handle_t* handle) {
     if (!op_execute_function(handle->firestarter_operation_main, handle)) {
         return false;  // Error, so finished.
     }
+#if !RURP_STREAMED_READ
+    // With RURP_STREAMED_READ the read handler sends the chunk frame while it
+    // reads, so only the buffered build sends it here.
     // The host reopened the port during the chip read. No host waits for
     // this chunk, so end the read before it sends a frame.
     if (fs_session_changed()) {
         handle->response_code = RESPONSE_CODE_ERROR;
         return false;
-    }
-
-    // The read handler fills up to a whole buffer within mem_size. Cut the
-    // chunk at the end of the operation's region.
-    if (handle->data_size > op_end - handle->address) {
-        handle->data_size = op_end - handle->address;
     }
 
     // Wrap the raw chip-byte chunk in a MSG_DATA_CHUNK ID frame.
@@ -150,6 +147,7 @@ static inline bool _process_outgoing_data(firestarter_handle_t* handle) {
     rurp_log_id_wide(MSG_DATA_CHUNK,
                      (const uint8_t*)handle->data_buffer,
                      (uint16_t)handle->data_size);
+#endif
 
     /* The shared frame emitter has a void API. On USB, fail this operation
      * explicitly if this chunk frame could not be delivered. The frame-scoped

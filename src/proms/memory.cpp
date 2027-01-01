@@ -25,6 +25,9 @@
 #include "rurp_voltage_math.h"
 #include "rurp_vpp.h"
 #include "rurp_pinout.h"
+#if RURP_STREAMED_READ
+#include "rurp_serial_utils.h"
+#endif
 #include "sram.h"
 
 #ifndef min
@@ -405,20 +408,61 @@ void mem_util_set_address(firestarter_handle_t* handle, uint32_t address) {
     mem_util_set_address_full(handle, address);
 }
 
+#if RURP_STREAMED_READ
+#ifdef SERIAL_ON_IO
+#error "RURP_STREAMED_READ needs a board whose serial port does not share the data bus"
+#endif
+// Bytes read from the chip between two serial writes: one USB packet.
+#define STREAM_READ_PIECE 64
+
+// noinline: in its own function the read loop keeps handle, address and buf
+// in registers across the get_data call.
+static __attribute__((noinline)) void memory_read_piece(firestarter_handle_t* handle, uint32_t address, char* buf, uint16_t count) {
+    for (uint16_t i = 0; i < count; i++) {
+        buf[i] = (char)handle->firestarter_get_data(handle, address + i);
+    }
+}
+#endif
+
+// Reads one chunk, up to a whole buffer, and stops at the end of the
+// operation's region. With RURP_STREAMED_READ the chunk goes out as one
+// MSG_DATA_CHUNK frame while it is read: the header first, then each piece as
+// soon as it is read, then the CRC. The serial port sends each piece while the
+// next one is read. The frame has the same bytes as the buffered path, which
+// the caller sends after this function returns.
 void memory_read_execute(firestarter_handle_t* handle) {
-    if (handle->address > handle->mem_size) {
+    const uint32_t op_end = mem_util_operation_end(handle);
+    if (handle->address > op_end) {
         handle->data_size = 0;
         LOG_FAIL_ID(handle, MSG_ERR_OUT_OF_RANGE);
         return;
     }
-    const uint32_t remaining = handle->mem_size - handle->address;
-    const int buf_size = (int)min(remaining, (uint32_t)DATA_BUFFER_SIZE);
+    const uint32_t remaining = op_end - handle->address;
+    const uint16_t n = (uint16_t)min(remaining, (uint32_t)DATA_BUFFER_SIZE);
+    handle->data_size = n;
     LOG_DEBUG_ID_SUB_U24(DBG_READING_FROM_ADDRESS, handle->address);
-    for (int i = 0; i < buf_size; i++) {
-        uint8_t data = handle->firestarter_get_data(handle, handle->address + i);
-        handle->data_buffer[i] = data;
+#if RURP_STREAMED_READ
+    LOG_DATA_ID(MSG_DATA_SENDING);
+    // rurp_frame_stream_begin() refuses the frame when the host reopened the
+    // port during the command.
+    bool ok = rurp_frame_stream_begin(MSG_DATA_CHUNK, n);
+    if (ok) {
+        for (uint16_t off = 0; ok && off < n; off += STREAM_READ_PIECE) {
+            const uint16_t piece = n - off < STREAM_READ_PIECE ? n - off : STREAM_READ_PIECE;
+            char* const dst = handle->data_buffer + off;
+            memory_read_piece(handle, handle->address + off, dst, piece);
+            ok = rurp_frame_stream_write((const uint8_t*)dst, piece);
+        }
+        rurp_frame_stream_end(ok);
     }
-    handle->data_size = buf_size;
+    if (!ok) {
+        handle->response_code = RESPONSE_CODE_ERROR;
+    }
+#else
+    for (uint16_t i = 0; i < n; i++) {
+        handle->data_buffer[i] = (char)handle->firestarter_get_data(handle, handle->address + i);
+    }
+#endif
 }
 
 uint8_t memory_get_data(firestarter_handle_t* handle, uint32_t address) {
