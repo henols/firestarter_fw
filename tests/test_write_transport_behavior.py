@@ -134,9 +134,16 @@ static std::vector<uint8_t> streamed;   // payload of every finished frame
 static bool refuse_begin = false;       // the host reopened the port
 static int fail_write_at = -1;          // index of the write that fails
 static unsigned failed_frames = 0;
+#if RURP_HAS_HOST_SESSIONS
+static int reopen_after_frame = -1;     // the host reopens the port after this frame
+#endif
 bool rurp_frame_stream_begin(uint8_t id, uint16_t n) {
     assert(id == MSG_DATA_CHUNK && !frame_open);
     if (refuse_begin) return false;
+#if RURP_HAS_HOST_SESSIONS
+    // As the real emitter: no frame starts after a reopen.
+    if (fs_session_changed()) return false;
+#endif
     frame_open = true;
     frame_len = n;
     frame.clear();
@@ -164,6 +171,9 @@ void rurp_frame_stream_end(bool ok) {
     streamed.insert(streamed.end(), frame.begin(), frame.end());
     chunks.push_back(frame_len);
     send(host_reply ? host_reply : "OK");
+#if RURP_HAS_HOST_SESSIONS
+    if ((int)chunks.size() == reopen_after_frame) reopened = true;
+#endif
 }
 #endif
 
@@ -198,6 +208,10 @@ static void reset(uint8_t cmd, uint32_t address, uint32_t mem_size, uint32_t reg
     refuse_begin = false;
     fail_write_at = -1;
     failed_frames = 0;
+#if RURP_HAS_HOST_SESSIONS
+    reopen_after_frame = -1;
+    reopened = false;
+#endif
 #endif
     rx.clear();
     rx_pos = 0;
@@ -275,6 +289,15 @@ int main() {
     run(eprom_read);
     assert(chunks.empty() && failed_frames == 1 && count(MSG_MAIN_DONE) == 0 && fake_ms < 1000);
     puts("PASS streamed read ends on a failed write");
+#if RURP_HAS_HOST_SESSIONS
+    // The host reopens the port after the first chunk. The read sends no
+    // second frame and does not wait for an ack.
+    reset(CMD_READ, 0, 4 * DATA_BUFFER_SIZE, 0);
+    reopen_after_frame = 1;
+    run(eprom_read);
+    assert(chunks.size() == 1 && count(MSG_MAIN_DONE) == 0 && fake_ms < 1000);
+    puts("PASS streamed read ends on a reopen");
+#endif
     return 0;
 #endif
 #if RURP_HAS_HOST_SESSIONS
@@ -393,10 +416,13 @@ int main() {
 """
 
 
-# The py32 case also sets RURP_HAS_HOST_SESSIONS, as the CMake build does.
-@pytest.mark.parametrize("defines", [[], ["-DRURP_PLATFORM_PY32F071", "-DRURP_HAS_HOST_SESSIONS=1"],
-                                     ["-DRURP_STREAMED_READ=1"]],
-                         ids=["avr", "py32", "streamed"])
+# The py32 cases also set RURP_HAS_HOST_SESSIONS, as the CMake build does.
+PY32 = ["-DRURP_PLATFORM_PY32F071", "-DRURP_HAS_HOST_SESSIONS=1"]
+
+
+@pytest.mark.parametrize("defines", [[], PY32, ["-DRURP_STREAMED_READ=1"],
+                                     [*PY32, "-DRURP_STREAMED_READ=1"]],
+                         ids=["avr", "py32", "streamed", "py32_streamed"])
 def test_write_and_read_transfer_loops(tmp_path: Path, defines: list[str]) -> None:
     (tmp_path / "Arduino.h").write_text(ARDUINO_H)
     driver = tmp_path / "driver.cpp"
@@ -422,7 +448,7 @@ def test_write_and_read_transfer_loops(tmp_path: Path, defines: list[str]) -> No
             "PASS streamed read honours region end",
             "PASS streamed read ends on a refused frame",
             "PASS streamed read ends on a failed write",
-        ]
+        ] + (["PASS streamed read ends on a reopen"] if "-DRURP_HAS_HOST_SESSIONS=1" in defines else [])
         return
     if defines:
         assert result.stdout.splitlines() == ["PASS reopen ends read", "PASS reopen ends write"]

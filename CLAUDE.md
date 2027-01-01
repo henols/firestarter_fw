@@ -33,7 +33,7 @@ tag into `include/version.h` before it builds, because the CMake build of the PY
 **The MicroPetal builds with PlatformIO too, but only when you name its env.** `pio run -e
 micropetal` uses the local platform in `platform/py32f071/pio/`, whose builder runs the CMake
 project in `platform/py32f071/`. The firmware defines of the MicroPetal (`MONITOR_SPEED`,
-`HARDWARE_REVISION`, `DATA_BUFFER_SIZE`, `RURP_HAS_HOST_SESSIONS`, `RURP_MICROPETAL_ROM_TOUCH`) are
+`HARDWARE_REVISION`, `DATA_BUFFER_SIZE`, `RURP_HAS_HOST_SESSIONS`, `RURP_STREAMED_READ`, `RURP_MICROPETAL_ROM_TOUCH`) are
 in the build_flags of `platformio.ini`, and the USB identity is in its `custom_usb_*` options. `CMakeLists.txt` has no defaults for them.
 The builder gives every `-D` to CMake, so `PLATFORMIO_BUILD_FLAGS` works as for AVR. CMake keeps
 only the sources, the chip, the toolchain and the options that select sources
