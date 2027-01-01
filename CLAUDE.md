@@ -232,8 +232,9 @@ only.
     then never splits a page. The `0x05` page write refuses a block that is not whole pages.
   - All other protocols, and the short form: `DATA_BUFFER_SIZE`.
 
-  `DATA_BUFFER_SIZE` is 1280 on `uno` and `uno328pb`, 1792 on `leonardo`, and 512 by default. It
-  need not be a multiple of 512, but it must be at least 512, the largest page.
+  `DATA_BUFFER_SIZE` is 1024 on `uno` and `uno328pb`, 1536 on `leonardo`, 4096 on `micropetal`
+  and 512 by default. It must be a multiple of 512, the largest page (a `static_assert` in
+  `src/firestarter.cpp`).
 - **`hw_revision` and `ver`** — the hardware-revision byte, then the firmware-version string. The
   string length changes with the board name. **Read `ver` at the offset that `ver_len` gives, never
   at a fixed index.** The host cannot connect to a firmware build that does not send this field.

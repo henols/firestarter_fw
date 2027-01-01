@@ -178,8 +178,9 @@ __attribute__((noinline)) bool init_programmer_framed(firestarter_handle_t* hand
         uint8_t _ready[4 + 32];
         // buffer_size is the chunk size for THIS command: page families get
         // whole pages only (ready_chunk.h). The host reads it from every ack.
-        static_assert(DATA_BUFFER_SIZE >= READY_CHUNK_PAGE_MAX,
-                      "DATA_BUFFER_SIZE must hold the largest page");
+        static_assert(DATA_BUFFER_SIZE >= READY_CHUNK_PAGE_MAX &&
+                          DATA_BUFFER_SIZE % READY_CHUNK_PAGE_MAX == 0,
+                      "DATA_BUFFER_SIZE must be a multiple of the largest page");
         const uint16_t _chunk =
             fs_ready_chunk_size((uint16_t)DATA_BUFFER_SIZE, handle->protocol, handle->page_size);
         _ready[0] = (uint8_t)((_chunk >> 8) & 0xFF);
