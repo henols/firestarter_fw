@@ -200,25 +200,25 @@ void test_force_downgrades_a_high_reading_to_a_warning(void) {
     TEST_ASSERT_EQUAL(RESPONSE_CODE_WARNING, run_at(13000, 14000, FLAG_FORCE));
 }
 
-void test_a_zero_r2_is_refused_before_any_hv_write(void) {
+/* An unusable calibration: the pre-flight check warns and is skipped, so it
+ * writes no HV bit. The write itself runs. */
+void test_a_zero_r2_warns_and_skips_the_check(void) {
     rurp_get_config()->r2 = 0;
     firestarter_handle_t h = make_handle(13000, 0);
-    TEST_ASSERT_EQUAL(RESPONSE_CODE_ERROR, run_init(&h, 13000));
-    TEST_ASSERT_FALSE_MESSAGE(any_control_write_with(kHvBits),
-                              "an unusable calibration must be refused before any HV bit is written");
-}
-
-void test_force_does_not_override_a_bad_calibration(void) {
-    rurp_get_config()->r2 = 0;
-    firestarter_handle_t h = make_handle(13000, FLAG_FORCE);
-    TEST_ASSERT_EQUAL(RESPONSE_CODE_ERROR, run_init(&h, 13000));
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_WARNING, run_init(&h, 13000));
     TEST_ASSERT_FALSE(any_control_write_with(kHvBits));
 }
 
-void test_an_out_of_band_bandgap_is_refused_before_any_hv_write(void) {
+void test_a_zero_r2_with_force_warns(void) {
+    rurp_get_config()->r2 = 0;
+    firestarter_handle_t h = make_handle(13000, FLAG_FORCE);
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_WARNING, run_init(&h, 13000));
+}
+
+void test_an_out_of_band_bandgap_warns_and_skips_the_check(void) {
     rurp_get_config()->bandgap_mv = 999;
     firestarter_handle_t h = make_handle(13000, 0);
-    TEST_ASSERT_EQUAL(RESPONSE_CODE_ERROR, run_init(&h, 13000));
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_WARNING, run_init(&h, 13000));
     TEST_ASSERT_FALSE(any_control_write_with(kHvBits));
 }
 
@@ -312,9 +312,9 @@ int main(int argc, char** argv) {
     RUN_TEST(test_in_band_reading_also_ends_with_every_hv_bit_clear);
     RUN_TEST(test_check_vpp_and_write_apply_the_row_route);
     RUN_TEST(test_force_downgrades_a_high_reading_to_a_warning);
-    RUN_TEST(test_a_zero_r2_is_refused_before_any_hv_write);
-    RUN_TEST(test_force_does_not_override_a_bad_calibration);
-    RUN_TEST(test_an_out_of_band_bandgap_is_refused_before_any_hv_write);
+    RUN_TEST(test_a_zero_r2_warns_and_skips_the_check);
+    RUN_TEST(test_a_zero_r2_with_force_warns);
+    RUN_TEST(test_an_out_of_band_bandgap_warns_and_skips_the_check);
     RUN_TEST(test_high_edge_below_the_crossover_uses_the_floor);
     RUN_TEST(test_high_edge_above_the_crossover_uses_the_percentage);
     RUN_TEST(test_low_edge_is_five_percent);

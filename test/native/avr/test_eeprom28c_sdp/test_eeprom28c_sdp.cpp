@@ -633,10 +633,14 @@ static int case25_serial_read() {
     return b;
 }
 
+static uint8_t mock_get_data_erased(firestarter_handle_t*, uint32_t) {
+    return 0xFF;
+}
+
 /*
  * CMD_ERASE on 0x0D dispatches to the datasheet Chip Erase. This suite models
- * hardware revision 0, which cannot measure the rail, so the erase refuses with
- * MSG_ERR_REV0_VPP_RD before any high voltage. The op layer still completes.
+ * hardware revision 0, which cannot measure the rail, so the erase warns with
+ * MSG_WARN_REV0_VPP_UNSUPPORTED and runs without a reading.
  */
 void test_case25_cmd_erase_on_0x0d_dispatches_to_the_chip_erase(void) {
     firestarter_handle_t h = make_erase_handle(SDP_BUS_CONFIGS[0]);
@@ -644,7 +648,7 @@ void test_case25_cmd_erase_on_0x0d_dispatches_to_the_chip_erase(void) {
     configure_memory(&h);
     TEST_ASSERT_NOT_NULL_MESSAGE(h.firestarter_operation_main,
         "Case 25: configure_eeprom28c assigns eeprom28c_erase_execute for CMD_ERASE");
-    h.firestarter_get_data = mock_get_data_keyed;
+    h.firestarter_get_data = mock_get_data_erased;
     reset_register_cache(0x00, 0x00, 0x00);
     clear_strobes();
 
@@ -662,12 +666,14 @@ void test_case25_cmd_erase_on_0x0d_dispatches_to_the_chip_erase(void) {
     }
 
     TEST_ASSERT_TRUE_MESSAGE(finished, "Case 25: the op layer completes");
-    TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, h.response_code,
-        "Case 25: on revision 0 the Chip Erase refuses");
+    TEST_ASSERT_NOT_EQUAL_MESSAGE(RESPONSE_CODE_ERROR, h.response_code,
+        "Case 25: on revision 0 the Chip Erase runs");
     std::vector<uint8_t> ids;
     captured_frame_ids(&ids);
-    TEST_ASSERT_TRUE_MESSAGE(ids_contains(ids, (uint8_t)MSG_ERR_REV0_VPP_RD),
-        "Case 25: the refusal is MSG_ERR_REV0_VPP_RD");
+    TEST_ASSERT_TRUE_MESSAGE(ids_contains(ids, (uint8_t)MSG_WARN_REV0_VPP_UNSUPPORTED),
+        "Case 25: the warning is MSG_WARN_REV0_VPP_UNSUPPORTED");
+    TEST_ASSERT_FALSE_MESSAGE(ids_contains(ids, (uint8_t)MSG_ERR_REV0_VPP_RD),
+        "Case 25: no Rev 0 refusal");
     TEST_ASSERT_FALSE_MESSAGE(ids_contains(ids, (uint8_t)MSG_ERR_NOT_SUPPORTED),
         "Case 25: CMD_ERASE on 0x0D reaches a real operation");
 }

@@ -61,16 +61,14 @@ void mem_util_report_voltage(firestarter_handle_t* handle, uint16_t measured_mv,
                               uint16_t expected_mv, uint8_t msg_id, uint8_t response_code);
 
 /*
- * Refuse a voltage-gated operation when the stored divider calibration cannot
- * be evaluated. Returns true when it refused, having emitted
- * MSG_ERR_CALIBRATION and set RESPONSE_CODE_ERROR.
- *
- * Call this BEFORE asserting any high-voltage bit. Without it, an unusable
- * calibration makes rurp_read_voltage_mv return 0, which the low-side test
- * reads as "the rail is low" -- a WARNING, so the write proceeds against a
- * rail nothing has measured.
+ * True when the firmware can measure the VPP rail. False on a Rev 0 shield,
+ * which has no divider (MSG_WARN_REV0_VPP_UNSUPPORTED), and when the stored
+ * divider calibration cannot be evaluated (MSG_WARN_CALIBRATION). Both set
+ * RESPONSE_CODE_WARNING. On false the caller switches the rail on without a
+ * measurement: an unusable calibration makes rurp_read_voltage_mv return 0,
+ * which is not a reading.
  */
-bool mem_util_refuse_bad_calibration(firestarter_handle_t* handle);
+bool mem_util_rail_measurable(firestarter_handle_t* handle);
 
 /*
  * Refuse a high-voltage step when the command carries no VPP (vpp_mv 0).

@@ -1427,10 +1427,17 @@ void test_margin_write_without_a_chip_id_is_refused(void) {
     TEST_ASSERT_NOT_EQUAL(RESPONSE_CODE_ERROR, r.response_code);
 }
 
-void test_margin_preflight_refuses_a_rail_above_12500_also_with_force(void) {
+void test_margin_preflight_refuses_a_rail_above_12500_without_force(void) {
     TEST_ASSERT_EQUAL(RESPONSE_CODE_ERROR, margin_preflight(12510, 0, true).response_code);
-    TEST_ASSERT_EQUAL(RESPONSE_CODE_ERROR, margin_preflight(12510, FLAG_FORCE, true).response_code);
-    TEST_ASSERT_EQUAL(RESPONSE_CODE_ERROR, margin_preflight(12501, FLAG_FORCE, true).response_code);
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_ERROR, margin_preflight(12501, 0, true).response_code);
+}
+
+void test_margin_preflight_warns_on_a_rail_above_12500_with_force(void) {
+    val_capture_frames();
+    firestarter_handle_t h = margin_preflight(12510, FLAG_FORCE, true);
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_WARNING, h.response_code);
+    TEST_ASSERT_TRUE(val_frame_sent((uint8_t)MSG_WARN_VPP_HIGH_MV));
+    TEST_ASSERT_FALSE(val_frame_sent((uint8_t)MSG_ERR_VPP_HIGH_MV));
 }
 
 void test_margin_preflight_accepts_12500_and_warns_below_it(void) {
@@ -1440,7 +1447,7 @@ void test_margin_preflight_accepts_12500_and_warns_below_it(void) {
 }
 
 void test_margin_preflight_edge_does_not_follow_the_host_target(void) {
-    TEST_ASSERT_EQUAL(RESPONSE_CODE_ERROR, margin_preflight(13000, FLAG_FORCE, true, 13000).response_code);
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_ERROR, margin_preflight(13000, 0, true, 13000).response_code);
 }
 
 void test_preflight_without_margin_flag_keeps_the_normal_window(void) {
@@ -1730,7 +1737,8 @@ int main(int argc, char** argv) {
     RUN_TEST(test_margin_mode_flag_has_no_effect_on_the_0x0B_row);
     RUN_TEST(test_write_without_margin_flag_sends_no_margin_pulse);
     RUN_TEST(test_margin_mode_is_not_reset_after_a_failed_byte);
-    RUN_TEST(test_margin_preflight_refuses_a_rail_above_12500_also_with_force);
+    RUN_TEST(test_margin_preflight_refuses_a_rail_above_12500_without_force);
+    RUN_TEST(test_margin_preflight_warns_on_a_rail_above_12500_with_force);
     RUN_TEST(test_margin_preflight_accepts_12500_and_warns_below_it);
     RUN_TEST(test_margin_preflight_edge_does_not_follow_the_host_target);
     RUN_TEST(test_margin_write_stops_on_a_chip_id_mismatch_also_with_force);

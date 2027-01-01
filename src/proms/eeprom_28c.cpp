@@ -199,15 +199,7 @@ static void eeprom28c_check_chip_id(firestarter_handle_t* handle, bool warn_only
     if (handle->vpp_mv == 0) {
         handle->vpp_mv = AT28C_A9_ID_MV;
     }
-    bool measure = true;
-#ifdef HARDWARE_REVISION
-    if (rurp_get_hardware_revision() == REVISION_0) {
-        measure = false;
-    }
-#endif
-    if (measure && mem_util_refuse_bad_calibration(handle)) {
-        return;
-    }
+    const bool measure = mem_util_rail_measurable(handle);
     handle->firestarter_set_control_register(handle, CTRL_VPP_REGULATOR_ENABLE, 1);
     RURP_DELAY_MS(50);
     if (measure) {
@@ -345,23 +337,24 @@ static void eeprom28c_sdp_lock_execute(firestarter_handle_t* handle) {
 }
 
 // Switch the regulator on alone and measure the rail before /OE gets it. A
-// rail above VH max is refused, also with FLAG_FORCE: /OE gets it. A rail below
-// VH min warns; the verify after the pulse then shows whether the part erased.
-// Rev 0 cannot measure the rail, so it refuses.
+// rail above VH max is an error, a warning with FLAG_FORCE. A rail below VH min
+// warns; the verify after the pulse then shows whether the part erased. When
+// the rail cannot be measured (Rev 0, or an unusable calibration), the erase
+// warns and runs without a reading.
 static bool eeprom28c_chip_erase_rail_up(firestarter_handle_t* handle) {
-#ifdef HARDWARE_REVISION
-    if (rurp_get_hardware_revision() == REVISION_0) {
-        LOG_FAIL_ID(handle, MSG_ERR_REV0_VPP_RD);
-        return false;
-    }
-#endif
-    if (mem_util_refuse_bad_calibration(handle)) {
-        return false;
-    }
+    const bool measure = mem_util_rail_measurable(handle);
     handle->firestarter_set_control_register(handle, CTRL_VPP_REGULATOR_ENABLE, 1);
     RURP_DELAY_MS(50);
+    if (!measure) {
+        return true;
+    }
     uint16_t vpp_mv = rurp_read_voltage_mv();
     if (vpp_mv > AT28C_CHIP_ERASE_VH_MAX_MV) {
+        if (is_flag_set(FLAG_FORCE)) {
+            mem_util_report_voltage(handle, vpp_mv, AT28C_CHIP_ERASE_VH_MAX_MV,
+                                    MSG_WARN_VPP_HIGH_MV, RESPONSE_CODE_WARNING);
+            return true;
+        }
         mem_util_report_voltage(handle, vpp_mv, AT28C_CHIP_ERASE_VH_MAX_MV, MSG_ERR_VPP_HIGH_MV,
                                 RESPONSE_CODE_ERROR);
         handle->firestarter_set_control_register(handle, CTRL_VPP_REGULATOR_ENABLE, 0);
@@ -382,8 +375,8 @@ static void eeprom28c_chip_erase_we(firestarter_handle_t* handle, uint8_t read_w
     rurp_write_data_buffer(0xFF);
 }
 
-// The datasheet Chip Erase. The host sets FLAG_CAN_ERASE only for a part whose
-// datasheet gives this mode and rates /OE for VH. The route switches onto /OE
+// The datasheet Chip Erase. The host sets FLAG_CAN_ERASE for every 0x0D
+// EEPROM. The rail is the one the operator set. The route switches onto /OE
 // (socket pin 24) only with /OE and /CE high. After the pulse every byte is read;
 // a byte that is not FFh is a verify error. The erase ignores a sector address.
 static void eeprom28c_erase_execute(firestarter_handle_t* handle) {

@@ -195,14 +195,18 @@ void test_28c_erase_measures_the_rail_before_oe_gets_it(void) {
 }
 
 void test_28c_erase_high_rail_never_raises_oe(void) {
-    const uint32_t flags[] = {FLAG_CAN_ERASE, FLAG_CAN_ERASE | FLAG_FORCE};
-    for (unsigned i = 0; i < 2; i++) {
-        s_ctrl_count = 0;
-        firestarter_handle_t h = run_28c_erase(12600, flags[i]);
-        TEST_ASSERT_EQUAL(RESPONSE_CODE_ERROR, h.response_code);
-        TEST_ASSERT_EQUAL_INT(-1, first_assert_of(CTRL_VPE_ENABLE));
-        TEST_ASSERT_TRUE(last_write_clears(CTRL_VPP_REGULATOR_ENABLE));
-    }
+    firestarter_handle_t h = run_28c_erase(12600, FLAG_CAN_ERASE);
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_ERROR, h.response_code);
+    TEST_ASSERT_EQUAL_INT(-1, first_assert_of(CTRL_VPE_ENABLE));
+    TEST_ASSERT_TRUE(last_write_clears(CTRL_VPP_REGULATOR_ENABLE));
+}
+
+/* FLAG_FORCE turns the high rail into a warning: the erase runs. */
+void test_28c_erase_high_rail_with_force_warns_and_erases(void) {
+    firestarter_handle_t h = run_28c_erase(12600, FLAG_CAN_ERASE | FLAG_FORCE);
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_WARNING, h.response_code);
+    TEST_ASSERT_TRUE(first_assert_of(CTRL_VPE_ENABLE) > first_assert_of(CTRL_VPP_REGULATOR_ENABLE));
+    TEST_ASSERT_TRUE(last_write_clears(CTRL_VPE_ENABLE | CTRL_VPP_REGULATOR_ENABLE));
 }
 
 void test_28c_erase_low_rail_warns_and_erases(void) {
@@ -218,18 +222,24 @@ void test_28c_erase_without_the_erase_flag_asserts_no_rail(void) {
     TEST_ASSERT_EQUAL_INT(-1, first_assert_of(CTRL_VPP_REGULATOR_ENABLE | CTRL_VPE_ENABLE));
 }
 
-void test_28c_erase_rev0_asserts_no_rail(void) {
-    set_mock_hw_rev(0);
-    firestarter_handle_t h = run_28c_erase(12000, FLAG_CAN_ERASE);
-    TEST_ASSERT_EQUAL(RESPONSE_CODE_ERROR, h.response_code);
-    TEST_ASSERT_EQUAL_INT(-1, first_assert_of(CTRL_VPP_REGULATOR_ENABLE | CTRL_VPE_ENABLE));
+/* The rail cannot be measured: the erase warns and runs without a reading. A
+ * rail that would read high does not stop it. */
+static void assert_28c_erase_ran_unmeasured(void) {
+    firestarter_handle_t h = run_28c_erase(20000, FLAG_CAN_ERASE);
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_WARNING, h.response_code);
+    TEST_ASSERT_TRUE(first_assert_of(CTRL_VPP_REGULATOR_ENABLE) >= 0);
+    TEST_ASSERT_TRUE(first_assert_of(CTRL_VPE_ENABLE) > first_assert_of(CTRL_VPP_REGULATOR_ENABLE));
+    TEST_ASSERT_TRUE(last_write_clears(CTRL_VPE_ENABLE | CTRL_VPP_REGULATOR_ENABLE));
 }
 
-void test_28c_erase_bad_calibration_asserts_no_rail(void) {
+void test_28c_erase_rev0_warns_and_erases(void) {
+    set_mock_hw_rev(0);
+    assert_28c_erase_ran_unmeasured();
+}
+
+void test_28c_erase_bad_calibration_warns_and_erases(void) {
     rurp_get_config()->r2 = 0;
-    firestarter_handle_t h = run_28c_erase(12000, FLAG_CAN_ERASE);
-    TEST_ASSERT_EQUAL(RESPONSE_CODE_ERROR, h.response_code);
-    TEST_ASSERT_EQUAL_INT(-1, first_assert_of(CTRL_VPP_REGULATOR_ENABLE | CTRL_VPE_ENABLE));
+    assert_28c_erase_ran_unmeasured();
 }
 
 /* A byte that did not erase is a verify error. The reads come after the rail
@@ -273,12 +283,6 @@ void test_28c_chip_id_high_vpp_never_raises_a9(void) {
     TEST_ASSERT_TRUE(last_write_clears(CTRL_VPP_REGULATOR_ENABLE));
 }
 
-void test_28c_chip_id_bad_calibration_refused_before_hv(void) {
-    rurp_get_config()->r2 = 0;
-    firestarter_handle_t h = run_28c_chip_id(12000, 12000);
-    TEST_ASSERT_EQUAL(RESPONSE_CODE_ERROR, h.response_code);
-    TEST_ASSERT_EQUAL_INT(-1, first_assert_of(CTRL_VPP_REGULATOR_ENABLE | CTRL_VPP_A9_ENABLE));
-}
 
 /* The regulator must come on, and before A9: A9 takes its 12 V from the
  * regulator. */
@@ -286,6 +290,14 @@ static void assert_regulator_before_a9(void) {
     TEST_ASSERT_TRUE_MESSAGE(first_assert_of(CTRL_VPP_REGULATOR_ENABLE) >= 0, "the regulator must come on");
     TEST_ASSERT_TRUE_MESSAGE(first_assert_of(CTRL_VPP_A9_ENABLE) > first_assert_of(CTRL_VPP_REGULATOR_ENABLE),
                              "A9 must come on after the regulator");
+}
+
+/* An unusable calibration: the chip ID is read without a measurement. */
+void test_28c_chip_id_bad_calibration_warns_and_reads_id(void) {
+    rurp_get_config()->r2 = 0;
+    firestarter_handle_t h = run_28c_chip_id(12000, 12000);
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_WARNING, h.response_code);
+    assert_regulator_before_a9();
 }
 
 void test_28c_chip_id_nominal_reads_id(void) {
@@ -328,11 +340,13 @@ void test_28f_chip_id_high_vpp_never_raises_a9(void) {
     TEST_ASSERT_TRUE(last_write_clears(CTRL_VPP_REGULATOR_ENABLE));
 }
 
-void test_28f_chip_id_bad_calibration_refused_before_hv(void) {
+/* An unusable calibration: the identifier is read without a measurement. */
+void test_28f_chip_id_bad_calibration_warns_and_reads_id(void) {
     rurp_get_config()->r2 = 0;
     firestarter_handle_t h = run_28f_chip_id(12000, 12000);
-    TEST_ASSERT_EQUAL(RESPONSE_CODE_ERROR, h.response_code);
-    TEST_ASSERT_EQUAL_INT(-1, first_assert_of(CTRL_VPP_REGULATOR_ENABLE | CTRL_VPP_A9_ENABLE));
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_WARNING, h.response_code);
+    assert_regulator_before_a9();
+    TEST_ASSERT_EQUAL_INT(-1, first_assert_of(CTRL_VPP_P1_ENABLE));
 }
 
 /* The identifier is read with A9 at VID and VPP at a logic level: no command
@@ -479,19 +493,20 @@ int main(int, char**) {
     RUN_TEST(test_eprom_write_stops_and_drops_hv_when_host_gone);
     RUN_TEST(test_28c_erase_measures_the_rail_before_oe_gets_it);
     RUN_TEST(test_28c_erase_high_rail_never_raises_oe);
+    RUN_TEST(test_28c_erase_high_rail_with_force_warns_and_erases);
     RUN_TEST(test_28c_erase_low_rail_warns_and_erases);
     RUN_TEST(test_28c_erase_without_the_erase_flag_asserts_no_rail);
-    RUN_TEST(test_28c_erase_rev0_asserts_no_rail);
-    RUN_TEST(test_28c_erase_bad_calibration_asserts_no_rail);
+    RUN_TEST(test_28c_erase_rev0_warns_and_erases);
+    RUN_TEST(test_28c_erase_bad_calibration_warns_and_erases);
     RUN_TEST(test_28c_erase_byte_not_ffh_is_a_verify_error);
     RUN_TEST(test_28c_write_never_raises_oe);
     RUN_TEST(test_28c_chip_id_high_vpp_never_raises_a9);
-    RUN_TEST(test_28c_chip_id_bad_calibration_refused_before_hv);
+    RUN_TEST(test_28c_chip_id_bad_calibration_warns_and_reads_id);
     RUN_TEST(test_28c_chip_id_nominal_reads_id);
     RUN_TEST(test_28c_chip_id_without_target_measures_against_a9_id_voltage);
     RUN_TEST(test_28c_chip_id_without_target_reads_id_at_12v);
     RUN_TEST(test_28f_chip_id_high_vpp_never_raises_a9);
-    RUN_TEST(test_28f_chip_id_bad_calibration_refused_before_hv);
+    RUN_TEST(test_28f_chip_id_bad_calibration_warns_and_reads_id);
     RUN_TEST(test_28f_chip_id_nominal_reads_id_with_a9_at_vid);
     RUN_TEST(test_28f_chip_id_mismatch_is_an_error);
     RUN_TEST(test_28f_chip_id_without_target_measures_against_a9_id_voltage);

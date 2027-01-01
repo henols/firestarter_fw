@@ -217,26 +217,21 @@ void test_flash_intel_high_vpp_error_clears_regulator(void) {
 
 
 /*
- * mem_util_refuse_bad_calibration: the planted-violation cases.
- *
- * These prove the refusal can actually fire, and -- the point of putting it
- * pre-flight -- that it fires BEFORE any high-voltage bit is asserted. Without
- * the refusal an unusable calibration makes rurp_read_voltage_mv return 0,
- * which the low-side test reads as "the rail is low": a WARNING, letting the
- * write proceed with 12 V on socket pin 1 and nothing having measured it.
+ * mem_util_rail_measurable: an unusable calibration is a warning. The write
+ * runs with the rail on and without a measurement.
  */
-void test_flash_intel_refuses_r2_zero_before_asserting_hv(void) {
+void test_flash_intel_warns_on_r2_zero_and_asserts_hv(void) {
     set_mock_vpp_mv(12000);
     rurp_get_config()->r2 = 0;  /* planted: divider bottom leg unusable */
     firestarter_handle_t h = make_intel_handle(12000, 0);
     configure_memory(&h);
     h.firestarter_set_control_register = mock_set_ctrl_reg;  /* configure_memory overwrites it */
     h.firestarter_operation_init(&h);
-    TEST_ASSERT_EQUAL(RESPONSE_CODE_ERROR, h.response_code);
-    TEST_ASSERT_EQUAL_UINT(0, s_ctrl_writes_asserting_hv);
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_WARNING, h.response_code);
+    TEST_ASSERT_TRUE(s_ctrl_writes_asserting_hv > 0);
 }
 
-void test_flash_intel_refuses_divider_sum_over_bound(void) {
+void test_flash_intel_warns_on_divider_sum_over_bound(void) {
     set_mock_vpp_mv(12000);
     rurp_get_config()->r1 = (long)(RURP_DIVIDER_SUM_MAX - VALUE_R2 + 1);
     rurp_get_config()->r2 = VALUE_R2;
@@ -244,14 +239,14 @@ void test_flash_intel_refuses_divider_sum_over_bound(void) {
     configure_memory(&h);
     h.firestarter_set_control_register = mock_set_ctrl_reg;  /* configure_memory overwrites it */
     h.firestarter_operation_init(&h);
-    TEST_ASSERT_EQUAL(RESPONSE_CODE_ERROR, h.response_code);
-    TEST_ASSERT_EQUAL_UINT(0, s_ctrl_writes_asserting_hv);
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_WARNING, h.response_code);
+    TEST_ASSERT_TRUE(s_ctrl_writes_asserting_hv > 0);
 }
 
 /*
- * Non-vacuity: the SAME assertions against a calibration one step inside the
- * bound must NOT refuse, and must assert HV. Without this pair, a refusal that
- * fired unconditionally would pass every test above.
+ * Non-vacuity: a calibration one step inside the bound gives no calibration
+ * warning, and asserts HV. Without this pair, a warning that fired
+ * unconditionally would pass every test above.
  */
 void test_flash_intel_accepts_divider_sum_at_bound_and_asserts_hv(void) {
     set_mock_vpp_mv(12000);
@@ -381,10 +376,10 @@ void test_erase_init_high_rail_refuses_and_never_reaches_pin1(void) {
     TEST_ASSERT_FALSE(s_last_ctrl_state);
 }
 
-void test_erase_init_refuses_bad_calibration_before_any_hv(void) {
+void test_erase_init_warns_on_bad_calibration_and_routes_pin1(void) {
     rurp_get_config()->r2 = 0;
-    TEST_ASSERT_EQUAL(RESPONSE_CODE_ERROR, run_init(CMD_ERASE, 12000));
-    TEST_ASSERT_EQUAL_UINT(0, s_ctrl_writes_asserting_hv);
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_WARNING, run_init(CMD_ERASE, 12000));
+    TEST_ASSERT_EQUAL_UINT(1, s_p1_asserts);
 }
 
 int main(int, char**) {
@@ -395,8 +390,8 @@ int main(int, char**) {
     RUN_TEST(test_flash_intel_high_vpp_with_force_warns);
     RUN_TEST(test_flash_intel_rev0_skips_vpp_check);
     RUN_TEST(test_flash_intel_high_vpp_error_clears_regulator);
-    RUN_TEST(test_flash_intel_refuses_r2_zero_before_asserting_hv);
-    RUN_TEST(test_flash_intel_refuses_divider_sum_over_bound);
+    RUN_TEST(test_flash_intel_warns_on_r2_zero_and_asserts_hv);
+    RUN_TEST(test_flash_intel_warns_on_divider_sum_over_bound);
     RUN_TEST(test_flash_intel_accepts_divider_sum_at_bound_and_asserts_hv);
     RUN_TEST(test_window_floor_applies_below_the_crossover);
     RUN_TEST(test_window_percentage_applies_above_the_crossover);
@@ -408,6 +403,6 @@ int main(int, char**) {
     RUN_TEST(test_write_init_high_rail_never_reaches_pin1);
     RUN_TEST(test_erase_init_measures_before_routing_pin1);
     RUN_TEST(test_erase_init_high_rail_refuses_and_never_reaches_pin1);
-    RUN_TEST(test_erase_init_refuses_bad_calibration_before_any_hv);
+    RUN_TEST(test_erase_init_warns_on_bad_calibration_and_routes_pin1);
     return UNITY_END();
 }
