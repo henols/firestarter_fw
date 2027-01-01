@@ -2,7 +2,15 @@
 
 namespace
 {
+/* TIM3 counts at the timer clock (PCLK), so a wait is exact to one counter
+ * tick (about 21 ns at 48 MHz) plus the call overhead. */
 TIM_HandleTypeDef microsecond_timer;
+uint32_t ticks_per_us = 1U;
+/* The longest part of a wait: half the 16-bit counter range. The other
+ * half is the margin for a poll that an interrupt delays. Without it, a
+ * late poll reads past the wrap and the part waits a whole counter period
+ * more. */
+uint32_t max_chunk_us = 0x8000U;
 }
 
 extern "C" void rurp_timing_init(void)
@@ -17,8 +25,11 @@ extern "C" void rurp_timing_init(void)
         }
     }
 
+    ticks_per_us = pclk / 1000000U;
+    max_chunk_us = 0x8000U / ticks_per_us;
+
     microsecond_timer.Instance = TIM3;
-    microsecond_timer.Init.Prescaler = (pclk / 1000000U) - 1U;
+    microsecond_timer.Init.Prescaler = 0U;
     microsecond_timer.Init.CounterMode = TIM_COUNTERMODE_UP;
     microsecond_timer.Init.Period = 0xFFFFU;
     microsecond_timer.Init.ClockDivision = TIM_CLOCKDIVISION_DIV1;
@@ -86,17 +97,20 @@ extern "C" uint32_t rurp_micros(void)
     return (milliseconds * 1000U) + elapsed_microseconds;
 }
 
+/* Waits in parts of at most max_chunk_us. Each part ends when the counter
+ * has moved its whole number of ticks, so a short wait is not rounded to a
+ * counter period. */
 extern "C" void rurp_delay_us(uint32_t microseconds)
 {
     while (microseconds != 0U)
     {
-        const uint16_t chunk =
-            static_cast<uint16_t>(microseconds > 60000U ? 60000U : microseconds);
+        const uint32_t chunk = microseconds > max_chunk_us ? max_chunk_us : microseconds;
+        const uint32_t ticks = chunk * ticks_per_us;
         const uint16_t start =
             static_cast<uint16_t>(__HAL_TIM_GET_COUNTER(&microsecond_timer));
 
         while (static_cast<uint16_t>(
-                   static_cast<uint16_t>(__HAL_TIM_GET_COUNTER(&microsecond_timer)) - start) < chunk)
+                   static_cast<uint16_t>(__HAL_TIM_GET_COUNTER(&microsecond_timer)) - start) < ticks)
         {
         }
 
