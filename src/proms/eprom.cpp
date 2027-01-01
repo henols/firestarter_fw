@@ -40,8 +40,6 @@ void eprom_internal_set_control_register(firestarter_handle_t* handle, rurp_regi
 static void (*ep_set_control_register)(struct firestarter_handle*, rurp_register_t, bool);
 
 void eprom_generic_init(firestarter_handle_t* handle);
-static bool eprom_internal_margin_mode(firestarter_handle_t* handle);
-static bool eprom_internal_margin_write(firestarter_handle_t* handle);
 
 static_assert(FLAG_ALGORITHM_MASK == EPROM_ALGORITHM_FLAG_MASK && FLAG_ALGORITHM_SHIFT == EPROM_ALGORITHM_FLAG_SHIFT,
               "firestarter.h and eprom_rows.h must give the same algorithm field");
@@ -67,30 +65,43 @@ static uint8_t eprom_internal_algorithm_code(firestarter_handle_t* handle) {
     return (uint8_t)((handle->ctrl_flags & FLAG_ALGORITHM_MASK) >> FLAG_ALGORITHM_SHIFT);
 }
 
+static bool eprom_internal_margin_mode(firestarter_handle_t* handle) {
+    return is_flag_set(FLAG_MARGIN_MODE) &&
+           (handle->protocol == PROTO_EPROM_28PIN || handle->protocol == PROTO_EPROM_32PIN);
+}
+
+static bool eprom_internal_margin_write(firestarter_handle_t* handle) {
+    return handle->cmd == CMD_WRITE && eprom_internal_margin_mode(handle);
+}
+
+/* A chip-ID mismatch stops the operation unless --force. On a part without
+ * MARGIN MODE, the SET and RESET MARGIN MODE steps are program pulses, so a
+ * mismatch of a margin-mode write stops it also with --force. */
+static inline __attribute__((always_inline)) bool eprom_internal_chip_id_mismatch_is_error(firestarter_handle_t* handle) {
+    return !is_flag_set(FLAG_FORCE) || eprom_internal_margin_write(handle);
+}
+
 void configure_eprom(firestarter_handle_t* handle) {
     LOG_DEBUG_ID_SUB(DBG_CONFIGURING_EPROM);
 
-    // On a part without MARGIN MODE, the SET and RESET steps are program
-    // pulses. A write with FLAG_MARGIN_MODE therefore runs only after it read
-    // and matched the chip ID of the part (eprom_generic_init), and --force
-    // does not skip that. A margin-mode write without a chip ID is refused.
-    const bool margin_write = eprom_internal_margin_write(handle);
-    bool refuse = margin_write && handle->chip_id == 0;
+    // A margin-mode write runs only after it read and matched the chip ID of
+    // the part (eprom_internal_chip_id_mismatch_is_error), so it is refused
+    // without a chip ID.
+    bool refuse = handle->chip_id == 0 && eprom_internal_margin_write(handle);
 
     // DAC regulation has no validated erase or chip-ID voltage unless the host
     // supplies one (FLAG_OP_VOLTAGE: vpp_mv is that operation's voltage).
     // Refuse a standalone erase or chip-ID without it, and the automatic
     // pre-erase of a write, before any handler or high-voltage bit exists.
-    // --force does not override this. A
-    // write that asks for a chip-ID check is refused unless --force, which
-    // skips the check (eprom_generic_init). A margin-mode write cannot skip
-    // the check, so it is refused also with --force.
+    // --force does not override this. A write that asks for a chip-ID check
+    // is refused when a mismatch would be an error: --force skips the check
+    // (eprom_generic_init), but a margin-mode write cannot skip it.
     if (mem_util_vpp_dac_active()) {
         refuse = refuse ||
                  ((handle->cmd == CMD_ERASE || handle->cmd == CMD_CHECK_CHIP_ID) && !is_flag_set(FLAG_OP_VOLTAGE)) ||
                  (handle->cmd == CMD_WRITE &&
                   ((is_flag_set(FLAG_CAN_ERASE) && !is_flag_set(FLAG_SKIP_ERASE)) ||
-                   (handle->chip_id > 0 && !is_flag_set(FLAG_FORCE)) || margin_write));
+                   (handle->chip_id > 0 && eprom_internal_chip_id_mismatch_is_error(handle))));
     }
     if (refuse) {
         handle->firestarter_operation_init = NULL;
@@ -294,15 +305,6 @@ static void eprom_internal_route_down(firestarter_handle_t* handle) {
     RURP_DELAY_US(EPROM_VPP_RECOVERY_US);
 }
 
-static bool eprom_internal_margin_mode(firestarter_handle_t* handle) {
-    return is_flag_set(FLAG_MARGIN_MODE) &&
-           (handle->protocol == PROTO_EPROM_28PIN || handle->protocol == PROTO_EPROM_32PIN);
-}
-
-static bool eprom_internal_margin_write(firestarter_handle_t* handle) {
-    return handle->cmd == CMD_WRITE && eprom_internal_margin_mode(handle);
-}
-
 /*
  * SET (set == true) or RESET MARGIN MODE: VID on A9, A8 high, VPP on the VPP
  * pin, then one /CE pulse with A10 high (SET) or low (RESET). M27C512 p.14
@@ -328,6 +330,13 @@ static void eprom_internal_margin_step(firestarter_handle_t* handle, bool set) {
     handle->firestarter_set_control_register(handle, CTRL_VPP_A9_ENABLE, 0);
 }
 
+/* One program pulse of `data` at `address` (memory_set_data), then the data
+ * and address hold tDH before the next latch write changes the data bus. */
+static inline __attribute__((always_inline)) void eprom_internal_program_pulse(firestarter_handle_t* handle, uint32_t address, uint8_t data) {
+    handle->firestarter_set_data(handle, address, data);
+    RURP_DELAY_US(EPROM_DATA_HOLD_US);
+}
+
 /* The overprogram pulse of a byte that verified after X pulses: one pulse
  * of `multiple` (factor * X) times the pulse width. The route goes up for it
  * if it is down (vpp_on false) and comes down after it. The next read of the
@@ -340,9 +349,9 @@ static void __attribute__((noinline)) eprom_internal_overprogram(firestarter_han
     }
     const uint32_t org_delay = handle->pulse_delay;
     handle->pulse_delay = org_delay * multiple;
-    handle->firestarter_set_data(handle, address, data);
+    eprom_internal_program_pulse(handle, address, data);
     handle->pulse_delay = org_delay;
-    RURP_DELAY_US(EPROM_DATA_HOLD_US + EPROM_PULSE_TO_VERIFY_US);
+    RURP_DELAY_US(EPROM_PULSE_TO_VERIFY_US);
     if (!vpp_on) {
         RURP_DELAY_US(EPROM_VPP_HOLD_US);
         eprom_internal_route_down(handle);
@@ -605,9 +614,8 @@ static void eprom_internal_write_execute_body(firestarter_handle_t* handle) {
                     return;
                 }
                 if (pending[i >> 3] & (uint8_t)(1u << (i & 7))) {
-                    handle->firestarter_set_data(handle, handle->address + base + i,
+                    eprom_internal_program_pulse(handle, handle->address + base + i,
                                                  (uint8_t)handle->data_buffer[base + i]);
-                    RURP_DELAY_US(EPROM_DATA_HOLD_US);
                 }
             }
             handle->pulse_delay = org_delay;
@@ -723,7 +731,7 @@ void eprom_check_vpp(firestarter_handle_t* handle) {
     RURP_DELAY_MS(100);
     uint16_t vpp_mv = rurp_read_voltage_mv();
     LOG_DEBUG_ID_SUB_U16(DBG_CHECKING_VPP_VOLTAGE, vpp_mv);
-    if (handle->cmd == CMD_WRITE && eprom_internal_margin_mode(handle)) {
+    if (eprom_internal_margin_write(handle)) {
         // MARGIN MODE puts the rail on A9 too, so a rail above the VID maximum
         // is refused also with FLAG_FORCE, and a rail below the VPP minimum
         // warns (EPROM_MARGIN_RAIL_MV).
@@ -848,11 +856,9 @@ void eprom_generic_init(firestarter_handle_t* handle) {
     }
     // The chip-ID read needs a voltage a DAC board does not regulate; configure_eprom
     // let this write through only under --force, so the check is skipped.
-    // A chip-ID mismatch of a margin-mode write is an error also with --force
-    // (configure_eprom).
     if (handle->chip_id > 0 && !mem_util_vpp_dac_active()) {
-        const bool warn_only = is_flag_set(FLAG_FORCE) && !eprom_internal_margin_write(handle);
-        eprom_internal_check_chip_id(handle, warn_only ? RESPONSE_CODE_WARNING : RESPONSE_CODE_ERROR);
+        eprom_internal_check_chip_id(handle, eprom_internal_chip_id_mismatch_is_error(handle) ? RESPONSE_CODE_ERROR
+                                                                                              : RESPONSE_CODE_WARNING);
     }
 }
 

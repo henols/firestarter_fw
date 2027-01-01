@@ -1182,15 +1182,15 @@ static void drive_margin_write(firestarter_handle_t* h, const uint8_t* block, ui
     TEST_ASSERT_LESS_OR_EQUAL_MESSAGE(VAL_MARGIN_MAX_CTRL, s_ctrl_call_count, "control call log saturated");
 }
 
-/* Replays the control calls and the pin events. Each /CE fall with VPP on is
- * one letter in `out`: 'S' a SET pulse, 'R' a RESET pulse, 'P' a program
- * pulse. Asserts the order and the waits of the MARGIN MODE steps. */
-static int val_margin_pulse_sequence(char* out, int max) {
+/* Replays the control calls and the pin events in log order. on_ctrl(bits,
+ * state, before, route, t) runs for each control call, with the route before
+ * and after it. on_pin(p, pin, route, t) runs for each pin event that is not
+ * a delay. t is the sum of the delays before the event. Returns the route at
+ * the end of the log. */
+template <typename OnCtrl, typename OnPin>
+static rurp_register_t val_replay(OnCtrl on_ctrl, OnPin on_pin) {
     rurp_register_t route = 0;
-    unsigned long t = 0, t_a9_on = 0, t_vpe_on = 0, t_vpe_off = 0, t_ce_rise = 0;
-    bool in_margin_pulse = false, after_margin_pulse = false;
-    uint8_t margin_msb = 0;
-    int n = 0;
+    unsigned long t = 0;
     int call = 0;
     const int pins = val_pin_event_count();
     for (int p = 0; p <= pins; p++) {
@@ -1199,6 +1199,29 @@ static int val_margin_pulse_sequence(char* out, int max) {
             const bool state = s_ctrl_calls[call].state;
             const rurp_register_t before = route;
             route = state ? (rurp_register_t)(route | bits) : (rurp_register_t)(route & ~bits);
+            on_ctrl(bits, state, before, route, t);
+        }
+        if (p == pins) break;
+        const uint8_t pin = val_pin_event_pin(p);
+        if (pin == VAL_DELAY_EVENT) {
+            t += val_pin_event_us(p);
+        } else {
+            on_pin(p, pin, route, t);
+        }
+    }
+    return route;
+}
+
+/* Replays the control calls and the pin events. Each /CE fall with VPP on is
+ * one letter in `out`: 'S' a SET pulse, 'R' a RESET pulse, 'P' a program
+ * pulse. Asserts the order and the waits of the MARGIN MODE steps. */
+static int val_margin_pulse_sequence(char* out, int max) {
+    unsigned long t_a9_on = 0, t_vpe_on = 0, t_vpe_off = 0, t_ce_rise = 0;
+    bool in_margin_pulse = false, after_margin_pulse = false;
+    uint8_t margin_msb = 0;
+    int n = 0;
+    const rurp_register_t end_route = val_replay(
+        [&](rurp_register_t bits, bool state, rurp_register_t before, rurp_register_t route, unsigned long t) {
             if ((bits & CTRL_VPP_A9_ENABLE) && state && !(before & CTRL_VPP_A9_ENABLE)) {
                 TEST_ASSERT_FALSE_MESSAGE(before & CTRL_VPE_ENABLE, "A9 gets VID before VPP rises");
                 t_a9_on = t;
@@ -1220,31 +1243,28 @@ static int val_margin_pulse_sequence(char* out, int max) {
                 TEST_ASSERT_GREATER_OR_EQUAL_MESSAGE(VAL_MARGIN_T_STEP_US, t - t_vpe_off, "tVPXA9X");
                 after_margin_pulse = false;
             }
-        }
-        if (p == pins) break;
-        const uint8_t pin = val_pin_event_pin(p);
-        if (pin == VAL_DELAY_EVENT) {
-            t += val_pin_event_us(p);
-        } else if (pin == CHIP_ENABLE && val_pin_event_state(p) == 0 && (route & CTRL_VPE_ENABLE)) {
-            char kind = 'P';
-            if (route & CTRL_VPP_A9_ENABLE) {
-                margin_msb = val_pin_event_msb(p);
-                TEST_ASSERT_TRUE_MESSAGE(margin_msb & VAL_MSB_A8, "A8 is high in the SET and RESET pulses");
-                TEST_ASSERT_GREATER_OR_EQUAL_MESSAGE(VAL_MARGIN_T_STEP_US, t - t_vpe_on, "tVPHEL");
-                kind = (margin_msb & VAL_MSB_A10) ? 'S' : 'R';
-                in_margin_pulse = true;
+        },
+        [&](int p, uint8_t pin, rurp_register_t route, unsigned long t) {
+            if (pin == CHIP_ENABLE && val_pin_event_state(p) == 0 && (route & CTRL_VPE_ENABLE)) {
+                char kind = 'P';
+                if (route & CTRL_VPP_A9_ENABLE) {
+                    margin_msb = val_pin_event_msb(p);
+                    TEST_ASSERT_TRUE_MESSAGE(margin_msb & VAL_MSB_A8, "A8 is high in the SET and RESET pulses");
+                    TEST_ASSERT_GREATER_OR_EQUAL_MESSAGE(VAL_MARGIN_T_STEP_US, t - t_vpe_on, "tVPHEL");
+                    kind = (margin_msb & VAL_MSB_A10) ? 'S' : 'R';
+                    in_margin_pulse = true;
+                }
+                if (n < max) out[n] = kind;
+                n++;
+            } else if (pin == CHIP_ENABLE && val_pin_event_state(p) != 0 && in_margin_pulse) {
+                TEST_ASSERT_EQUAL_HEX8_MESSAGE(margin_msb, val_pin_event_msb(p),
+                                               "A8 and A10 hold until /CE rises (tA10HEH, tA10LEH)");
+                in_margin_pulse = false;
+                after_margin_pulse = true;
+                t_ce_rise = t;
             }
-            if (n < max) out[n] = kind;
-            n++;
-        } else if (pin == CHIP_ENABLE && val_pin_event_state(p) != 0 && in_margin_pulse) {
-            TEST_ASSERT_EQUAL_HEX8_MESSAGE(margin_msb, val_pin_event_msb(p),
-                                           "A8 and A10 hold until /CE rises (tA10HEH, tA10LEH)");
-            in_margin_pulse = false;
-            after_margin_pulse = true;
-            t_ce_rise = t;
-        }
-    }
-    TEST_ASSERT_EQUAL_HEX16_MESSAGE(0, route & (CTRL_VPP_A9_ENABLE | CTRL_VPE_ENABLE),
+        });
+    TEST_ASSERT_EQUAL_HEX16_MESSAGE(0, end_route & (CTRL_VPP_A9_ENABLE | CTRL_VPE_ENABLE),
                                     "A9 and VPP end at logic level");
     return n;
 }
@@ -1359,21 +1379,15 @@ static firestarter_handle_t margin_preflight(uint16_t rail_mv, uint16_t extra_fl
     return h;
 }
 
-/* The frame IDs that the operation sent. */
+/* True when the operation sent a frame with this ID. */
 static bool val_frame_sent(uint8_t id) {
     std::vector<uint8_t> ids;
     captured_frame_ids(&ids);
-    for (size_t i = 0; i < ids.size(); i++) {
-        if (ids[i] == id) {
-            return true;
-        }
-    }
-    return false;
+    return ids_contains(ids, id);
 }
 
 static void val_capture_frames(void) {
     capture_serial_writes();
-    When(Method(ArduinoFake(Serial), flush)).AlwaysReturn();
     captured_frames.clear();
 }
 
@@ -1465,18 +1479,11 @@ void test_write_keeps_tdh_tvr_and_tvs_around_each_pulse(void) {
     drive_margin_write(&h, VAL_MARGIN_BLOCK, 8, 3);
     TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_OK, h.response_code, "the block must converge");
 
-    rurp_register_t route = 0;
-    unsigned long t = 0, t_ce_rise = 0, t_vpe_off = 0;
+    unsigned long t_ce_rise = 0, t_vpe_off = 0;
     bool vpe_fell = false;
     int dh = 0, vr = 0, vs = 0;
-    int call = 0;
-    const int pins = val_pin_event_count();
-    for (int p = 0; p <= pins; p++) {
-        for (; call < s_ctrl_call_count && s_ctrl_calls[call].pin_index <= p; call++) {
-            const rurp_register_t bits = s_ctrl_calls[call].bits;
-            const bool state = s_ctrl_calls[call].state;
-            const rurp_register_t before = route;
-            route = state ? (rurp_register_t)(route | bits) : (rurp_register_t)(route & ~bits);
+    val_replay(
+        [&](rurp_register_t bits, bool state, rurp_register_t before, rurp_register_t, unsigned long t) {
             if ((bits & CTRL_VPE_ENABLE) && state && !(before & CTRL_VPE_ENABLE)) {
                 TEST_ASSERT_GREATER_OR_EQUAL_MESSAGE(VAL_T_VS_US, t - t_ce_rise, "tVS: VPP rose too soon after /CE rose");
                 vs++;
@@ -1485,26 +1492,23 @@ void test_write_keeps_tdh_tvr_and_tvs_around_each_pulse(void) {
                 t_vpe_off = t;
                 vpe_fell = true;
             }
-        }
-        if (p == pins) break;
-        const uint8_t pin = val_pin_event_pin(p);
-        if (pin == VAL_DELAY_EVENT) {
-            t += val_pin_event_us(p);
-        } else if (pin == CHIP_ENABLE && val_pin_event_state(p) == 0) {
-            if (vpe_fell) {
-                TEST_ASSERT_GREATER_OR_EQUAL_MESSAGE(VAL_T_VR_US, t - t_vpe_off, "tVR: /CE fell too soon after VPP fell");
-                vr++;
-                vpe_fell = false;
+        },
+        [&](int p, uint8_t pin, rurp_register_t route, unsigned long t) {
+            if (pin == CHIP_ENABLE && val_pin_event_state(p) == 0) {
+                if (vpe_fell) {
+                    TEST_ASSERT_GREATER_OR_EQUAL_MESSAGE(VAL_T_VR_US, t - t_vpe_off, "tVR: /CE fell too soon after VPP fell");
+                    vr++;
+                    vpe_fell = false;
+                }
+            } else if (pin == CHIP_ENABLE) {
+                t_ce_rise = t;
+                if (route & CTRL_VPE_ENABLE) {
+                    TEST_ASSERT_GREATER_OR_EQUAL_MESSAGE(VAL_T_DH_US, val_bus_quiet_us(p),
+                        "tDH: the bus changed too soon after the program pulse");
+                    dh++;
+                }
             }
-        } else if (pin == CHIP_ENABLE) {
-            t_ce_rise = t;
-            if (route & CTRL_VPE_ENABLE) {
-                TEST_ASSERT_GREATER_OR_EQUAL_MESSAGE(VAL_T_DH_US, val_bus_quiet_us(p),
-                    "tDH: the bus changed too soon after the program pulse");
-                dh++;
-            }
-        }
-    }
+        });
     TEST_ASSERT_EQUAL_MESSAGE(9, dh, "non-vacuity: eight pulses, then one more for byte 3");
     TEST_ASSERT_EQUAL_MESSAGE(2, vs, "non-vacuity: two pulse passes");
     TEST_ASSERT_GREATER_OR_EQUAL_MESSAGE(2, vr, "non-vacuity: a read after each pulse pass");
@@ -1518,44 +1522,35 @@ void test_write_keeps_tdh_tvr_and_tvs_around_each_pulse(void) {
  * next /OE fall. A /CE low with /OE low is a read. delay() goes to the event
  * log too, as a delay of ms * 1000 us. */
 static int val_program_pulses(uint32_t* widths, int max, unsigned long* min_to_oe) {
-    rurp_register_t route = 0;
-    unsigned long t = 0, t_start = 0, t_end = 0;
+    unsigned long t_start = 0, t_end = 0;
     bool in_pulse = false, after_pulse = false, oe_low = false;
     int n = 0;
-    int call = 0;
     *min_to_oe = ~0UL;
-    const int pins = val_pin_event_count();
-    for (int p = 0; p <= pins; p++) {
-        for (; call < s_ctrl_call_count && s_ctrl_calls[call].pin_index <= p; call++) {
-            const rurp_register_t bits = s_ctrl_calls[call].bits;
-            route = s_ctrl_calls[call].state ? (rurp_register_t)(route | bits) : (rurp_register_t)(route & ~bits);
-        }
-        if (p == pins) break;
-        const uint8_t pin = val_pin_event_pin(p);
-        if (pin == VAL_DELAY_EVENT) {
-            t += val_pin_event_us(p);
-        } else if (pin == CHIP_ENABLE && val_pin_event_state(p) == 0) {
-            in_pulse = !oe_low && (route & (CTRL_VPE_ENABLE | CTRL_VPP_P1_ENABLE));
-            t_start = t;
-        } else if (pin == CHIP_ENABLE) {
-            if (in_pulse) {
-                in_pulse = false;
-                if (n < max) widths[n] = (uint32_t)(t - t_start);
-                n++;
-                t_end = t;
-                after_pulse = true;
+    val_replay(
+        [](rurp_register_t, bool, rurp_register_t, rurp_register_t, unsigned long) {},
+        [&](int p, uint8_t pin, rurp_register_t route, unsigned long t) {
+            if (pin == CHIP_ENABLE && val_pin_event_state(p) == 0) {
+                in_pulse = !oe_low && (route & (CTRL_VPE_ENABLE | CTRL_VPP_P1_ENABLE));
+                t_start = t;
+            } else if (pin == CHIP_ENABLE) {
+                if (in_pulse) {
+                    in_pulse = false;
+                    if (n < max) widths[n] = (uint32_t)(t - t_start);
+                    n++;
+                    t_end = t;
+                    after_pulse = true;
+                }
+            } else if (pin == OUTPUT_ENABLE && val_pin_event_state(p) == 0) {
+                oe_low = true;
+                in_pulse = false; /* a read */
+                if (after_pulse) {
+                    if (t - t_end < *min_to_oe) *min_to_oe = t - t_end;
+                    after_pulse = false;
+                }
+            } else if (pin == OUTPUT_ENABLE) {
+                oe_low = false;
             }
-        } else if (pin == OUTPUT_ENABLE && val_pin_event_state(p) == 0) {
-            oe_low = true;
-            in_pulse = false; /* a read */
-            if (after_pulse) {
-                if (t - t_end < *min_to_oe) *min_to_oe = t - t_end;
-                after_pulse = false;
-            }
-        } else if (pin == OUTPUT_ENABLE) {
-            oe_low = false;
-        }
-    }
+        });
     return n;
 }
 
