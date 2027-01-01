@@ -51,6 +51,9 @@ static uint8_t PIND  = 0, PINC  = 0, PINE  = 0;
 struct ControlLatchPort {
     uint8_t value;
     ControlLatchPort& operator=(uint8_t v);
+    // The read-modify-write forms of the real register go through operator=.
+    ControlLatchPort& operator|=(uint8_t v) { return *this = (uint8_t)(value | v); }
+    ControlLatchPort& operator&=(uint8_t v) { return *this = (uint8_t)(value & v); }
     operator uint8_t() const { return value; }
 };
 static ControlLatchPort PORTB = {0};
@@ -95,7 +98,6 @@ void setUp(void) {
     DDRD  = 0; DDRC  = 0; DDRE  = 0;
     PIND  = 0; PINC  = 0; PINE  = 0;
     PORTB = 0; DDRB  = 0;
-    control_pins = 0;
 }
 
 void tearDown(void) {
@@ -124,6 +126,37 @@ void test_board_setup_clears_a_stale_control_latch(void) {
 
     TEST_ASSERT_GREATER_THAN_UINT(0, control_strobes);
     TEST_ASSERT_EQUAL_HEX8(0x00, control_latch);
+}
+
+/* ---------------------------------------------------------------------------
+ * rurp_set_control_pin changes only the port pin of each logical control bit:
+ * bits 0-3 -> PB4-PB7, bit 4 -> PD6, bit 5 -> PC7. Every other port bit (the
+ * data bus, the USB LEDs on PB0 and PD5) keeps its value.
+ * --------------------------------------------------------------------------- */
+void test_set_control_pin_changes_only_its_pin(void) {
+    static const struct { uint8_t pin; volatile void* port; uint8_t bit; } map[] = {
+        {0x01, &PORTB, 0x10}, {0x02, &PORTB, 0x20}, {0x04, &PORTB, 0x40},
+        {0x08, &PORTB, 0x80}, {0x10, &PORTD, 0x40}, {0x20, &PORTC, 0x80},
+    };
+    for (uint8_t background = 0; background < 2; background++) {
+        const uint8_t fill = background ? 0xFF : 0x00;
+        for (const auto& m : map) {
+            for (uint8_t state = 0; state < 2; state++) {
+                PORTB.value = fill;
+                PORTC = fill;
+                PORTD = fill;
+                PORTE = fill;
+                rurp_set_control_pin(m.pin, state);
+                const uint8_t want_b = m.port == &PORTB ? (state ? fill | m.bit : fill & ~m.bit) : fill;
+                const uint8_t want_c = m.port == &PORTC ? (state ? fill | m.bit : fill & ~m.bit) : fill;
+                const uint8_t want_d = m.port == &PORTD ? (state ? fill | m.bit : fill & ~m.bit) : fill;
+                TEST_ASSERT_EQUAL_HEX8(want_b, PORTB.value);
+                TEST_ASSERT_EQUAL_HEX8(want_c, PORTC);
+                TEST_ASSERT_EQUAL_HEX8(want_d, PORTD);
+                TEST_ASSERT_EQUAL_HEX8(fill, PORTE);
+            }
+        }
+    }
 }
 
 /* ---------------------------------------------------------------------------
@@ -178,6 +211,7 @@ int main(int argc, char** argv) {
 
     RUN_TEST(test_board_setup_clears_a_stale_control_latch);
     RUN_TEST(test_rurp_read_data_buffer_reassembles_data_bus);
+    RUN_TEST(test_set_control_pin_changes_only_its_pin);
 
     return UNITY_END();
 }
