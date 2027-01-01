@@ -98,7 +98,6 @@ void eeprom28c_write_execute(firestarter_handle_t* handle);
 static void eeprom28c_emit_command_sequence(firestarter_handle_t* handle, const byte_flip_t* sequence, size_t length);
 static void eeprom28c_wait_for_sdp_completion(firestarter_handle_t* handle);
 static bool eeprom28c_wait_for_page_write(firestarter_handle_t* handle, uint32_t address, uint8_t expected);
-static bool eeprom28c_verify_page_readback(firestarter_handle_t* handle, uint32_t first_index, uint32_t last_index);
 // The shared SDP timed-emit helper and the two standalone, payload-free
 // lock/unlock operations it drives.
 static void eeprom28c_emit_sdp_sequence_timed(firestarter_handle_t* handle, const byte_flip_t* sequence_P, size_t length,
@@ -536,13 +535,15 @@ void eeprom28c_write_execute(firestarter_handle_t* handle) {
         bool last_byte = (i == handle->data_size - 1);
         if (page_end || last_byte) {
             // Two questions, two functions: wait_for_page_write answers only
-            // "is the internal cycle done", verify_page_readback only "did the
-            // data land". Do not merge them into one whole-byte compare.
+            // "is the internal cycle done", mem_util_verify_buffer only "did
+            // the data land" (a per-byte read-back of the flushed window). Do
+            // not merge them into one whole-byte compare: it passes on bytes
+            // that did not change.
             if (!eeprom28c_wait_for_page_write(handle, address, data)) {
                 page_load_aborted = true;
                 break;
             }
-            if (!eeprom28c_verify_page_readback(handle, window_start, i)) {
+            if (!mem_util_verify_buffer(handle, window_start, i)) {
                 page_load_aborted = true;
                 break;
             }
@@ -589,20 +590,3 @@ static bool eeprom28c_wait_for_page_write(firestarter_handle_t* handle, uint32_t
     return false;
 }
 
-// Data-landed proof ONLY -- a per-byte read-back over the current flush
-// window, reporting a mismatch the way memory_verify_execute does, with the
-// FAILING address. Says nothing about whether the internal cycle finished --
-// that is wait_for_page_write's job, and keeping the two separate is what stops a
-// whole-byte compare from passing spuriously on unchanged bytes.
-static bool eeprom28c_verify_page_readback(firestarter_handle_t* handle, uint32_t first_index, uint32_t last_index) {
-    for (uint32_t k = first_index; k <= last_index; k++) {
-        uint8_t expected = (uint8_t)handle->data_buffer[k];
-        uint32_t addr = handle->address + k;
-        uint8_t observed = handle->firestarter_get_data(handle, addr);
-        if (observed != expected) {
-            mem_util_report_verify_mismatch(handle, addr, expected, observed);
-            return false;
-        }
-    }
-    return true;
-}

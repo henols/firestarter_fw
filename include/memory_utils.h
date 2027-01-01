@@ -116,6 +116,11 @@ uint16_t mem_util_read_u16_be(firestarter_handle_t* handle, uint32_t address);
  * RESPONSE_CODE_ERROR. */
 void mem_util_report_verify_mismatch(firestarter_handle_t* handle, uint32_t address, uint8_t expected, uint8_t observed);
 
+/* Read the chip at handle->address + first .. + last and compare it with
+ * data_buffer[first..last]. The first mismatch is reported as MSG_ERR_VERIFY
+ * and gives false. */
+bool mem_util_verify_buffer(firestarter_handle_t* handle, uint32_t first, uint32_t last);
+
 static inline bool using_p1_as_vpp(const firestarter_handle_t* handle) {
     return (handle->pins == 32 && handle->bus_config.vpp_line == VPP_P1_32_DIP) ||
            (handle->pins == 28 && handle->bus_config.vpp_line == VPP_P1_28_DIP) ||

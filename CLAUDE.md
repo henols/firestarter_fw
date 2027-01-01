@@ -149,7 +149,7 @@ are in `src/proms/`.
 | `0x0D` | `PROTO_EEPROM_PARALLEL` | `eeprom_28c.cpp` | None for a write. A9 for the chip ID, /OE (`CTRL_VPE_ENABLE`) for the chip erase | SDP disable, then DQ7 page poll. Refer to `src/proms/CLAUDE.md`. |
 | `0x0E`, `0x27`, `0x28`, `0x29` | `PROTO_SRAM_32PIN`, `_24PIN`, `_28PIN`, `_32PIN_NVRAM` | `sram.cpp`, `march.cpp` | None (5V) | Generic read and write. `CMD_RAM_TEST` (`18`) runs March C- on all four protocols, once for each data background (`0x00`, `0x55`, `0x33`, `0x0F`). It stops at the first failure and sends `MSG_ERR_RAM_TEST` (`0xC5`) with the element (`background × 6 + element`, 0-23), address, expected value and value read. The firmware cannot tell a non-volatile row from a volatile one. The host warns that the stored data is lost on a non-volatile part, and runs the test. |
 | `0x06` | `PROTO_FLASH_NOR_UNLOCK` | `flash_nor_unlock.cpp` | None (5V) | AMD unlock. Chip erase, or sector erase at a non-zero address. Each program and erase waits on DQ7. A write at a non-zero address does not erase. The command cycles go to 5555h/2AAAh, or to 555h/2AAh when the host sets `FLAG_UNLOCK_555` (`0x800`, `flash_util_load_command_P`). |
-| `0x05` | `PROTO_FLASH_5V_PAGE` | `flash_5v_page.cpp` | None (5V) | Page write, then DQ7 poll. Software chip erase. |
+| `0x05` | `PROTO_FLASH_5V_PAGE` | `flash_5v_page.cpp` | None (5V) | Page write, then DQ7 poll. Software chip erase. With `FLAG_BOOT_BLOCK_LOCKOUT`, the erase and the write first read the boot block lockout in ID mode (00002h, and 14 below the top). A lock refuses the erase with `MSG_ERR_FL4_BOOT_BLOCK_LOCKED` (a warning with `FLAG_FORCE`). A write warns once and reads each page back, so a page in a locked block fails with `MSG_ERR_VERIFY`. |
 | `0x35` | `PROTO_PHANTOM_0x35` | `flash_5v_page.cpp` | None (5V) | Phantom. No database chips. The upstream label names an ITE EC MCU. |
 | `0x39` | `PROTO_PHANTOM_0x39` | `flash_5v_page.cpp` | None (5V) | Phantom. No database chips. No upstream algorithm constant exists. |
 | `0x10` | `PROTO_FLASH_INTEL` | `flash_intel.cpp` | Regulator on pin 1 (`CTRL_VPP_P1_ENABLE`), routed only after the rail measures in the window | Command register, status-register poll. |
@@ -297,6 +297,11 @@ and `0x100` in a build with it.
 
 Control flag `FLAG_UNLOCK_555` (`0x800`) applies to protocol `0x06` only. The host sets it from
 the chip database fact `programming.unlock_addresses`.
+
+On protocol `0x05` the same bit is `FLAG_BOOT_BLOCK_LOCKOUT`. The host sets it from the chip database
+fact `programming.boot_block_lockout` (datasheet: two boot blocks, status at 00002h and 14 below the
+top in software product-ID mode). Only such a part defines those ID-mode addresses, so without the
+flag the `0x05` handler never reads them.
 
 Control flag `0x08` in `firestarter.h` is **reserved. Never reuse it.** Shipped hosts still send it. `constants.py` in `firestarter_app` records the same reservation.
 

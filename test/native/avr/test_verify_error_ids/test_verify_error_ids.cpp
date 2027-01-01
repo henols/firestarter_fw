@@ -256,7 +256,7 @@ void test_flash_util_data_poll_stops_when_host_gone(void) {
 }
 
 /* ─────────────────────────────────────────────────────────────────────────
- * Id group 3: the 28C page read-back (eeprom28c_verify_page_readback,
+ * Id group 3: the 28C page read-back (mem_util_verify_buffer,
  * static -- driven through eeprom28c_write_execute, its only caller)
  * ───────────────────────────────────────────────────────────────────────── */
 
@@ -268,7 +268,7 @@ void test_eeprom28c_page_readback_mismatch_raises_verify_id_not_eeprom_timeout(v
     h.data_buffer[0] = (char)0x01;
     /* DQ7 (0x80) of 0x02 equals DQ7 of expected 0x01 (both 0) -- so
      * eeprom28c_wait_for_page_write's completion poll succeeds immediately
-     * -- but the FULL byte 0x02 != 0x01, so eeprom28c_verify_page_readback's
+     * -- but the FULL byte 0x02 != 0x01, so mem_util_verify_buffer's
      * whole-byte compare fails. This is what isolates the verify id from
      * the sibling timeout id: a walker that only checked for presence would
      * pass on either. */

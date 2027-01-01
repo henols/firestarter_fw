@@ -124,7 +124,7 @@ void test_eeprom28c_erase_dispatches_to_eeprom28c(void) {
  * data_size 128, planted base address 0 and the stale-address sentinel
  * cleared, so the write is CLEAN. The arithmetic, derived from the two
  * production readers: eeprom28c_wait_for_page_write does a DOUBLE read per
- * flush on a clean poll and eeprom28c_verify_page_readback does exactly one
+ * flush on a clean poll and mem_util_verify_buffer does exactly one
  * read per buffer byte over disjoint windows, so for a clean write
  * s_get_data_calls == 2 * flushes + data_size. Page 64 -> 2 flushes -> 132;
  * page 128 -> 1 flush -> 130. Criterion 1's OBSERVATION that a delivered

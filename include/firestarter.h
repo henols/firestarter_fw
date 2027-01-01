@@ -189,6 +189,13 @@ static inline bool is_memory_cmd(uint8_t cmd) {
 // Other protocols ignore it.
 #define FLAG_UNLOCK_555 0x800
 
+// The same bit on protocol 0x05: the part has two boot blocks with a
+// programming lockout, and the lockout status in software product-ID mode at
+// 00002h and 14 below the top. The host sets it from the datasheet. Only such
+// a part defines those ID-mode addresses, so without the flag the 0x05 erase
+// and write do not read them.
+#define FLAG_BOOT_BLOCK_LOCKOUT 0x800
+
 // A protocol 0x07 or 0x08 write sets MARGIN MODE before the first program
 // pulse of each block and resets it after the last pulse. The host sets it for
 // a part whose programming flowchart has the SET and RESET MARGIN MODE steps.
