@@ -482,6 +482,32 @@ void test_5v_page_erase_dispatch(void) {
         "the erase checks the chip ID first when the host sends one");
 }
 
+/* The lock-status read sends the raw status byte and its decode:
+ * [raw][0x01 = locked, 0x00 = not locked]. W29C020C.pdf p.4: FFh tells that
+ * the boot block lockout is set, FEh that it is not set. */
+static void check_lock_status_decode(uint8_t raw, uint8_t decode) {
+    firestarter_handle_t h = make_handle(0x05, CMD_LOCK_STATUS);
+    configure_memory(&h);
+    h.firestarter_get_data = stub_part;
+    s_part_answer = raw;
+
+    h.firestarter_operation_main(&h);
+
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_OK, h.response_code);
+    TEST_ASSERT_TRUE(s_wire_bytes.size() > 8);
+    TEST_ASSERT_EQUAL_HEX8(MSG_DATA_PROTECTION_STATUS, s_wire_bytes[6]);
+    TEST_ASSERT_EQUAL_HEX8(raw, s_wire_bytes[7]);
+    TEST_ASSERT_EQUAL_HEX8(decode, s_wire_bytes[8]);
+}
+
+void test_5v_page_lock_status_ff_is_locked(void) {
+    check_lock_status_decode(0xFF, 0x01);
+}
+
+void test_5v_page_lock_status_fe_is_not_locked(void) {
+    check_lock_status_decode(0xFE, 0x00);
+}
+
 int main(int argc, char** argv) {
     (void)argc; (void)argv;
     UNITY_BEGIN();
@@ -516,6 +542,8 @@ int main(int argc, char** argv) {
     RUN_TEST(test_5v_page_write_init_does_not_blank_check);
 
     RUN_TEST(test_5v_page_lock_status_dispatch);
+    RUN_TEST(test_5v_page_lock_status_ff_is_locked);
+    RUN_TEST(test_5v_page_lock_status_fe_is_not_locked);
 
     return UNITY_END();
 }
