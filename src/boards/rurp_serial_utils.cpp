@@ -379,13 +379,6 @@ void _firestarter_emit_frame_wide(uint8_t id, const uint8_t* params, uint16_t pa
         return;
     }
 
-    // CRC8 over [id, params]. Calculate it first, so the params go out in
-    // one write call.
-    uint8_t crc = crc8_ccitt(0, id);
-    for (uint16_t i = 0; i < param_count; i++) {
-        crc = crc8_ccitt(crc, params[i]);
-    }
-
     // Length field (u16 big-endian): counts id + params + crc; excludes the
     // len field itself and the trailing 0x0A anchor.
     const uint16_t len_u16 = (uint16_t)(1 + param_count + 1);
@@ -396,8 +389,6 @@ void _firestarter_emit_frame_wide(uint8_t id, const uint8_t* params, uint16_t pa
         (uint8_t)(len_u16 >> 8), (uint8_t)(len_u16 & 0xFF),
         id,
     };
-    // CRC byte, then the 0x0A re-sync anchor.
-    const uint8_t trailer[2] = { crc, 0x0A };
 
     rurp_communication_frame_begin();
     // A frame of a command from an earlier host session is dropped. The
@@ -408,9 +399,19 @@ void _firestarter_emit_frame_wide(uint8_t id, const uint8_t* params, uint16_t pa
         return;
     }
     if (emit_segment(header, sizeof(header)) &&
-        emit_segment(params, param_count) &&
-        emit_segment(trailer, sizeof(trailer))) {
-        rurp_serial_port_flush();
+        emit_segment(params, param_count)) {
+        // CRC8 over [id, params], calculated after the params write returns.
+        // The transport still sends the queued bytes while the CRC loop runs,
+        // and the params go out in one write call.
+        uint8_t crc = crc8_ccitt(0, id);
+        for (uint16_t i = 0; i < param_count; i++) {
+            crc = crc8_ccitt(crc, params[i]);
+        }
+        // CRC byte, then the 0x0A re-sync anchor.
+        const uint8_t trailer[2] = { crc, 0x0A };
+        if (emit_segment(trailer, sizeof(trailer))) {
+            rurp_serial_port_flush();
+        }
     }
     rurp_communication_frame_end();
 }
