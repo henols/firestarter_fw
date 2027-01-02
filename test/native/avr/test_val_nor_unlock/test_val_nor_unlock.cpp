@@ -168,8 +168,16 @@ void test_5v_page_ignores_unlock_555(void) {
 }
 
 /* A write of two bytes: each byte gets the whole Byte-Program command
- * (AA/55/A0, then the data at its address) and two matching DQ7 reads. */
-static firestarter_handle_t program_two_bytes(uint32_t ctrl_flags, uint32_t pulse_delay) {
+ * (AA/55/A0, then the data at its address). The status reads return
+ * `status`: 0x80 is DQ7 of both bytes, so the program is done. */
+static const expected_cycle_t k_program_two_bytes[] = {
+    {BUS_CYCLE_WRITE, 0x5555, 0xAA}, {BUS_CYCLE_WRITE, 0x2AAA, 0x55}, {BUS_CYCLE_WRITE, 0x5555, 0xA0},
+    {BUS_CYCLE_WRITE, 0x1234, 0xA5},
+    {BUS_CYCLE_WRITE, 0x5555, 0xAA}, {BUS_CYCLE_WRITE, 0x2AAA, 0x55}, {BUS_CYCLE_WRITE, 0x5555, 0xA0},
+    {BUS_CYCLE_WRITE, 0x1235, 0x81},
+};
+
+static firestarter_handle_t program_two_bytes(uint32_t ctrl_flags, uint32_t pulse_delay, uint8_t status) {
     firestarter_handle_t h = make_handle(CMD_WRITE);
     h.ctrl_flags = ctrl_flags;
     h.pulse_delay = pulse_delay;
@@ -179,7 +187,7 @@ static firestarter_handle_t program_two_bytes(uint32_t ctrl_flags, uint32_t puls
     h.data_buffer[1] = (char)0x81;
     configure_memory(&h);
     h.firestarter_get_data = stub_status;
-    s_status_value = 0x80; /* DQ7 of both bytes: the program is done */
+    s_status_value = status;
     clear_bus_recording();
     record_delays();
     h.firestarter_operation_main(&h);
@@ -187,14 +195,8 @@ static firestarter_handle_t program_two_bytes(uint32_t ctrl_flags, uint32_t puls
 }
 
 void test_nor_unlock_write_programs_each_byte(void) {
-    firestarter_handle_t h = program_two_bytes(0, 0);
-    static const expected_cycle_t want[] = {
-        {BUS_CYCLE_WRITE, 0x5555, 0xAA}, {BUS_CYCLE_WRITE, 0x2AAA, 0x55}, {BUS_CYCLE_WRITE, 0x5555, 0xA0},
-        {BUS_CYCLE_WRITE, 0x1234, 0xA5},
-        {BUS_CYCLE_WRITE, 0x5555, 0xAA}, {BUS_CYCLE_WRITE, 0x2AAA, 0x55}, {BUS_CYCLE_WRITE, 0x5555, 0xA0},
-        {BUS_CYCLE_WRITE, 0x1235, 0x81},
-    };
-    assert_bus_cycles(want, 8, "0x06 Byte-Program");
+    firestarter_handle_t h = program_two_bytes(0, 0, 0x80);
+    assert_bus_cycles(k_program_two_bytes, 8, "0x06 Byte-Program");
     TEST_ASSERT_EQUAL(RESPONSE_CODE_OK, h.response_code);
     TEST_ASSERT_EQUAL_MESSAGE(4, s_status_reads, "two matching DQ7 reads per byte");
     TEST_ASSERT_EQUAL_HEX32(0x1235, s_status_address);
@@ -202,7 +204,7 @@ void test_nor_unlock_write_programs_each_byte(void) {
 }
 
 void test_nor_unlock_write_with_unlock_555(void) {
-    firestarter_handle_t h = program_two_bytes(FLAG_UNLOCK_555, 0);
+    firestarter_handle_t h = program_two_bytes(FLAG_UNLOCK_555, 0, 0x80);
     static const expected_cycle_t want[] = {
         {BUS_CYCLE_WRITE, 0x0555, 0xAA}, {BUS_CYCLE_WRITE, 0x02AA, 0x55}, {BUS_CYCLE_WRITE, 0x0555, 0xA0},
         {BUS_CYCLE_WRITE, 0x1234, 0xA5},
@@ -216,14 +218,8 @@ void test_nor_unlock_write_with_unlock_555(void) {
 /* A pulse width from the host holds /CE low on the data cycle. 20000 us is
  * above the delayMicroseconds() ceiling, so it is a delay() of 20 ms. */
 void test_nor_unlock_write_with_a_pulse_width(void) {
-    firestarter_handle_t h = program_two_bytes(0, 20000);
-    static const expected_cycle_t want[] = {
-        {BUS_CYCLE_WRITE, 0x5555, 0xAA}, {BUS_CYCLE_WRITE, 0x2AAA, 0x55}, {BUS_CYCLE_WRITE, 0x5555, 0xA0},
-        {BUS_CYCLE_WRITE, 0x1234, 0xA5},
-        {BUS_CYCLE_WRITE, 0x5555, 0xAA}, {BUS_CYCLE_WRITE, 0x2AAA, 0x55}, {BUS_CYCLE_WRITE, 0x5555, 0xA0},
-        {BUS_CYCLE_WRITE, 0x1235, 0x81},
-    };
-    assert_bus_cycles(want, 8, "0x06 Byte-Program with a pulse width");
+    firestarter_handle_t h = program_two_bytes(0, 20000, 0x80);
+    assert_bus_cycles(k_program_two_bytes, 8, "0x06 Byte-Program with a pulse width");
     TEST_ASSERT_EQUAL(RESPONSE_CODE_OK, h.response_code);
     assert_pause_after_cycles(4, 20, "the first data cycle");
     assert_pause_after_cycles(8, 20, "the second data cycle");
@@ -232,16 +228,7 @@ void test_nor_unlock_write_with_a_pulse_width(void) {
 /* A byte whose DQ7 never matches ends the chunk: the next byte gets no
  * command, and the reset (AA/55/F0) returns the part to read mode. */
 void test_nor_unlock_write_stops_at_a_program_timeout(void) {
-    firestarter_handle_t h = make_handle(CMD_WRITE);
-    h.address = 0x1234;
-    h.data_size = 2;
-    h.data_buffer[0] = (char)0xA5;
-    h.data_buffer[1] = (char)0x81;
-    configure_memory(&h);
-    h.firestarter_get_data = stub_status;
-    s_status_value = 0x00; /* DQ7 stays the complement of A5h */
-    clear_bus_recording();
-    h.firestarter_operation_main(&h);
+    firestarter_handle_t h = program_two_bytes(0, 0, 0x00); /* DQ7 stays the complement of A5h */
     static const expected_cycle_t want[] = {
         {BUS_CYCLE_WRITE, 0x5555, 0xAA}, {BUS_CYCLE_WRITE, 0x2AAA, 0x55}, {BUS_CYCLE_WRITE, 0x5555, 0xA0},
         {BUS_CYCLE_WRITE, 0x1234, 0xA5},

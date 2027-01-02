@@ -24,9 +24,6 @@ extern "C" {
 using namespace fakeit;
 
 extern "C" void reset_register_cache(uint8_t lsb, uint8_t msb, rurp_register_t ctrl);
-extern "C" uint8_t latched_lsb();
-extern "C" uint8_t latched_msb();
-extern "C" rurp_register_t latched_control();
 
 static firestarter_handle_t s_handle;
 
@@ -55,10 +52,10 @@ void setUp(void) {
 void tearDown(void) {}
 
 static void assert_latched(uint32_t address, const char* msg) {
-    TEST_ASSERT_EQUAL_HEX8_MESSAGE((uint8_t)address, latched_lsb(), msg);
-    TEST_ASSERT_EQUAL_HEX8_MESSAGE((uint8_t)(address >> 8), latched_msb(), msg);
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE((uint8_t)address, rurp_read_from_register(LEAST_SIGNIFICANT_BYTE), msg);
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE((uint8_t)(address >> 8), rurp_read_from_register(MOST_SIGNIFICANT_BYTE), msg);
     TEST_ASSERT_EQUAL_HEX32_MESSAGE(mem_util_calculate_top_address_register(&s_handle, address),
-                                    latched_control(), msg);
+                                    rurp_read_from_register(CONTROL_REGISTER), msg);
 }
 
 /* The command cycles of a flash program: 5555h, 2AAAh, 5555h, then the
@@ -85,7 +82,7 @@ void test_a_top_bit_change_latches_the_new_top_bits(void) {
  * not survive the next address write. */
 void test_a_control_change_takes_the_full_path(void) {
     mem_util_set_address(&s_handle, 0x05555);
-    rurp_write_to_register(CONTROL_REGISTER, latched_control() | CTRL_READ_WRITE);
+    rurp_write_to_register(CONTROL_REGISTER, rurp_read_from_register(CONTROL_REGISTER) | CTRL_READ_WRITE);
     mem_util_set_address(&s_handle, 0x02AAA);
     assert_latched(0x02AAA, "the control register follows the address again");
 }

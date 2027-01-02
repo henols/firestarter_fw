@@ -109,7 +109,7 @@ bool flash_util_wait_ready(firestarter_handle_t* handle, uint32_t address, uint8
         if (polls % FLASH_POLL_CHECK_EVERY == 0) {
             rurp_watchdog_reset();  // A chip erase can poll for longer than the period.
             if (rurp_serial_port_host_gone() ||
-                (polls != 0 && fs_timeout_expired(started_ms, timeout_ms, (uint32_t)RURP_MILLIS()))) {
+                fs_timeout_expired(started_ms, timeout_ms, (uint32_t)RURP_MILLIS())) {
                 return false;
             }
         }
