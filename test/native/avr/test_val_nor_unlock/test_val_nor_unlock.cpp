@@ -55,10 +55,16 @@ static uint8_t s_stub_raw_value = 0;
 static uint8_t s_status_value = 0xFF;
 static int s_status_reads = 0;
 static uint32_t s_status_address = 0;
+/* The first status read gives s_first_status when it is set (0-255), and
+ * every other read gives s_status_value. */
+static int s_first_status = -1;
 static uint8_t stub_status(firestarter_handle_t* handle, uint32_t address) {
     (void)handle;
     s_status_reads++;
     s_status_address = address;
+    if (s_status_reads == 1 && s_first_status >= 0) {
+        return (uint8_t)s_first_status;
+    }
     return s_status_value;
 }
 
@@ -85,6 +91,7 @@ void setUp(void) {
     s_status_value = 0xFF;
     s_status_reads = 0;
     s_status_address = 0xFFFFFFFFUL;
+    s_first_status = -1;
     clear_bus_recording();
 }
 
@@ -225,6 +232,49 @@ void test_nor_unlock_write_with_a_pulse_width(void) {
     assert_pause_after_cycles(8, 20, "the second data cycle");
 }
 
+/* FLAG_DQ5_FAIL: DQ7 wrong and DQ5 = 1 gives one more read. DQ7 is still
+ * wrong, so the program failed: no timeout, and the reset follows. */
+void test_nor_unlock_write_stops_at_dq5(void) {
+    firestarter_handle_t h = program_two_bytes(FLAG_DQ5_FAIL, 0, 0x20);
+    static const expected_cycle_t want[] = {
+        {BUS_CYCLE_WRITE, 0x5555, 0xAA}, {BUS_CYCLE_WRITE, 0x2AAA, 0x55}, {BUS_CYCLE_WRITE, 0x5555, 0xA0},
+        {BUS_CYCLE_WRITE, 0x1234, 0xA5},
+        {BUS_CYCLE_WRITE, 0x5555, 0xAA}, {BUS_CYCLE_WRITE, 0x2AAA, 0x55}, {BUS_CYCLE_WRITE, 0x5555, 0xF0},
+    };
+    assert_bus_cycles(want, 7, "0x06 program failure at DQ5");
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_ERROR, h.response_code);
+    TEST_ASSERT_EQUAL_MESSAGE(2, s_status_reads, "the DQ5 read and one more DQ7 read");
+}
+
+/* DQ7 can change at the same time as DQ5: a datum on the next read continues
+ * the poll, and the program succeeds. */
+void test_nor_unlock_write_dq5_then_datum(void) {
+    s_first_status = 0x20;
+    firestarter_handle_t h = program_two_bytes(FLAG_DQ5_FAIL, 0, 0x80);
+    assert_bus_cycles(k_program_two_bytes, 8, "0x06 Byte-Program after DQ5");
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_OK, h.response_code);
+    TEST_ASSERT_EQUAL_MESSAGE(5, s_status_reads, "one DQ5 read, then two matching reads per byte");
+}
+
+/* Without FLAG_DQ5_FAIL the poll does not read DQ5: it runs to the timeout. */
+void test_nor_unlock_write_ignores_dq5_without_the_flag(void) {
+    firestarter_handle_t h = program_two_bytes(0, 0, 0x20);
+    TEST_ASSERT_EQUAL(RESPONSE_CODE_ERROR, h.response_code);
+    TEST_ASSERT_TRUE_MESSAGE(s_status_reads > 2, "the poll ran past the DQ5 reads");
+}
+
+/* On protocol 0x05 bit 0x1000 has no DQ5 meaning: the poll runs to the
+ * timeout. */
+void test_5v_page_ignores_dq5(void) {
+    firestarter_handle_t h = make_handle(CMD_WRITE);
+    h.protocol = 0x05;
+    h.ctrl_flags = FLAG_DQ5_FAIL;
+    h.firestarter_get_data = stub_status;
+    s_status_value = 0x20;
+    TEST_ASSERT_FALSE(flash_util_wait_ready(&h, 0x1234, 0xA5, 10));
+    TEST_ASSERT_TRUE_MESSAGE(s_status_reads > 2, "the poll ran past the DQ5 reads");
+}
+
 /* A byte whose DQ7 never matches ends the chunk: the next byte gets no
  * command, and the reset (AA/55/F0) returns the part to read mode. */
 void test_nor_unlock_write_stops_at_a_program_timeout(void) {
@@ -257,6 +307,10 @@ int main(int argc, char** argv) {
     RUN_TEST(test_nor_unlock_write_with_unlock_555);
     RUN_TEST(test_nor_unlock_write_with_a_pulse_width);
     RUN_TEST(test_nor_unlock_write_stops_at_a_program_timeout);
+    RUN_TEST(test_nor_unlock_write_stops_at_dq5);
+    RUN_TEST(test_nor_unlock_write_dq5_then_datum);
+    RUN_TEST(test_nor_unlock_write_ignores_dq5_without_the_flag);
+    RUN_TEST(test_5v_page_ignores_dq5);
 
     return UNITY_END();
 }
