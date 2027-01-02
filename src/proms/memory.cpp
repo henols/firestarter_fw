@@ -25,6 +25,7 @@
 #include "rurp_voltage_math.h"
 #include "rurp_vpp.h"
 #include "rurp_pinout.h"
+#include "rurp_serial_port.h"
 #if RURP_STREAMED_READ
 #include "rurp_serial_utils.h"
 #endif
@@ -355,6 +356,23 @@ void mem_util_delay_us(uint32_t us) {
     if (rem) {
         RURP_DELAY_US(rem);
     }
+}
+
+static const char ERASE_KEEP_ALIVE_LINE[] PROGMEM = "DEBUG: Erasing\r\n";
+
+// noinline: the three erase waits share one copy. An inlined part of it costs
+// flash in each wait.
+__attribute__((noinline)) void mem_util_erase_keep_alive(uint32_t now, uint32_t* last_ms) {
+    if (now - *last_ms < ERASE_KEEP_ALIVE_MS) {
+        return;
+    }
+    *last_ms = now;
+    uint8_t line[sizeof(ERASE_KEEP_ALIVE_LINE) - 1];
+    memcpy_P(line, ERASE_KEEP_ALIVE_LINE, sizeof(line));
+    rurp_set_communication_mode();
+    rurp_serial_port_write(line, sizeof(line));
+    rurp_serial_port_flush();
+    rurp_set_programmer_mode();
 }
 
 /* The address fast path. After a full address write, set_address_top and

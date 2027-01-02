@@ -99,20 +99,28 @@ void flash_util_byte_flipping(firestarter_handle_t* handle, const byte_flip_t* b
     handle->firestarter_set_control_register(handle, CTRL_READ_WRITE, 0);
 }
 
-// The watchdog and the host are checked before the first poll, and all three
+// The watchdog and the host are checked before the first poll, and all the
 // checks run every FLASH_POLL_CHECK_EVERY polls: a poll takes microseconds.
 // The clock is not read when polls is 0: at the first poll a timeout cannot
-// expire.
+// expire. A wait of more than ERASE_KEEP_ALIVE_MS sends the keep-alive line,
+// between two polls, with /CE high.
 #define FLASH_POLL_CHECK_EVERY 8U
 bool flash_util_wait_ready(firestarter_handle_t* handle, uint32_t address, uint8_t expected, uint16_t timeout_ms) {
     const uint32_t started_ms = (uint32_t)RURP_MILLIS();
+    uint32_t keep_alive_ms = started_ms;
     uint8_t matches = 0;
     for (uint8_t polls = 0;; polls++) {
         if (polls % FLASH_POLL_CHECK_EVERY == 0) {
             rurp_watchdog_reset();  // A chip erase can poll for longer than the period.
-            if (rurp_serial_port_host_gone() ||
-                (polls != 0 && fs_timeout_expired(started_ms, timeout_ms, (uint32_t)RURP_MILLIS()))) {
+            if (rurp_serial_port_host_gone()) {
                 return false;
+            }
+            if (polls != 0) {
+                const uint32_t now = (uint32_t)RURP_MILLIS();
+                if (fs_timeout_expired(started_ms, timeout_ms, now)) {
+                    return false;
+                }
+                mem_util_erase_keep_alive(now, &keep_alive_ms);
             }
         }
         if (((handle->firestarter_get_data(handle, address) ^ expected) & FLASH_DQ7) == 0) {

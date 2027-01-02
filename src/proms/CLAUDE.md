@@ -31,7 +31,7 @@ at VPE and A9 at logic level; any other row reads with all high-voltage routes o
 not read FFh gives one more pulse. After `EPROM_MAX_ERASE_PULSES` (20) pulses the erase stops with
 `MSG_ERR_MAX_PULSES` (`{address, pulse_count}`), and a write stops before it programs.
 During the erase the firmware sends the text line `DEBUG: Erasing` every
-`EPROM_ERASE_KEEP_ALIVE_MS` (1000 ms), with /CE high. The host resets its 10 s response timeout on
+`ERASE_KEEP_ALIVE_MS` (1000 ms), with /CE high. The host resets its 10 s response timeout on
 each line and does not answer a DEBUG line. An erase verify of a 512 KiB part takes about 15 s on an
 Uno. On an Uno the line is sent in communication mode, between two reads.
 

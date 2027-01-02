@@ -853,8 +853,8 @@ void test_write_init_stops_when_the_erase_fails(void) {
 }
 
 /* The host stops an operation after 10 s without a line. During an erase the
- * firmware sends a "DEBUG:" line once per EPROM_ERASE_KEEP_ALIVE_MS, and only
- * with /CE high. The clock moves EPROM_ERASE_KEEP_ALIVE_MS on each read of
+ * firmware sends a "DEBUG:" line once per ERASE_KEEP_ALIVE_MS, and only
+ * with /CE high. The clock moves ERASE_KEEP_ALIVE_MS on each read of
  * it, so each check in the erase verify (one per 256 bytes) sends a line. */
 static unsigned long s_clock_ms = 0;
 static std::vector<uint8_t> s_serial_out;
@@ -874,7 +874,7 @@ void test_erase_sends_a_keep_alive_line_with_ce_high(void) {
     s_serial_out.clear();
     s_writes_with_ce_low = 0;
     When(Method(ArduinoFake(), millis)).AlwaysDo([]() -> unsigned long {
-        s_clock_ms += EPROM_ERASE_KEEP_ALIVE_MS;
+        s_clock_ms += ERASE_KEEP_ALIVE_MS;
         return s_clock_ms;
     });
     When(OverloadedMethod(ArduinoFake(Serial), write, size_t(const uint8_t*, size_t)))

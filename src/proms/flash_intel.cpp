@@ -136,7 +136,7 @@ void flash_intel_write_execute(firestarter_handle_t* handle) {
 void flash_intel_erase_execute(firestarter_handle_t* handle) {
     handle->firestarter_set_data(handle, 0, 0x20);  // erase setup
     handle->firestarter_set_data(handle, 0, 0xD0);  // erase confirm
-    if (!flash_intel_poll_sr(handle, 15000)) {
+    if (!flash_intel_poll_sr(handle, FLASH_INTEL_ERASE_TIMEOUT_MS)) {
         return;
     }
     LOG_DEBUG_ID_SUB(DBG_ERASE_COMPLETE);
@@ -163,10 +163,18 @@ void flash_intel_cleanup(firestarter_handle_t* handle) {
 #define INTEL_CMD_CLEAR_STATUS 0x50
 #define INTEL_CMD_READ_ARRAY 0xFF
 
+// A poll of more than ERASE_KEEP_ALIVE_MS sends the keep-alive line, between
+// two status reads, with /CE high.
 static bool flash_intel_poll_sr(firestarter_handle_t* handle, uint16_t timeout_ms) {
     const uint32_t started_ms = (uint32_t)RURP_MILLIS();
+    uint32_t keep_alive_ms = started_ms;
     uint8_t msg_id = MSG_ERR_INTEL_SR_TIMEOUT;
-    while (!fs_timeout_expired(started_ms, (uint32_t)timeout_ms, (uint32_t)RURP_MILLIS())) {
+    for (;;) {
+        const uint32_t now = (uint32_t)RURP_MILLIS();
+        if (fs_timeout_expired(started_ms, (uint32_t)timeout_ms, now)) {
+            break;
+        }
+        mem_util_erase_keep_alive(now, &keep_alive_ms);
         rurp_watchdog_reset();  // An erase can poll for longer than the period.
         if (rurp_serial_port_host_gone()) {
             break;

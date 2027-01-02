@@ -14,11 +14,15 @@
 #include <ArduinoFake.h>
 #include <unity.h>
 
+#include <string>
+
 extern "C" {
 #include "memory.h"
 }
 #include "firestarter.h"
+#include "flash_intel.h"
 #include "flash_utils.h"
+#include "memory_utils.h"
 #include "operation_utils.h"
 #include "rurp_shield.h"
 
@@ -54,11 +58,29 @@ static void start_clock(uint32_t step_ms, uint32_t start = kStartNearWrap) {
     });
 }
 
+/* Everything the firmware writes to the serial port in one test. */
+static std::string s_serial_out;
+
+/* The number of keep-alive lines in s_serial_out. */
+static uint32_t keep_alive_lines() {
+    static const std::string kLine = "DEBUG: Erasing\r\n";
+    uint32_t n = 0;
+    for (size_t at = s_serial_out.find(kLine); at != std::string::npos; at = s_serial_out.find(kLine, at + 1)) {
+        n++;
+    }
+    return n;
+}
+
 void setUp(void) {
     ArduinoFakeReset();
     When(Method(ArduinoFake(), delay)).AlwaysDo([](unsigned long ms) { s_now += (uint32_t)ms; });
     When(OverloadedMethod(ArduinoFake(Serial), write, size_t(uint8_t))).AlwaysReturn(1);
-    When(OverloadedMethod(ArduinoFake(Serial), write, size_t(const uint8_t*, size_t))).AlwaysReturn(1);
+    s_serial_out.clear();
+    When(OverloadedMethod(ArduinoFake(Serial), write, size_t(const uint8_t*, size_t)))
+        .AlwaysDo([](const uint8_t* data, size_t count) -> size_t {
+            s_serial_out.append(reinterpret_cast<const char*>(data), count);
+            return count;
+        });
     When(Method(ArduinoFake(Serial), flush)).AlwaysReturn();
     When(Method(ArduinoFake(Serial), available)).AlwaysReturn(0);
     set_mock_read_data_fn(NULL);
@@ -117,6 +139,7 @@ void test_data_poll_times_out_after_150_ms_across_the_wrap(void) {
     TEST_ASSERT_EQUAL(RESPONSE_CODE_ERROR, h.response_code);
     TEST_ASSERT_GREATER_OR_EQUAL_UINT32(150U, elapsed());
     TEST_ASSERT_LESS_OR_EQUAL_UINT32(152U, elapsed());
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(0, keep_alive_lines(), "a program wait is shorter than the keep-alive interval");
 }
 
 void test_data_poll_completes_just_before_the_timeout_across_the_wrap(void) {
@@ -140,7 +163,7 @@ void test_data_poll_needs_two_consecutive_matches(void) {
     TEST_ASSERT_GREATER_OR_EQUAL_UINT32(150U, elapsed());
 }
 
-void test_erase_wait_times_out_after_9000_ms_across_the_wrap(void) {
+void test_erase_wait_times_out_at_its_bound_across_the_wrap(void) {
     set_mock_read_data_fn(dq7_low);
     start_clock(1, kStartNearWrap - 4000U);
     s_started = kStartNearWrap - 4000U;
@@ -156,6 +179,8 @@ void test_erase_wait_times_out_after_9000_ms_across_the_wrap(void) {
     TEST_ASSERT_EQUAL(RESPONSE_CODE_ERROR, h.response_code);
     TEST_ASSERT_GREATER_OR_EQUAL_UINT32(FLASH_ERASE_TIMEOUT_MS, elapsed());
     TEST_ASSERT_LESS_OR_EQUAL_UINT32(FLASH_ERASE_TIMEOUT_MS + 2U, elapsed());
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE((FLASH_ERASE_TIMEOUT_MS - 1U) / ERASE_KEEP_ALIVE_MS, keep_alive_lines(),
+                                     "the erase wait sends one keep-alive line per interval before the timeout");
 }
 
 void test_ack_wait_times_out_after_1000_ms_across_the_wrap(void) {
@@ -172,7 +197,7 @@ void test_ack_wait_times_out_after_1000_ms_across_the_wrap(void) {
     TEST_ASSERT_LESS_OR_EQUAL_UINT32(1012U, elapsed());
 }
 
-void test_intel_status_poll_times_out_after_15000_ms_across_the_wrap(void) {
+void test_intel_erase_poll_times_out_at_its_bound_across_the_wrap(void) {
     firestarter_handle_t h = make_handle();
     h.protocol = 0x10;
     h.cmd = CMD_ERASE;
@@ -190,8 +215,10 @@ void test_intel_status_poll_times_out_after_15000_ms_across_the_wrap(void) {
         TEST_FAIL_MESSAGE("status-register poll never timed out");
     }
     TEST_ASSERT_EQUAL(RESPONSE_CODE_ERROR, h.response_code);
-    TEST_ASSERT_GREATER_OR_EQUAL_UINT32(15000U, elapsed());
-    TEST_ASSERT_LESS_OR_EQUAL_UINT32(15002U, elapsed());
+    TEST_ASSERT_GREATER_OR_EQUAL_UINT32(FLASH_INTEL_ERASE_TIMEOUT_MS, elapsed());
+    TEST_ASSERT_LESS_OR_EQUAL_UINT32(FLASH_INTEL_ERASE_TIMEOUT_MS + 2U, elapsed());
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE((FLASH_INTEL_ERASE_TIMEOUT_MS - 1U) / ERASE_KEEP_ALIVE_MS, keep_alive_lines(),
+                                     "the erase poll sends one keep-alive line per interval before the timeout");
 }
 
 int main(int argc, char** argv) {
@@ -201,8 +228,8 @@ int main(int argc, char** argv) {
     RUN_TEST(test_data_poll_times_out_after_150_ms_across_the_wrap);
     RUN_TEST(test_data_poll_completes_just_before_the_timeout_across_the_wrap);
     RUN_TEST(test_data_poll_needs_two_consecutive_matches);
-    RUN_TEST(test_erase_wait_times_out_after_9000_ms_across_the_wrap);
+    RUN_TEST(test_erase_wait_times_out_at_its_bound_across_the_wrap);
     RUN_TEST(test_ack_wait_times_out_after_1000_ms_across_the_wrap);
-    RUN_TEST(test_intel_status_poll_times_out_after_15000_ms_across_the_wrap);
+    RUN_TEST(test_intel_erase_poll_times_out_at_its_bound_across_the_wrap);
     return UNITY_END();
 }
