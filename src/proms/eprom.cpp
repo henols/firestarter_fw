@@ -287,11 +287,27 @@ rurp_register_t eprom_hv_route_mask(firestarter_handle_t* handle) {
     return EPROM_HV_ROUTE_MASK;
 }
 
-/* Switch the program route onto the socket and wait for VPP to settle. The
- * route switches only with /OE and /CE high, and VPP rises tVS after /CE
- * rose. */
-static void eprom_internal_route_up(firestarter_handle_t* handle) {
+/* FLAG_CE_PULSE_HIGH on 0x0B: CE/PGM is low between the program pulses and
+ * while VPP switches, and the program pulse takes it high. */
+static bool eprom_internal_ce_pulse_high(const firestarter_handle_t* handle) {
+    return handle->protocol == PROTO_EPROM_24PIN && is_flag_set(FLAG_CE_PULSE_HIGH);
+}
+
+/* /OE high for a VPP switch. /CE is high, or low for a part with
+ * FLAG_CE_PULSE_HIGH: there /CE high with /OE high and VPP on is a program
+ * pulse (2716.pdf p.2 Table 1, Program Inhibit row). */
+static void eprom_internal_vpp_switch_lines(firestarter_handle_t* handle) {
     rurp_chip_input();
+    if (eprom_internal_ce_pulse_high(handle)) {
+        rurp_chip_enable();
+    }
+}
+
+/* Switch the program route onto the socket and wait for VPP to settle. The
+ * route switches only with /OE high and /CE in its idle state, and VPP rises
+ * tVS after the switch lines are set. */
+static void eprom_internal_route_up(firestarter_handle_t* handle) {
+    eprom_internal_vpp_switch_lines(handle);
     RURP_DELAY_US(EPROM_VPP_CE_SETUP_US);
     handle->firestarter_set_control_register(handle, CTRL_VPE_ENABLE, 1);
     RURP_DELAY_US(EPROM_VPP_SETUP_US);
@@ -300,7 +316,7 @@ static void eprom_internal_route_up(firestarter_handle_t* handle) {
 /* Switch the program route off the socket. The next read sets /CE low tVR
  * after VPP fell. */
 static void eprom_internal_route_down(firestarter_handle_t* handle) {
-    rurp_chip_input();
+    eprom_internal_vpp_switch_lines(handle);
     handle->firestarter_set_control_register(handle, CTRL_VPE_ENABLE, 0);
     RURP_DELAY_US(EPROM_VPP_RECOVERY_US);
 }
@@ -330,10 +346,35 @@ static void eprom_internal_margin_step(firestarter_handle_t* handle, bool set) {
     handle->firestarter_set_control_register(handle, CTRL_VPP_A9_ENABLE, 0);
 }
 
-/* One program pulse of `data` at `address` (memory_set_data), then the data
- * and address hold tDH before the next latch write changes the data bus. */
-static inline __attribute__((always_inline)) void eprom_internal_program_pulse(firestarter_handle_t* handle, uint32_t address, uint8_t data) {
-    handle->firestarter_set_data(handle, address, data);
+/* The program pulse of a part with FLAG_CE_PULSE_HIGH: the address and the
+ * data with /OE high and /CE low (Program Inhibit), then /CE high for the
+ * pulse width and low again. 2716.pdf p.2 Table 1 and p.6 A.C. Programming:
+ * tAS, tDS and tOES 2 us before the pulse. */
+static void __attribute__((noinline)) eprom_internal_ce_high_pulse(firestarter_handle_t* handle, uint32_t address,
+                                                                   uint8_t data) {
+    rurp_chip_input();
+    rurp_chip_enable();
+    handle->firestarter_set_address(handle, mem_util_remap_address_bus(handle, address, WRITE_FLAG));
+    rurp_write_data_buffer(data);
+    RURP_DELAY_US(3);  // tAS, tDS and tOES
+    rurp_chip_disable();
+    mem_util_delay_us(handle->pulse_delay);
+    rurp_chip_enable();
+}
+
+/* The program pulse of the block: /CE low (memory_set_data), or CE/PGM high
+ * with FLAG_CE_PULSE_HIGH. */
+typedef void (*eprom_pulse_fn)(firestarter_handle_t*, uint32_t, uint8_t);
+
+static eprom_pulse_fn eprom_internal_pulse_fn(firestarter_handle_t* handle) {
+    return eprom_internal_ce_pulse_high(handle) ? eprom_internal_ce_high_pulse : handle->firestarter_set_data;
+}
+
+/* One program pulse of `data` at `address`, then the data and address hold
+ * tDH before the next latch write changes the data bus. */
+static inline __attribute__((always_inline)) void eprom_internal_program_pulse(firestarter_handle_t* handle, eprom_pulse_fn pulse,
+                                                                               uint32_t address, uint8_t data) {
+    pulse(handle, address, data);
     RURP_DELAY_US(EPROM_DATA_HOLD_US);
 }
 
@@ -349,7 +390,9 @@ static void __attribute__((noinline)) eprom_internal_overprogram(firestarter_han
     }
     const uint32_t org_delay = handle->pulse_delay;
     handle->pulse_delay = org_delay * multiple;
-    eprom_internal_program_pulse(handle, address, data);
+    // Only 0x07 and 0x08 have an algorithm code, and FLAG_CE_PULSE_HIGH is a
+    // 0x0B flag, so an overprogram pulse is always /CE low.
+    eprom_internal_program_pulse(handle, handle->firestarter_set_data, address, data);
     handle->pulse_delay = org_delay;
     RURP_DELAY_US(EPROM_PULSE_TO_VERIFY_US);
     if (!vpp_on) {
@@ -413,6 +456,7 @@ static void eprom_internal_write_execute_body(firestarter_handle_t* handle) {
     // MARGIN MODE is set once per block, before its first program pulse, and
     // reset after its last. A block with no byte to program sends neither.
     const bool margin_mode = eprom_internal_margin_mode(handle);
+    const eprom_pulse_fn pulse = eprom_internal_pulse_fn(handle);
     bool margin_set = false;
     // Per-byte progress state is absent on UART-shared Uno targets.
 #ifndef SERIAL_ON_IO
@@ -614,7 +658,7 @@ static void eprom_internal_write_execute_body(firestarter_handle_t* handle) {
                     return;
                 }
                 if (pending[i >> 3] & (uint8_t)(1u << (i & 7))) {
-                    eprom_internal_program_pulse(handle, handle->address + base + i,
+                    eprom_internal_program_pulse(handle, pulse, handle->address + base + i,
                                                  (uint8_t)handle->data_buffer[base + i]);
                 }
             }

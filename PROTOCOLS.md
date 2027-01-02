@@ -91,6 +91,12 @@ its place when VPP goes to socket pin 1. A jumper on the shield connects that sw
 pin. The [Shield Revisions](https://github.com/henols/firestarter/wiki/Shield-Revisions) wiki page
 gives the jumper settings.
 
+**Active-high pulse (`0x0B`).** The host sets `FLAG_CE_PULSE_HIGH` (`0x800`) for a part whose
+datasheet programs with an active-high pulse on CE/PGM and /OE high (2716). CE/PGM is then low
+between the pulses and while VPP switches (Program Inhibit), and each program pulse takes it high
+for the pulse width. Without the flag, the pulse is /CE low. The other protocols ignore the bit.
+With the 50 ms pulse of the 2716 the energy cap of the row allows one pulse per byte.
+
 **VPP check.** Before a write, an erase or a chip ID, the firmware switches the route on, lets it
 settle, and measures the rail on A2 without connecting it to the socket.
 `mem_util_check_vpp_window()` in `src/proms/memory.cpp` compares it with the requested VPP: too

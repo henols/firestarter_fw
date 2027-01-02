@@ -1315,6 +1315,104 @@ void test_write_without_margin_flag_sends_no_margin_pulse(void) {
     TEST_ASSERT_EQUAL_STRING("PPPPPPPP", seq);
 }
 
+/* ═══════════════════════════════════════════════════════════════════════
+ * FLAG_CE_PULSE_HIGH on 0x0B (2716.pdf p.2 Table 1, p.6 A.C. Programming):
+ * CE/PGM is low between the pulses (Program Inhibit with /OE high) and while
+ * VPP switches. Each pulse is CE/PGM high for the pulse width with /OE high.
+ * ═══════════════════════════════════════════════════════════════════════ */
+
+/* Under MEM_UTIL_DELAY_US_MAX: the pin log records a delay in us, not in ms. */
+#define VAL_CE_PULSE_US 10000u
+
+struct val_ce_pulse_result_t {
+    int pulses;          /* /CE rises with VPP on */
+    int vpp_switches;    /* VPE route changes */
+    int ce_high_switch;  /* VPE route changes with /CE high */
+    int oe_low_pulse;    /* pulses with /OE low at any time */
+    unsigned long min_width, max_width;
+};
+
+static firestarter_handle_t make_ce_pulse_handle(uint32_t protocol, uint8_t pins, uint16_t flags) {
+    firestarter_handle_t h = make_write_handle();
+    h.protocol = protocol;
+    h.pins = pins;
+    h.pulse_delay = VAL_CE_PULSE_US;
+    h.ctrl_flags |= flags;
+    return h;
+}
+
+/* Replays the log. A /CE rise with VPP on starts a pulse, the next /CE fall
+ * ends it. /CE and /OE start high, as memory_get_data leaves them. */
+static val_ce_pulse_result_t val_ce_pulse_replay(void) {
+    val_ce_pulse_result_t r = {0, 0, 0, 0, ~0UL, 0};
+    bool ce_high = true, oe_high = true, in_pulse = false, oe_fell = false;
+    unsigned long t_rise = 0;
+    val_replay(
+        [&](rurp_register_t bits, bool, rurp_register_t before, rurp_register_t route, unsigned long) {
+            if ((bits & CTRL_VPE_ENABLE) && ((before ^ route) & CTRL_VPE_ENABLE)) {
+                r.vpp_switches++;
+                if (ce_high) r.ce_high_switch++;
+            }
+        },
+        [&](int p, uint8_t pin, rurp_register_t route, unsigned long t) {
+            const bool high = val_pin_event_state(p) != 0;
+            if (pin == OUTPUT_ENABLE) {
+                oe_high = high;
+                if (in_pulse && !high) oe_fell = true;
+            } else if (pin == CHIP_ENABLE) {
+                if (high && !ce_high && (route & CTRL_VPE_ENABLE)) {
+                    in_pulse = true;
+                    oe_fell = !oe_high;
+                    t_rise = t;
+                    r.pulses++;
+                } else if (!high && ce_high && in_pulse) {
+                    const unsigned long w = t - t_rise;
+                    if (w < r.min_width) r.min_width = w;
+                    if (w > r.max_width) r.max_width = w;
+                    if (oe_fell) r.oe_low_pulse++;
+                    in_pulse = false;
+                }
+                ce_high = high;
+            }
+        });
+    return r;
+}
+
+void test_ce_pulse_high_pulses_ce_high_with_oe_high_and_switches_vpp_with_ce_low(void) {
+    firestarter_handle_t h = make_ce_pulse_handle(0x0B, 24, FLAG_CE_PULSE_HIGH);
+    drive_margin_write(&h, VAL_MARGIN_BLOCK, 8, 0xFF);
+    TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_OK, h.response_code, "the block must converge");
+
+    const val_ce_pulse_result_t r = val_ce_pulse_replay();
+    TEST_ASSERT_EQUAL_MESSAGE(8, r.pulses, "one CE/PGM high pulse per byte");
+    TEST_ASSERT_GREATER_THAN_MESSAGE(0, r.vpp_switches, "the route goes up and down");
+    TEST_ASSERT_EQUAL_MESSAGE(0, r.ce_high_switch, "VPP switches only with CE/PGM low");
+    TEST_ASSERT_EQUAL_MESSAGE(0, r.oe_low_pulse, "/OE stays high during each pulse");
+    TEST_ASSERT_GREATER_OR_EQUAL_MESSAGE(VAL_CE_PULSE_US, r.min_width, "each pulse is the pulse width");
+    TEST_ASSERT_LESS_THAN_MESSAGE(VAL_CE_PULSE_US + 20u, r.max_width, "no pulse is longer");
+}
+
+/* Without an active-high pulse the write gives eight /CE low pulses with VPP
+ * on, and VPP switches with /CE high. */
+static void assert_active_low_pulses(uint32_t protocol, uint8_t pins, uint16_t flags) {
+    firestarter_handle_t h = make_ce_pulse_handle(protocol, pins, flags);
+    drive_margin_write(&h, VAL_MARGIN_BLOCK, 8, 0xFF);
+    TEST_ASSERT_EQUAL_MESSAGE(RESPONSE_CODE_OK, h.response_code, "the block must converge");
+
+    char seq[32] = {};
+    val_margin_pulse_sequence(seq, 31);
+    TEST_ASSERT_EQUAL_STRING_MESSAGE("PPPPPPPP", seq, "eight /CE low pulses with VPP on");
+    TEST_ASSERT_GREATER_THAN_MESSAGE(0, val_ce_pulse_replay().ce_high_switch, "VPP switches with /CE high");
+}
+
+void test_0x0B_without_ce_pulse_high_keeps_the_active_low_pulse(void) {
+    assert_active_low_pulses(0x0B, 24, 0);
+}
+
+void test_ce_pulse_high_has_no_effect_on_0x07(void) {
+    assert_active_low_pulses(0x07, 28, FLAG_CE_PULSE_HIGH);
+}
+
 void test_margin_mode_is_not_reset_after_a_failed_byte(void) {
     firestarter_handle_t h = make_margin_write_handle(0x07, 28);
     /* Byte 2 never converges: the write stops at max_pulses (FAIL exit of the
@@ -1735,6 +1833,9 @@ int main(int argc, char** argv) {
     RUN_TEST(test_margin_mode_is_set_before_the_first_pulse_and_reset_after_the_last);
     RUN_TEST(test_margin_mode_is_set_once_for_a_block_of_two_passes);
     RUN_TEST(test_margin_mode_flag_has_no_effect_on_the_0x0B_row);
+    RUN_TEST(test_ce_pulse_high_pulses_ce_high_with_oe_high_and_switches_vpp_with_ce_low);
+    RUN_TEST(test_0x0B_without_ce_pulse_high_keeps_the_active_low_pulse);
+    RUN_TEST(test_ce_pulse_high_has_no_effect_on_0x07);
     RUN_TEST(test_write_without_margin_flag_sends_no_margin_pulse);
     RUN_TEST(test_margin_mode_is_not_reset_after_a_failed_byte);
     RUN_TEST(test_margin_preflight_refuses_a_rail_above_12500_without_force);
