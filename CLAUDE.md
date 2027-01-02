@@ -145,7 +145,7 @@ are in `src/proms/`.
 |---|---|---|---|---|
 | `0x07` | `PROTO_EPROM_28PIN` | `eprom.cpp` | Drop-resistor route | 28-pin UV-EPROM. Refer to `src/proms/CLAUDE.md`. |
 | `0x08` | `PROTO_EPROM_32PIN` | `eprom.cpp` | Drop-resistor route | 32-pin UV-EPROM. Refer to `src/proms/CLAUDE.md`. |
-| `0x0B` | `PROTO_EPROM_24PIN` | `eprom.cpp` | Direct VPE route | 24-pin UV-EPROM. Refer to `src/proms/CLAUDE.md`. |
+| `0x0B` | `PROTO_EPROM_24PIN` | `eprom.cpp` | Direct VPE route | 24-pin UV-EPROM. The pulse is /CE low, or CE/PGM high with `FLAG_CE_PULSE_HIGH` (`0x800`). Refer to `src/proms/CLAUDE.md`. |
 | `0x0D` | `PROTO_EEPROM_PARALLEL` | `eeprom_28c.cpp` | None for a write. A9 for the chip ID, /OE (`CTRL_VPE_ENABLE`) for the chip erase | SDP disable, then DQ7 page poll. Refer to `src/proms/CLAUDE.md`. |
 | `0x0E`, `0x27`, `0x28`, `0x29` | `PROTO_SRAM_32PIN`, `_24PIN`, `_28PIN`, `_32PIN_NVRAM` | `sram.cpp`, `march.cpp` | None (5V) | Generic read and write. `CMD_RAM_TEST` (`18`) runs March C- on all four protocols, once for each data background (`0x00`, `0x55`, `0x33`, `0x0F`). It stops at the first failure and sends `MSG_ERR_RAM_TEST` (`0xC5`) with the element (`background × 6 + element`, 0-23), address, expected value and value read. The firmware cannot tell a non-volatile row from a volatile one. The host warns that the stored data is lost on a non-volatile part, and runs the test. |
 | `0x06` | `PROTO_FLASH_NOR_UNLOCK` | `flash_nor_unlock.cpp` | None (5V) | AMD unlock. Chip erase, or sector erase at a non-zero address. Each program and erase waits on DQ7, and on DQ5 with `FLAG_DQ5_FAIL` (`0x1000`). A write at a non-zero address does not erase. The command cycles go to 5555h/2AAAh, or to 555h/2AAh when the host sets `FLAG_UNLOCK_555` (`0x800`, `flash_util_load_command_P`). |
@@ -306,6 +306,10 @@ On protocol `0x05` the same bit is `FLAG_BOOT_BLOCK_LOCKOUT`. The host sets it f
 fact `programming.boot_block_lockout` (datasheet: two boot blocks, status at 00002h and 14 below the
 top in software product-ID mode). Only such a part defines those ID-mode addresses, so without the
 flag the `0x05` handler never reads them.
+
+On protocol `0x0B` the same bit is `FLAG_CE_PULSE_HIGH`. The host sets it from the chip database
+fact `programming.ce_pulse_high` (datasheet: an active-high program pulse on CE/PGM with /OE high, as
+on the 2716). CE/PGM is then low between the pulses and while VPP switches.
 
 Control flag `0x08` in `firestarter.h` is **reserved. Never reuse it.** Shipped hosts still send it. `constants.py` in `firestarter_app` records the same reservation.
 

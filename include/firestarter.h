@@ -196,6 +196,13 @@ static inline bool is_memory_cmd(uint8_t cmd) {
 // and write do not read them.
 #define FLAG_BOOT_BLOCK_LOCKOUT 0x800
 
+// The same bit on protocol 0x0B: the part programs with an active-high pulse
+// on CE/PGM and /OE high. Between the pulses CE/PGM is low (Program Inhibit),
+// and VPP switches only with CE/PGM low: with /OE high, CE/PGM high and VPP
+// at the program level the part programs. The host sets it for a part whose
+// datasheet gives this program mode.
+#define FLAG_CE_PULSE_HIGH 0x800
+
 // A protocol 0x07 or 0x08 write sets MARGIN MODE before the first program
 // pulse of each block and resets it after the last pulse. The host sets it for
 // a part whose programming flowchart has the SET and RESET MARGIN MODE steps.
