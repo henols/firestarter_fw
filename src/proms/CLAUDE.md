@@ -213,8 +213,9 @@ calls `eeprom28c_erase_execute`, the datasheet Chip Erase (Chip Clear): /CE low,
    /CE high, and the rail off. /WE is the `rw_line` bus line.
 5. Every byte is read. A byte that is not FFh gives `MSG_ERR_VERIFY`.
 
-The host sets `FLAG_CAN_ERASE` for every `0x0D` EEPROM. The firmware does not know the part, and
-the operator sets the rail. **Do not put the rail on /OE in any other `0x0D` operation.**
+The host sets `FLAG_CAN_ERASE` only for a `0x0D` part whose datasheet gives this Chip Erase.
+Without the flag the erase is refused. The firmware does not know the part, and the operator sets
+the rail. **Do not put the rail on /OE in any other `0x0D` operation.**
 
 `write` does **no blank check** on this protocol. Each page write erases the page internally. The
 host `blank` command is available as a separate step.

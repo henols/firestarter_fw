@@ -375,10 +375,11 @@ static void eeprom28c_chip_erase_we(firestarter_handle_t* handle, uint8_t read_w
     rurp_write_data_buffer(0xFF);
 }
 
-// The datasheet Chip Erase. The host sets FLAG_CAN_ERASE for every 0x0D
-// EEPROM. The rail is the one the operator set. The route switches onto /OE
-// (socket pin 24) only with /OE and /CE high. After the pulse every byte is read;
-// a byte that is not FFh is a verify error. The erase ignores a sector address.
+// The datasheet Chip Erase. The host sets FLAG_CAN_ERASE only for a part whose
+// datasheet gives this Chip Erase. The rail is the one the operator set. The
+// route switches onto /OE (socket pin 24) only with /OE and /CE high. After the
+// pulse every byte is read; a byte that is not FFh is a verify error. The erase
+// ignores a sector address.
 static void eeprom28c_erase_execute(firestarter_handle_t* handle) {
     LOG_DEBUG_ID_SUB(DBG_CHIP_ERASE);
     if (!is_flag_set(FLAG_CAN_ERASE)) {
