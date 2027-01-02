@@ -160,7 +160,7 @@ are in `src/proms/`.
 notes of protocol `0x0D`. It loads when you work in `src/proms/`. These rules apply everywhere:
 
 - **The `0x0D` erase is the datasheet Chip Erase, with VH (12 V) on /OE.** The host sets
-  `FLAG_CAN_ERASE` for every `0x0D` EEPROM. The firmware puts the rail on /OE only inside
+  `FLAG_CAN_ERASE` only for a part whose datasheet gives this mode. The firmware puts the rail on /OE only inside
   `CMD_ERASE` with that flag. A rail above VH max is an error, a warning with `FLAG_FORCE`. When
   the rail cannot be measured (Rev 0, or an unusable calibration), the erase warns and runs. No
   other `0x0D` operation puts the rail on /OE.
