@@ -54,6 +54,10 @@ message IDs are in the generated `include/messages.h`.
 - **Chip ID and lock status.** ID mode is `AA, 55, 90`; the ID is at `0x0000` and `0x0001`; `AA, 55,
   F0` leaves it. Lock status is the boot-block byte at `0x0002` in ID mode (Winbond W29C020C
   datasheet).
+- **ID-mode timing.** After the entry and after the exit, the firmware pauses for
+  `FLASH_ID_PAUSE_MS`. The firmware sends only the three-byte entry `AA, 55, 90`.
+- **Boot-block decode.** The firmware decodes `0xFF` as unlocked (`0x00`) and `0xFE` as locked
+  (`0x01`).
 
 ## `0x06`: AMD and SST unlock-sequence flash
 
@@ -64,6 +68,8 @@ message IDs are in the generated `include/messages.h`.
   `FLAG_CAN_ERASE` and not `FLAG_SKIP_ERASE`.
 - **Chip ID and lock status.** The same ID mode as `0x05`. Lock status is the sector-protection
   byte at `0x0002` in ID mode (AMD Am29F040B datasheet). It shows the lowest sector only.
+  The firmware compares the full byte: `0x00` is unprotected, `0x01` is protected, and each other
+  value gives the decode `0xFF` with a warning.
 - **Command-cycle addresses.** Each `5555` and `2AAA` cycle above goes to `555` and `2AA` when the
   host sets `FLAG_UNLOCK_555` (`0x800`). The host sets it for a part whose datasheet gives the
   cycles at 555h/2AAh and that compares address bits above A10 in them (SST29SF, AMIC A29002,
@@ -218,6 +224,14 @@ the erase verify the firmware sends the text line `DEBUG: Erasing` every
 regulator. A write holds WE low and pulses CE; a read holds WE high and sets OE and CE low. There
 is no erase.
 
+**Second chip select.** Some parts have a second chip select that must be high for each access:
+CS2 or E2. The firmware does not know about this pin. The host sets its bus line in the
+`static_high_mask` of the frame, from the `static-high-pins` of the pin map, and the firmware sets
+that line high on each address write. A line that is not in the mask stays low.
+
+**Timekeeper parts.** The firmware operates an M48T timekeeper NVRAM as an SRAM. A write or a RAM
+test of the full address range also writes the clock registers in the highest bytes.
+
 ## Pulse width and program VCC
 
 `write --pulse-us` sets the pulse width. The command frame carries it with no clamp.
@@ -226,6 +240,28 @@ high voltage is on.
 
 The vendor EPROM algorithms verify at a raised VCC to check the cell margin. The shield cannot
 raise VCC, so the firmware verifies at the normal VCC.
+
+The shield supplies 5 V VCC to the chip. A 24-pin chip has its VCC pin on socket pin 28, which is
+bus line 13. On a Rev 2.x shield, that socket pin is at +5 V only while bus line 13 is high, so
+the host puts line 13 in the `static_high_mask` of each 24-pin pin map. On a Rev 0 or Rev 1
+shield, jumper JP1 supplies the pin. The frame has no VCC value, so the firmware does not know the
+VCC of the chip. The host refuses a chip whose VCC is below 4.5 V, unless the operator gives
+`--force`. With `--force` the host also sets `FLAG_FORCE` in the frame. `FLAG_FORCE` does not
+change the VCC.
+
+In the firmware, `FLAG_FORCE` changes these errors into warnings:
+
+- A chip ID that does not match, in the chip-ID check before an operation. The standalone chip-ID
+  check (`CMD_CHECK_CHIP_ID`) of `0x07`, `0x08`, `0x0B` and `0x0D` stays an error. On `0x05`,
+  `0x06` and `0x10` the standalone check also gives a warning.
+- A VPP rail above its window. The MARGIN MODE refusal of a rail above 12.50 V stays an error.
+- On `0x0D`, a chip size too small for the A9 chip-ID read (`MSG_ERR_MEM_SIZE_TOO_SMALL` becomes
+  `MSG_WARN_MEM_SIZE_TOO_SMALL`).
+
+On a DAC board, `0x07`, `0x08` and `0x0B` refuse a write that asks for a chip-ID check. With
+`FLAG_FORCE` they do the write and skip the chip-ID check. `FLAG_FORCE` does not override the
+DAC-board refusal of the erase before a write, or of a standalone erase or chip-ID check that has
+no operation voltage (`FLAG_OP_VOLTAGE`). It never overrides a failure of the VPP regulator.
 
 A part that programs in MARGIN MODE (M27C512, M27C801) gets `FLAG_MARGIN_MODE` (`0x1000`) from
 the host. The `0x07`/`0x08` write then sets MARGIN MODE before the first program pulse of each
