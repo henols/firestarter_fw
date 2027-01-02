@@ -730,13 +730,8 @@ void eprom_write_execute(firestarter_handle_t* handle) {
 
 uint16_t eprom_get_chip_id(firestarter_handle_t* handle) {
     LOG_DEBUG_ID_SUB(DBG_GET_CHIP_ID);
-    handle->firestarter_set_control_register(handle, CTRL_VPP_REGULATOR_ENABLE, 1);
-    RURP_DELAY_MS(50);
-
-    handle->firestarter_set_control_register(handle, CTRL_VPP_A9_ENABLE, 1);
-    RURP_DELAY_MS(100);
-    uint16_t chip_id = mem_util_read_u16_be(handle, 0x0000);
-    handle->firestarter_set_control_register(handle, EPROM_HV_ALL_OFF_MASK, 0);
+    uint16_t chip_id = 0;
+    mem_util_read_a9_id(handle, 0x0000, false, &chip_id);
     return chip_id;
 }
 
@@ -771,15 +766,7 @@ void eprom_check_vpp(firestarter_handle_t* handle) {
         // MARGIN MODE puts the rail on A9 too, so the limit is the VID maximum
         // (EPROM_MARGIN_RAIL_MV). Above it is an error, a warning with
         // FLAG_FORCE. Below the VPP minimum is a warning.
-        if (vpp_mv > EPROM_MARGIN_RAIL_MV) {
-            bool force = is_flag_set(FLAG_FORCE);
-            mem_util_report_voltage(handle, vpp_mv, EPROM_MARGIN_RAIL_MV,
-                                    force ? MSG_WARN_VPP_HIGH_MV : MSG_ERR_VPP_HIGH_MV,
-                                    force ? RESPONSE_CODE_WARNING : RESPONSE_CODE_ERROR);
-        } else if (vpp_mv < EPROM_MARGIN_RAIL_MV) {
-            mem_util_report_voltage(handle, vpp_mv, EPROM_MARGIN_RAIL_MV, MSG_WARN_VPP_LOW_MV,
-                                    RESPONSE_CODE_WARNING);
-        }
+        mem_util_check_rail(handle, vpp_mv, EPROM_MARGIN_RAIL_MV, EPROM_MARGIN_RAIL_MV, 0);
     } else {
         mem_util_check_vpp_window(handle, vpp_mv);
     }
