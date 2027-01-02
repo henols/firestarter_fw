@@ -44,6 +44,15 @@ void rurp_latch_write(uint8_t reg, uint8_t data);
  * 1 us is more than the access time of any supported EPROM (450 ns or less).
  * The host can still ask for a longer strobe (read-strobe-us). */
 #define RURP_DEFAULT_READ_STROBE_US 1
+/* The shortest /CE write pulse: RURP_WRITE_PULSE_MIN() runs between the fall
+ * and the rise of /CE in each write strobe. Two GPIO stores in a row give a
+ * pulse of one or two cycles (21-42 ns at 48 MHz). The longest write pulse
+ * minimum of the write parts is 150 ns (X2864A tWP), and the shortest maximum
+ * is 1000 ns (AT28C16, AT28C17, AT28C64 tWP max). Ten NOPs take 10 to 20
+ * cycles (208-417 ns). The "memory" clobber keeps the two /CE stores on each
+ * side of the NOPs. */
+#define RURP_WRITE_PULSE_MIN() \
+    __asm__ volatile("nop\n nop\n nop\n nop\n nop\n nop\n nop\n nop\n nop\n nop\n" ::: "memory")
 
 #elif defined(__AVR__)
 
@@ -99,4 +108,9 @@ void loop(void);
  * value stays as it was. */
 #ifndef RURP_DEFAULT_READ_STROBE_US
 #define RURP_DEFAULT_READ_STROBE_US 3
+#endif
+
+/* The platforms that do not set it add no time to a write pulse. */
+#ifndef RURP_WRITE_PULSE_MIN
+#define RURP_WRITE_PULSE_MIN() ((void)0)
 #endif

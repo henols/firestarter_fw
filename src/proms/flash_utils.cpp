@@ -172,13 +172,15 @@ void flash_util_chip_erase(firestarter_handle_t* handle) {
 
 // Command cycles take the same address path as a data write: the upper
 // address lines and the chip's bus remapping both apply. Only the strobe is
-// different -- a bare CE pulse, with no settle delay and no pulse width.
+// different -- a bare CE pulse, with no settle delay and no pulse width. The
+// pulse is at least RURP_WRITE_PULSE_MIN() long.
 void fu_flash_flip_data(firestarter_handle_t* handle, uint32_t address, uint8_t data) {
     rurp_set_data_output();
     handle->firestarter_set_address(handle, mem_util_remap_address_bus(handle, address, WRITE_FLAG));
     rurp_write_data_buffer(data);
     rurp_chip_input();
     rurp_chip_enable();
+    RURP_WRITE_PULSE_MIN();
     rurp_chip_disable();
 }
 

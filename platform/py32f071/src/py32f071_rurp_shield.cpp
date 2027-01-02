@@ -350,7 +350,7 @@ extern "C" void rurp_latch_write(uint8_t reg, uint8_t data)
     le_port->BSRR = le_pin;
     __asm__ volatile(
         "nop\n nop\n nop\n nop\n nop\n nop\n"
-        "nop\n nop\n nop\n nop\n nop\n nop\n");
+        "nop\n nop\n nop\n nop\n nop\n nop\n" ::: "memory");
     le_port->BSRR = le_pin << 16U;
 }
 

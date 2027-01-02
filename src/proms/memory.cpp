@@ -540,6 +540,7 @@ void memory_set_data(firestarter_handle_t* handle, uint32_t address, uint8_t dat
     rurp_write_data_buffer(data);
     RURP_DELAY_US(3);  // Needed for slower address changes like slow ROMs and "Power through address lines"
     rurp_chip_enable();
+    RURP_WRITE_PULSE_MIN();  // A pulse_delay of 0 is a write pulse too.
     mem_util_delay_us(handle->pulse_delay);
     rurp_chip_disable();
 }
