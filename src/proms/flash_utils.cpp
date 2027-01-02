@@ -103,11 +103,14 @@ void flash_util_byte_flipping(firestarter_handle_t* handle, const byte_flip_t* b
 // checks run every FLASH_POLL_CHECK_EVERY polls: a poll takes microseconds.
 // The clock is not read when polls is 0: at the first poll a timeout cannot
 // expire. A wait of more than ERASE_KEEP_ALIVE_MS sends the keep-alive line,
-// between two polls, with /CE high.
+// between two polls, with /CE high. flash_utils.h describes the DQ5 check.
 #define FLASH_POLL_CHECK_EVERY 8U
 bool flash_util_wait_ready(firestarter_handle_t* handle, uint32_t address, uint8_t expected, uint16_t timeout_ms) {
     const uint32_t started_ms = (uint32_t)RURP_MILLIS();
     uint32_t keep_alive_ms = started_ms;
+    const uint8_t dq5_mask =
+        (handle->protocol == PROTO_FLASH_NOR_UNLOCK && is_flag_set(FLAG_DQ5_FAIL)) ? FLASH_DQ5 : 0;
+    uint8_t dq5_seen = 0;
     uint8_t matches = 0;
     for (uint8_t polls = 0;; polls++) {
         if (polls % FLASH_POLL_CHECK_EVERY == 0) {
@@ -123,11 +126,17 @@ bool flash_util_wait_ready(firestarter_handle_t* handle, uint32_t address, uint8
                 mem_util_erase_keep_alive(now, &keep_alive_ms);
             }
         }
-        if (((handle->firestarter_get_data(handle, address) ^ expected) & FLASH_DQ7) == 0) {
+        const uint8_t status = handle->firestarter_get_data(handle, address);
+        if (((status ^ expected) & FLASH_DQ7) == 0) {
             if (++matches == 2) {
                 return true;
             }
+            dq5_seen = 0;
         } else {
+            if (dq5_seen) {
+                return false;
+            }
+            dq5_seen = status & dq5_mask;
             matches = 0;
         }
     }

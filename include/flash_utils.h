@@ -82,6 +82,8 @@ extern "C" {
     /* Data# polling bit. While an embedded program or erase algorithm runs,
      * DQ7 reads the complement of the byte being written (0 during an erase). */
     #define FLASH_DQ7 0x80
+    /* Exceeded-timing-limits bit of a part with FLAG_DQ5_FAIL. */
+    #define FLASH_DQ5 0x20
 
     /* Bounds for the waits below. A byte program takes microseconds. A chip
      * erase on the AMD-style parts takes seconds: the AM29F040B datasheet gives
@@ -100,11 +102,14 @@ extern "C" {
      * Reads go through handle->firestarter_get_data, so the upper address
      * lines, the bus remap and the read level of the WE line all apply.
      *
-     * DQ5 ("exceeded timing limits") is not read. Only the AMD-style parts
-     * define it; the SST, Winbond and Atmel parts on the same protocols list
-     * DQ7 and DQ6 as their only status bits and leave DQ5 undefined while
-     * busy, so a DQ5 test could fail a healthy part. A part that stops with
-     * DQ5 set keeps DQ7 complemented, so the time bound still ends the wait. */
+     * DQ5 ("exceeded timing limits") is read only on protocol 0x06 with
+     * FLAG_DQ5_FAIL: a read with DQ7 wrong and DQ5 = 1 gives one more read,
+     * because DQ7 can change at the same time as DQ5. A wrong DQ7 there is a
+     * failure. Only the AMD-style parts define DQ5; the SST, Winbond and
+     * Atmel parts on the same protocols list DQ7 and DQ6 as their only status
+     * bits and leave DQ5 undefined while busy. Without the flag a part that
+     * stops with DQ5 set keeps DQ7 complemented, so the time bound ends the
+     * wait. */
     bool flash_util_wait_ready(firestarter_handle_t* handle, uint32_t address, uint8_t expected, uint16_t timeout_ms);
 
     /* The two failure-reporting forms of the wait. On a failure each sets

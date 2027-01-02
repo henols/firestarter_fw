@@ -69,6 +69,11 @@ message IDs are in the generated `include/messages.h`.
   cycles at 555h/2AAh and that compares address bits above A10 in them (SST29SF, AMIC A29002,
   A290021, A29010, A29512). A part that compares only A10-A0 accepts both. The program byte and the
   `<address><-30` cycle of a sector erase do not change. `0x05` ignores the flag.
+- **DQ5.** With `FLAG_DQ5_FAIL` (`0x1000`), a poll read with DQ7 wrong and DQ5 = 1 gives one more
+  read. A wrong DQ7 on that read stops the program or erase with `MSG_ERR_OP_TIMEOUT` and the
+  reset. The host sets it for a part whose datasheet Data# Polling algorithm gives DQ5 (AM29F002B,
+  AM29F040B). Without it the poll does not read DQ5: the SST parts do not define it during a
+  program. `0x05` ignores the flag.
 
 ## `0x07`, `0x08` and `0x0B`: UV-EPROM and electrically erasable EPROM
 

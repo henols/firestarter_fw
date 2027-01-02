@@ -203,6 +203,14 @@ static inline bool is_memory_cmd(uint8_t cmd) {
 // FLAG_FORCE. Other protocols and other commands ignore it.
 #define FLAG_MARGIN_MODE 0x1000
 
+// The same bit on protocol 0x06: DQ5 is the exceeded-timing-limits bit of the
+// part. When DQ7 is not the datum and DQ5 is 1, the poll reads DQ7 once more,
+// and the operation failed when DQ7 is still not the datum. The host sets it
+// for a part whose datasheet gives this Data# Polling algorithm. Without the
+// flag the poll does not read DQ5: on some parts it is not defined during a
+// program.
+#define FLAG_DQ5_FAIL 0x1000
+
 // Bits 0x6000: the datasheet programming algorithm of a protocol 0x07 or 0x08
 // write, a code of EPROM_ALGORITHM_TABLE in eprom_rows.h. 0 is the row default:
 // the max_pulses of the row and no overprogram pulse. The host sets it for a
