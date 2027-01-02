@@ -29,7 +29,7 @@ sections below say where.
 | `0x0B` | `PROTO_EPROM_24PIN` | `configure_eprom()`, `eprom.cpp` | Direct VPE rail. |
 | `0x0D` | `PROTO_EEPROM_PARALLEL` | `configure_eeprom28c()`, `eeprom_28c.cpp` | 5 V write. The chip-ID read puts VPP on A9. The chip erase puts VPP on /OE. |
 | `0x0E` | `PROTO_SRAM_32PIN` | `configure_sram()`, `sram.cpp` | 5 V only. |
-| `0x10` | `PROTO_FLASH_INTEL` | `configure_flash_intel()`, `flash_intel.cpp` | VPP regulator on socket pin 1. |
+| `0x10` | `PROTO_FLASH_INTEL` | `configure_flash_intel()`, `flash_intel.cpp` | VPP regulator on socket pin 1; on /OE for the boot block. |
 | `0x27` | `PROTO_SRAM_24PIN` | `configure_sram()`, `sram.cpp` | 5 V only. |
 | `0x28` | `PROTO_SRAM_28PIN` | `configure_sram()`, `sram.cpp` | 5 V only. |
 | `0x29` | `PROTO_SRAM_32PIN_NVRAM` | `configure_sram()`, `sram.cpp` | 5 V only. |
@@ -213,8 +213,19 @@ the erase verify the firmware sends the text line `DEBUG: Erasing` every
   EPROM protocols. If the check fails, VPP goes off before the handler returns.
 - **Write.** For each byte: `0x40`, the data byte, then a status-register poll for bit 7, with a
   timeout. Status bit 4 is a program error, status bit 3 a VPP error.
-- **Erase.** `0x20`, then `0xD0` to address 0, then a status-register poll with a timeout. A write
-  erases first when the host sets `FLAG_CAN_ERASE` and not `FLAG_SKIP_ERASE`.
+- **Erase.** `0x20`, then `0xD0` to a block address, then a status-register poll with a timeout.
+  A part with `FLAG_TOP_BOOT` (`0x800`) or `FLAG_BOTTOM_BOOT` (`0x1000`) has the 28F001BX block
+  map: an 8 KB boot block, two 4 KB parameter blocks and the main block, from the top or from the
+  bottom. The erase erases each block in address order and stops at the first error. It ignores a
+  sector address. A part without the flags is one block, erased at address 0.
+- **Erase before a write.** When the host sets `FLAG_CAN_ERASE` and not `FLAG_SKIP_ERASE`, the
+  write first erases each block that its region (`address` to `region_end`) meets. The host sends a
+  region that starts and ends on block boundaries: it reads the rest of a partial block and
+  writes it back.
+- **Boot block.** The boot block programs and erases only with OE# at VHH (28F001BX.pdf p.18).
+  For each command in the boot block, `CTRL_VPE_ENABLE` puts the rail on /OE (socket pin 24)
+  with /OE driven high, 1 us before the setup cycle, and takes it off 1 us after the second cycle,
+  before the poll drives /OE low. VHH and VPPH have the same range, 11.4 V to 12.6 V.
 - **End.** The operation ends with `0xFF` (read-array mode) and VPP off.
 - **Chip ID.** No command is written: a part without a status register decodes a command only
   with VPP at VPPH. The firmware switches the regulator on alone, checks the rail, then puts it

@@ -152,7 +152,7 @@ are in `src/proms/`.
 | `0x05` | `PROTO_FLASH_5V_PAGE` | `flash_5v_page.cpp` | None (5V) | Page write, then DQ7 poll. Software chip erase. With `FLAG_BOOT_BLOCK_LOCKOUT`, the erase and the write first read the boot block lockout in ID mode (00002h, and 14 below the top). A lock refuses the erase with `MSG_ERR_FL4_BOOT_BLOCK_LOCKED` (a warning with `FLAG_FORCE`). A write warns once and reads each chunk back after its last page, so a page in a locked block fails with `MSG_ERR_VERIFY`, or with `MSG_ERR_FL4_VERIFY_TIMEOUT` when its DQ7 poll times out first. |
 | `0x35` | `PROTO_PHANTOM_0x35` | `flash_5v_page.cpp` | None (5V) | Phantom. No database chips. The upstream label names an ITE EC MCU. |
 | `0x39` | `PROTO_PHANTOM_0x39` | `flash_5v_page.cpp` | None (5V) | Phantom. No database chips. No upstream algorithm constant exists. |
-| `0x10` | `PROTO_FLASH_INTEL` | `flash_intel.cpp` | Regulator on pin 1 (`CTRL_VPP_P1_ENABLE`), routed only after the rail measures in the window | Command register, status-register poll. |
+| `0x10` | `PROTO_FLASH_INTEL` | `flash_intel.cpp` | Regulator on pin 1 (`CTRL_VPP_P1_ENABLE`), routed only after the rail measures in the window; also on /OE (`CTRL_VPE_ENABLE`) for a boot block command | Command register, status-register poll. Block erase with the 28F001BX map under `FLAG_TOP_BOOT` (`0x800`) or `FLAG_BOTTOM_BOOT` (`0x1000`). |
 
 ### Handler details
 
@@ -310,6 +310,11 @@ flag the `0x05` handler never reads them.
 On protocol `0x0B` the same bit is `FLAG_CE_PULSE_HIGH`. The host sets it from the chip database
 fact `programming.ce_pulse_high` (datasheet: an active-high program pulse on CE/PGM with /OE high, as
 on the 2716). CE/PGM is then low between the pulses and while VPP switches.
+
+On protocol `0x10` bit `0x800` is `FLAG_TOP_BOOT` and bit `0x1000` is `FLAG_BOTTOM_BOOT`. The host
+calculates them from the device code of the chip ID (28F001BX: 94h top, 95h bottom); the database
+has no field for them. With one of them, the erase erases each block of the 28F001BX map, the write
+erases the blocks of its region, and a command in the boot block has the rail on /OE.
 
 Control flag `0x08` in `firestarter.h` is **reserved. Never reuse it.** Shipped hosts still send it. `constants.py` in `firestarter_app` records the same reservation.
 

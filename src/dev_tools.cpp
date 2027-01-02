@@ -58,6 +58,29 @@ static void dt_report_registers(uint8_t msb, uint8_t lsb, uint16_t ctrl, uint8_t
     LOG_ID_BYTES(MSG_INFO_REGISTERS, _b, 6);
 }
 
+// The CE and OE levels that the command asks for, as MSG_INFO_CE_OE.
+static void dt_report_ce_oe(firestarter_handle_t* handle) {
+    uint8_t _b[2] = {
+        (uint8_t)is_flag_set(FLAG_CHIP_ENABLE),
+        (uint8_t)is_flag_set(FLAG_OUTPUT_ENABLE),
+    };
+    LOG_INFO_ID_BYTES(MSG_INFO_CE_OE, _b, 2);
+}
+
+// Sets CE and OE as the command asks, and holds the bus until the user presses
+// the button. No press within the wait is MSG_ERR_TIMEOUT. Returns true: the
+// command is handled.
+static bool dt_hold_for_button(firestarter_handle_t* handle) {
+    rurp_set_chip_enable(!is_flag_set(FLAG_CHIP_ENABLE));
+    rurp_set_chip_output(!is_flag_set(FLAG_OUTPUT_ENABLE));
+    bool pressed = dt_wait_for_button();
+    rurp_set_communication_mode();
+    if (!pressed) {
+        LOG_ERROR_ID(MSG_ERR_TIMEOUT);
+    }
+    return true;
+}
+
 // noinline: LTO otherwise inlines the command handlers into main(). Their
 // local buffers then stay in main's stack frame under every operation.
 __attribute__((noinline)) bool dt_set_registers(firestarter_handle_t* handle) {
@@ -91,13 +114,7 @@ __attribute__((noinline)) bool dt_set_registers(firestarter_handle_t* handle) {
         return true;
     }
 
-    {
-        uint8_t _b[2] = {
-            (uint8_t)is_flag_set(FLAG_CHIP_ENABLE),
-            (uint8_t)is_flag_set(FLAG_OUTPUT_ENABLE),
-        };
-        LOG_INFO_ID_BYTES(MSG_INFO_CE_OE, _b, 2);
-    }
+    dt_report_ce_oe(handle);
 #ifdef HARDWARE_REVISION
     uint8_t ctrl_version = firestarter_reg ? rurp_map_ctrl_reg_for_hardware_revision(ctrl_reg) : (uint8_t)ctrl_reg;
 #else
@@ -116,27 +133,12 @@ __attribute__((noinline)) bool dt_set_registers(firestarter_handle_t* handle) {
         rurp_internal_write_to_register(CONTROL_REGISTER, ctrl_reg);
     }
 
-    rurp_set_chip_enable(!is_flag_set(FLAG_CHIP_ENABLE));
-    rurp_set_chip_output(!is_flag_set(FLAG_OUTPUT_ENABLE));
-
-    bool pressed = dt_wait_for_button();
-    rurp_set_communication_mode();
-    if (!pressed) {
-        LOG_ERROR_ID(MSG_ERR_TIMEOUT);
-    }
-
-    return true;
+    return dt_hold_for_button(handle);
 }
 
 // noinline: see dt_set_registers().
 __attribute__((noinline)) bool dt_set_address(firestarter_handle_t* handle) {
-    {
-        uint8_t _b[2] = {
-            (uint8_t)is_flag_set(FLAG_CHIP_ENABLE),
-            (uint8_t)is_flag_set(FLAG_OUTPUT_ENABLE),
-        };
-        LOG_INFO_ID_BYTES(MSG_INFO_CE_OE, _b, 2);
-    }
+    dt_report_ce_oe(handle);
     LOG_INFO_ID_U24(MSG_INFO_ADDR, handle->address);
     mem_util_set_read_high_mask(handle);
     uint32_t address = mem_util_remap_address_bus(handle, handle->address, is_flag_set(FLAG_OUTPUT_ENABLE));
@@ -154,15 +156,7 @@ __attribute__((noinline)) bool dt_set_address(firestarter_handle_t* handle) {
     LOG_OK_ID_U16(MSG_OK_READY, (uint16_t)DATA_BUFFER_SIZE);  // semantics ≈ "setup done, waiting on user button"
     rurp_set_programmer_mode();
     mem_util_set_address(handle, address);
-    rurp_set_chip_enable(!is_flag_set(FLAG_CHIP_ENABLE));
-    rurp_set_chip_output(!is_flag_set(FLAG_OUTPUT_ENABLE));
-    bool pressed = dt_wait_for_button();
-    rurp_set_communication_mode();
-    if (!pressed) {
-        LOG_ERROR_ID(MSG_ERR_TIMEOUT);
-    }
-
-    return true;
+    return dt_hold_for_button(handle);
 }
 
 // Rail modes sampled by dt_read_adc, in the order it sweeps them. The mode

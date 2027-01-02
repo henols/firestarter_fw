@@ -127,23 +127,21 @@ rurp_register_t mem_util_calculate_msb_register(firestarter_handle_t* handle, ui
     return ((address >> 8) & 0xFF);
 }
 
+#ifdef HARDWARE_REVISION
+/* True on a Rev 2.0, 2.1, 2.2 or 2.3 shield: the four revisions with the same
+ * control-register layout. Only these values match, not a range that could
+ * take in an untested future revision. */
+static bool mem_util_is_rev2_class(void) {
+    return (uint8_t)(rurp_get_hardware_revision() - REVISION_2_0) <= (REVISION_2_3 - REVISION_2_0);
+}
+#endif
+
 /* True when the VCC pin of the part follows a bus line: a 24-pin or 28-pin
  * part on a Rev 2.x shield. The first address write of a command then powers
  * the part up. */
 static bool mem_util_vcc_is_switched(const firestarter_handle_t* handle) {
 #ifdef HARDWARE_REVISION
-    if (handle->pins >= 32) {
-        return false;
-    }
-    switch (rurp_get_hardware_revision()) {
-    case REVISION_2_0:
-    case REVISION_2_1:
-    case REVISION_2_2:
-    case REVISION_2_3:
-        return true;
-    default:
-        return false;
-    }
+    return handle->pins < 32 && mem_util_is_rev2_class();
 #else
     (void)handle;
     return false;
@@ -174,23 +172,12 @@ static rurp_register_t mem_util_ctrl_keep_mask(const firestarter_handle_t* handl
         mask |= CTRL_VPP_VPE_DROP_ENABLE;
     }
 #ifdef HARDWARE_REVISION
-    else {
-        switch (rurp_get_hardware_revision()) {
-        case REVISION_2_0:
-        case REVISION_2_1:
-        case REVISION_2_2:
-        case REVISION_2_3:
-            // This arm reaches every 32-pin protocol on Rev 2-class (0x0E, 0x29, 0x10, 32-pin
-            // flash), not just the EPROM family. None of them sets the drop bit, so the
-            // preserve introduces nothing.
-            mask |= CTRL_VPP_VPE_DROP_ENABLE;
-            break;
-        default:
-            // Unknown and older hardware revisions retain conservative bit
-            // stripping. Match explicit supported revisions rather than a
-            // range that might include untested future hardware.
-            break;
-        }
+    // This arm reaches every 32-pin protocol on Rev 2-class (0x0E, 0x29, 0x10, 32-pin
+    // flash), not just the EPROM family. None of them sets the drop bit, so the
+    // preserve introduces nothing. Unknown and older hardware revisions keep the
+    // conservative bit stripping.
+    else if (mem_util_is_rev2_class()) {
+        mask |= CTRL_VPP_VPE_DROP_ENABLE;
     }
 #endif
     return mask;
@@ -211,23 +198,29 @@ rurp_register_t mem_util_calculate_top_address_register(firestarter_handle_t* ha
 // Applies the VPP acceptance window to a measured reading. HIGH is a refusal
 // above target + max(500 mV, 3 %), downgraded to a warning by FLAG_FORCE. LOW is
 // a warning below 95 % of target.
+void mem_util_check_rail(firestarter_handle_t* handle, uint16_t vpp_mv, uint16_t low_mv, uint16_t high_mv,
+                         uint16_t expected_mv) {
+    if (vpp_mv > high_mv) {
+        // HIGH stays a hard error unless FLAG_FORCE: an over-set rail damages
+        // the part, where an under-set one only fails to program.
+        bool force = is_flag_set(FLAG_FORCE);
+        mem_util_report_voltage(handle, vpp_mv, expected_mv ? expected_mv : high_mv,
+                                force ? MSG_WARN_VPP_HIGH_MV : MSG_ERR_VPP_HIGH_MV,
+                                force ? RESPONSE_CODE_WARNING : RESPONSE_CODE_ERROR);
+    } else if (vpp_mv < low_mv) {
+        mem_util_report_voltage(handle, vpp_mv, expected_mv ? expected_mv : low_mv, MSG_WARN_VPP_LOW_MV,
+                                RESPONSE_CODE_WARNING);
+    }
+}
+
 void mem_util_check_vpp_window(firestarter_handle_t* handle, uint16_t vpp_mv) {
     uint32_t target = (uint32_t)handle->vpp_mv;
     uint32_t headroom = target * RURP_VPP_HIGH_HEADROOM_PCT / 100;
     if (headroom < RURP_VPP_HIGH_HEADROOM_FLOOR_MV) {
         headroom = RURP_VPP_HIGH_HEADROOM_FLOOR_MV;
     }
-    if ((uint32_t)vpp_mv > target + headroom) {
-        // HIGH stays a hard error unless FLAG_FORCE: an over-set rail damages
-        // the part, where an under-set one only fails to program.
-        bool force = is_flag_set(FLAG_FORCE);
-        mem_util_report_voltage(handle, vpp_mv, handle->vpp_mv,
-                                force ? MSG_WARN_VPP_HIGH_MV : MSG_ERR_VPP_HIGH_MV,
-                                force ? RESPONSE_CODE_WARNING : RESPONSE_CODE_ERROR);
-    } else if ((uint32_t)vpp_mv < target * (100 - RURP_VPP_LOW_TOLERANCE_PCT) / 100) {
-        mem_util_report_voltage(handle, vpp_mv, handle->vpp_mv, MSG_WARN_VPP_LOW_MV,
-                                RESPONSE_CODE_WARNING);
-    }
+    mem_util_check_rail(handle, vpp_mv, (uint16_t)(target * (100 - RURP_VPP_LOW_TOLERANCE_PCT) / 100),
+                        (uint16_t)(target + headroom), handle->vpp_mv);
 }
 
 /* Bench defaults: +/-100 mV, 500 ms for the whole regulation. */
@@ -588,6 +581,39 @@ bool mem_util_verify_buffer(firestarter_handle_t* handle, uint16_t first, uint16
 uint16_t mem_util_read_u16_be(firestarter_handle_t* handle, uint32_t address) {
     uint16_t value = handle->firestarter_get_data(handle, address) << 8;
     return value | handle->firestarter_get_data(handle, address + 1);
+}
+
+// Every high-voltage bit: the regulator, the drop resistor and each route to
+// the socket.
+#define MEM_UTIL_HV_ALL_OFF_MASK (EPROM_HV_ALL_OFF_MASK | CTRL_VPP_P1_ENABLE)
+
+// noinline: the rail-up paths of the 28C and Intel flash handlers share one
+// copy.
+__attribute__((noinline)) bool mem_util_regulator_up(firestarter_handle_t* handle, uint16_t settle_ms, bool measure,
+                                                     void (*check)(firestarter_handle_t*, uint16_t)) {
+    handle->firestarter_set_control_register(handle, CTRL_VPP_REGULATOR_ENABLE, 1);
+    RURP_DELAY_MS(settle_ms);
+    if (measure) {
+        const uint16_t vpp_mv = rurp_read_voltage_mv();
+        LOG_DEBUG_ID_SUB_U16(DBG_CHECKING_VPP_VOLTAGE, vpp_mv);
+        check(handle, vpp_mv);
+        if (handle->response_code == RESPONSE_CODE_ERROR) {
+            handle->firestarter_set_control_register(handle, MEM_UTIL_HV_ALL_OFF_MASK, 0);
+            return false;
+        }
+    }
+    return true;
+}
+
+bool mem_util_read_a9_id(firestarter_handle_t* handle, uint32_t address, bool check, uint16_t* chip_id) {
+    if (!mem_util_regulator_up(handle, 50, check && mem_util_rail_measurable(handle), mem_util_check_vpp_window)) {
+        return false;
+    }
+    handle->firestarter_set_control_register(handle, CTRL_VPP_A9_ENABLE, 1);
+    RURP_DELAY_MS(100);
+    *chip_id = mem_util_read_u16_be(handle, address);
+    handle->firestarter_set_control_register(handle, MEM_UTIL_HV_ALL_OFF_MASK, 0);
+    return true;
 }
 
 // noinline: every caller shares one copy of the frame build.

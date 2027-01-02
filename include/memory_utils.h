@@ -97,6 +97,12 @@ bool mem_util_refuse_missing_vpp(firestarter_handle_t* handle);
 /* Apply the common measured-VPP acceptance window and report the matching
  * error code. Shared by the EPROM, Intel flash and AT28C chip-ID paths. */
 void mem_util_check_vpp_window(firestarter_handle_t* handle, uint16_t vpp_mv);
+/* Check a rail reading against [low_mv, high_mv]. Above high_mv is
+ * MSG_ERR_VPP_HIGH_MV with RESPONSE_CODE_ERROR, or MSG_WARN_VPP_HIGH_MV with
+ * RESPONSE_CODE_WARNING under FLAG_FORCE. Below low_mv is MSG_WARN_VPP_LOW_MV.
+ * The report gives expected_mv, or the crossed limit when expected_mv is 0. */
+void mem_util_check_rail(firestarter_handle_t* handle, uint16_t vpp_mv, uint16_t low_mv, uint16_t high_mv,
+                         uint16_t expected_mv);
 
 /* True when this board regulates VPP with a DAC (rurp_vpp.h). */
 bool mem_util_vpp_dac_active(void);
@@ -127,6 +133,20 @@ void mem_util_report_chip_id(firestarter_handle_t* handle, uint16_t actual, bool
 
 /* Read a big-endian 16-bit word, such as a chip ID, from `address` and the byte after it. */
 uint16_t mem_util_read_u16_be(firestarter_handle_t* handle, uint32_t address);
+
+/* Read the 16-bit identifier at `address` with the rail on A9 (VID). The
+ * regulator goes on alone first, so a rail above the window never reaches A9.
+ * With `check` and a measurable rail, a reading outside the window of
+ * handle->vpp_mv is reported, and the read stops. Every path ends with all
+ * high-voltage routes off. Returns false when the read stopped. */
+bool mem_util_read_a9_id(firestarter_handle_t* handle, uint32_t address, bool check, uint16_t* chip_id);
+
+/* Switch the regulator on alone and wait settle_ms. With `measure`, read the
+ * rail and give the reading to `check` (for example mem_util_check_vpp_window).
+ * When the check sets RESPONSE_CODE_ERROR, all high-voltage routes go off and
+ * the result is false. No route to the socket is on after it returns. */
+bool mem_util_regulator_up(firestarter_handle_t* handle, uint16_t settle_ms, bool measure,
+                           void (*check)(firestarter_handle_t*, uint16_t));
 
 /* Report a read-back mismatch at `address` as MSG_ERR_VERIFY and set
  * RESPONSE_CODE_ERROR. */

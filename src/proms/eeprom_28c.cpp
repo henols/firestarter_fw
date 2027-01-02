@@ -199,21 +199,11 @@ static void eeprom28c_check_chip_id(firestarter_handle_t* handle, bool warn_only
     if (handle->vpp_mv == 0) {
         handle->vpp_mv = AT28C_A9_ID_MV;
     }
-    const bool measure = mem_util_rail_measurable(handle);
-    handle->firestarter_set_control_register(handle, CTRL_VPP_REGULATOR_ENABLE, 1);
-    RURP_DELAY_MS(50);
-    if (measure) {
-        mem_util_check_vpp_window(handle, rurp_read_voltage_mv());
-        if (handle->response_code == RESPONSE_CODE_ERROR) {
-            handle->firestarter_set_control_register(handle, CTRL_VPP_REGULATOR_ENABLE, 0);
-            return;
-        }
+    uint16_t chip_id;
+    // 0x7FC0 (AT28C256) / 0x1FC0 (AT28C64) / ...
+    if (!mem_util_read_a9_id(handle, handle->mem_size - 64, true, &chip_id)) {
+        return;
     }
-    handle->firestarter_set_control_register(handle, CTRL_VPP_A9_ENABLE, 1);
-    RURP_DELAY_MS(100);
-    uint32_t mfr_addr = handle->mem_size - 64;  // 0x7FC0 (AT28C256) / 0x1FC0 (AT28C64) / ...
-    uint16_t chip_id = mem_util_read_u16_be(handle, mfr_addr);
-    handle->firestarter_set_control_register(handle, CTRL_VPP_REGULATOR_ENABLE | CTRL_VPP_A9_ENABLE, 0);
     mem_util_report_chip_id(handle, chip_id, warn_only);
 }
 
@@ -341,30 +331,12 @@ static void eeprom28c_sdp_lock_execute(firestarter_handle_t* handle) {
 // warns; the verify after the pulse then shows whether the part erased. When
 // the rail cannot be measured (Rev 0, or an unusable calibration), the erase
 // warns and runs without a reading.
+static void eeprom28c_check_chip_erase_rail(firestarter_handle_t* handle, uint16_t vpp_mv) {
+    mem_util_check_rail(handle, vpp_mv, AT28C_CHIP_ERASE_VH_MIN_MV, AT28C_CHIP_ERASE_VH_MAX_MV, 0);
+}
+
 static bool eeprom28c_chip_erase_rail_up(firestarter_handle_t* handle) {
-    const bool measure = mem_util_rail_measurable(handle);
-    handle->firestarter_set_control_register(handle, CTRL_VPP_REGULATOR_ENABLE, 1);
-    RURP_DELAY_MS(50);
-    if (!measure) {
-        return true;
-    }
-    uint16_t vpp_mv = rurp_read_voltage_mv();
-    if (vpp_mv > AT28C_CHIP_ERASE_VH_MAX_MV) {
-        if (is_flag_set(FLAG_FORCE)) {
-            mem_util_report_voltage(handle, vpp_mv, AT28C_CHIP_ERASE_VH_MAX_MV,
-                                    MSG_WARN_VPP_HIGH_MV, RESPONSE_CODE_WARNING);
-            return true;
-        }
-        mem_util_report_voltage(handle, vpp_mv, AT28C_CHIP_ERASE_VH_MAX_MV, MSG_ERR_VPP_HIGH_MV,
-                                RESPONSE_CODE_ERROR);
-        handle->firestarter_set_control_register(handle, CTRL_VPP_REGULATOR_ENABLE, 0);
-        return false;
-    }
-    if (vpp_mv < AT28C_CHIP_ERASE_VH_MIN_MV) {
-        mem_util_report_voltage(handle, vpp_mv, AT28C_CHIP_ERASE_VH_MIN_MV, MSG_WARN_VPP_LOW_MV,
-                                RESPONSE_CODE_WARNING);
-    }
-    return true;
+    return mem_util_regulator_up(handle, 50, mem_util_rail_measurable(handle), eeprom28c_check_chip_erase_rail);
 }
 
 // Set /WE through its bus line: low with WRITE_FLAG, high with READ_FLAG. Each

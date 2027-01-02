@@ -203,6 +203,16 @@ static inline bool is_memory_cmd(uint8_t cmd) {
 // datasheet gives this program mode.
 #define FLAG_CE_PULSE_HIGH 0x800
 
+// The same bit on protocol 0x10: the part has the 28F001BX block map with the
+// boot block at the top. FLAG_BOTTOM_BOOT is the mirror. From the top: an
+// 8 KB boot block, two 4 KB parameter blocks, and the main block. An erase
+// erases each block. A write erases each block that its region meets. The
+// boot block programs and erases only with /OE at VHH: the rail goes to /OE
+// before the setup command and leaves it after the confirm. The host sets the
+// bit from the device code of the chip ID. Without FLAG_TOP_BOOT or
+// FLAG_BOTTOM_BOOT the erase is one block erase at address 0.
+#define FLAG_TOP_BOOT 0x800
+
 // A protocol 0x07 or 0x08 write sets MARGIN MODE before the first program
 // pulse of each block and resets it after the last pulse. The host sets it for
 // a part whose programming flowchart has the SET and RESET MARGIN MODE steps.
@@ -217,6 +227,10 @@ static inline bool is_memory_cmd(uint8_t cmd) {
 // flag the poll does not read DQ5: on some parts it is not defined during a
 // program.
 #define FLAG_DQ5_FAIL 0x1000
+
+// The same bit on protocol 0x10: the 28F001BX block map with the boot block at
+// the bottom (see FLAG_TOP_BOOT).
+#define FLAG_BOTTOM_BOOT 0x1000
 
 // Bits 0x6000: the datasheet programming algorithm of a protocol 0x07 or 0x08
 // write, a code of EPROM_ALGORITHM_TABLE in eprom_rows.h. 0 is the row default:
