@@ -99,8 +99,10 @@ void flash_util_byte_flipping(firestarter_handle_t* handle, const byte_flip_t* b
     handle->firestarter_set_control_register(handle, CTRL_READ_WRITE, 0);
 }
 
-// The watchdog, the host and the clock are checked before the first poll and
-// then every FLASH_POLL_CHECK_EVERY polls: a poll takes microseconds.
+// The watchdog and the host are checked before the first poll, and all three
+// checks run every FLASH_POLL_CHECK_EVERY polls: a poll takes microseconds.
+// The clock is not read when polls is 0: at the first poll a timeout cannot
+// expire.
 #define FLASH_POLL_CHECK_EVERY 8U
 bool flash_util_wait_ready(firestarter_handle_t* handle, uint32_t address, uint8_t expected, uint16_t timeout_ms) {
     const uint32_t started_ms = (uint32_t)RURP_MILLIS();
@@ -109,7 +111,7 @@ bool flash_util_wait_ready(firestarter_handle_t* handle, uint32_t address, uint8
         if (polls % FLASH_POLL_CHECK_EVERY == 0) {
             rurp_watchdog_reset();  // A chip erase can poll for longer than the period.
             if (rurp_serial_port_host_gone() ||
-                fs_timeout_expired(started_ms, timeout_ms, (uint32_t)RURP_MILLIS())) {
+                (polls != 0 && fs_timeout_expired(started_ms, timeout_ms, (uint32_t)RURP_MILLIS()))) {
                 return false;
             }
         }
