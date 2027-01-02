@@ -84,11 +84,12 @@ extern "C" {
     #define FLASH_DQ7 0x80
 
     /* Bounds for the waits below. A byte program takes microseconds. A chip
-     * erase on the AMD-style parts takes seconds. The erase bound stays under
-     * the host's 10 s wait for a phase response, so the firmware reports the
-     * failure before the host gives up. */
+     * erase on the AMD-style parts takes seconds: the AM29F040B datasheet gives
+     * a maximum of 64 s. The erase bound is that maximum plus 1 s for the start
+     * of the wait. The wait sends the keep-alive line (ERASE_KEEP_ALIVE_MS),
+     * so the host keeps waiting for the reply. */
     #define FLASH_PROGRAM_TIMEOUT_MS 150U
-    #define FLASH_ERASE_TIMEOUT_MS 9000U
+    #define FLASH_ERASE_TIMEOUT_MS 65000U
 
     /* Waits for an embedded program or erase algorithm to end, by Data#
      * polling DQ7 at `address` (pass 0xFF as `expected` for an erase). The

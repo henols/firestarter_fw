@@ -56,6 +56,22 @@ rurp_register_t mem_util_calculate_top_address_register(firestarter_handle_t* ha
 void mem_util_split_delay(uint32_t us, uint32_t* out_ms, uint16_t* out_us);
 void mem_util_delay_us(uint32_t us);
 
+/*
+ * Interval of the "DEBUG:" keep-alive line during an erase. The host stops an
+ * operation after 10 s without a line. An erase verify of a 512 KiB EPROM takes
+ * about 15 s on an Uno, and a flash chip erase can take up to 64 s.
+ */
+#define ERASE_KEEP_ALIVE_MS 1000
+
+/*
+ * Sends the "DEBUG:" keep-alive line when ERASE_KEEP_ALIVE_MS have passed since
+ * *last_ms, and then sets *last_ms to now. The host resets its response timeout
+ * on each line, skips a DEBUG line as a response, and sends no answer to it. On
+ * an Uno the UART shares pins with the data bus, so the line is sent in
+ * communication mode. Call it only with /CE high.
+ */
+void mem_util_erase_keep_alive(uint32_t now, uint32_t* last_ms);
+
 /* Shared VPP-mismatch report, in millivolts. Defined in src/proms/memory.cpp. */
 void mem_util_report_voltage(firestarter_handle_t* handle, uint16_t measured_mv,
                               uint16_t expected_mv, uint8_t msg_id, uint8_t response_code);
