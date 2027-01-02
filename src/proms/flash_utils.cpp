@@ -99,13 +99,19 @@ void flash_util_byte_flipping(firestarter_handle_t* handle, const byte_flip_t* b
     handle->firestarter_set_control_register(handle, CTRL_READ_WRITE, 0);
 }
 
+// The watchdog, the host and the clock are checked before the first poll and
+// then every FLASH_POLL_CHECK_EVERY polls: a poll takes microseconds.
+#define FLASH_POLL_CHECK_EVERY 8U
 bool flash_util_wait_ready(firestarter_handle_t* handle, uint32_t address, uint8_t expected, uint16_t timeout_ms) {
     const uint32_t started_ms = (uint32_t)RURP_MILLIS();
     uint8_t matches = 0;
-    do {
-        rurp_watchdog_reset();  // A chip erase can poll for longer than the period.
-        if (rurp_serial_port_host_gone()) {
-            return false;
+    for (uint8_t polls = 0;; polls++) {
+        if (polls % FLASH_POLL_CHECK_EVERY == 0) {
+            rurp_watchdog_reset();  // A chip erase can poll for longer than the period.
+            if (rurp_serial_port_host_gone() ||
+                fs_timeout_expired(started_ms, timeout_ms, (uint32_t)RURP_MILLIS())) {
+                return false;
+            }
         }
         if (((handle->firestarter_get_data(handle, address) ^ expected) & FLASH_DQ7) == 0) {
             if (++matches == 2) {
@@ -114,8 +120,7 @@ bool flash_util_wait_ready(firestarter_handle_t* handle, uint32_t address, uint8
         } else {
             matches = 0;
         }
-    } while (!fs_timeout_expired(started_ms, timeout_ms, (uint32_t)RURP_MILLIS()));
-    return false;
+    }
 }
 
 // A failed program or erase can leave an AMD-style part outside read mode

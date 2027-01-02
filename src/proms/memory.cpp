@@ -357,17 +357,22 @@ void mem_util_delay_us(uint32_t us) {
     }
 }
 
-/* The address fast path. After a full address write, set_address_high holds
- * address >> 8 and set_address_ctrl the control register that the write left.
- * When the next address has the same high bits, and the MSB and control
- * caches still hold what that write left, the MSB and control writes are both
- * no-ops: the top-address calculation is idempotent for one address
- * (top = A | (ctrl & keep) | P, so feeding its result back gives the same
- * value), and the register cache skips an equal value. Only the LSB is then
- * written. mem_util_set_read_high_mask() clears the key, because the keep
- * mask and the pin count can change with each command. */
+/* The address fast path. After a full address write, set_address_top and
+ * set_address_msb hold bits 16-23 and 8-15 of the bus address (24 lines), and
+ * set_address_ctrl the control register that the write left.
+ * The control register takes only the address bits from 16 up
+ * (mem_util_calculate_top_address_register), and the calculation is
+ * idempotent for one set of top bits (top = A | (ctrl & keep) | P, so feeding
+ * its result back gives the same value). So while the top bits are the same
+ * and the control cache holds what the full write left, the control write is
+ * skipped: the LSB is written, and the MSB when it changed or the MSB cache
+ * holds another byte (a sequential read writes only the LSB, a command cycle
+ * at 5555h or 2AAAh writes both).
+ * mem_util_set_read_high_mask() clears the key, because the keep mask and the
+ * pin count can change with each command. */
 static bool set_address_valid = false;
-static uint32_t set_address_high = 0;
+static uint8_t set_address_top = 0;
+static uint8_t set_address_msb = 0;
 static rurp_register_t set_address_ctrl = 0;
 
 // The full address write: LSB, MSB, then the control register. noinline keeps
@@ -382,7 +387,8 @@ static __attribute__((noinline)) void mem_util_set_address_full(firestarter_hand
     rurp_register_t top_address = mem_util_calculate_top_address_register(handle, address);
     rurp_write_to_register(CONTROL_REGISTER, top_address);
 
-    set_address_high = address >> 8;
+    set_address_top = (uint8_t)(address >> 16);
+    set_address_msb = msb;
     set_address_ctrl = rurp_read_from_register(CONTROL_REGISTER);
     set_address_valid = true;
 
@@ -395,14 +401,15 @@ void mem_util_set_address(firestarter_handle_t* handle, uint32_t address) {
 #ifdef DEBUG_ADDRESS
     LOG_DEBUG_ID_SUB_U24(DBG_ADDRESS, address);
 #endif
-    // The fast-path check reads only the MSB and control caches, which the
-    // LSB write does not change, so it can come before the LSB write. Each
-    // path then ends in one call.
-    const uint32_t high = address >> 8;
-    if (set_address_valid && high == set_address_high &&
-        rurp_read_from_register(MOST_SIGNIFICANT_BYTE) == (uint8_t)high &&
+    const uint8_t top = (uint8_t)(address >> 16);
+    const uint8_t msb = (uint8_t)(address >> 8);
+    if (set_address_valid && top == set_address_top &&
         rurp_read_from_register(CONTROL_REGISTER) == set_address_ctrl) {
         rurp_write_to_register(LEAST_SIGNIFICANT_BYTE, mem_util_calculate_lsb_register(handle, address));
+        if (msb != set_address_msb || rurp_read_from_register(MOST_SIGNIFICANT_BYTE) != msb) {
+            rurp_write_to_register(MOST_SIGNIFICANT_BYTE, msb);
+            set_address_msb = msb;
+        }
         return;
     }
     mem_util_set_address_full(handle, address);

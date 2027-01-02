@@ -80,12 +80,29 @@ void flash_nor_unlock_write_init(firestarter_handle_t* handle) {
     }
 }
 
+// The Byte-Program command: three unlock cycles, then the data cycle. The
+// command loads once per chunk. The data cycle has the same strobe as the
+// unlock cycles: every write cycle of a program has the same AC limits, all in
+// nanoseconds (SST39SF0x0A.pdf p.11: TAS 0, TCP 40 ns, TDS 40 ns;
+// AM29F040B.pdf p.24: tAS 0, tCP 30-50 ns, tDS 25-50 ns). A pulse width from
+// the host holds /CE low for that time on the data cycle instead.
 void flash_nor_unlock_write_execute(firestarter_handle_t* handle) {
+    byte_flip_t program_seq[4];
+    if (!flash_util_load_command_P(handle, program_seq, FLASH_ENABLE_WRITE, 3)) {
+        return;
+    }
     for (uint32_t i = 0; i < handle->data_size; i++) {
-        uint32_t address = handle->address + i;
-        flash_execute_command(FLASH_ENABLE_WRITE);
-        handle->firestarter_set_data(handle, address, handle->data_buffer[i]);
-        if (!flash_util_wait_program(handle, address, handle->data_buffer[i])) {
+        const uint32_t address = handle->address + i;
+        const uint8_t data = handle->data_buffer[i];
+        if (handle->pulse_delay) {
+            flash_util_byte_flipping(handle, program_seq, 3);
+            handle->firestarter_set_data(handle, address, data);
+        } else {
+            program_seq[3].address = address;
+            program_seq[3].byte = data;
+            flash_util_byte_flipping(handle, program_seq, 4);
+        }
+        if (!flash_util_wait_program(handle, address, data)) {
             return;
         }
     }
